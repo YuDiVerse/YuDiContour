@@ -578,7 +578,7 @@ function Canvas3D({
       // Positive deltaY = scroll down = move camera away (positive delta)
       // Negative deltaY = scroll up = move camera closer (negative delta)
       // Use constant speed in world units (not percentage-based)
-      const linearZoomSpeed = 0.5 // World units per scroll unit - constant linear movement
+      const linearZoomSpeed = 0.1 // World units per scroll unit - constant linear movement (reduced for smoother control)
       const delta = e.deltaY * linearZoomSpeed
       
       if (onViewportChange && viewport.camera3D) {
@@ -676,7 +676,7 @@ function Canvas3D({
         if (touchStateRef.current.initialDistance && touchStateRef.current.initialDistance > 0) {
           // Linear zoom: convert total pixel distance change to world-space movement
           // Always calculate relative to initial pinch distance for true linear zoom
-          const linearZoomSpeed = 0.5 // World units per pixel - constant linear movement
+          const linearZoomSpeed = 0.1 // World units per pixel - constant linear movement (reduced for smoother control)
           const totalPixelDelta = touchStateRef.current.initialDistance - distance
           const zoomDelta = totalPixelDelta * linearZoomSpeed
           

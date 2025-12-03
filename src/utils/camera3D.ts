@@ -195,10 +195,17 @@ export function zoomCameraDistance(
   // Allow infinite zoom in both directions (no minimum/maximum limits)
   const newDistance = distance + delta
   
-  // Prevent camera from going through target (minimum distance check)
-  if (newDistance < 0.001) {
-    // Too close, can't zoom in further
-    return camera
+  // Handle edge case: if distance becomes zero or negative, move camera in opposite direction
+  if (newDistance <= 0) {
+    // Camera would go through target, move it to the other side
+    const normalized = normalize3D(offset)
+    const newOffset = scale3D(normalized, Math.abs(newDistance) || 0.001)
+    // Move to opposite side of target
+    const newPosition = subtract3D(target, newOffset)
+    return {
+      ...camera,
+      position: newPosition,
+    }
   }
   
   // Normalize offset and scale to new distance
