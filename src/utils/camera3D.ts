@@ -13,7 +13,7 @@ export function rotateCameraAroundTarget(
   deltaX: number,
   deltaY: number
 ): CameraState {
-  const { position, target, up } = camera
+  const { position, target } = camera
   
   // Calculate vector from target to position (camera offset)
   const offset = subtract3D(position, target)
@@ -23,9 +23,6 @@ export function rotateCameraAroundTarget(
     // Too close to target, don't rotate
     return camera
   }
-  
-  // Normalize offset
-  const normalizedOffset = normalize3D(offset)
   
   // Convert to spherical coordinates
   // theta: horizontal angle (azimuth) around Y axis
