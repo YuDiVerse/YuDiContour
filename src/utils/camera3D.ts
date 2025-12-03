@@ -2,6 +2,44 @@ import type { CameraState, Point3D } from '../types'
 import { subtract3D, normalize3D, cross3D, scale3D, add3D, magnitude3D } from './vector3D'
 
 /**
+ * Calculate rotation angle offset from screen position
+ * @param screenX Screen X coordinate
+ * @param screenY Screen Y coordinate
+ * @param canvasWidth Canvas width
+ * @param canvasHeight Canvas height
+ * @param camera Camera state
+ * @returns Angle offsets [deltaX, deltaY] in radians
+ */
+export function screenOffsetToAngle(
+  screenX: number,
+  screenY: number,
+  canvasWidth: number,
+  canvasHeight: number,
+  camera: CameraState
+): [number, number] {
+  // Calculate offset from screen center
+  const centerX = canvasWidth / 2
+  const centerY = canvasHeight / 2
+  const offsetX = screenX - centerX
+  const offsetY = screenY - centerY
+  
+  // Convert screen offset to angle offset
+  // Use FOV to calculate the angle per pixel
+  const fovRad = (camera.fov * Math.PI) / 180
+  const aspect = canvasWidth / canvasHeight
+  
+  // Calculate angle per pixel
+  const verticalAnglePerPixel = fovRad / canvasHeight
+  const horizontalAnglePerPixel = (fovRad * aspect) / canvasWidth
+  
+  // Calculate angle offsets
+  const deltaX = offsetX * horizontalAnglePerPixel
+  const deltaY = -offsetY * verticalAnglePerPixel // Negative because screen Y increases downward
+  
+  return [deltaX, deltaY]
+}
+
+/**
  * Rotate camera around a point in 3D space
  * @param camera Current camera state
  * @param rotationCenter Point to rotate around
@@ -102,17 +140,22 @@ export function zoomCameraDistance(
 ): CameraState {
   const { position, target } = camera
   
-  // Calculate direction from target to position
-  const direction = subtract3D(position, target)
-  const distance = magnitude3D(direction)
+  // Calculate vector from target to position (camera offset)
+  const offset = subtract3D(position, target)
+  const distance = magnitude3D(offset)
   
-  // Calculate new distance
+  if (distance < 0.001) {
+    // Too close, can't zoom in further
+    return camera
+  }
+  
+  // Calculate new distance (positive delta = move away, negative = move closer)
   const newDistance = Math.max(0.1, distance + delta)
   
-  // Normalize direction and scale to new distance
-  const normalized = normalize3D(direction)
-  const newDirection = scale3D(normalized, newDistance)
-  const newPosition = add3D(target, newDirection)
+  // Normalize offset and scale to new distance
+  const normalized = normalize3D(offset)
+  const newOffset = scale3D(normalized, newDistance)
+  const newPosition = add3D(target, newOffset)
   
   return {
     ...camera,
@@ -156,4 +199,3 @@ export function panCamera(
     target: add3D(target, panVector),
   }
 }
-

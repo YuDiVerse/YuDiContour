@@ -15,7 +15,7 @@ import { drawFrameAxes3D } from '../utils/axes3DFrame'
 import { drawFrame3D } from '../utils/frameDrawing3D'
 import { selectFrame3D } from '../utils/frameSelection3D'
 import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
-import { rotateCameraAroundPoint, zoomCameraDistance } from '../utils/camera3D'
+import { rotateCameraAroundPoint, zoomCameraDistance, screenOffsetToAngle } from '../utils/camera3D'
 import type { CameraState } from '../types'
 import { createRayFromScreen } from '../utils/rayCasting3D'
 import { createLine3D } from '../utils/rendering3D'
@@ -535,14 +535,28 @@ function Canvas3D({
       }
       
       // Store initial camera state and mouse position when starting rotation
-      // Adjust initial camera state so target is at rotation center to prevent angle jumps
+      // Calculate initial angle offset from screen position to prevent jumps
       if (!draggingFrameIdRef.current && viewport.camera3D && rotationCenterRef.current) {
-        // Create adjusted camera state with target at rotation center
-        // This ensures the initial angle calculation matches what the user sees
-        const adjustedCamera: CameraState = {
-          ...viewport.camera3D,
-          target: rotationCenterRef.current,
-        }
+        // Calculate angle offset from screen position
+        // This accounts for the cursor not being at screen center
+        const [initialAngleX, initialAngleY] = screenOffsetToAngle(
+          x,
+          y,
+          canvasWidth,
+          canvasHeight,
+          viewport.camera3D
+        )
+        
+        // Store initial camera state and apply the angle offset
+        // This ensures the rotation starts from the correct angle
+        const baseCamera = viewport.camera3D
+        const adjustedCamera = rotateCameraAroundPoint(
+          baseCamera,
+          rotationCenterRef.current,
+          -initialAngleX,
+          -initialAngleY
+        )
+        
         initialCameraStateRef.current = adjustedCamera
         initialMousePosRef.current = { x, y }
       }
