@@ -396,34 +396,30 @@ function Canvas3D({
           )
           
           // Calculate pan delta (how much the world point moved)
+          // We want the startWorld point to follow the cursor
           const deltaX = panStartWorldRef.current[0] - currentWorld[0]
           const deltaY = panStartWorldRef.current[1] - currentWorld[1]
           const deltaZ = panStartWorldRef.current[2] - currentWorld[2]
           
-          // Only pan if there's significant movement
-          if (Math.abs(deltaX) > 0.001 || Math.abs(deltaY) > 0.001 || Math.abs(deltaZ) > 0.001) {
-            // Move camera position and target together (panning)
-            const newPosition = add3D(
-              viewport.camera3D.position,
-              [deltaX, deltaY, deltaZ]
-            )
-            const newTarget = add3D(
-              viewport.camera3D.target,
-              [deltaX, deltaY, deltaZ]
-            )
-            
-            onViewportChange({
-              ...viewport,
-              camera3D: {
-                ...viewport.camera3D,
-                position: newPosition,
-                target: newTarget,
-              }
-            })
-            
-            // Update stored world point to current (for next frame)
-            panStartWorldRef.current = [currentWorld[0], currentWorld[1], 0]
-          }
+          // Move camera position and target together (panning)
+          // This makes the startWorld point appear at the cursor position
+          const newPosition = add3D(
+            viewport.camera3D.position,
+            [deltaX, deltaY, deltaZ]
+          )
+          const newTarget = add3D(
+            viewport.camera3D.target,
+            [deltaX, deltaY, deltaZ]
+          )
+          
+          onViewportChange({
+            ...viewport,
+            camera3D: {
+              ...viewport.camera3D,
+              position: newPosition,
+              target: newTarget,
+            }
+          })
         }
       }
       
