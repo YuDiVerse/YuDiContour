@@ -613,18 +613,15 @@ function Canvas3D({
           const angleDx = pixelDx * sensitivity
           const angleDy = pixelDy * sensitivity
           
-          // Apply initial angle offset to account for screen position difference
-          // This prevents the jump when starting rotation
-          const adjustedAngleDx = angleDx + (initialAngleOffsetRef.current?.[0] || 0)
-          const adjustedAngleDy = angleDy + (initialAngleOffsetRef.current?.[1] || 0)
-          
           // Negate horizontal rotation to fix reversed direction
-          // Use initial camera state as baseline
+          // Pass initial angle offset to adjust baseline angle calculation
+          // This prevents the jump when starting rotation
           const newCamera = rotateCameraAroundPoint(
             initialCameraStateRef.current,
             rotationCenterRef.current,
-            -adjustedAngleDx,
-            -adjustedAngleDy
+            -angleDx,
+            -angleDy,
+            initialAngleOffsetRef.current || undefined
           )
           
           onViewportChange({
