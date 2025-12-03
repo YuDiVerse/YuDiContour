@@ -206,15 +206,18 @@ export function zoomCameraDistance(
     }
   }
   
-  // Move camera along forward direction
-  // Positive delta = move away from target (move in forward direction)
-  // Negative delta = move toward target (move opposite to forward direction)
+  // Move BOTH position and target together along forward direction
+  // This maintains the camera's view direction and prevents flipping
+  // Positive delta = move forward (both position and target move forward)
+  // Negative delta = move backward (both position and target move backward)
   const movement = scale3D(forwardDir, delta)
   const newPosition = add3D(position, movement)
+  const newTarget = add3D(target, movement)
   
   return {
     ...camera,
     position: newPosition,
+    target: newTarget,
   }
 }
 
