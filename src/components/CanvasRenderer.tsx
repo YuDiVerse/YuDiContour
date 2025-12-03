@@ -59,8 +59,12 @@ function CanvasRenderer(props: CanvasRendererProps) {
         width={props.width}
         height={props.height}
         frames={props.frames}
+        isDrawing={props.isDrawing}
+        onDrawingModeChange={props.onDrawingModeChange}
+        onFrameCreated={props.onFrameCreated}
         selectedFrameId={props.selectedFrameId}
         onFrameSelected={props.onFrameSelected}
+        onFrameViewportChange={props.onFrameViewportChange}
       />
     )
   }

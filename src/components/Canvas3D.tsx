@@ -14,6 +14,9 @@ import { createFrameGrid3D } from '../utils/grid3DFrame'
 import { drawFrameAxes3D } from '../utils/axes3DFrame'
 import { drawFrame3D } from '../utils/frameDrawing3D'
 import { selectFrame3D } from '../utils/frameSelection3D'
+import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
+import { screenToWorld3D } from '../utils/coordinates3D'
+import { add3D } from '../utils/vector3D'
 
 interface Canvas3DProps {
   viewport: ViewportState
@@ -35,6 +38,9 @@ function Canvas3D({
   width,
   height,
   frames = [],
+  isDrawing = false,
+  onDrawingModeChange,
+  onFrameCreated,
   selectedFrameId = null,
   onFrameSelected,
 }: Canvas3DProps) {
@@ -52,6 +58,18 @@ function Canvas3D({
   const isDraggingRef = useRef<boolean>(false)
   const lastMousePosRef = useRef<{ x: number; y: number } | null>(null)
   const draggingFrameIdRef = useRef<string | null>(null)
+  const isPanningRef = useRef<boolean>(false)
+  const panStartWorldRef = useRef<[number, number, number] | null>(null)
+
+  // Use drawing hook for 3D mode
+  const { handleMouseDown: handleDrawingMouseDown, handleMouseMove: handleDrawingMouseMove, handleMouseUp: handleDrawingMouseUp } = useCanvasDrawing({
+    isDrawing,
+    viewport,
+    frames,
+    width,
+    height,
+    onFrameCreated,
+  })
 
   // Initialize Three.js scene, camera, and renderer
   useEffect(() => {
@@ -300,20 +318,29 @@ function Canvas3D({
 
     const handleMouseDown = (e: MouseEvent) => {
       if (!viewport.camera3D) return
+      if (e.button !== 0) return // Only handle left mouse button
       
       const rect = canvas.getBoundingClientRect()
+      const canvasWidth = canvas.width || rect.width || 800
+      const canvasHeight = canvas.height || rect.height || 600
       const x = e.clientX - rect.left
       const y = e.clientY - rect.top
       
+      // Handle drawing mode
+      if (isDrawing) {
+        handleDrawingMouseDown(x, y, canvasWidth, canvasHeight)
+        return
+      }
+      
       // Select frame using ray casting
-      if (onFrameSelected && e.button === 0) {
+      if (onFrameSelected) {
         const selectedId = selectFrame3D(
           x,
           y,
           frames,
           viewport.camera3D,
-          canvas.width || rect.width,
-          canvas.height || rect.height
+          canvasWidth,
+          canvasHeight
         )
         onFrameSelected(selectedId)
         
@@ -325,32 +352,104 @@ function Canvas3D({
         }
       }
       
+      // Store world point for panning
+      if (!draggingFrameIdRef.current && viewport.camera3D) {
+        const worldPoint = screenToWorld3D(
+          [x, y],
+          viewport.camera3D,
+          canvasWidth,
+          canvasHeight,
+          0 // Project to z=0 plane for panning reference
+        )
+        panStartWorldRef.current = [worldPoint[0], worldPoint[1], 0]
+      }
+      
       isDraggingRef.current = true
+      isPanningRef.current = true
       lastMousePosRef.current = { x, y }
     }
 
     const handleMouseMove = (e: MouseEvent) => {
-      if (!isDraggingRef.current || !lastMousePosRef.current || !viewport.camera3D) return
-      
       const rect = canvas.getBoundingClientRect()
+      const canvasWidth = canvas.width || rect.width || 800
+      const canvasHeight = canvas.height || rect.height || 600
       const x = e.clientX - rect.left
       const y = e.clientY - rect.top
       
-      // Rotate camera (left drag) or pan (right drag)
-      if (e.buttons === 1) {
-        // Left drag: rotate camera
-        // This is a simplified rotation - full implementation in Phase 19
-        // For now, placeholder for future camera rotation
-        // Proper rotation will be implemented in Phase 19
+      // Handle drawing mode
+      if (isDrawing) {
+        handleDrawingMouseMove(x, y, canvasWidth, canvasHeight)
+        return
+      }
+      
+      // Handle panning
+      if (isPanningRef.current && isDraggingRef.current && lastMousePosRef.current && viewport.camera3D && onViewportChange) {
+        if (!draggingFrameIdRef.current && panStartWorldRef.current) {
+          // Panning background camera
+          // Get current world point under cursor (using current camera state)
+          const currentWorld = screenToWorld3D(
+            [x, y],
+            viewport.camera3D,
+            canvasWidth,
+            canvasHeight,
+            0
+          )
+          
+          // Calculate pan delta (how much the world point moved)
+          const deltaX = panStartWorldRef.current[0] - currentWorld[0]
+          const deltaY = panStartWorldRef.current[1] - currentWorld[1]
+          const deltaZ = panStartWorldRef.current[2] - currentWorld[2]
+          
+          // Only pan if there's significant movement
+          if (Math.abs(deltaX) > 0.001 || Math.abs(deltaY) > 0.001 || Math.abs(deltaZ) > 0.001) {
+            // Move camera position and target together (panning)
+            const newPosition = add3D(
+              viewport.camera3D.position,
+              [deltaX, deltaY, deltaZ]
+            )
+            const newTarget = add3D(
+              viewport.camera3D.target,
+              [deltaX, deltaY, deltaZ]
+            )
+            
+            onViewportChange({
+              ...viewport,
+              camera3D: {
+                ...viewport.camera3D,
+                position: newPosition,
+                target: newTarget,
+              }
+            })
+            
+            // Update stored world point to current (for next frame)
+            panStartWorldRef.current = [currentWorld[0], currentWorld[1], 0]
+          }
+        }
       }
       
       lastMousePosRef.current = { x, y }
     }
 
-    const handleMouseUp = () => {
+    const handleMouseUp = (e: MouseEvent) => {
+      const rect = canvas.getBoundingClientRect()
+      const canvasWidth = canvas.width || rect.width || 800
+      const canvasHeight = canvas.height || rect.height || 600
+      const x = e.clientX - rect.left
+      const y = e.clientY - rect.top
+      
+      // Handle drawing mode
+      if (isDrawing) {
+        handleDrawingMouseUp(x, y, canvasWidth, canvasHeight)
+        if (onDrawingModeChange) {
+          onDrawingModeChange(false)
+        }
+      }
+      
       isDraggingRef.current = false
+      isPanningRef.current = false
       lastMousePosRef.current = null
       draggingFrameIdRef.current = null
+      panStartWorldRef.current = null
     }
 
     const handleWheel = (e: WheelEvent) => {
@@ -385,7 +484,7 @@ function Canvas3D({
       canvas.removeEventListener('mouseup', handleMouseUp)
       canvas.removeEventListener('wheel', handleWheel)
     }
-  }, [viewport, frames, onFrameSelected, onViewportChange])
+  }, [viewport, frames, isDrawing, onFrameSelected, onViewportChange, onDrawingModeChange, handleDrawingMouseDown, handleDrawingMouseMove, handleDrawingMouseUp])
 
   return (
     <div
