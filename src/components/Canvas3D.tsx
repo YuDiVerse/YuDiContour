@@ -16,6 +16,7 @@ import { drawFrame3D } from '../utils/frameDrawing3D'
 import { selectFrame3D } from '../utils/frameSelection3D'
 import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
 import { rotateCameraAroundPoint, zoomCameraDistance } from '../utils/camera3D'
+import type { CameraState } from '../types'
 import { createRayFromScreen } from '../utils/rayCasting3D'
 import { createLine3D } from '../utils/rendering3D'
 import { frameToParent3D } from '../utils/frameTransforms'
@@ -59,9 +60,11 @@ function Canvas3D({
   const frameEdgesRef = useRef<THREE.Group[]>([])
   const isDraggingRef = useRef<boolean>(false)
   const lastMousePosRef = useRef<{ x: number; y: number } | null>(null)
+  const initialMousePosRef = useRef<{ x: number; y: number } | null>(null)
   const draggingFrameIdRef = useRef<string | null>(null)
   const isPanningRef = useRef<boolean>(false)
   const rotationCenterRef = useRef<[number, number, number] | null>(null)
+  const initialCameraStateRef = useRef<CameraState | null>(null)
 
   // Use drawing hook for 3D mode
   const { drawingRect, handleMouseDown: handleDrawingMouseDown, handleMouseMove: handleDrawingMouseMove, handleMouseUp: handleDrawingMouseUp } = useCanvasDrawing({
@@ -531,6 +534,11 @@ function Canvas3D({
         }
       }
       
+      // Store initial camera state when starting rotation
+      if (!draggingFrameIdRef.current && viewport.camera3D) {
+        initialCameraStateRef.current = { ...viewport.camera3D }
+      }
+      
       isDraggingRef.current = true
       isPanningRef.current = true
       lastMousePosRef.current = { x, y }
@@ -551,20 +559,34 @@ function Canvas3D({
       
       // Handle camera rotation (panning = rotating camera around cursor point)
       if (isPanningRef.current && isDraggingRef.current && lastMousePosRef.current && viewport.camera3D && onViewportChange) {
-        if (!draggingFrameIdRef.current && rotationCenterRef.current) {
+        if (!draggingFrameIdRef.current && rotationCenterRef.current && initialCameraStateRef.current) {
           // Rotate camera around the point under cursor
+          // Use initial camera state as baseline to prevent angle jumps
           // Drag right = rotate camera right (positive theta)
           // Drag down = rotate camera down (positive phi)
           const dx = (x - lastMousePosRef.current.x) * 0.01 // Rotation speed
           const dy = (y - lastMousePosRef.current.y) * 0.01
           
-          // Negate horizontal rotation to fix reversed direction
-          const newCamera = rotateCameraAroundPoint(
-            viewport.camera3D,
-            rotationCenterRef.current,
-            -dx,
-            -dy
-          )
+          // Calculate total rotation from initial mouse position
+          // Use initial camera state and initial mouse position as baseline
+          if (initialMousePosRef.current) {
+            const totalDx = (x - initialMousePosRef.current.x) * 0.01
+            const totalDy = (y - initialMousePosRef.current.y) * 0.01
+            
+            // Negate horizontal rotation to fix reversed direction
+            // Use initial camera state as baseline to prevent angle jumps
+            const newCamera = rotateCameraAroundPoint(
+              initialCameraStateRef.current,
+              rotationCenterRef.current,
+              -totalDx,
+              -totalDy
+            )
+            
+            onViewportChange({
+              ...viewport,
+              camera3D: newCamera
+            })
+          }
           
           onViewportChange({
             ...viewport,
@@ -594,8 +616,10 @@ function Canvas3D({
       isDraggingRef.current = false
       isPanningRef.current = false
       lastMousePosRef.current = null
+      initialMousePosRef.current = null
       draggingFrameIdRef.current = null
       rotationCenterRef.current = null
+      initialCameraStateRef.current = null
     }
 
     const handleWheel = (e: WheelEvent) => {
