@@ -559,34 +559,25 @@ function Canvas3D({
       
       // Handle camera rotation (panning = rotating camera around cursor point)
       if (isPanningRef.current && isDraggingRef.current && lastMousePosRef.current && viewport.camera3D && onViewportChange) {
-        if (!draggingFrameIdRef.current && rotationCenterRef.current && initialCameraStateRef.current) {
+        if (!draggingFrameIdRef.current && rotationCenterRef.current && initialCameraStateRef.current && initialMousePosRef.current) {
           // Rotate camera around the point under cursor
           // Use initial camera state as baseline to prevent angle jumps
           // Drag right = rotate camera right (positive theta)
           // Drag down = rotate camera down (positive phi)
-          const dx = (x - lastMousePosRef.current.x) * 0.01 // Rotation speed
-          const dy = (y - lastMousePosRef.current.y) * 0.01
           
           // Calculate total rotation from initial mouse position
           // Use initial camera state and initial mouse position as baseline
-          if (initialMousePosRef.current) {
-            const totalDx = (x - initialMousePosRef.current.x) * 0.01
-            const totalDy = (y - initialMousePosRef.current.y) * 0.01
-            
-            // Negate horizontal rotation to fix reversed direction
-            // Use initial camera state as baseline to prevent angle jumps
-            const newCamera = rotateCameraAroundPoint(
-              initialCameraStateRef.current,
-              rotationCenterRef.current,
-              -totalDx,
-              -totalDy
-            )
-            
-            onViewportChange({
-              ...viewport,
-              camera3D: newCamera
-            })
-          }
+          const totalDx = (x - initialMousePosRef.current.x) * 0.01
+          const totalDy = (y - initialMousePosRef.current.y) * 0.01
+          
+          // Negate horizontal rotation to fix reversed direction
+          // Use initial camera state as baseline to prevent angle jumps
+          const newCamera = rotateCameraAroundPoint(
+            initialCameraStateRef.current,
+            rotationCenterRef.current,
+            -totalDx,
+            -totalDy
+          )
           
           onViewportChange({
             ...viewport,
