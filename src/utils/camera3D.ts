@@ -1,5 +1,6 @@
 import type { CameraState, Point3D } from '../types'
 import { subtract3D, normalize3D, cross3D, scale3D, add3D, magnitude3D } from './vector3D'
+import { worldToScreen3D } from './coordinates3D'
 
 /**
  * Calculate rotation angle offset from screen position
@@ -40,18 +41,58 @@ export function screenOffsetToAngle(
 }
 
 /**
+ * Calculate initial angle offset from screen position of rotation center
+ * This accounts for the fact that the camera is looking at target, not rotation center
+ */
+export function calculateInitialAngleOffset(
+  rotationCenter: Point3D,
+  cursorScreenX: number,
+  cursorScreenY: number,
+  camera: CameraState,
+  canvasWidth: number,
+  canvasHeight: number
+): [number, number] {
+  // Project rotation center to screen coordinates
+  const centerScreen = worldToScreen3D(rotationCenter, camera, canvasWidth, canvasHeight)
+  
+  // Calculate offset from where rotation center appears to where cursor is
+  const offsetX = cursorScreenX - centerScreen[0]
+  const offsetY = cursorScreenY - centerScreen[1]
+  
+  // Convert screen offset to angle offset
+  const fovRad = (camera.fov * Math.PI) / 180
+  const aspect = canvasWidth / canvasHeight
+  const near = camera.near
+  
+  const nearHeight = 2 * Math.tan(fovRad / 2) * near
+  const nearWidth = nearHeight * aspect
+  
+  // Normalize offset to [-1, 1] range
+  const normalizedOffsetX = (offsetX / canvasWidth) * 2
+  const normalizedOffsetY = -(offsetY / canvasHeight) * 2 // Negative because screen Y increases downward
+  
+  // Calculate angle offset
+  const angleX = Math.atan2(normalizedOffsetX * nearWidth / 2, near)
+  const angleY = Math.atan2(normalizedOffsetY * nearHeight / 2, near)
+  
+  return [angleX, angleY]
+}
+
+/**
  * Rotate camera around a point in 3D space
  * @param camera Current camera state
  * @param rotationCenter Point to rotate around
  * @param deltaX Horizontal rotation (in radians)
  * @param deltaY Vertical rotation (in radians)
+ * @param initialAngleOffset Optional initial angle offset to account for screen position
  * @returns New camera state
  */
 export function rotateCameraAroundPoint(
   camera: CameraState,
   rotationCenter: Point3D,
   deltaX: number,
-  deltaY: number
+  deltaY: number,
+  initialAngleOffset?: [number, number]
 ): CameraState {
   const { position, target } = camera
   
@@ -72,9 +113,15 @@ export function rotateCameraAroundPoint(
   const dz = offset[2]
   
   // Calculate current angles
-  const theta = Math.atan2(dx, dz) // Horizontal angle (azimuth)
+  let theta = Math.atan2(dx, dz) // Horizontal angle (azimuth)
   const rho = Math.sqrt(dx * dx + dz * dz) // Horizontal distance
-  const phi = Math.atan2(dy, rho) // Vertical angle (elevation)
+  let phi = Math.atan2(dy, rho) // Vertical angle (elevation)
+  
+  // Apply initial angle offset if provided (to account for screen position)
+  if (initialAngleOffset) {
+    theta -= initialAngleOffset[0]
+    phi -= initialAngleOffset[1]
+  }
   
   // Apply rotations
   const newTheta = theta + deltaX

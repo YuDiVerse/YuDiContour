@@ -15,7 +15,7 @@ import { drawFrameAxes3D } from '../utils/axes3DFrame'
 import { drawFrame3D } from '../utils/frameDrawing3D'
 import { selectFrame3D } from '../utils/frameSelection3D'
 import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
-import { rotateCameraAroundPoint, zoomCameraDistance } from '../utils/camera3D'
+import { rotateCameraAroundPoint, zoomCameraDistance, calculateInitialAngleOffset } from '../utils/camera3D'
 import type { CameraState } from '../types'
 import { createRayFromScreen } from '../utils/rayCasting3D'
 import { createLine3D } from '../utils/rendering3D'
@@ -65,6 +65,7 @@ function Canvas3D({
   const isPanningRef = useRef<boolean>(false)
   const rotationCenterRef = useRef<[number, number, number] | null>(null)
   const initialCameraStateRef = useRef<CameraState | null>(null)
+  const initialAngleOffsetRef = useRef<[number, number] | null>(null)
 
   // Use drawing hook for 3D mode
   const { drawingRect, handleMouseDown: handleDrawingMouseDown, handleMouseMove: handleDrawingMouseMove, handleMouseUp: handleDrawingMouseUp } = useCanvasDrawing({
@@ -536,10 +537,21 @@ function Canvas3D({
       
       // Store initial camera state and mouse position when starting rotation
       if (!draggingFrameIdRef.current && viewport.camera3D && rotationCenterRef.current) {
-        // Store the actual camera state (no pre-adjustment)
-        // We'll account for screen offset in the rotation calculation
+        // Calculate initial angle offset to account for cursor position
+        // This prevents the camera from jumping when starting rotation
+        const initialAngleOffset = calculateInitialAngleOffset(
+          rotationCenterRef.current,
+          x,
+          y,
+          viewport.camera3D,
+          canvasWidth,
+          canvasHeight
+        )
+        
+        // Store initial camera state and angle offset
         initialCameraStateRef.current = { ...viewport.camera3D }
         initialMousePosRef.current = { x, y }
+        initialAngleOffsetRef.current = initialAngleOffset
       }
       
       isDraggingRef.current = true
@@ -569,17 +581,18 @@ function Canvas3D({
           // Drag down = rotate camera down (positive phi)
           
           // Calculate rotation from mouse movement
-          // Use simple pixel-based rotation (no angle pre-calculation)
+          // Use simple pixel-based rotation
           const dx = (x - initialMousePosRef.current.x) * 0.01
           const dy = (y - initialMousePosRef.current.y) * 0.01
           
           // Negate horizontal rotation to fix reversed direction
-          // Use initial camera state as baseline to prevent angle jumps
+          // Use initial camera state and angle offset as baseline to prevent angle jumps
           const newCamera = rotateCameraAroundPoint(
             initialCameraStateRef.current,
             rotationCenterRef.current,
             -dx,
-            -dy
+            -dy,
+            initialAngleOffsetRef.current || undefined
           )
           
           onViewportChange({
@@ -614,6 +627,7 @@ function Canvas3D({
       draggingFrameIdRef.current = null
       rotationCenterRef.current = null
       initialCameraStateRef.current = null
+      initialAngleOffsetRef.current = null
     }
 
     const handleWheel = (e: WheelEvent) => {
