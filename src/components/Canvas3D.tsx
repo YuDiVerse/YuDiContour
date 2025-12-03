@@ -15,10 +15,8 @@ import { drawFrameAxes3D } from '../utils/axes3DFrame'
 import { drawFrame3D } from '../utils/frameDrawing3D'
 import { selectFrame3D } from '../utils/frameSelection3D'
 import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
-import { rotateCameraAroundPoint, zoomCameraDistance } from '../utils/camera3D'
-import { worldToScreen3D } from '../utils/coordinates3D'
+import { rotateCameraAroundPoint, zoomCameraDistance, panCamera } from '../utils/camera3D'
 import type { CameraState } from '../types'
-import { createRayFromScreen } from '../utils/rayCasting3D'
 import { createLine3D } from '../utils/rendering3D'
 import { frameToParent3D } from '../utils/frameTransforms'
 
@@ -63,10 +61,14 @@ function Canvas3D({
   const lastMousePosRef = useRef<{ x: number; y: number } | null>(null)
   const initialMousePosRef = useRef<{ x: number; y: number } | null>(null)
   const draggingFrameIdRef = useRef<string | null>(null)
+  const isRotatingRef = useRef<boolean>(false)
   const isPanningRef = useRef<boolean>(false)
-  const rotationCenterRef = useRef<[number, number, number] | null>(null)
   const initialCameraStateRef = useRef<CameraState | null>(null)
-  const initialAngleOffsetRef = useRef<[number, number] | null>(null)
+  const touchStateRef = useRef<{
+    touches: TouchList | null
+    initialDistance: number | null
+    initialCamera: CameraState | null
+  }>({ touches: null, initialDistance: null, initialCamera: null })
 
   // Use drawing hook for 3D mode
   const { drawingRect, handleMouseDown: handleDrawingMouseDown, handleMouseMove: handleDrawingMouseMove, handleMouseUp: handleDrawingMouseUp } = useCanvasDrawing({
@@ -419,7 +421,6 @@ function Canvas3D({
 
     const handleMouseDown = (e: MouseEvent) => {
       if (!viewport.camera3D) return
-      if (e.button !== 0) return // Only handle left mouse button
       
       const rect = canvas.getBoundingClientRect()
       const canvasWidth = canvas.width || rect.width || 800
@@ -427,14 +428,14 @@ function Canvas3D({
       const x = e.clientX - rect.left
       const y = e.clientY - rect.top
       
-      // Handle drawing mode
-      if (isDrawing) {
+      // Handle drawing mode (only for left button)
+      if (isDrawing && e.button === 0) {
         handleDrawingMouseDown(x, y, canvasWidth, canvasHeight)
         return
       }
       
-      // Select frame using ray casting
-      if (onFrameSelected) {
+      // Select frame using ray casting (only for left button)
+      if (e.button === 0 && onFrameSelected) {
         const selectedId = selectFrame3D(
           x,
           y,
@@ -453,130 +454,25 @@ function Canvas3D({
         }
       }
       
-      // Calculate rotation center: 3D point under cursor
-      // Use a simpler approach: intersect ray with plane at target distance
-      // This keeps the rotation center at a consistent depth
-      if (!draggingFrameIdRef.current && viewport.camera3D) {
-        const ray = createRayFromScreen(
-          [x, y, 0],
-          viewport.camera3D,
-          canvasWidth,
-          canvasHeight
-        )
-        
-        const target = viewport.camera3D.target
-        const cameraPos = viewport.camera3D.position
-        
-        // Calculate distance from camera to target
-        const targetDistance = Math.sqrt(
-          (target[0] - cameraPos[0]) ** 2 +
-          (target[1] - cameraPos[1]) ** 2 +
-          (target[2] - cameraPos[2]) ** 2
-        )
-        
-        if (targetDistance > 0.001) {
-          // Intersect ray with plane at target distance along camera direction
-          const cameraDir = [
-            target[0] - cameraPos[0],
-            target[1] - cameraPos[1],
-            target[2] - cameraPos[2]
-          ]
-          const dirLength = Math.sqrt(
-            cameraDir[0] ** 2 + cameraDir[1] ** 2 + cameraDir[2] ** 2
-          )
-          
-          if (dirLength > 0.001) {
-            const normalizedDir = [
-              cameraDir[0] / dirLength,
-              cameraDir[1] / dirLength,
-              cameraDir[2] / dirLength
-            ]
-            
-            // Plane: point on plane is at target distance along camera direction
-            // Normal is camera direction
-            const planePoint: [number, number, number] = [
-              cameraPos[0] + normalizedDir[0] * targetDistance,
-              cameraPos[1] + normalizedDir[1] * targetDistance,
-              cameraPos[2] + normalizedDir[2] * targetDistance
-            ]
-            
-            // Ray-plane intersection: (point - planePoint) . normal = 0
-            // Ray: origin + t * direction
-            const rayDir = ray.direction
-            const denom = rayDir[0] * normalizedDir[0] +
-                         rayDir[1] * normalizedDir[1] +
-                         rayDir[2] * normalizedDir[2]
-            
-            if (Math.abs(denom) > 0.001) {
-              const t = (
-                (planePoint[0] - ray.origin[0]) * normalizedDir[0] +
-                (planePoint[1] - ray.origin[1]) * normalizedDir[1] +
-                (planePoint[2] - ray.origin[2]) * normalizedDir[2]
-              ) / denom
-              
-              if (t > 0) {
-                rotationCenterRef.current = [
-                  ray.origin[0] + t * rayDir[0],
-                  ray.origin[1] + t * rayDir[1],
-                  ray.origin[2] + t * rayDir[2]
-                ]
-              } else {
-                // Ray is behind camera, use target as fallback
-                rotationCenterRef.current = target
-              }
-            } else {
-              // Ray is parallel to plane, use target as fallback
-              rotationCenterRef.current = target
-            }
-          } else {
-            rotationCenterRef.current = target
-          }
-        } else {
-          rotationCenterRef.current = target
+      // Determine interaction mode based on mouse button
+      if (e.button === 0) {
+        // Left button: rotation around viewport center (camera target)
+        if (!draggingFrameIdRef.current && viewport.camera3D) {
+          initialCameraStateRef.current = { ...viewport.camera3D }
+          initialMousePosRef.current = { x, y }
+          isRotatingRef.current = true
+        }
+      } else if (e.button === 1) {
+        // Middle button (wheel hold): panning
+        e.preventDefault() // Prevent scrolling
+        if (!draggingFrameIdRef.current && viewport.camera3D) {
+          initialCameraStateRef.current = { ...viewport.camera3D }
+          initialMousePosRef.current = { x, y }
+          isPanningRef.current = true
         }
       }
       
-      // Store initial camera state and mouse position when starting rotation
-      if (!draggingFrameIdRef.current && viewport.camera3D && rotationCenterRef.current) {
-        // Calculate where rotation center appears on screen
-        // This will be used to adjust rotation calculation to prevent jump
-        const currentCamera = viewport.camera3D
-        const centerScreenPos = worldToScreen3D(
-          rotationCenterRef.current,
-          currentCamera,
-          canvasWidth,
-          canvasHeight
-        )
-        
-        // Calculate offset from cursor to where rotation center appears
-        const screenOffsetX = x - centerScreenPos[0]
-        const screenOffsetY = y - centerScreenPos[1]
-        
-        // Convert screen offset to angle offset
-        // This accounts for the difference between cursor position and rotation center position
-        const fovRad = (currentCamera.fov * Math.PI) / 180
-        const aspect = canvasWidth / canvasHeight
-        const near = currentCamera.near
-        
-        const nearHeight = 2 * Math.tan(fovRad / 2) * near
-        const nearWidth = nearHeight * aspect
-        
-        // Normalize offset to [-1, 1] range
-        const normalizedOffsetX = (screenOffsetX / canvasWidth) * 2
-        const normalizedOffsetY = -(screenOffsetY / canvasHeight) * 2 // Negative because screen Y increases downward
-        
-        // Calculate angle offset
-        const angleOffsetX = Math.atan2(normalizedOffsetX * nearWidth / 2, near)
-        const angleOffsetY = Math.atan2(normalizedOffsetY * nearHeight / 2, near)
-        
-        // Store initial camera state (no visual change - no jump on click)
-        initialCameraStateRef.current = { ...currentCamera }
-        initialMousePosRef.current = { x, y }
-        initialAngleOffsetRef.current = [angleOffsetX, angleOffsetY]
-      }
-      
       isDraggingRef.current = true
-      isPanningRef.current = true
       lastMousePosRef.current = { x, y }
     }
 
@@ -593,35 +489,49 @@ function Canvas3D({
         return
       }
       
-      // Handle camera rotation (panning = rotating camera around cursor point)
-      if (isPanningRef.current && isDraggingRef.current && lastMousePosRef.current && viewport.camera3D && onViewportChange) {
-        if (!draggingFrameIdRef.current && rotationCenterRef.current && initialCameraStateRef.current && initialMousePosRef.current) {
-          // Rotate camera around the point under cursor
-          // Use initial camera state as baseline to prevent angle jumps
-          // Drag right = rotate camera right (positive theta)
-          // Drag down = rotate camera down (positive phi)
-          
-          // Calculate rotation from mouse movement
-          // Use a simpler, more intuitive approach: convert pixel movement to angle
-          // Use a sensitivity factor to make rotation feel natural
-          const sensitivity = 0.005 // Adjust this to control rotation speed
+      // Handle camera rotation (left button: rotate around viewport center)
+      if (isRotatingRef.current && isDraggingRef.current && viewport.camera3D && onViewportChange && initialCameraStateRef.current && initialMousePosRef.current) {
+        if (!draggingFrameIdRef.current) {
+          // Rotate camera around viewport center (camera target)
+          const sensitivity = 0.005
           const pixelDx = x - initialMousePosRef.current.x
           const pixelDy = y - initialMousePosRef.current.y
           
-          // Convert pixel movement directly to angle changes
-          // This matches the visual movement on screen
           const angleDx = pixelDx * sensitivity
           const angleDy = pixelDy * sensitivity
           
-          // Negate horizontal rotation to fix reversed direction
-          // Pass initial angle offset to adjust baseline angle calculation
-          // This prevents the jump when starting rotation
+          // Rotate around camera target (viewport center)
           const newCamera = rotateCameraAroundPoint(
             initialCameraStateRef.current,
-            rotationCenterRef.current,
+            initialCameraStateRef.current.target,
             -angleDx,
-            -angleDy,
-            initialAngleOffsetRef.current || undefined
+            -angleDy
+          )
+          
+          onViewportChange({
+            ...viewport,
+            camera3D: newCamera
+          })
+        }
+      }
+      
+      // Handle camera panning (middle button: move camera up/down/left/right)
+      if (isPanningRef.current && isDraggingRef.current && viewport.camera3D && onViewportChange && initialCameraStateRef.current && initialMousePosRef.current) {
+        if (!draggingFrameIdRef.current) {
+          // Pan camera in camera space (up/down/left/right)
+          const panSensitivity = 0.01
+          const pixelDx = x - initialMousePosRef.current.x
+          const pixelDy = y - initialMousePosRef.current.y
+          
+          // Pan in camera space: right = positive X, up = positive Y
+          const panX = pixelDx * panSensitivity
+          const panY = -pixelDy * panSensitivity // Negative because screen Y increases downward
+          
+          const newCamera = panCamera(
+            initialCameraStateRef.current,
+            panX,
+            panY,
+            0 // No depth panning
           )
           
           onViewportChange({
@@ -650,13 +560,12 @@ function Canvas3D({
       }
       
       isDraggingRef.current = false
+      isRotatingRef.current = false
       isPanningRef.current = false
       lastMousePosRef.current = null
       initialMousePosRef.current = null
       draggingFrameIdRef.current = null
-      rotationCenterRef.current = null
       initialCameraStateRef.current = null
-      initialAngleOffsetRef.current = null
     }
 
     const handleWheel = (e: WheelEvent) => {
@@ -679,16 +588,150 @@ function Canvas3D({
       }
     }
 
+    // Touch event handlers
+    const handleTouchStart = (e: TouchEvent) => {
+      if (!viewport.camera3D) return
+      
+      e.preventDefault()
+      const touches = e.touches
+      const rect = canvas.getBoundingClientRect()
+      
+      if (touches.length === 1) {
+        // One finger: rotation around viewport center
+        const touch = touches[0]
+        const x = touch.clientX - rect.left
+        const y = touch.clientY - rect.top
+        
+        initialCameraStateRef.current = { ...viewport.camera3D }
+        initialMousePosRef.current = { x, y }
+        isRotatingRef.current = true
+        isDraggingRef.current = true
+        touchStateRef.current = { touches, initialDistance: null, initialCamera: viewport.camera3D }
+      } else if (touches.length === 2) {
+        // Two fingers: panning
+        const touch1 = touches[0]
+        const touch2 = touches[1]
+        const dx = touch2.clientX - touch1.clientX
+        const dy = touch2.clientY - touch1.clientY
+        const distance = Math.sqrt(dx * dx + dy * dy)
+        
+        const midX = (touch1.clientX + touch2.clientX) / 2 - rect.left
+        const midY = (touch1.clientY + touch2.clientY) / 2 - rect.top
+        
+        initialCameraStateRef.current = { ...viewport.camera3D }
+        initialMousePosRef.current = { x: midX, y: midY }
+        isPanningRef.current = true
+        isDraggingRef.current = true
+        touchStateRef.current = { touches, initialDistance: distance, initialCamera: viewport.camera3D }
+      }
+    }
+    
+    const handleTouchMove = (e: TouchEvent) => {
+      if (!viewport.camera3D || !onViewportChange) return
+      
+      e.preventDefault()
+      const touches = e.touches
+      const rect = canvas.getBoundingClientRect()
+      
+      if (touches.length === 1 && isRotatingRef.current && initialCameraStateRef.current && initialMousePosRef.current) {
+        // One finger: rotation
+        const touch = touches[0]
+        const x = touch.clientX - rect.left
+        const y = touch.clientY - rect.top
+        
+        const sensitivity = 0.005
+        const pixelDx = x - initialMousePosRef.current.x
+        const pixelDy = y - initialMousePosRef.current.y
+        
+        const angleDx = pixelDx * sensitivity
+        const angleDy = pixelDy * sensitivity
+        
+        const newCamera = rotateCameraAroundPoint(
+          initialCameraStateRef.current,
+          initialCameraStateRef.current.target,
+          -angleDx,
+          -angleDy
+        )
+        
+        onViewportChange({
+          ...viewport,
+          camera3D: newCamera
+        })
+      } else if (touches.length === 2 && isPanningRef.current && initialCameraStateRef.current && initialMousePosRef.current) {
+        // Two fingers: panning
+        const touch1 = touches[0]
+        const touch2 = touches[1]
+        const midX = (touch1.clientX + touch2.clientX) / 2 - rect.left
+        const midY = (touch1.clientY + touch2.clientY) / 2 - rect.top
+        
+        const panSensitivity = 0.01
+        const pixelDx = midX - initialMousePosRef.current.x
+        const pixelDy = midY - initialMousePosRef.current.y
+        
+        const panX = pixelDx * panSensitivity
+        const panY = -pixelDy * panSensitivity
+        
+        const newCamera = panCamera(
+          initialCameraStateRef.current,
+          panX,
+          panY,
+          0
+        )
+        
+        onViewportChange({
+          ...viewport,
+          camera3D: newCamera
+        })
+        
+        // Also handle pinch zoom
+        const dx = touch2.clientX - touch1.clientX
+        const dy = touch2.clientY - touch1.clientY
+        const distance = Math.sqrt(dx * dx + dy * dy)
+        
+        if (touchStateRef.current.initialDistance && touchStateRef.current.initialDistance > 0) {
+          const zoomDelta = (touchStateRef.current.initialDistance - distance) * 0.01
+          const zoomedCamera = zoomCameraDistance(newCamera, zoomDelta)
+          touchStateRef.current.initialDistance = distance
+          touchStateRef.current.initialCamera = zoomedCamera
+          
+          onViewportChange({
+            ...viewport,
+            camera3D: zoomedCamera
+          })
+        }
+      }
+    }
+    
+    const handleTouchEnd = (e: TouchEvent) => {
+      e.preventDefault()
+      isDraggingRef.current = false
+      isRotatingRef.current = false
+      isPanningRef.current = false
+      lastMousePosRef.current = null
+      initialMousePosRef.current = null
+      draggingFrameIdRef.current = null
+      initialCameraStateRef.current = null
+      touchStateRef.current = { touches: null, initialDistance: null, initialCamera: null }
+    }
+
     canvas.addEventListener('mousedown', handleMouseDown)
     canvas.addEventListener('mousemove', handleMouseMove)
     canvas.addEventListener('mouseup', handleMouseUp)
     canvas.addEventListener('wheel', handleWheel, { passive: false })
+    canvas.addEventListener('touchstart', handleTouchStart, { passive: false })
+    canvas.addEventListener('touchmove', handleTouchMove, { passive: false })
+    canvas.addEventListener('touchend', handleTouchEnd, { passive: false })
+    canvas.addEventListener('touchcancel', handleTouchEnd, { passive: false })
     
     return () => {
       canvas.removeEventListener('mousedown', handleMouseDown)
       canvas.removeEventListener('mousemove', handleMouseMove)
       canvas.removeEventListener('mouseup', handleMouseUp)
       canvas.removeEventListener('wheel', handleWheel)
+      canvas.removeEventListener('touchstart', handleTouchStart)
+      canvas.removeEventListener('touchmove', handleTouchMove)
+      canvas.removeEventListener('touchend', handleTouchEnd)
+      canvas.removeEventListener('touchcancel', handleTouchEnd)
     }
   }, [viewport, frames, isDrawing, onFrameSelected, onViewportChange, onDrawingModeChange, handleDrawingMouseDown, handleDrawingMouseMove, handleDrawingMouseUp])
 
