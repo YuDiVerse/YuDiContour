@@ -503,7 +503,7 @@ function Canvas3D({
               ]
               
               // Plane normal is camera direction, plane is at target distance
-              const planePoint: Point3D = [
+              const planePoint: [number, number, number] = [
                 cameraPos[0] + normalizedDir[0] * targetDistance,
                 cameraPos[1] + normalizedDir[1] * targetDistance,
                 cameraPos[2] + normalizedDir[2] * targetDistance
