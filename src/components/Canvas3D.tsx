@@ -495,7 +495,7 @@ function Canvas3D({
       if (isRotatingRef.current && isDraggingRef.current && viewport.camera3D && onViewportChange && initialCameraStateRef.current && initialMousePosRef.current) {
         if (!draggingFrameIdRef.current) {
           // Rotate camera around viewport center (camera target)
-          const sensitivity = 0.005
+          const sensitivity = 0.003 // Reduced for less aggressive rotation
           const pixelDx = x - initialMousePosRef.current.x
           const pixelDy = y - initialMousePosRef.current.y
           
@@ -503,11 +503,12 @@ function Canvas3D({
           const angleDy = pixelDy * sensitivity
           
           // Rotate around camera target (viewport center)
+          // Inverted logic: drag right = rotate right, drag down = rotate down
           const newCamera = rotateCameraAroundPoint(
             initialCameraStateRef.current,
             initialCameraStateRef.current.target,
-            -angleDx,
-            -angleDy
+            angleDx,
+            angleDy
           )
           
           onViewportChange({
@@ -521,7 +522,7 @@ function Canvas3D({
       if (isPanningRef.current && isDraggingRef.current && viewport.camera3D && onViewportChange && initialCameraStateRef.current && initialMousePosRef.current) {
         if (!draggingFrameIdRef.current) {
           // Pan camera in camera space (up/down/left/right)
-          const panSensitivity = 0.01
+          const panSensitivity = 0.015 // Increased for more aggressive panning
           const pixelDx = x - initialMousePosRef.current.x
           const pixelDy = y - initialMousePosRef.current.y
           
@@ -589,11 +590,11 @@ function Canvas3D({
       }
       
       // Linear zoom: move camera by constant world-space distance
-      // Positive deltaY = scroll down = move camera away (positive delta)
-      // Negative deltaY = scroll up = move camera closer (negative delta)
+      // Inverted: Positive deltaY = scroll down = zoom out (negative delta)
+      // Negative deltaY = scroll up = zoom in (positive delta)
       // Use constant speed in world units (not percentage-based)
       const linearZoomSpeed = 0.1 // World units per scroll unit - constant linear movement (reduced for smoother control)
-      const delta = e.deltaY * linearZoomSpeed
+      const delta = -e.deltaY * linearZoomSpeed // Inverted: scroll up = zoom in, scroll down = zoom out
       
       if (onViewportChange && viewport.camera3D) {
         const newCamera = zoomCameraDistance(viewport.camera3D, delta, zoomDirectionRef.current)
@@ -690,9 +691,10 @@ function Canvas3D({
         if (touchStateRef.current.initialDistance && touchStateRef.current.initialDistance > 0) {
           // Linear zoom: convert total pixel distance change to world-space movement
           // Always calculate relative to initial pinch distance for true linear zoom
+          // Inverted: pinch in (distance decreases) = zoom in, pinch out (distance increases) = zoom out
           const linearZoomSpeed = 0.1 // World units per pixel - constant linear movement (reduced for smoother control)
           const totalPixelDelta = touchStateRef.current.initialDistance - distance
-          const zoomDelta = totalPixelDelta * linearZoomSpeed
+          const zoomDelta = -totalPixelDelta * linearZoomSpeed // Inverted: pinch in = zoom in, pinch out = zoom out
           
           // Store zoom direction on first touch if not already stored
           if (!zoomDirectionRef.current && touchStateRef.current.initialCamera) {
