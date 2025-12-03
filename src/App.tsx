@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { flushSync } from 'react-dom'
-import Canvas from './components/Canvas'
+import CanvasRenderer from './components/CanvasRenderer'
 import Toolbar from './components/Toolbar'
 import FrameEditorPanel from './components/FrameEditorPanel'
 import LoadingOverlay from './components/LoadingOverlay'
@@ -646,7 +646,7 @@ function App() {
     <ErrorBoundary>
       <div className="h-full bg-bg-primary text-text-primary relative overflow-hidden">
         <LoadingOverlay />
-        <Canvas
+        <CanvasRenderer
         viewport={workspace.viewport}
         onViewportChange={workspace.setViewport}
         frames={workspace.frames}
