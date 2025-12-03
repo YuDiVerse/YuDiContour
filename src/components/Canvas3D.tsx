@@ -535,29 +535,10 @@ function Canvas3D({
       }
       
       // Store initial camera state and mouse position when starting rotation
-      // Calculate initial angle offset from screen position to prevent jumps
       if (!draggingFrameIdRef.current && viewport.camera3D && rotationCenterRef.current) {
-        // Calculate angle offset from screen position
-        // This accounts for the cursor not being at screen center
-        const [initialAngleX, initialAngleY] = screenOffsetToAngle(
-          x,
-          y,
-          canvasWidth,
-          canvasHeight,
-          viewport.camera3D
-        )
-        
-        // Store initial camera state and apply the angle offset
-        // This ensures the rotation starts from the correct angle
-        const baseCamera = viewport.camera3D
-        const adjustedCamera = rotateCameraAroundPoint(
-          baseCamera,
-          rotationCenterRef.current,
-          -initialAngleX,
-          -initialAngleY
-        )
-        
-        initialCameraStateRef.current = adjustedCamera
+        // Store the actual camera state (no pre-adjustment)
+        // We'll account for screen offset in the rotation calculation
+        initialCameraStateRef.current = { ...viewport.camera3D }
         initialMousePosRef.current = { x, y }
       }
       
@@ -588,17 +569,34 @@ function Canvas3D({
           // Drag down = rotate camera down (positive phi)
           
           // Calculate total rotation from initial mouse position
-          // Use initial camera state and initial mouse position as baseline
-          const totalDx = (x - initialMousePosRef.current.x) * 0.01
-          const totalDy = (y - initialMousePosRef.current.y) * 0.01
+          // Account for initial screen offset to prevent jumps
+          const [initialAngleX, initialAngleY] = screenOffsetToAngle(
+            initialMousePosRef.current.x,
+            initialMousePosRef.current.y,
+            canvasWidth,
+            canvasHeight,
+            initialCameraStateRef.current
+          )
+          
+          const [currentAngleX, currentAngleY] = screenOffsetToAngle(
+            x,
+            y,
+            canvasWidth,
+            canvasHeight,
+            initialCameraStateRef.current
+          )
+          
+          // Calculate rotation delta (difference between current and initial angles)
+          const deltaX = currentAngleX - initialAngleX
+          const deltaY = currentAngleY - initialAngleY
           
           // Negate horizontal rotation to fix reversed direction
           // Use initial camera state as baseline to prevent angle jumps
           const newCamera = rotateCameraAroundPoint(
             initialCameraStateRef.current,
             rotationCenterRef.current,
-            -totalDx,
-            -totalDy
+            -deltaX,
+            -deltaY
           )
           
           onViewportChange({
