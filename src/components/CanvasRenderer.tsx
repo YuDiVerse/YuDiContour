@@ -26,16 +26,22 @@ function CanvasRenderer(props: CanvasRendererProps) {
   // Determine if 3D mode should be enabled
   // Check URL parameter for temporary 3D mode access
   const is3DMode = useMemo(() => {
-    // Check URL parameter ?mode=3d
+    // Check URL parameter ?mode=3d (temporary access method)
     const urlParams = new URLSearchParams(window.location.search)
     const modeParam = urlParams.get('mode')
     
+    // If URL has ?mode=2d, force 2D mode
+    if (modeParam === '2d') {
+      return false
+    }
+    
+    // If URL has ?mode=3d, enable 3D mode
     if (modeParam === '3d') {
       console.log('[CanvasRenderer] 3D mode enabled via URL parameter')
       return true
     }
     
-    // Check viewport mode
+    // Otherwise, check viewport mode
     return props.viewport.mode === '3d'
   }, [props.viewport.mode])
 

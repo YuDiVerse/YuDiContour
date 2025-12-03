@@ -15,8 +15,9 @@ import { drawFrameAxes3D } from '../utils/axes3DFrame'
 import { drawFrame3D } from '../utils/frameDrawing3D'
 import { selectFrame3D } from '../utils/frameSelection3D'
 import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
-import { screenToWorld3D } from '../utils/coordinates3D'
-import { add3D } from '../utils/vector3D'
+import { rotateCameraAroundTarget, zoomCameraDistance } from '../utils/camera3D'
+import { createLine3D } from '../utils/rendering3D'
+import { frameToParent3D } from '../utils/frameTransforms'
 
 interface Canvas3DProps {
   viewport: ViewportState
@@ -59,10 +60,9 @@ function Canvas3D({
   const lastMousePosRef = useRef<{ x: number; y: number } | null>(null)
   const draggingFrameIdRef = useRef<string | null>(null)
   const isPanningRef = useRef<boolean>(false)
-  const panStartWorldRef = useRef<[number, number, number] | null>(null)
 
   // Use drawing hook for 3D mode
-  const { handleMouseDown: handleDrawingMouseDown, handleMouseMove: handleDrawingMouseMove, handleMouseUp: handleDrawingMouseUp } = useCanvasDrawing({
+  const { drawingRect, handleMouseDown: handleDrawingMouseDown, handleMouseMove: handleDrawingMouseMove, handleMouseUp: handleDrawingMouseUp } = useCanvasDrawing({
     isDrawing,
     viewport,
     frames,
@@ -70,6 +70,9 @@ function Canvas3D({
     height,
     onFrameCreated,
   })
+  
+  // Drawing rectangle visualization in 3D
+  const drawingRectRef = useRef<THREE.Group | null>(null)
 
   // Initialize Three.js scene, camera, and renderer
   useEffect(() => {
@@ -257,6 +260,97 @@ function Canvas3D({
     renderFrames(sceneRef.current, frames, selectedFrameId)
   }, [frames, selectedFrameId, renderFrames])
 
+  // Render drawing rectangle in 3D
+  useEffect(() => {
+    if (!sceneRef.current || !viewport.camera3D) return
+    
+    // Remove old drawing rectangle
+    if (drawingRectRef.current) {
+      sceneRef.current.remove(drawingRectRef.current)
+      drawingRectRef.current.traverse((child) => {
+        if (child instanceof THREE.Mesh || child instanceof THREE.Line) {
+          child.geometry.dispose()
+          if (child.material instanceof THREE.Material) {
+            child.material.dispose()
+          }
+        }
+      })
+      drawingRectRef.current = null
+    }
+    
+    // Draw new rectangle if drawing
+    if (isDrawing && drawingRect.start && drawingRect.end) {
+      const group = new THREE.Group()
+      
+      // Find parent frame if drawing inside one
+      const parentFrame = drawingRect.parentFrame
+      
+      // Convert rectangle corners to 3D world coordinates
+      let corners3D: [number, number, number][]
+      
+      if (parentFrame) {
+        // Drawing inside a frame - convert frame coordinates to world
+        // Create rectangle corners in frame coordinates
+        const [u1, v1] = drawingRect.start
+        const [u2, v2] = drawingRect.end
+        const minU = Math.min(u1, u2)
+        const maxU = Math.max(u1, u2)
+        const minV = Math.min(v1, v2)
+        const maxV = Math.max(v1, v2)
+        
+        corners3D = [
+          frameToParent3D([minU, maxV, 0], parentFrame),
+          frameToParent3D([maxU, maxV, 0], parentFrame),
+          frameToParent3D([maxU, minV, 0], parentFrame),
+          frameToParent3D([minU, minV, 0], parentFrame),
+        ]
+      } else {
+        // Drawing on background - convert 2D to 3D
+        const [x1, y1] = drawingRect.start
+        const [x2, y2] = drawingRect.end
+        const minX = Math.min(x1, x2)
+        const maxX = Math.max(x1, x2)
+        const minY = Math.min(y1, y2)
+        const maxY = Math.max(y1, y2)
+        
+        corners3D = [
+          [minX, maxY, 0],
+          [maxX, maxY, 0],
+          [maxX, minY, 0],
+          [minX, minY, 0],
+        ]
+      }
+      
+      // Draw rectangle edges
+      const edges = [
+        [0, 1], [1, 2], [2, 3], [3, 0] // Rectangle edges
+      ]
+      
+      for (const [startIdx, endIdx] of edges) {
+        const line = createLine3D([corners3D[startIdx], corners3D[endIdx]], 0x3b82f6, 2)
+        group.add(line)
+      }
+      
+      sceneRef.current.add(group)
+      drawingRectRef.current = group
+    }
+    
+    return () => {
+      if (drawingRectRef.current && sceneRef.current) {
+        sceneRef.current.remove(drawingRectRef.current)
+        drawingRectRef.current.traverse((child) => {
+          if (child instanceof THREE.Mesh || child instanceof THREE.Line) {
+            child.geometry.dispose()
+            if (child.material instanceof THREE.Material) {
+              child.material.dispose()
+            }
+          }
+        })
+        drawingRectRef.current = null
+      }
+    }
+  }, [isDrawing, drawingRect, viewport.camera3D, frames])
+
   // Handle resize
   useEffect(() => {
     if (!containerRef.current || !rendererRef.current || !cameraRef.current) return
@@ -352,18 +446,6 @@ function Canvas3D({
         }
       }
       
-      // Store world point for panning
-      if (!draggingFrameIdRef.current && viewport.camera3D) {
-        const worldPoint = screenToWorld3D(
-          [x, y],
-          viewport.camera3D,
-          canvasWidth,
-          canvasHeight,
-          0 // Project to z=0 plane for panning reference
-        )
-        panStartWorldRef.current = [worldPoint[0], worldPoint[1], 0]
-      }
-      
       isDraggingRef.current = true
       isPanningRef.current = true
       lastMousePosRef.current = { x, y }
@@ -382,43 +464,18 @@ function Canvas3D({
         return
       }
       
-      // Handle panning
+      // Handle camera rotation (panning = rotating camera around target)
       if (isPanningRef.current && isDraggingRef.current && lastMousePosRef.current && viewport.camera3D && onViewportChange) {
-        if (!draggingFrameIdRef.current && panStartWorldRef.current) {
-          // Panning background camera
-          // Get current world point under cursor (using current camera state)
-          const currentWorld = screenToWorld3D(
-            [x, y],
-            viewport.camera3D,
-            canvasWidth,
-            canvasHeight,
-            0
-          )
+        if (!draggingFrameIdRef.current) {
+          // Rotate camera around target
+          const dx = (x - lastMousePosRef.current.x) * 0.01 // Rotation speed
+          const dy = (y - lastMousePosRef.current.y) * 0.01
           
-          // Calculate pan delta (how much the world point moved)
-          // We want the startWorld point to follow the cursor
-          const deltaX = panStartWorldRef.current[0] - currentWorld[0]
-          const deltaY = panStartWorldRef.current[1] - currentWorld[1]
-          const deltaZ = panStartWorldRef.current[2] - currentWorld[2]
-          
-          // Move camera position and target together (panning)
-          // This makes the startWorld point appear at the cursor position
-          const newPosition = add3D(
-            viewport.camera3D.position,
-            [deltaX, deltaY, deltaZ]
-          )
-          const newTarget = add3D(
-            viewport.camera3D.target,
-            [deltaX, deltaY, deltaZ]
-          )
+          const newCamera = rotateCameraAroundTarget(viewport.camera3D, dx, -dy)
           
           onViewportChange({
             ...viewport,
-            camera3D: {
-              ...viewport.camera3D,
-              position: newPosition,
-              target: newTarget,
-            }
+            camera3D: newCamera
           })
         }
       }
@@ -445,7 +502,6 @@ function Canvas3D({
       isPanningRef.current = false
       lastMousePosRef.current = null
       draggingFrameIdRef.current = null
-      panStartWorldRef.current = null
     }
 
     const handleWheel = (e: WheelEvent) => {
@@ -453,15 +509,12 @@ function Canvas3D({
       
       e.preventDefault()
       
-      // Zoom camera by adjusting FOV
-      const zoomSpeed = 0.05
-      const delta = e.deltaY > 0 ? 1 + zoomSpeed : 1 - zoomSpeed
+      // Zoom by moving camera forward/backward (not changing FOV)
+      const zoomSpeed = e.deltaY * 0.1 // Positive deltaY = scroll down = move back
+      const delta = -zoomSpeed // Negative because we want scroll down to move camera away
       
       if (onViewportChange && viewport.camera3D) {
-        const newCamera = {
-          ...viewport.camera3D,
-          fov: Math.max(10, Math.min(120, viewport.camera3D.fov * delta))
-        }
+        const newCamera = zoomCameraDistance(viewport.camera3D, delta)
         onViewportChange({
           ...viewport,
           camera3D: newCamera
