@@ -537,21 +537,10 @@ function Canvas3D({
       
       // Store initial camera state and mouse position when starting rotation
       if (!draggingFrameIdRef.current && viewport.camera3D && rotationCenterRef.current) {
-        // Calculate initial angle offset to account for cursor position
-        // This prevents the camera from jumping when starting rotation
-        const initialAngleOffset = calculateInitialAngleOffset(
-          rotationCenterRef.current,
-          x,
-          y,
-          viewport.camera3D,
-          canvasWidth,
-          canvasHeight
-        )
-        
-        // Store initial camera state and angle offset
+        // Store the actual camera state (no adjustments)
         initialCameraStateRef.current = { ...viewport.camera3D }
         initialMousePosRef.current = { x, y }
-        initialAngleOffsetRef.current = initialAngleOffset
+        initialAngleOffsetRef.current = null
       }
       
       isDraggingRef.current = true
@@ -586,13 +575,12 @@ function Canvas3D({
           const dy = (y - initialMousePosRef.current.y) * 0.01
           
           // Negate horizontal rotation to fix reversed direction
-          // Use initial camera state and angle offset as baseline to prevent angle jumps
+          // Use initial camera state as baseline
           const newCamera = rotateCameraAroundPoint(
             initialCameraStateRef.current,
             rotationCenterRef.current,
             -dx,
-            -dy,
-            initialAngleOffsetRef.current || undefined
+            -dy
           )
           
           onViewportChange({
