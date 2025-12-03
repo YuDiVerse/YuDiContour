@@ -535,8 +535,15 @@ function Canvas3D({
       }
       
       // Store initial camera state and mouse position when starting rotation
-      if (!draggingFrameIdRef.current && viewport.camera3D) {
-        initialCameraStateRef.current = { ...viewport.camera3D }
+      // Adjust initial camera state so target is at rotation center to prevent angle jumps
+      if (!draggingFrameIdRef.current && viewport.camera3D && rotationCenterRef.current) {
+        // Create adjusted camera state with target at rotation center
+        // This ensures the initial angle calculation matches what the user sees
+        const adjustedCamera: CameraState = {
+          ...viewport.camera3D,
+          target: rotationCenterRef.current,
+        }
+        initialCameraStateRef.current = adjustedCamera
         initialMousePosRef.current = { x, y }
       }
       
