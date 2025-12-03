@@ -26,8 +26,12 @@ A modern, interactive web application for visualizing linear algebra and calculu
 - When a frame is selected, its corresponding Python code appears in the code panel
 
 ### Coordinate Modes
-- **2D Mode**: Primary focus for initial development (x, y coordinates)
-- **3D Mode**: Future extension (x, y, z coordinates) - architecture should support this but implementation deferred
+- **2D Mode**: Fully implemented (x, y coordinates) - 2D is a special case of 3D where z=0
+- **3D Mode**: Planned implementation (x, y, z coordinates) - See Phases 16-21 for 3D support
+  - 3D mode extends all 2D functionality to three dimensions
+  - 2D frames work in 3D mode (projected to z=0 plane)
+  - 3D frames support three base vectors (i, j, k)
+  - 3D visualizations: vectors, surfaces, parametric curves, implicit surfaces
 
 ### Predefined Python Functions
 - **`draw(vector, color?)`**: Draw a vector in the frame

@@ -85,13 +85,43 @@ This directory contains the complete development instructions for the YuDiMath p
 **File**: [phase-15-latex-and-matrix-visualization.md](phase-15-latex-and-matrix-visualization.md)  
 **Steps**: 8 steps (15.1 - 15.8)
 
+### ⏳ Phase 16: 3D Type System and Core Infrastructure
+**Status**: ⏳ **NOT STARTED** - Foundation for 3D support  
+**File**: [phase-16-3d-type-system.md](phase-16-3d-type-system.md)  
+**Steps**: 6 steps (16.1 - 16.6)
+
+### ⏳ Phase 17: 3D Rendering Infrastructure
+**Status**: ⏳ **NOT STARTED** - WebGL/Three.js integration  
+**File**: [phase-17-3d-rendering-infrastructure.md](phase-17-3d-rendering-infrastructure.md)  
+**Steps**: 5 steps (17.1 - 17.5)
+
+### ⏳ Phase 18: 3D Frame System and Coordinate Transformations
+**Status**: ⏳ **NOT STARTED** - Extend frames to support 3D  
+**File**: [phase-18-3d-frame-system.md](phase-18-3d-frame-system.md)  
+**Steps**: 7 steps (18.1 - 18.7)
+
+### ⏳ Phase 19: 3D Camera Controls and Viewport
+**Status**: ⏳ **NOT STARTED** - 3D navigation and camera  
+**File**: [phase-19-3d-camera-controls.md](phase-19-3d-camera-controls.md)  
+**Steps**: 6 steps (19.1 - 19.6)
+
+### ⏳ Phase 20: 3D Visualization Functions
+**Status**: ⏳ **NOT STARTED** - 3D vectors, surfaces, and curves  
+**File**: [phase-20-3d-visualization-functions.md](phase-20-3d-visualization-functions.md)  
+**Steps**: 8 steps (20.1 - 20.8)
+
+### ⏳ Phase 21: 2D/3D Mode Switching and UI Integration
+**Status**: ⏳ **NOT STARTED** - Mode toggle and UI polish  
+**File**: [phase-21-2d-3d-mode-switching.md](phase-21-2d-3d-mode-switching.md)  
+**Steps**: 5 steps (21.1 - 21.5)
+
 ## Summary
 
-- **Total Phases**: 15
+- **Total Phases**: 21
 - **Completed Phases**: 10 ✅
 - **Partial Phases**: 4 ⚠️
 - **Deferred Phases**: 1 ⏸️
-- **Not Started Phases**: 0 ⏳
+- **Not Started Phases**: 6 ⏳
 
 ## How to Use This Documentation
 
@@ -123,7 +153,13 @@ docs/instructions/
 ├── phase-12-determinant-visualization.md # Phase 12 instructions
 ├── phase-13-extended-code-editor-mode.md # Phase 13 instructions
 ├── phase-14-documentation-finalization.md # Phase 14 instructions
-└── phase-15-latex-and-matrix-visualization.md # Phase 15 instructions
+├── phase-15-latex-and-matrix-visualization.md # Phase 15 instructions
+├── phase-16-3d-type-system.md # Phase 16 instructions - 3D type system
+├── phase-17-3d-rendering-infrastructure.md # Phase 17 instructions - 3D rendering
+├── phase-18-3d-frame-system.md # Phase 18 instructions - 3D frames
+├── phase-19-3d-camera-controls.md # Phase 19 instructions - 3D camera
+├── phase-20-3d-visualization-functions.md # Phase 20 instructions - 3D functions
+└── phase-21-2d-3d-mode-switching.md # Phase 21 instructions - Mode switching
 ```
 
 Each phase file is self-sufficient and includes:
