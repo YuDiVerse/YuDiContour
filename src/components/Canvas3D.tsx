@@ -684,8 +684,8 @@ function Canvas3D({
         const dy = touch2.clientY - touch1.clientY
         const distance = Math.sqrt(dx * dx + dy * dy)
         
-        // Start with the initial camera state (from touch start)
-        let currentCamera = touchStateRef.current.initialCamera || viewport.camera3D
+        // Start with the current viewport camera state (not initial) to account for any rotation
+        let currentCamera = viewport.camera3D
         
         // Handle zoom first (pinch) - linear zoom based on total pixel distance change from initial
         if (touchStateRef.current.initialDistance && touchStateRef.current.initialDistance > 0) {
@@ -696,8 +696,9 @@ function Canvas3D({
           const totalPixelDelta = touchStateRef.current.initialDistance - distance
           const zoomDelta = -totalPixelDelta * linearZoomSpeed // Inverted: pinch in = zoom in, pinch out = zoom out
           
-          // Calculate zoom direction from current camera state (not initial) to ensure correct direction
+          // Calculate zoom direction from CURRENT camera state to ensure correct direction
           // This fixes the issue where direction vector becomes incorrect after rotation
+          // Use current viewport camera state, not initial, so direction is always correct
           const currentForward = subtract3D(currentCamera.target, currentCamera.position)
           const currentForwardDist = magnitude3D(currentForward)
           let zoomDir: Point3D
@@ -725,7 +726,7 @@ function Canvas3D({
           const panX = -pixelDx * panSensitivity
           const panY = pixelDy * panSensitivity
           
-          // Apply panning to the zoomed camera
+          // Apply panning to the zoomed camera (or current camera if no zoom)
           currentCamera = panCamera(
             currentCamera,
             panX,
