@@ -15,7 +15,7 @@ export function rotateCameraAroundPoint(
   deltaX: number,
   deltaY: number
 ): CameraState {
-  const { position } = camera
+  const { position, target } = camera
   
   // Calculate vector from rotation center to camera position
   const offset = subtract3D(position, rotationCenter)
@@ -52,12 +52,15 @@ export function rotateCameraAroundPoint(
   const newPosition = add3D(rotationCenter, newOffset)
   
   // Calculate new target to keep rotation center in view
-  // Target should be in the direction from camera to rotation center
+  // Use the same distance from camera to target as before, but in the direction of rotation center
   const cameraToCenter = subtract3D(rotationCenter, newPosition)
   const centerDistance = magnitude3D(cameraToCenter)
   
-  // Set target at a reasonable distance from camera along the view direction
-  const targetDistance = Math.max(0.1, Math.min(centerDistance, 100))
+  // Preserve the original distance from camera to target to prevent jumps
+  const originalTargetDistance = magnitude3D(subtract3D(target, position))
+  const targetDistance = originalTargetDistance > 0.001 ? originalTargetDistance : centerDistance
+  
+  // Set target in the direction of rotation center, at the preserved distance
   const normalized = normalize3D(cameraToCenter)
   const newTarget = add3D(newPosition, scale3D(normalized, targetDistance))
   

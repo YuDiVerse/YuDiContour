@@ -449,7 +449,8 @@ function Canvas3D({
       }
       
       // Calculate rotation center: 3D point under cursor
-      // Use the distance from camera to target as reference depth to prevent jumping
+      // Use a simpler approach: intersect ray with plane at target distance
+      // This keeps the rotation center at a consistent depth
       if (!draggingFrameIdRef.current && viewport.camera3D) {
         const ray = createRayFromScreen(
           [x, y, 0],
@@ -458,91 +459,74 @@ function Canvas3D({
           canvasHeight
         )
         
-        // Calculate distance from camera to target (reference depth)
         const target = viewport.camera3D.target
         const cameraPos = viewport.camera3D.position
+        
+        // Calculate distance from camera to target
         const targetDistance = Math.sqrt(
           (target[0] - cameraPos[0]) ** 2 +
           (target[1] - cameraPos[1]) ** 2 +
           (target[2] - cameraPos[2]) ** 2
         )
         
-        // Use target distance as the depth for rotation center
-        // This prevents jumping by keeping the rotation center at the same depth as current view
         if (targetDistance > 0.001) {
-          // Calculate point along ray at target distance
-          const rayDir = ray.direction
-          const rayLength = Math.sqrt(
-            rayDir[0] ** 2 + rayDir[1] ** 2 + rayDir[2] ** 2
+          // Intersect ray with plane at target distance along camera direction
+          const cameraDir = [
+            target[0] - cameraPos[0],
+            target[1] - cameraPos[1],
+            target[2] - cameraPos[2]
+          ]
+          const dirLength = Math.sqrt(
+            cameraDir[0] ** 2 + cameraDir[1] ** 2 + cameraDir[2] ** 2
           )
           
-          if (rayLength > 0.001) {
-            // Normalize ray direction
-            const normalizedRay = [
-              rayDir[0] / rayLength,
-              rayDir[1] / rayLength,
-              rayDir[2] / rayLength
+          if (dirLength > 0.001) {
+            const normalizedDir = [
+              cameraDir[0] / dirLength,
+              cameraDir[1] / dirLength,
+              cameraDir[2] / dirLength
             ]
             
-            // Find intersection with plane at target distance
-            // Plane is perpendicular to camera direction, at target distance from camera
-            const cameraDir = [
-              target[0] - cameraPos[0],
-              target[1] - cameraPos[1],
-              target[2] - cameraPos[2]
+            // Plane: point on plane is at target distance along camera direction
+            // Normal is camera direction
+            const planePoint: [number, number, number] = [
+              cameraPos[0] + normalizedDir[0] * targetDistance,
+              cameraPos[1] + normalizedDir[1] * targetDistance,
+              cameraPos[2] + normalizedDir[2] * targetDistance
             ]
-            const dirLength = Math.sqrt(
-              cameraDir[0] ** 2 + cameraDir[1] ** 2 + cameraDir[2] ** 2
-            )
             
-            if (dirLength > 0.001) {
-              const normalizedDir = [
-                cameraDir[0] / dirLength,
-                cameraDir[1] / dirLength,
-                cameraDir[2] / dirLength
-              ]
+            // Ray-plane intersection: (point - planePoint) . normal = 0
+            // Ray: origin + t * direction
+            const rayDir = ray.direction
+            const denom = rayDir[0] * normalizedDir[0] +
+                         rayDir[1] * normalizedDir[1] +
+                         rayDir[2] * normalizedDir[2]
+            
+            if (Math.abs(denom) > 0.001) {
+              const t = (
+                (planePoint[0] - ray.origin[0]) * normalizedDir[0] +
+                (planePoint[1] - ray.origin[1]) * normalizedDir[1] +
+                (planePoint[2] - ray.origin[2]) * normalizedDir[2]
+              ) / denom
               
-              // Plane normal is camera direction, plane is at target distance
-              const planePoint: [number, number, number] = [
-                cameraPos[0] + normalizedDir[0] * targetDistance,
-                cameraPos[1] + normalizedDir[1] * targetDistance,
-                cameraPos[2] + normalizedDir[2] * targetDistance
-              ]
-              
-              // Intersect ray with plane
-              const denom = normalizedRay[0] * normalizedDir[0] +
-                           normalizedRay[1] * normalizedDir[1] +
-                           normalizedRay[2] * normalizedDir[2]
-              
-              if (Math.abs(denom) > 0.001) {
-                const t = (
-                  (planePoint[0] - ray.origin[0]) * normalizedDir[0] +
-                  (planePoint[1] - ray.origin[1]) * normalizedDir[1] +
-                  (planePoint[2] - ray.origin[2]) * normalizedDir[2]
-                ) / denom
-                
-                if (t > 0) {
-                  rotationCenterRef.current = [
-                    ray.origin[0] + t * normalizedRay[0],
-                    ray.origin[1] + t * normalizedRay[1],
-                    ray.origin[2] + t * normalizedRay[2]
-                  ]
-                } else {
-                  // Ray is behind camera, use target as fallback
-                  rotationCenterRef.current = target
-                }
+              if (t > 0) {
+                rotationCenterRef.current = [
+                  ray.origin[0] + t * rayDir[0],
+                  ray.origin[1] + t * rayDir[1],
+                  ray.origin[2] + t * rayDir[2]
+                ]
               } else {
-                // Ray is parallel to plane, use target as fallback
+                // Ray is behind camera, use target as fallback
                 rotationCenterRef.current = target
               }
             } else {
+              // Ray is parallel to plane, use target as fallback
               rotationCenterRef.current = target
             }
           } else {
             rotationCenterRef.current = target
           }
         } else {
-          // Invalid target distance, use target as fallback
           rotationCenterRef.current = target
         }
       }
