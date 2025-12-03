@@ -669,19 +669,19 @@ function Canvas3D({
         const dy = touch2.clientY - touch1.clientY
         const distance = Math.sqrt(dx * dx + dy * dy)
         
-        // Start with the initial camera state
+        // Start with the initial camera state (from touch start)
         let currentCamera = touchStateRef.current.initialCamera || viewport.camera3D
         
-        // Handle zoom first (pinch) - linear zoom based on pixel distance change
+        // Handle zoom first (pinch) - linear zoom based on total pixel distance change from initial
         if (touchStateRef.current.initialDistance && touchStateRef.current.initialDistance > 0) {
-          // Linear zoom: convert pixel distance change to world-space movement
-          // Use constant speed - each pixel of pinch = constant world units
+          // Linear zoom: convert total pixel distance change to world-space movement
+          // Always calculate relative to initial pinch distance for true linear zoom
           const linearZoomSpeed = 0.5 // World units per pixel - constant linear movement
-          const pixelDelta = touchStateRef.current.initialDistance - distance
-          const zoomDelta = pixelDelta * linearZoomSpeed
-          currentCamera = zoomCameraDistance(currentCamera, zoomDelta)
-          // Update initial distance for next frame
-          touchStateRef.current.initialDistance = distance
+          const totalPixelDelta = touchStateRef.current.initialDistance - distance
+          const zoomDelta = totalPixelDelta * linearZoomSpeed
+          
+          // Apply zoom to initial camera state (not current state) for linear behavior
+          currentCamera = zoomCameraDistance(touchStateRef.current.initialCamera!, zoomDelta)
         }
         
         // Handle panning (two finger drag) - apply pan relative to initial midpoint
