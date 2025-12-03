@@ -20,6 +20,7 @@ const DEFAULT_WORKSPACE: WorkspaceState = {
   viewport: DEFAULT_VIEWPORT,
   frames: [],
   selectedFrameId: null,
+  defaultMode: '2d', // Default to 2D mode for backward compatibility
 }
 
 /**
@@ -52,17 +53,20 @@ export function useWorkspace(options: { persist?: boolean } = {}) {
             Array.isArray(parsed.frames) &&
             (parsed.selectedFrameId === null || typeof parsed.selectedFrameId === 'string')
           ) {
-            // Migration: ensure all frames have required arrays
+            // Migration: ensure all frames have required arrays and 3D support
             const migratedFrames = parsed.frames.map((frame: CoordinateFrame) => ({
               ...frame,
               parametricPlots: frame.parametricPlots || [],
               implicitPlots: frame.implicitPlots || [],
               determinantFills: frame.determinantFills || [],
               formulas: frame.formulas || [],
+              mode: frame.mode || '2d', // Ensure mode is set (default to 2d for old workspaces)
+              // baseK and origin3D will be added when needed in 3D mode
             }))
             return {
               ...parsed,
               frames: migratedFrames,
+              defaultMode: parsed.defaultMode || '2d', // Ensure defaultMode is set
             }
           }
         }

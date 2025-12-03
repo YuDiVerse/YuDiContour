@@ -4,6 +4,31 @@
 export type CoordinateMode = '2d' | '3d'
 
 /**
+ * Type guard to check if mode is 3D
+ */
+export function is3DMode(mode: CoordinateMode): mode is '3d' {
+  return mode === '3d'
+}
+
+/**
+ * Camera state for 3D mode
+ */
+export interface CameraState {
+  /** Camera position in 3D world coordinates */
+  position: Point3D
+  /** Target point the camera is looking at */
+  target: Point3D
+  /** Up vector for camera orientation (default: [0, 1, 0]) */
+  up: Point3D
+  /** Field of view in degrees (for perspective camera) */
+  fov: number
+  /** Near clipping plane distance */
+  near: number
+  /** Far clipping plane distance */
+  far: number
+}
+
+/**
  * Viewport state - represents the current view of the infinite coordinate system
  */
 export interface ViewportState {
@@ -15,6 +40,10 @@ export interface ViewportState {
   zoom: number
   /** Grid step size for the background coordinate system */
   gridStep: number
+  /** Current coordinate mode (2D or 3D) */
+  mode?: CoordinateMode
+  /** 3D camera state (only used in 3D mode) */
+  camera3D?: CameraState
 }
 
 /**
@@ -23,9 +52,15 @@ export interface ViewportState {
 export type Point2D = [number, number]
 
 /**
- * 3D Point/Vector components (for future 3D support)
+ * 3D Point/Vector components
  */
 export type Point3D = [number, number, number]
+
+/**
+ * Vector that can be 2D or 3D (type aliases for convenience)
+ */
+export type Vector2D = Point2D
+export type Vector3D = Point3D
 
 /**
  * Point that can be 2D or 3D depending on mode
@@ -33,15 +68,32 @@ export type Point3D = [number, number, number]
 export type Point = Point2D | Point3D
 
 /**
+ * Type guard to check if point is 3D
+ */
+export function isPoint3D(point: Point): point is Point3D {
+  return Array.isArray(point) && point.length === 3
+}
+
+/**
+ * Type guard to check if vector has 3D points
+ */
+export function isVector3D(vector: Vector): boolean {
+  return isPoint3D(vector.start) || isPoint3D(vector.end)
+}
+
+/**
  * Vector definition - represents a vector in a coordinate frame
+ * Supports both 2D and 3D vectors based on frame mode
+ * For 2D mode: start and end are Point2D
+ * For 3D mode: start and end are Point3D
  */
 export interface Vector {
   /** Unique identifier for the vector */
   id: string
-  /** Start point of the vector (in frame coordinates) */
-  start: Point2D
-  /** End point of the vector (in frame coordinates) */
-  end: Point2D
+  /** Start point of the vector (in frame coordinates) - 2D or 3D depending on frame mode */
+  start: Point2D | Point3D
+  /** End point of the vector (in frame coordinates) - 2D or 3D depending on frame mode */
+  end: Point2D | Point3D
   /** Color of the vector (hex format, e.g., '#00ff00') */
   color: string
   /** Optional label for the vector */
@@ -183,21 +235,26 @@ export interface FormulaLabel {
  * Each frame is a rectangular region snapped to the background coordinate system
  * but has its own independent coordinate grid based on base vectors
  * Supports nested frames (Russian doll pattern)
+ * Supports both 2D and 3D coordinate systems
  */
 export interface CoordinateFrame {
   /** Unique identifier for the frame */
   id: string
   /** Origin position in parent coordinate system (background or parent frame, snapped to grid) */
   origin: Point2D
+  /** Origin position in 3D (optional, defaults to [origin[0], origin[1], 0] in 2D mode) */
+  origin3D?: Point3D
   /** Base i vector (default: [1, 0] - normalized) */
   baseI: Point2D
   /** Base j vector (default: [0, 1] - normalized) */
   baseJ: Point2D
+  /** Base k vector for 3D mode (optional, defaults to [0, 0, 1] in 2D mode) */
+  baseK?: Point3D
   /** Bounds of the frame viewport (in parent coordinate system) */
   bounds: FrameBounds
   /** Frame's own viewport state (independent panning and zooming) */
   viewport: ViewportState
-  /** Coordinate mode (2D or 3D) */
+  /** Coordinate mode (2D or 3D) - can override workspace default mode */
   mode: CoordinateMode
   /** Vectors defined in this frame (via draw() calls) */
   vectors: Vector[]
@@ -231,6 +288,8 @@ export interface WorkspaceState {
   frames: CoordinateFrame[]
   /** ID of currently selected frame (null if none selected) */
   selectedFrameId: string | null
+  /** Default coordinate mode for new frames (2D or 3D) */
+  defaultMode?: CoordinateMode
 }
 
 /**

@@ -68,6 +68,11 @@ export function validateWorkspaceState(obj: any): obj is WorkspaceState {
     return false
   }
 
+  // Validate defaultMode (optional, must be '2d' or '3d' if present)
+  if (obj.defaultMode !== undefined && obj.defaultMode !== '2d' && obj.defaultMode !== '3d') {
+    return false
+  }
+
   return true
 }
 
@@ -136,6 +141,21 @@ function validateFrame(obj: any): obj is CoordinateFrame {
   // Optional parameters field
   if (obj.parameters !== undefined && (typeof obj.parameters !== 'object' || obj.parameters === null)) {
     return false
+  }
+
+  // Optional 3D fields
+  if (obj.origin3D !== undefined) {
+    if (!Array.isArray(obj.origin3D) || obj.origin3D.length !== 3 ||
+        typeof obj.origin3D[0] !== 'number' || typeof obj.origin3D[1] !== 'number' || typeof obj.origin3D[2] !== 'number') {
+      return false
+    }
+  }
+
+  if (obj.baseK !== undefined) {
+    if (!Array.isArray(obj.baseK) || obj.baseK.length !== 3 ||
+        typeof obj.baseK[0] !== 'number' || typeof obj.baseK[1] !== 'number' || typeof obj.baseK[2] !== 'number') {
+      return false
+    }
   }
 
   return true

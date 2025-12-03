@@ -1,4 +1,5 @@
 import type { CoordinateFrame, ViewportState, Point2D, Vector } from '../types'
+import { isPoint3D } from '../types'
 import { drawArrow } from '../utils/arrows'
 import {
   frameToScreen,
@@ -8,6 +9,7 @@ import {
 /**
  * Draw vectors defined in a frame
  * Vectors are drawn in frame coordinates and transformed to screen coordinates
+ * Supports both 2D and 3D vectors (3D vectors are projected to 2D for now)
  */
 export function drawFrameVectors(
   ctx: CanvasRenderingContext2D,
@@ -28,12 +30,16 @@ export function drawFrameVectors(
 
   // Draw each vector as an arrow
   frame.vectors.forEach((vector: Vector) => {
-    const startScreen = transformToScreen(vector.start)
-    const endScreen = transformToScreen(vector.end)
+    // Convert 3D vectors to 2D for rendering (project to z=0 plane)
+    const start2D: Point2D = isPoint3D(vector.start) ? [vector.start[0], vector.start[1]] : vector.start
+    const end2D: Point2D = isPoint3D(vector.end) ? [vector.end[0], vector.end[1]] : vector.end
+    
+    const startScreen = transformToScreen(start2D)
+    const endScreen = transformToScreen(end2D)
     
     // Calculate vector magnitude for arrow size scaling (optional)
-    const dx = vector.end[0] - vector.start[0]
-    const dy = vector.end[1] - vector.start[1]
+    const dx = end2D[0] - start2D[0]
+    const dy = end2D[1] - start2D[1]
     const magnitude = Math.sqrt(dx * dx + dy * dy)
     
     // Scale arrowhead size based on vector magnitude (min 6px, max 12px)
