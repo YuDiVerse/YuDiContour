@@ -17,6 +17,7 @@ import { selectFrame3D } from '../utils/frameSelection3D'
 import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
 import { rotateCameraAroundPoint, zoomCameraDistance, panCamera } from '../utils/camera3D'
 import type { CameraState } from '../types'
+import { subtract3D, normalize3D, magnitude3D } from '../utils/vector3D'
 import { createLine3D } from '../utils/rendering3D'
 import { frameToParent3D } from '../utils/frameTransforms'
 
@@ -64,6 +65,7 @@ function Canvas3D({
   const isRotatingRef = useRef<boolean>(false)
   const isPanningRef = useRef<boolean>(false)
   const initialCameraStateRef = useRef<CameraState | null>(null)
+  const zoomDirectionRef = useRef<[number, number, number] | null>(null)
   const touchStateRef = useRef<{
     touches: TouchList | null
     initialDistance: number | null
@@ -567,12 +569,24 @@ function Canvas3D({
       initialMousePosRef.current = null
       draggingFrameIdRef.current = null
       initialCameraStateRef.current = null
+      zoomDirectionRef.current = null // Reset zoom direction when interaction ends
     }
 
     const handleWheel = (e: WheelEvent) => {
       if (!viewport.camera3D) return
       
       e.preventDefault()
+      
+      // Store zoom direction on first wheel event if not already stored
+      if (!zoomDirectionRef.current) {
+        const forward = subtract3D(viewport.camera3D.target, viewport.camera3D.position)
+        const forwardDist = magnitude3D(forward)
+        if (forwardDist > 0.001) {
+          zoomDirectionRef.current = normalize3D(forward) as [number, number, number]
+        } else {
+          zoomDirectionRef.current = [0, 0, 1]
+        }
+      }
       
       // Linear zoom: move camera by constant world-space distance
       // Positive deltaY = scroll down = move camera away (positive delta)
@@ -582,7 +596,7 @@ function Canvas3D({
       const delta = e.deltaY * linearZoomSpeed
       
       if (onViewportChange && viewport.camera3D) {
-        const newCamera = zoomCameraDistance(viewport.camera3D, delta)
+        const newCamera = zoomCameraDistance(viewport.camera3D, delta, zoomDirectionRef.current)
         onViewportChange({
           ...viewport,
           camera3D: newCamera
@@ -680,8 +694,19 @@ function Canvas3D({
           const totalPixelDelta = touchStateRef.current.initialDistance - distance
           const zoomDelta = totalPixelDelta * linearZoomSpeed
           
+          // Store zoom direction on first touch if not already stored
+          if (!zoomDirectionRef.current && touchStateRef.current.initialCamera) {
+            const forward = subtract3D(touchStateRef.current.initialCamera.target, touchStateRef.current.initialCamera.position)
+            const forwardDist = magnitude3D(forward)
+            if (forwardDist > 0.001) {
+              zoomDirectionRef.current = normalize3D(forward) as [number, number, number]
+            } else {
+              zoomDirectionRef.current = [0, 0, 1]
+            }
+          }
+          
           // Apply zoom to initial camera state (not current state) for linear behavior
-          currentCamera = zoomCameraDistance(touchStateRef.current.initialCamera!, zoomDelta)
+          currentCamera = zoomCameraDistance(touchStateRef.current.initialCamera!, zoomDelta, zoomDirectionRef.current || undefined)
         }
         
         // Handle panning (two finger drag) - apply pan relative to initial midpoint

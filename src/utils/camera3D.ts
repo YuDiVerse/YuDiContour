@@ -179,33 +179,29 @@ export function rotateCameraAroundTarget(
  * Move camera forward/backward (zoom by distance, not FOV)
  * @param camera Current camera state
  * @param delta Distance change (positive = move forward, negative = move back)
+ * @param fixedDirection Optional fixed direction vector to use (prevents flipping when passing through target)
  * @returns New camera state
  */
 export function zoomCameraDistance(
   camera: CameraState,
-  delta: number
+  delta: number,
+  fixedDirection?: Point3D
 ): CameraState {
   const { position, target } = camera
   
-  // Calculate camera's forward direction (from position to target)
-  // This is the direction the camera is looking
-  const forward = subtract3D(target, position)
-  const forwardDistance = magnitude3D(forward)
-  
-  // Get normalized forward direction
-  // If distance is very small, use the camera's up vector cross product or default
+  // Use fixed direction if provided, otherwise calculate from current camera state
   let forwardDir: Point3D
-  if (forwardDistance > 0.001) {
-    forwardDir = normalize3D(forward)
+  if (fixedDirection) {
+    forwardDir = fixedDirection
   } else {
-    // When camera is at target, use a default forward direction
-    // Try to use camera's up vector to determine direction, or use [0, 0, 1]
-    const up = camera.up
-    if (magnitude3D(up) > 0.001) {
-      // Use up vector as reference, forward would be perpendicular
-      // For simplicity, use [0, 0, 1] as default
-      forwardDir = [0, 0, 1]
+    // Calculate camera's forward direction (from position to target)
+    const forward = subtract3D(target, position)
+    const forwardDistance = magnitude3D(forward)
+    
+    if (forwardDistance > 0.001) {
+      forwardDir = normalize3D(forward)
     } else {
+      // When camera is at target, use a default forward direction
       forwardDir = [0, 0, 1]
     }
   }
@@ -213,7 +209,6 @@ export function zoomCameraDistance(
   // Move camera along forward direction
   // Positive delta = move away from target (move in forward direction)
   // Negative delta = move toward target (move opposite to forward direction)
-  // This ensures consistent direction regardless of which side of target we're on
   const movement = scale3D(forwardDir, delta)
   const newPosition = add3D(position, movement)
   
