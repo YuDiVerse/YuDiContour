@@ -13,39 +13,47 @@ export function rotateCameraAroundTarget(
   deltaX: number,
   deltaY: number
 ): CameraState {
-  const { position, target } = camera
+  const { position, target, up } = camera
   
-  // Calculate camera direction and distance
-  const direction = subtract3D(target, position)
-  const distance = magnitude3D(direction)
+  // Calculate vector from target to position (camera offset)
+  const offset = subtract3D(position, target)
+  const distance = magnitude3D(offset)
   
-  // Horizontal rotation: rotate around up vector
-  // Vertical rotation: rotate around right vector
-  // For simplicity, we'll use a spherical coordinate approach
+  if (distance < 0.001) {
+    // Too close to target, don't rotate
+    return camera
+  }
+  
+  // Normalize offset
+  const normalizedOffset = normalize3D(offset)
   
   // Convert to spherical coordinates
-  const dx = direction[0]
-  const dy = direction[1]
-  const dz = direction[2]
+  // theta: horizontal angle (azimuth) around Y axis
+  // phi: vertical angle (elevation) from horizontal plane
+  const dx = offset[0]
+  const dy = offset[1]
+  const dz = offset[2]
   
-  // Calculate angles
-  const theta = Math.atan2(dx, dz) // Horizontal angle
-  const phi = Math.asin(dy / distance) // Vertical angle
+  // Calculate current angles
+  const theta = Math.atan2(dx, dz) // Horizontal angle (azimuth)
+  const rho = Math.sqrt(dx * dx + dz * dz) // Horizontal distance
+  const phi = Math.atan2(dy, rho) // Vertical angle (elevation)
   
   // Apply rotations
   const newTheta = theta + deltaX
   const newPhi = Math.max(-Math.PI / 2 + 0.1, Math.min(Math.PI / 2 - 0.1, phi + deltaY))
   
-  // Convert back to cartesian
-  const newDx = distance * Math.sin(newPhi) * Math.sin(newTheta)
-  const newDy = distance * Math.cos(newPhi)
-  const newDz = distance * Math.sin(newPhi) * Math.cos(newTheta)
+  // Convert back to cartesian coordinates
+  const newRho = distance * Math.cos(newPhi)
+  const newDx = newRho * Math.sin(newTheta)
+  const newDy = distance * Math.sin(newPhi)
+  const newDz = newRho * Math.cos(newTheta)
   
-  const newDirection: Point3D = [newDx, newDy, newDz]
-  const newPosition = subtract3D(target, newDirection)
+  const newOffset: Point3D = [newDx, newDy, newDz]
+  const newPosition = add3D(target, newOffset)
   
-  // Calculate new up vector (try to keep it as vertical as possible)
-  const newUp: Point3D = [0, 1, 0] // Keep up vector vertical for now
+  // Keep up vector vertical for now (can be improved later)
+  const newUp: Point3D = [0, 1, 0]
   
   return {
     ...camera,

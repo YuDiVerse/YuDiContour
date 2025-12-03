@@ -510,8 +510,10 @@ function Canvas3D({
       e.preventDefault()
       
       // Zoom by moving camera forward/backward (not changing FOV)
-      const zoomSpeed = e.deltaY * 0.1 // Positive deltaY = scroll down = move back
-      const delta = -zoomSpeed // Negative because we want scroll down to move camera away
+      // Positive deltaY = scroll down = move camera away (positive delta)
+      // Negative deltaY = scroll up = move camera closer (negative delta)
+      const zoomSpeed = 0.1
+      const delta = e.deltaY * zoomSpeed // Scroll down = positive = move away
       
       if (onViewportChange && viewport.camera3D) {
         const newCamera = zoomCameraDistance(viewport.camera3D, delta)
