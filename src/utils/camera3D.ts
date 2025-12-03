@@ -17,24 +17,24 @@ export function screenOffsetToAngle(
   canvasHeight: number,
   camera: CameraState
 ): [number, number] {
-  // Calculate offset from screen center
-  const centerX = canvasWidth / 2
-  const centerY = canvasHeight / 2
-  const offsetX = screenX - centerX
-  const offsetY = screenY - centerY
+  // Convert screen coordinates to normalized device coordinates (-1 to 1)
+  // This matches how createRayFromScreen does it
+  const normalizedX = (screenX / canvasWidth) * 2 - 1
+  const normalizedY = -((screenY / canvasHeight) * 2 - 1) // Negative because screen Y increases downward
   
-  // Convert screen offset to angle offset
-  // Use FOV to calculate the angle per pixel
+  // Calculate FOV and aspect ratio
   const fovRad = (camera.fov * Math.PI) / 180
   const aspect = canvasWidth / canvasHeight
+  const near = camera.near
   
-  // Calculate angle per pixel
-  const verticalAnglePerPixel = fovRad / canvasHeight
-  const horizontalAnglePerPixel = (fovRad * aspect) / canvasWidth
+  // Calculate dimensions of near plane (matching createRayFromScreen)
+  const nearHeight = 2 * Math.tan(fovRad / 2) * near
+  const nearWidth = nearHeight * aspect
   
-  // Calculate angle offsets
-  const deltaX = offsetX * horizontalAnglePerPixel
-  const deltaY = -offsetY * verticalAnglePerPixel // Negative because screen Y increases downward
+  // Calculate angle offsets using atan (perspective projection)
+  // The angle from center to the point on near plane
+  const deltaX = Math.atan2(normalizedX * nearWidth / 2, near)
+  const deltaY = Math.atan2(normalizedY * nearHeight / 2, near)
   
   return [deltaX, deltaY]
 }
