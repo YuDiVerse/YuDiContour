@@ -191,26 +191,30 @@ export function zoomCameraDistance(
   const offset = subtract3D(position, target)
   const distance = magnitude3D(offset)
   
+  // Get the direction vector (normalized) - preserve this direction
+  // If distance is zero or very small, use a default direction (forward along Z axis)
+  let direction: Point3D
+  if (distance > 0.001) {
+    direction = normalize3D(offset)
+  } else {
+    // Default direction when at or very close to target
+    // Use the current camera's forward direction if available, otherwise use [0, 0, 1]
+    const forward = subtract3D(target, position)
+    const forwardDist = magnitude3D(forward)
+    if (forwardDist > 0.001) {
+      direction = normalize3D(forward)
+    } else {
+      direction = [0, 0, 1] // Default forward direction
+    }
+  }
+  
   // Calculate new distance (positive delta = move away, negative = move closer)
   // Allow infinite zoom in both directions (no minimum/maximum limits)
   const newDistance = distance + delta
   
-  // Handle edge case: if distance becomes zero or negative, move camera in opposite direction
-  if (newDistance <= 0) {
-    // Camera would go through target, move it to the other side
-    const normalized = normalize3D(offset)
-    const newOffset = scale3D(normalized, Math.abs(newDistance) || 0.001)
-    // Move to opposite side of target
-    const newPosition = subtract3D(target, newOffset)
-    return {
-      ...camera,
-      position: newPosition,
-    }
-  }
-  
-  // Normalize offset and scale to new distance
-  const normalized = normalize3D(offset)
-  const newOffset = scale3D(normalized, newDistance)
+  // Always move along the same direction vector, regardless of distance sign
+  // This ensures smooth forward/backward movement without axis flipping
+  const newOffset = scale3D(direction, newDistance)
   const newPosition = add3D(target, newOffset)
   
   return {
