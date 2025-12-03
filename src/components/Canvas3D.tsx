@@ -8,6 +8,8 @@ import {
   updateCameraFromState,
   getDefaultCameraState,
 } from '../utils/renderer3D'
+import { createGrid3D } from '../utils/grid3D'
+import { createDetailedAxes3D } from '../utils/axes3D'
 
 interface Canvas3DProps {
   viewport: ViewportState
@@ -30,6 +32,8 @@ function Canvas3D({
   const sceneRef = useRef<THREE.Scene | null>(null)
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)
   const animationFrameRef = useRef<number | null>(null)
+  const gridRef = useRef<THREE.GridHelper | null>(null)
+  const axesRef = useRef<THREE.Group | null>(null)
 
   // Initialize Three.js scene, camera, and renderer
   useEffect(() => {
@@ -55,6 +59,19 @@ function Canvas3D({
     const scene = createScene3D()
     sceneRef.current = scene
 
+    // Add grid and axes to scene
+    // Grid size based on viewport grid step (scale appropriately)
+    const gridSize = Math.max(viewport.gridStep * 20, 20)
+    const gridDivisions = Math.max(Math.floor(gridSize / viewport.gridStep), 10)
+    const grid = createGrid3D(gridSize, gridDivisions, 0x888888)
+    scene.add(grid)
+    gridRef.current = grid
+
+    // Add axes (length based on grid step)
+    const axesLength = Math.max(viewport.gridStep * 5, 5)
+    const axes = createDetailedAxes3D(scene, axesLength)
+    axesRef.current = axes
+
     // Get container dimensions
     const rect = containerRef.current.getBoundingClientRect()
     const canvasWidth = width || rect.width || 800
@@ -78,12 +95,57 @@ function Canvas3D({
       if (animationFrameRef.current) {
         cancelAnimationFrame(animationFrameRef.current)
       }
+      if (gridRef.current) {
+        scene.remove(gridRef.current)
+        gridRef.current.dispose()
+      }
+      if (axesRef.current) {
+        scene.remove(axesRef.current)
+        axesRef.current.traverse((child) => {
+          if (child instanceof THREE.Mesh || child instanceof THREE.Line) {
+            child.geometry.dispose()
+            if (child.material instanceof THREE.Material) {
+              child.material.dispose()
+            }
+          }
+        })
+      }
       renderer.dispose()
       if (canvas.parentNode) {
         canvas.parentNode.removeChild(canvas)
       }
     }
   }, [])
+
+  // Update grid and axes when viewport grid step changes
+  useEffect(() => {
+    if (!sceneRef.current || !gridRef.current || !axesRef.current) return
+
+    // Remove old grid and axes
+    sceneRef.current.remove(gridRef.current)
+    gridRef.current.dispose()
+    
+    sceneRef.current.remove(axesRef.current)
+    axesRef.current.traverse((child) => {
+      if (child instanceof THREE.Mesh || child instanceof THREE.Line) {
+        child.geometry.dispose()
+        if (child.material instanceof THREE.Material) {
+          child.material.dispose()
+        }
+      }
+    })
+
+    // Create new grid and axes with updated size
+    const gridSize = Math.max(viewport.gridStep * 20, 20)
+    const gridDivisions = Math.max(Math.floor(gridSize / viewport.gridStep), 10)
+    const newGrid = createGrid3D(gridSize, gridDivisions, 0x888888)
+    sceneRef.current.add(newGrid)
+    gridRef.current = newGrid
+
+    const axesLength = Math.max(viewport.gridStep * 5, 5)
+    const newAxes = createDetailedAxes3D(sceneRef.current, axesLength)
+    axesRef.current = newAxes
+  }, [viewport.gridStep])
 
   // Handle resize
   useEffect(() => {

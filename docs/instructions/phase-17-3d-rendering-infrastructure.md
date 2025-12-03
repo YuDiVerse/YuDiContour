@@ -120,7 +120,7 @@
 
 ---
 
-### [ ] Step 17.4: Implement Basic 3D Grid and Axes Rendering
+### [x] Step 17.4: Implement Basic 3D Grid and Axes Rendering
 **Task**: Render 3D coordinate grid and axes in WebGL.
 
 **Implementation**:
