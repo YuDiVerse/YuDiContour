@@ -534,9 +534,10 @@ function Canvas3D({
         }
       }
       
-      // Store initial camera state when starting rotation
+      // Store initial camera state and mouse position when starting rotation
       if (!draggingFrameIdRef.current && viewport.camera3D) {
         initialCameraStateRef.current = { ...viewport.camera3D }
+        initialMousePosRef.current = { x, y }
       }
       
       isDraggingRef.current = true
