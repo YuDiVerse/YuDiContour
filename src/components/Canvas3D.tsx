@@ -684,11 +684,36 @@ function Canvas3D({
         const dy = touch2.clientY - touch1.clientY
         const distance = Math.sqrt(dx * dx + dy * dy)
         
+        // Calculate midpoint for panning
+        const midX = (touch1.clientX + touch2.clientX) / 2 - rect.left
+        const midY = (touch1.clientY + touch2.clientY) / 2 - rect.top
+        
+        // Distinguish between panning and zooming gestures
+        // Calculate relative changes to determine dominant gesture
+        let distanceChange = 0
+        let midpointMovement = 0
+        
+        if (touchStateRef.current.initialDistance && touchStateRef.current.initialDistance > 0) {
+          distanceChange = Math.abs(touchStateRef.current.initialDistance - distance)
+        }
+        
+        if (initialMousePosRef.current) {
+          const pixelDx = midX - initialMousePosRef.current.x
+          const pixelDy = midY - initialMousePosRef.current.y
+          midpointMovement = Math.sqrt(pixelDx * pixelDx + pixelDy * pixelDy)
+        }
+        
+        // Determine dominant gesture: if distance change is significant relative to movement, it's zoom
+        // Use a threshold: if distance change is > 30% of midpoint movement, prioritize zoom
+        // Otherwise, prioritize panning
+        const isZoomGesture = distanceChange > 0 && midpointMovement > 0 && (distanceChange / midpointMovement) > 0.3
+        const isPanGesture = midpointMovement > 5 // Minimum movement threshold for panning (5 pixels)
+        
         // Start with the initial camera state as baseline (prevents accumulation issues)
         let currentCamera = touchStateRef.current.initialCamera || viewport.camera3D
         
-        // Handle zoom first (pinch) - linear zoom based on total pixel distance change from initial
-        if (touchStateRef.current.initialDistance && touchStateRef.current.initialDistance > 0) {
+        // Handle zoom (pinch) - only if it's the dominant gesture
+        if (isZoomGesture && touchStateRef.current.initialDistance && touchStateRef.current.initialDistance > 0) {
           // Linear zoom: convert total pixel distance change to world-space movement
           // Always calculate relative to initial pinch distance for true linear zoom
           // Inverted: pinch in (distance decreases) = zoom in, pinch out (distance increases) = zoom out
@@ -710,11 +735,8 @@ function Canvas3D({
           currentCamera = zoomCameraDistance(currentCamera, zoomDelta, zoomDir)
         }
         
-        // Handle panning (two finger drag) - apply pan relative to initial midpoint and initial camera
-        if (initialMousePosRef.current && initialCameraStateRef.current) {
-          const midX = (touch1.clientX + touch2.clientX) / 2 - rect.left
-          const midY = (touch1.clientY + touch2.clientY) / 2 - rect.top
-          
+        // Handle panning (two finger drag) - only if it's the dominant gesture or no zoom is happening
+        if (isPanGesture && initialMousePosRef.current && initialCameraStateRef.current) {
           const panSensitivity = 0.015 // Reduced from 0.025 to prevent super fast panning
           const pixelDx = midX - initialMousePosRef.current.x
           const pixelDy = midY - initialMousePosRef.current.y
@@ -724,7 +746,7 @@ function Canvas3D({
           const panY = pixelDy * panSensitivity
           
           // Apply panning to the initial camera state (not zoomed camera) to prevent accumulation
-          // Then combine with zoom
+          // Then combine with zoom if zoom was also applied
           const pannedCamera = panCamera(
             initialCameraStateRef.current,
             panX,
@@ -733,7 +755,7 @@ function Canvas3D({
           )
           
           // If we also applied zoom, combine them by applying zoom to the panned camera
-          if (touchStateRef.current.initialDistance && touchStateRef.current.initialDistance > 0) {
+          if (isZoomGesture && touchStateRef.current.initialDistance && touchStateRef.current.initialDistance > 0) {
             const totalPixelDelta = touchStateRef.current.initialDistance - distance
             const zoomDelta = -totalPixelDelta * 0.1
             const initialForward = subtract3D(pannedCamera.target, pannedCamera.position)
@@ -748,6 +770,9 @@ function Canvas3D({
           } else {
             currentCamera = pannedCamera
           }
+        } else if (isZoomGesture && !isPanGesture) {
+          // Only zoom, no panning - use the zoomed camera directly
+          // (already calculated above)
         }
         
         // Update viewport with combined zoom + pan
