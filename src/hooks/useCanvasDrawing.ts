@@ -292,11 +292,19 @@ export function useCanvasDrawing({
         baseJ = [...parentFrame.baseJ]
       }
 
+      // Determine frame mode - check if viewport is in 3D mode
+      // For now, check URL parameter (temporary 3D mode access)
+      const urlParams = new URLSearchParams(window.location.search)
+      const modeParam = urlParams.get('mode')
+      const is3DMode = modeParam === '3d'
+      
       const newFrame: CoordinateFrame = {
         id: frameId,
         origin: [originX, originY],
+        origin3D: is3DMode ? [originX, originY, 0] : undefined,
         baseI,
         baseJ,
+        baseK: is3DMode ? [0, 0, 1] : undefined,
         parametricPlots: [],
         implicitPlots: [],
         determinantFills: [],
@@ -308,7 +316,7 @@ export function useCanvasDrawing({
           zoom: 1,
           gridStep: 1,
         },
-        mode: '2d',
+        mode: is3DMode ? '3d' : '2d',
         vectors: [],
         functions: [],
         code: '', // Will be generated below

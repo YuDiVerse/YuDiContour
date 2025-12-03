@@ -1,6 +1,9 @@
 import { useState, useEffect, memo } from 'react'
-import type { CoordinateFrame, Point2D, ViewportState } from '../types'
+import type { CoordinateFrame, Point2D, Point3D, ViewportState } from '../types'
+import { is3DMode } from '../types'
 import { areVectorsCollinear, normalizeVector, vectorMagnitude, orthogonalVector } from '../utils/vectorUtils'
+import { checkBaseVectors3D } from '../utils/vector3D'
+import { point2DTo3D } from '../utils/modeCompatibility'
 import ParameterSliders from './ParameterSliders'
 
 interface PropertiesPanelProps {
@@ -20,10 +23,14 @@ function PropertiesPanel({
 }: PropertiesPanelProps) {
   const [originX, setOriginX] = useState<string>('0')
   const [originY, setOriginY] = useState<string>('0')
+  const [originZ, setOriginZ] = useState<string>('0')
   const [baseIX, setBaseIX] = useState<number>(1)
   const [baseIY, setBaseIY] = useState<number>(0)
   const [baseJX, setBaseJX] = useState<number>(0)
   const [baseJY, setBaseJY] = useState<number>(1)
+  const [baseKX, setBaseKX] = useState<number>(0)
+  const [baseKY, setBaseKY] = useState<number>(0)
+  const [baseKZ, setBaseKZ] = useState<number>(1)
   const [normalizeEnabled, setNormalizeEnabled] = useState<boolean>(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -32,10 +39,16 @@ function PropertiesPanel({
     if (selectedFrame) {
       setOriginX(selectedFrame.origin[0].toString())
       setOriginY(selectedFrame.origin[1].toString())
+      const origin3D = selectedFrame.origin3D || point2DTo3D(selectedFrame.origin, 0)
+      setOriginZ(origin3D[2].toString())
       setBaseIX(selectedFrame.baseI[0])
       setBaseIY(selectedFrame.baseI[1])
       setBaseJX(selectedFrame.baseJ[0])
       setBaseJY(selectedFrame.baseJ[1])
+      const baseK = selectedFrame.baseK || [0, 0, 1]
+      setBaseKX(baseK[0])
+      setBaseKY(baseK[1])
+      setBaseKZ(baseK[2])
       setError(null)
     }
   }, [selectedFrame])
@@ -53,21 +66,49 @@ function PropertiesPanel({
     newBaseJX: number,
     newBaseJY: number,
     normalize: boolean,
-    changedVector: 'baseI' | 'baseJ' | 'none' = 'none'
+    changedVector: 'baseI' | 'baseJ' | 'none' = 'none',
+    newOriginZ?: string,
+    newBaseKX?: number,
+    newBaseKY?: number,
+    newBaseKZ?: number
   ) => {
     if (!selectedFrame) return
 
     const originXNum = parseNumber(newOriginX)
     const originYNum = parseNumber(newOriginY)
+    const originZNum = newOriginZ !== undefined ? parseNumber(newOriginZ) : null
 
     // Check if origin values are valid numbers
     if (originXNum === null || originYNum === null) {
-      setError('Origin values must be valid numbers')
+      setError('Origin X and Y values must be valid numbers')
+      return
+    }
+
+    const is3D = is3DMode(selectedFrame.mode)
+    
+    // In 3D mode, validate Z coordinate
+    if (is3D && newOriginZ !== undefined && originZNum === null) {
+      setError('Origin Z value must be a valid number')
       return
     }
 
     let baseI: Point2D = [newBaseIX, newBaseIY]
     let baseJ: Point2D = [newBaseJX, newBaseJY]
+    let baseK: Point3D | undefined = undefined
+    
+    // Handle 3D base vectors
+    if (is3D && newBaseKX !== undefined && newBaseKY !== undefined && newBaseKZ !== undefined) {
+      baseK = [newBaseKX, newBaseKY, newBaseKZ]
+      
+      // Validate 3D base vectors form a valid basis
+      const baseI3D: Point3D = [baseI[0], baseI[1], 0]
+      const baseJ3D: Point3D = [baseJ[0], baseJ[1], 0]
+      
+      if (!checkBaseVectors3D(baseI3D, baseJ3D, baseK)) {
+        setError('Base vectors must form a valid 3D basis (not coplanar, non-zero)')
+        return
+      }
+    }
 
     // Normalize base vectors if enabled
     if (normalize) {
@@ -143,11 +184,23 @@ function PropertiesPanel({
     }
 
     // Update frame
-    onFrameUpdate(selectedFrame.id, {
+    const updates: Partial<CoordinateFrame> = {
       origin: [originXNum, originYNum],
       baseI,
       baseJ,
-    })
+    }
+    
+    // Add 3D properties if in 3D mode
+    if (is3D) {
+      if (originZNum !== null) {
+        updates.origin3D = [originXNum, originYNum, originZNum]
+      }
+      if (baseK) {
+        updates.baseK = baseK
+      }
+    }
+    
+    onFrameUpdate(selectedFrame.id, updates)
   }
 
   const handleOriginXChange = (value: string) => {
@@ -180,11 +233,48 @@ function PropertiesPanel({
     updateFrame(originX, originY, baseIX, baseIY, baseJX, value, normalizeEnabled, 'baseJ')
   }
 
+  const handleOriginZChange = (value: string) => {
+    setOriginZ(value)
+    const is3D = selectedFrame && is3DMode(selectedFrame.mode)
+    if (is3D) {
+      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'none', value, baseKX, baseKY, baseKZ)
+    }
+  }
+
+  const handleBaseKXChange = (value: number) => {
+    setBaseKX(value)
+    const is3D = selectedFrame && is3DMode(selectedFrame.mode)
+    if (is3D) {
+      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'none', originZ, value, baseKY, baseKZ)
+    }
+  }
+
+  const handleBaseKYChange = (value: number) => {
+    setBaseKY(value)
+    const is3D = selectedFrame && is3DMode(selectedFrame.mode)
+    if (is3D) {
+      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'none', originZ, baseKX, value, baseKZ)
+    }
+  }
+
+  const handleBaseKZChange = (value: number) => {
+    setBaseKZ(value)
+    const is3D = selectedFrame && is3DMode(selectedFrame.mode)
+    if (is3D) {
+      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'none', originZ, baseKX, baseKY, value)
+    }
+  }
+
   const handleNormalizeToggle = (enabled: boolean) => {
     setNormalizeEnabled(enabled)
     // When enabling normalization, normalize the current vectors from the frame
     if (enabled && selectedFrame) {
-      updateFrame(originX, originY, selectedFrame.baseI[0], selectedFrame.baseI[1], selectedFrame.baseJ[0], selectedFrame.baseJ[1], true, 'none')
+      const is3D = is3DMode(selectedFrame.mode)
+      if (is3D) {
+        updateFrame(originX, originY, selectedFrame.baseI[0], selectedFrame.baseI[1], selectedFrame.baseJ[0], selectedFrame.baseJ[1], true, 'none', originZ, baseKX, baseKY, baseKZ)
+      } else {
+        updateFrame(originX, originY, selectedFrame.baseI[0], selectedFrame.baseI[1], selectedFrame.baseJ[0], selectedFrame.baseJ[1], true, 'none')
+      }
     }
   }
 
@@ -262,7 +352,7 @@ function PropertiesPanel({
           <label className="block text-sm font-medium text-text-secondary mb-2">
             Origin
           </label>
-          <div className="grid grid-cols-2 gap-2">
+          <div className={`grid gap-2 ${selectedFrame && is3DMode(selectedFrame.mode) ? 'grid-cols-3' : 'grid-cols-2'}`}>
             <div>
               <label className="block text-xs text-text-secondary mb-1">X</label>
               <input
@@ -283,6 +373,18 @@ function PropertiesPanel({
                 className="w-full px-2 py-1 bg-bg-primary border border-border rounded text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
+            {selectedFrame && is3DMode(selectedFrame.mode) && (
+              <div>
+                <label className="block text-xs text-text-secondary mb-1">Z</label>
+                <input
+                  type="number"
+                  step="any"
+                  value={originZ}
+                  onChange={(e) => handleOriginZChange(e.target.value)}
+                  className="w-full px-2 py-1 bg-bg-primary border border-border rounded text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                />
+              </div>
+            )}
           </div>
         </div>
 
@@ -363,6 +465,62 @@ function PropertiesPanel({
             </div>
           </div>
         </div>
+
+        {/* Base K Vector (3D only) */}
+        {selectedFrame && is3DMode(selectedFrame.mode) && (
+          <div>
+            <label className="block text-sm font-medium mb-2" style={{ color: '#3b82f6' }}>
+              Base K Vector
+            </label>
+            <div className="space-y-2">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs text-text-secondary">X</label>
+                  <span className="text-xs text-text-secondary">{baseKX.toFixed(2)}</span>
+                </div>
+                <input
+                  type="range"
+                  min="-2"
+                  max="2"
+                  step="0.1"
+                  value={baseKX}
+                  onChange={(e) => handleBaseKXChange(parseFloat(e.target.value))}
+                  className="w-full h-2 bg-bg-primary rounded-lg appearance-none cursor-pointer accent-primary"
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs text-text-secondary">Y</label>
+                  <span className="text-xs text-text-secondary">{baseKY.toFixed(2)}</span>
+                </div>
+                <input
+                  type="range"
+                  min="-2"
+                  max="2"
+                  step="0.1"
+                  value={baseKY}
+                  onChange={(e) => handleBaseKYChange(parseFloat(e.target.value))}
+                  className="w-full h-2 bg-bg-primary rounded-lg appearance-none cursor-pointer accent-primary"
+                />
+              </div>
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs text-text-secondary">Z</label>
+                  <span className="text-xs text-text-secondary">{baseKZ.toFixed(2)}</span>
+                </div>
+                <input
+                  type="range"
+                  min="-2"
+                  max="2"
+                  step="0.1"
+                  value={baseKZ}
+                  onChange={(e) => handleBaseKZChange(parseFloat(e.target.value))}
+                  className="w-full h-2 bg-bg-primary rounded-lg appearance-none cursor-pointer accent-primary"
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Normalization Toggle */}
         <div>

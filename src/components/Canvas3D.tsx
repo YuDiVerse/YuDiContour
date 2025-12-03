@@ -1,6 +1,6 @@
 import { useEffect, useRef, useCallback } from 'react'
 import * as THREE from 'three'
-import type { ViewportState } from '../types'
+import type { ViewportState, CoordinateFrame } from '../types'
 import {
   createRenderer3D,
   createScene3D,
@@ -10,13 +10,16 @@ import {
 } from '../utils/renderer3D'
 import { createGrid3D } from '../utils/grid3D'
 import { createDetailedAxes3D } from '../utils/axes3D'
+import { createFrameGrid3D } from '../utils/grid3DFrame'
+import { drawFrameAxes3D } from '../utils/axes3DFrame'
+import { drawFrame3D } from '../utils/frameDrawing3D'
 
 interface Canvas3DProps {
   viewport: ViewportState
   onViewportChange?: (viewport: ViewportState) => void
   width?: number
   height?: number
-  frames?: unknown[]
+  frames?: CoordinateFrame[]
   selectedFrameId?: string | null
   onFrameSelected?: (frameId: string | null) => void
 }
@@ -25,6 +28,8 @@ function Canvas3D({
   viewport,
   width,
   height,
+  frames = [],
+  selectedFrameId = null,
 }: Canvas3DProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -34,6 +39,9 @@ function Canvas3D({
   const animationFrameRef = useRef<number | null>(null)
   const gridRef = useRef<THREE.GridHelper | null>(null)
   const axesRef = useRef<THREE.Group | null>(null)
+  const frameGridsRef = useRef<THREE.GridHelper[]>([])
+  const frameAxesRef = useRef<THREE.Group[]>([])
+  const frameEdgesRef = useRef<THREE.Group[]>([])
 
   // Initialize Three.js scene, camera, and renderer
   useEffect(() => {
@@ -71,6 +79,9 @@ function Canvas3D({
     const axesLength = Math.max(viewport.gridStep * 5, 5)
     const axes = createDetailedAxes3D(scene, axesLength)
     axesRef.current = axes
+
+    // Render frames (will be updated when frames change)
+    renderFrames(scene, frames, selectedFrameId)
 
     // Get container dimensions
     const rect = containerRef.current.getBoundingClientRect()
@@ -110,11 +121,76 @@ function Canvas3D({
           }
         })
       }
+      // Cleanup frame objects
+      cleanupFrames(scene)
       renderer.dispose()
       if (canvas.parentNode) {
         canvas.parentNode.removeChild(canvas)
       }
     }
+  }, [])
+
+  // Helper function to render frames
+  const renderFrames = useCallback((scene: THREE.Scene, framesToRender: CoordinateFrame[], selectedId: string | null) => {
+    // Cleanup existing frame objects
+    cleanupFrames(scene)
+    
+    // Render each frame
+    for (const frame of framesToRender) {
+      // Only render frames in 3D mode
+      if (frame.mode === '3d') {
+        // Create frame grid
+        const grids = createFrameGrid3D(frame)
+        frameGridsRef.current.push(...grids)
+        grids.forEach(grid => scene.add(grid))
+        
+        // Create frame axes
+        const axes = drawFrameAxes3D(scene, frame)
+        frameAxesRef.current.push(axes)
+        
+        // Draw frame edges
+        const edges = drawFrame3D(scene, frame, framesToRender, selectedId)
+        frameEdgesRef.current.push(edges)
+      }
+    }
+  }, [])
+
+  // Helper function to cleanup frame objects
+  const cleanupFrames = useCallback((scene: THREE.Scene) => {
+    // Remove frame grids
+    frameGridsRef.current.forEach(grid => {
+      scene.remove(grid)
+      grid.dispose()
+    })
+    frameGridsRef.current = []
+    
+    // Remove frame axes
+    frameAxesRef.current.forEach(axes => {
+      scene.remove(axes)
+      axes.traverse((child) => {
+        if (child instanceof THREE.Mesh || child instanceof THREE.Line) {
+          child.geometry.dispose()
+          if (child.material instanceof THREE.Material) {
+            child.material.dispose()
+          }
+        }
+      })
+    })
+    frameAxesRef.current = []
+    
+    // Remove frame edges
+    frameEdgesRef.current.forEach(edges => {
+      scene.remove(edges)
+      edges.traverse((child) => {
+        if (child instanceof THREE.Mesh || child instanceof THREE.Line) {
+          child.geometry.dispose()
+          if (child.material instanceof THREE.Material) {
+            child.material.dispose()
+          }
+        }
+      })
+    })
+    frameEdgesRef.current = []
   }, [])
 
   // Update grid and axes when viewport grid step changes
@@ -146,6 +222,12 @@ function Canvas3D({
     const newAxes = createDetailedAxes3D(sceneRef.current, axesLength)
     axesRef.current = newAxes
   }, [viewport.gridStep])
+
+  // Update frames when frames or selectedFrameId changes
+  useEffect(() => {
+    if (!sceneRef.current) return
+    renderFrames(sceneRef.current, frames, selectedFrameId)
+  }, [frames, selectedFrameId, renderFrames])
 
   // Handle resize
   useEffect(() => {

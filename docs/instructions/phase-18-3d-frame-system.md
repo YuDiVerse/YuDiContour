@@ -8,7 +8,7 @@
 
 ---
 
-### [ ] Step 18.1: Extend Frame Data Structure for 3D Base Vectors
+### [x] Step 18.1: Extend Frame Data Structure for 3D Base Vectors
 **Task**: Update frame creation and editing to support 3D base vectors.
 
 **Implementation**:
@@ -37,7 +37,7 @@
 
 ---
 
-### [ ] Step 18.2: Implement 3D Frame Coordinate Grid
+### [x] Step 18.2: Implement 3D Frame Coordinate Grid
 **Task**: Render 3D coordinate grid based on frame's base vectors.
 
 **Implementation**:
@@ -63,7 +63,7 @@
 
 ---
 
-### [ ] Step 18.3: Implement 3D Frame Axes
+### [x] Step 18.3: Implement 3D Frame Axes
 **Task**: Render 3D axes for each frame based on its coordinate system.
 
 **Implementation**:
@@ -89,7 +89,7 @@
 
 ---
 
-### [ ] Step 18.4: Extend Frame Drawing for 3D Mode
+### [x] Step 18.4: Extend Frame Drawing for 3D Mode
 **Task**: Render 3D frame boundaries and visual representation.
 
 **Implementation**:
