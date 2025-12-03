@@ -187,35 +187,35 @@ export function zoomCameraDistance(
 ): CameraState {
   const { position, target } = camera
   
-  // Calculate vector from target to position (camera offset)
-  const offset = subtract3D(position, target)
-  const distance = magnitude3D(offset)
+  // Calculate camera's forward direction (from position to target)
+  // This is the direction the camera is looking
+  const forward = subtract3D(target, position)
+  const forwardDistance = magnitude3D(forward)
   
-  // Get the direction vector (normalized) - preserve this direction
-  // If distance is zero or very small, use a default direction (forward along Z axis)
-  let direction: Point3D
-  if (distance > 0.001) {
-    direction = normalize3D(offset)
+  // Get normalized forward direction
+  // If distance is very small, use the camera's up vector cross product or default
+  let forwardDir: Point3D
+  if (forwardDistance > 0.001) {
+    forwardDir = normalize3D(forward)
   } else {
-    // Default direction when at or very close to target
-    // Use the current camera's forward direction if available, otherwise use [0, 0, 1]
-    const forward = subtract3D(target, position)
-    const forwardDist = magnitude3D(forward)
-    if (forwardDist > 0.001) {
-      direction = normalize3D(forward)
+    // When camera is at target, use a default forward direction
+    // Try to use camera's up vector to determine direction, or use [0, 0, 1]
+    const up = camera.up
+    if (magnitude3D(up) > 0.001) {
+      // Use up vector as reference, forward would be perpendicular
+      // For simplicity, use [0, 0, 1] as default
+      forwardDir = [0, 0, 1]
     } else {
-      direction = [0, 0, 1] // Default forward direction
+      forwardDir = [0, 0, 1]
     }
   }
   
-  // Calculate new distance (positive delta = move away, negative = move closer)
-  // Allow infinite zoom in both directions (no minimum/maximum limits)
-  const newDistance = distance + delta
-  
-  // Always move along the same direction vector, regardless of distance sign
-  // This ensures smooth forward/backward movement without axis flipping
-  const newOffset = scale3D(direction, newDistance)
-  const newPosition = add3D(target, newOffset)
+  // Move camera along forward direction
+  // Positive delta = move away from target (move in forward direction)
+  // Negative delta = move toward target (move opposite to forward direction)
+  // This ensures consistent direction regardless of which side of target we're on
+  const movement = scale3D(forwardDir, delta)
+  const newPosition = add3D(position, movement)
   
   return {
     ...camera,
