@@ -53,7 +53,7 @@ function Canvas3D({
   const sceneRef = useRef<THREE.Scene | null>(null)
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)
   const animationFrameRef = useRef<number | null>(null)
-  const gridRef = useRef<THREE.GridHelper | null>(null)
+  const gridRef = useRef<THREE.Group | null>(null)
   const axesRef = useRef<THREE.Group | null>(null)
   const frameGridsRef = useRef<THREE.GridHelper[]>([])
   const frameAxesRef = useRef<THREE.Group[]>([])
@@ -113,7 +113,8 @@ function Canvas3D({
     // Grid size based on viewport grid step (scale appropriately)
     const gridSize = Math.max(viewport.gridStep * 20, 20)
     const gridDivisions = Math.max(Math.floor(gridSize / viewport.gridStep), 10)
-    const grid = createGrid3D(gridSize, gridDivisions, 0x888888)
+    const horizonDistance = gridSize * 0.4 // Start fading at 40% of max size for horizon effect
+    const grid = createGrid3D(gridSize, gridDivisions, 0x888888, horizonDistance)
     scene.add(grid)
     gridRef.current = grid
 
@@ -150,7 +151,15 @@ function Canvas3D({
       }
       if (gridRef.current) {
         scene.remove(gridRef.current)
-        gridRef.current.dispose()
+        // Dispose of geometry and material
+        gridRef.current.traverse((child) => {
+          if (child instanceof THREE.LineSegments) {
+            child.geometry.dispose()
+            if (child.material instanceof THREE.Material) {
+              child.material.dispose()
+            }
+          }
+        })
       }
       if (axesRef.current) {
         scene.remove(axesRef.current)
@@ -241,7 +250,15 @@ function Canvas3D({
 
     // Remove old grid and axes
     sceneRef.current.remove(gridRef.current)
-    gridRef.current.dispose()
+    // Dispose of geometry and material
+    gridRef.current.traverse((child) => {
+      if (child instanceof THREE.LineSegments) {
+        child.geometry.dispose()
+        if (child.material instanceof THREE.Material) {
+          child.material.dispose()
+        }
+      }
+    })
     
     sceneRef.current.remove(axesRef.current)
     axesRef.current.traverse((child) => {
@@ -256,7 +273,8 @@ function Canvas3D({
     // Create new grid and axes with updated size
     const gridSize = Math.max(viewport.gridStep * 20, 20)
     const gridDivisions = Math.max(Math.floor(gridSize / viewport.gridStep), 10)
-    const newGrid = createGrid3D(gridSize, gridDivisions, 0x888888)
+    const horizonDistance = gridSize * 0.4 // Start fading at 40% of max size
+    const newGrid = createGrid3D(gridSize, gridDivisions, 0x888888, horizonDistance)
     sceneRef.current.add(newGrid)
     gridRef.current = newGrid
 
