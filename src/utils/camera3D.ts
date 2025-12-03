@@ -191,13 +191,15 @@ export function zoomCameraDistance(
   const offset = subtract3D(position, target)
   const distance = magnitude3D(offset)
   
-  if (distance < 0.001) {
+  // Calculate new distance (positive delta = move away, negative = move closer)
+  // Allow infinite zoom in both directions (no minimum/maximum limits)
+  const newDistance = distance + delta
+  
+  // Prevent camera from going through target (minimum distance check)
+  if (newDistance < 0.001) {
     // Too close, can't zoom in further
     return camera
   }
-  
-  // Calculate new distance (positive delta = move away, negative = move closer)
-  const newDistance = Math.max(0.1, distance + delta)
   
   // Normalize offset and scale to new distance
   const normalized = normalize3D(offset)

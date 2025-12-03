@@ -524,8 +524,9 @@ function Canvas3D({
           const pixelDy = y - initialMousePosRef.current.y
           
           // Pan in camera space: right = positive X, up = positive Y
-          const panX = pixelDx * panSensitivity
-          const panY = -pixelDy * panSensitivity // Negative because screen Y increases downward
+          // Invert directions: drag right = pan left, drag down = pan up
+          const panX = -pixelDx * panSensitivity
+          const panY = pixelDy * panSensitivity // Positive because screen Y increases downward
           
           const newCamera = panCamera(
             initialCameraStateRef.current,
@@ -608,7 +609,7 @@ function Canvas3D({
         isDraggingRef.current = true
         touchStateRef.current = { touches, initialDistance: null, initialCamera: viewport.camera3D }
       } else if (touches.length === 2) {
-        // Two fingers: panning
+        // Two fingers: panning and zoom
         const touch1 = touches[0]
         const touch2 = touches[1]
         const dx = touch2.clientX - touch1.clientX
@@ -657,48 +658,52 @@ function Canvas3D({
           ...viewport,
           camera3D: newCamera
         })
-      } else if (touches.length === 2 && isPanningRef.current && initialCameraStateRef.current && initialMousePosRef.current) {
-        // Two fingers: panning
+      } else if (touches.length === 2 && isPanningRef.current) {
+        // Two fingers: panning and zoom
         const touch1 = touches[0]
         const touch2 = touches[1]
-        const midX = (touch1.clientX + touch2.clientX) / 2 - rect.left
-        const midY = (touch1.clientY + touch2.clientY) / 2 - rect.top
         
-        const panSensitivity = 0.01
-        const pixelDx = midX - initialMousePosRef.current.x
-        const pixelDy = midY - initialMousePosRef.current.y
-        
-        const panX = pixelDx * panSensitivity
-        const panY = -pixelDy * panSensitivity
-        
-        const newCamera = panCamera(
-          initialCameraStateRef.current,
-          panX,
-          panY,
-          0
-        )
-        
-        onViewportChange({
-          ...viewport,
-          camera3D: newCamera
-        })
-        
-        // Also handle pinch zoom
+        // Calculate pinch distance for zoom
         const dx = touch2.clientX - touch1.clientX
         const dy = touch2.clientY - touch1.clientY
         const distance = Math.sqrt(dx * dx + dy * dy)
         
+        // Start with the initial camera state
+        let currentCamera = touchStateRef.current.initialCamera || viewport.camera3D
+        
+        // Handle zoom first (pinch) - apply zoom relative to initial distance
         if (touchStateRef.current.initialDistance && touchStateRef.current.initialDistance > 0) {
           const zoomDelta = (touchStateRef.current.initialDistance - distance) * 0.01
-          const zoomedCamera = zoomCameraDistance(newCamera, zoomDelta)
-          touchStateRef.current.initialDistance = distance
-          touchStateRef.current.initialCamera = zoomedCamera
-          
-          onViewportChange({
-            ...viewport,
-            camera3D: zoomedCamera
-          })
+          currentCamera = zoomCameraDistance(currentCamera, zoomDelta)
         }
+        
+        // Handle panning (two finger drag) - apply pan relative to initial midpoint
+        if (initialMousePosRef.current) {
+          const midX = (touch1.clientX + touch2.clientX) / 2 - rect.left
+          const midY = (touch1.clientY + touch2.clientY) / 2 - rect.top
+          
+          const panSensitivity = 0.01
+          const pixelDx = midX - initialMousePosRef.current.x
+          const pixelDy = midY - initialMousePosRef.current.y
+          
+          // Invert directions: drag right = pan left, drag down = pan up
+          const panX = -pixelDx * panSensitivity
+          const panY = pixelDy * panSensitivity
+          
+          // Apply panning to the zoomed camera
+          currentCamera = panCamera(
+            currentCamera,
+            panX,
+            panY,
+            0
+          )
+        }
+        
+        // Update viewport with combined zoom + pan
+        onViewportChange({
+          ...viewport,
+          camera3D: currentCamera
+        })
       }
     }
     
