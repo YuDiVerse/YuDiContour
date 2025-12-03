@@ -568,35 +568,18 @@ function Canvas3D({
           // Drag right = rotate camera right (positive theta)
           // Drag down = rotate camera down (positive phi)
           
-          // Calculate total rotation from initial mouse position
-          // Account for initial screen offset to prevent jumps
-          const [initialAngleX, initialAngleY] = screenOffsetToAngle(
-            initialMousePosRef.current.x,
-            initialMousePosRef.current.y,
-            canvasWidth,
-            canvasHeight,
-            initialCameraStateRef.current
-          )
-          
-          const [currentAngleX, currentAngleY] = screenOffsetToAngle(
-            x,
-            y,
-            canvasWidth,
-            canvasHeight,
-            initialCameraStateRef.current
-          )
-          
-          // Calculate rotation delta (difference between current and initial angles)
-          const deltaX = currentAngleX - initialAngleX
-          const deltaY = currentAngleY - initialAngleY
+          // Calculate rotation from mouse movement
+          // Use simple pixel-based rotation (no angle pre-calculation)
+          const dx = (x - initialMousePosRef.current.x) * 0.01
+          const dy = (y - initialMousePosRef.current.y) * 0.01
           
           // Negate horizontal rotation to fix reversed direction
           // Use initial camera state as baseline to prevent angle jumps
           const newCamera = rotateCameraAroundPoint(
             initialCameraStateRef.current,
             rotationCenterRef.current,
-            -deltaX,
-            -deltaY
+            -dx,
+            -dy
           )
           
           onViewportChange({
