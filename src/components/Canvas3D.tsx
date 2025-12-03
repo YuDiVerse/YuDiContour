@@ -468,10 +468,13 @@ function Canvas3D({
       if (isPanningRef.current && isDraggingRef.current && lastMousePosRef.current && viewport.camera3D && onViewportChange) {
         if (!draggingFrameIdRef.current) {
           // Rotate camera around target
+          // Drag right = rotate camera right (positive theta)
+          // Drag down = rotate camera down (positive phi)
           const dx = (x - lastMousePosRef.current.x) * 0.01 // Rotation speed
           const dy = (y - lastMousePosRef.current.y) * 0.01
           
-          const newCamera = rotateCameraAroundTarget(viewport.camera3D, dx, -dy)
+          // Negate horizontal rotation to fix reversed direction
+          const newCamera = rotateCameraAroundTarget(viewport.camera3D, -dx, -dy)
           
           onViewportChange({
             ...viewport,
@@ -512,7 +515,7 @@ function Canvas3D({
       // Zoom by moving camera forward/backward (not changing FOV)
       // Positive deltaY = scroll down = move camera away (positive delta)
       // Negative deltaY = scroll up = move camera closer (negative delta)
-      const zoomSpeed = 0.1
+      const zoomSpeed = 0.01 // Reduced from 0.1 for less aggressive zooming
       const delta = e.deltaY * zoomSpeed // Scroll down = positive = move away
       
       if (onViewportChange && viewport.camera3D) {
