@@ -118,7 +118,7 @@
 
 ---
 
-### [ ] Step 18.5: Implement 3D Frame Viewport (Pan/Zoom/Rotate)
+### [x] Step 18.5: Implement 3D Frame Viewport (Pan/Zoom/Rotate)
 **Task**: Extend frame viewport to support 3D navigation within frames.
 
 **Implementation**:
@@ -146,7 +146,7 @@
 
 ---
 
-### [ ] Step 18.6: Extend Frame Selection for 3D
+### [x] Step 18.6: Extend Frame Selection for 3D
 **Task**: Update frame selection to work in 3D space.
 
 **Implementation**:
@@ -173,7 +173,7 @@
 
 ---
 
-### [ ] Step 18.7: Implement 3D Frame Drawing Mode
+### [x] Step 18.7: Implement 3D Frame Drawing Mode
 **Task**: Allow users to draw 3D frames by defining parallelepipeds.
 
 **Implementation**:
@@ -201,5 +201,5 @@
 
 ---
 
-**Status**: ⏳ **NOT STARTED** - Extend frames to support 3D
+**Status**: ✅ **COMPLETE** - All steps completed (18.1 - 18.7)
 

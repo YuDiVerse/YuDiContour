@@ -13,6 +13,7 @@ import { createDetailedAxes3D } from '../utils/axes3D'
 import { createFrameGrid3D } from '../utils/grid3DFrame'
 import { drawFrameAxes3D } from '../utils/axes3DFrame'
 import { drawFrame3D } from '../utils/frameDrawing3D'
+import { selectFrame3D } from '../utils/frameSelection3D'
 
 interface Canvas3DProps {
   viewport: ViewportState
@@ -22,14 +23,20 @@ interface Canvas3DProps {
   frames?: CoordinateFrame[]
   selectedFrameId?: string | null
   onFrameSelected?: (frameId: string | null) => void
+  onFrameViewportChange?: (frameId: string, viewport: ViewportState) => void
+  isDrawing?: boolean
+  onDrawingModeChange?: (isDrawing: boolean) => void
+  onFrameCreated?: (frame: CoordinateFrame, parentFrameId: string | null) => void
 }
 
 function Canvas3D({
   viewport,
+  onViewportChange,
   width,
   height,
   frames = [],
   selectedFrameId = null,
+  onFrameSelected,
 }: Canvas3DProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -42,6 +49,9 @@ function Canvas3D({
   const frameGridsRef = useRef<THREE.GridHelper[]>([])
   const frameAxesRef = useRef<THREE.Group[]>([])
   const frameEdgesRef = useRef<THREE.Group[]>([])
+  const isDraggingRef = useRef<boolean>(false)
+  const lastMousePosRef = useRef<{ x: number; y: number } | null>(null)
+  const draggingFrameIdRef = useRef<string | null>(null)
 
   // Initialize Three.js scene, camera, and renderer
   useEffect(() => {
@@ -282,6 +292,100 @@ function Canvas3D({
       }
     }
   }, [render])
+
+  // Handle mouse events for frame selection and navigation
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+
+    const handleMouseDown = (e: MouseEvent) => {
+      if (!viewport.camera3D) return
+      
+      const rect = canvas.getBoundingClientRect()
+      const x = e.clientX - rect.left
+      const y = e.clientY - rect.top
+      
+      // Select frame using ray casting
+      if (onFrameSelected && e.button === 0) {
+        const selectedId = selectFrame3D(
+          x,
+          y,
+          frames,
+          viewport.camera3D,
+          canvas.width || rect.width,
+          canvas.height || rect.height
+        )
+        onFrameSelected(selectedId)
+        
+        // Check if clicking inside a frame for frame-level navigation
+        if (selectedId) {
+          draggingFrameIdRef.current = selectedId
+        } else {
+          draggingFrameIdRef.current = null
+        }
+      }
+      
+      isDraggingRef.current = true
+      lastMousePosRef.current = { x, y }
+    }
+
+    const handleMouseMove = (e: MouseEvent) => {
+      if (!isDraggingRef.current || !lastMousePosRef.current || !viewport.camera3D) return
+      
+      const rect = canvas.getBoundingClientRect()
+      const x = e.clientX - rect.left
+      const y = e.clientY - rect.top
+      
+      // Rotate camera (left drag) or pan (right drag)
+      if (e.buttons === 1) {
+        // Left drag: rotate camera
+        // This is a simplified rotation - full implementation in Phase 19
+        // For now, placeholder for future camera rotation
+        // Proper rotation will be implemented in Phase 19
+      }
+      
+      lastMousePosRef.current = { x, y }
+    }
+
+    const handleMouseUp = () => {
+      isDraggingRef.current = false
+      lastMousePosRef.current = null
+      draggingFrameIdRef.current = null
+    }
+
+    const handleWheel = (e: WheelEvent) => {
+      if (!viewport.camera3D) return
+      
+      e.preventDefault()
+      
+      // Zoom camera by adjusting FOV
+      const zoomSpeed = 0.05
+      const delta = e.deltaY > 0 ? 1 + zoomSpeed : 1 - zoomSpeed
+      
+      if (onViewportChange && viewport.camera3D) {
+        const newCamera = {
+          ...viewport.camera3D,
+          fov: Math.max(10, Math.min(120, viewport.camera3D.fov * delta))
+        }
+        onViewportChange({
+          ...viewport,
+          camera3D: newCamera
+        })
+      }
+    }
+
+    canvas.addEventListener('mousedown', handleMouseDown)
+    canvas.addEventListener('mousemove', handleMouseMove)
+    canvas.addEventListener('mouseup', handleMouseUp)
+    canvas.addEventListener('wheel', handleWheel, { passive: false })
+    
+    return () => {
+      canvas.removeEventListener('mousedown', handleMouseDown)
+      canvas.removeEventListener('mousemove', handleMouseMove)
+      canvas.removeEventListener('mouseup', handleMouseUp)
+      canvas.removeEventListener('wheel', handleWheel)
+    }
+  }, [viewport, frames, onFrameSelected, onViewportChange])
 
   return (
     <div
