@@ -16,7 +16,7 @@ import { drawFrame3D } from '../utils/frameDrawing3D'
 import { selectFrame3D } from '../utils/frameSelection3D'
 import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
 import { rotateCameraAroundPoint, zoomCameraDistance } from '../utils/camera3D'
-import { subtract3D, add3D, scale3D, normalize3D, magnitude3D } from '../utils/vector3D'
+import { worldToScreen3D } from '../utils/coordinates3D'
 import type { CameraState } from '../types'
 import { createRayFromScreen } from '../utils/rayCasting3D'
 import { createLine3D } from '../utils/rendering3D'
@@ -537,47 +537,42 @@ function Canvas3D({
       }
       
       // Store initial camera state and mouse position when starting rotation
-      if (!draggingFrameIdRef.current && viewport.camera3D && rotationCenterRef.current && onViewportChange) {
-        // Adjust camera target to point at rotation center to prevent initial jump
-        // This ensures the rotation center is at the center of the screen when we start
+      if (!draggingFrameIdRef.current && viewport.camera3D && rotationCenterRef.current) {
+        // Calculate where rotation center appears on screen
+        // This will be used to adjust rotation calculation to prevent jump
         const currentCamera = viewport.camera3D
-        const cameraToCenter = subtract3D(rotationCenterRef.current, currentCamera.position)
-        const centerDistance = magnitude3D(cameraToCenter)
+        const centerScreenPos = worldToScreen3D(
+          rotationCenterRef.current,
+          currentCamera,
+          canvasWidth,
+          canvasHeight
+        )
         
-        let adjustedCamera: CameraState
+        // Calculate offset from cursor to where rotation center appears
+        const screenOffsetX = x - centerScreenPos[0]
+        const screenOffsetY = y - centerScreenPos[1]
         
-        if (centerDistance > 0.001) {
-          // Preserve the original distance from camera to target
-          const originalTargetDistance = magnitude3D(
-            subtract3D(currentCamera.target, currentCamera.position)
-          )
-          const targetDistance = originalTargetDistance > 0.001 ? originalTargetDistance : centerDistance
-          
-          // Set target to point at rotation center, preserving distance
-          const normalized = normalize3D(cameraToCenter)
-          const adjustedTarget = add3D(currentCamera.position, scale3D(normalized, targetDistance))
-          
-          // Create adjusted camera state (target now points at rotation center)
-          adjustedCamera = {
-            ...currentCamera,
-            target: adjustedTarget
-          }
-          
-          // Update viewport immediately so camera points at rotation center
-          // This prevents the jump during rotation
-          onViewportChange({
-            ...viewport,
-            camera3D: adjustedCamera
-          })
-        } else {
-          // Too close, use current state
-          adjustedCamera = { ...currentCamera }
-        }
+        // Convert screen offset to angle offset
+        // This accounts for the difference between cursor position and rotation center position
+        const fovRad = (currentCamera.fov * Math.PI) / 180
+        const aspect = canvasWidth / canvasHeight
+        const near = currentCamera.near
         
-        // Store adjusted camera state as baseline for rotation
-        initialCameraStateRef.current = adjustedCamera
+        const nearHeight = 2 * Math.tan(fovRad / 2) * near
+        const nearWidth = nearHeight * aspect
+        
+        // Normalize offset to [-1, 1] range
+        const normalizedOffsetX = (screenOffsetX / canvasWidth) * 2
+        const normalizedOffsetY = -(screenOffsetY / canvasHeight) * 2 // Negative because screen Y increases downward
+        
+        // Calculate angle offset
+        const angleOffsetX = Math.atan2(normalizedOffsetX * nearWidth / 2, near)
+        const angleOffsetY = Math.atan2(normalizedOffsetY * nearHeight / 2, near)
+        
+        // Store initial camera state (no visual change - no jump on click)
+        initialCameraStateRef.current = { ...currentCamera }
         initialMousePosRef.current = { x, y }
-        initialAngleOffsetRef.current = null
+        initialAngleOffsetRef.current = [angleOffsetX, angleOffsetY]
       }
       
       isDraggingRef.current = true
@@ -618,13 +613,18 @@ function Canvas3D({
           const angleDx = pixelDx * sensitivity
           const angleDy = pixelDy * sensitivity
           
+          // Apply initial angle offset to account for screen position difference
+          // This prevents the jump when starting rotation
+          const adjustedAngleDx = angleDx + (initialAngleOffsetRef.current?.[0] || 0)
+          const adjustedAngleDy = angleDy + (initialAngleOffsetRef.current?.[1] || 0)
+          
           // Negate horizontal rotation to fix reversed direction
           // Use initial camera state as baseline
           const newCamera = rotateCameraAroundPoint(
             initialCameraStateRef.current,
             rotationCenterRef.current,
-            -angleDx,
-            -angleDy
+            -adjustedAngleDx,
+            -adjustedAngleDy
           )
           
           onViewportChange({
