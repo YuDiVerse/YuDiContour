@@ -570,17 +570,24 @@ function Canvas3D({
           // Drag down = rotate camera down (positive phi)
           
           // Calculate rotation from mouse movement
-          // Use simple pixel-based rotation
-          const dx = (x - initialMousePosRef.current.x) * 0.01
-          const dy = (y - initialMousePosRef.current.y) * 0.01
+          // Use a simpler, more intuitive approach: convert pixel movement to angle
+          // Use a sensitivity factor to make rotation feel natural
+          const sensitivity = 0.005 // Adjust this to control rotation speed
+          const pixelDx = x - initialMousePosRef.current.x
+          const pixelDy = y - initialMousePosRef.current.y
+          
+          // Convert pixel movement directly to angle changes
+          // This matches the visual movement on screen
+          const angleDx = pixelDx * sensitivity
+          const angleDy = pixelDy * sensitivity
           
           // Negate horizontal rotation to fix reversed direction
           // Use initial camera state as baseline
           const newCamera = rotateCameraAroundPoint(
             initialCameraStateRef.current,
             rotationCenterRef.current,
-            -dx,
-            -dy
+            -angleDx,
+            -angleDy
           )
           
           onViewportChange({
