@@ -574,11 +574,12 @@ function Canvas3D({
       
       e.preventDefault()
       
-      // Zoom by moving camera forward/backward (not changing FOV)
+      // Linear zoom: move camera by constant world-space distance
       // Positive deltaY = scroll down = move camera away (positive delta)
       // Negative deltaY = scroll up = move camera closer (negative delta)
-      const zoomSpeed = 0.01 // Reduced from 0.1 for less aggressive zooming
-      const delta = e.deltaY * zoomSpeed // Scroll down = positive = move away
+      // Use constant speed in world units (not percentage-based)
+      const linearZoomSpeed = 0.5 // World units per scroll unit - constant linear movement
+      const delta = e.deltaY * linearZoomSpeed
       
       if (onViewportChange && viewport.camera3D) {
         const newCamera = zoomCameraDistance(viewport.camera3D, delta)
@@ -671,10 +672,16 @@ function Canvas3D({
         // Start with the initial camera state
         let currentCamera = touchStateRef.current.initialCamera || viewport.camera3D
         
-        // Handle zoom first (pinch) - apply zoom relative to initial distance
+        // Handle zoom first (pinch) - linear zoom based on pixel distance change
         if (touchStateRef.current.initialDistance && touchStateRef.current.initialDistance > 0) {
-          const zoomDelta = (touchStateRef.current.initialDistance - distance) * 0.01
+          // Linear zoom: convert pixel distance change to world-space movement
+          // Use constant speed - each pixel of pinch = constant world units
+          const linearZoomSpeed = 0.5 // World units per pixel - constant linear movement
+          const pixelDelta = touchStateRef.current.initialDistance - distance
+          const zoomDelta = pixelDelta * linearZoomSpeed
           currentCamera = zoomCameraDistance(currentCamera, zoomDelta)
+          // Update initial distance for next frame
+          touchStateRef.current.initialDistance = distance
         }
         
         // Handle panning (two finger drag) - apply pan relative to initial midpoint
