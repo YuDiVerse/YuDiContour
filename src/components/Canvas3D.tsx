@@ -15,7 +15,8 @@ import { drawFrameAxes3D } from '../utils/axes3DFrame'
 import { drawFrame3D } from '../utils/frameDrawing3D'
 import { selectFrame3D } from '../utils/frameSelection3D'
 import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
-import { rotateCameraAroundTarget, zoomCameraDistance } from '../utils/camera3D'
+import { rotateCameraAroundPoint, zoomCameraDistance } from '../utils/camera3D'
+import { createRayFromScreen } from '../utils/rayCasting3D'
 import { createLine3D } from '../utils/rendering3D'
 import { frameToParent3D } from '../utils/frameTransforms'
 
@@ -60,6 +61,7 @@ function Canvas3D({
   const lastMousePosRef = useRef<{ x: number; y: number } | null>(null)
   const draggingFrameIdRef = useRef<string | null>(null)
   const isPanningRef = useRef<boolean>(false)
+  const rotationCenterRef = useRef<[number, number, number] | null>(null)
 
   // Use drawing hook for 3D mode
   const { drawingRect, handleMouseDown: handleDrawingMouseDown, handleMouseMove: handleDrawingMouseMove, handleMouseUp: handleDrawingMouseUp } = useCanvasDrawing({
@@ -446,6 +448,73 @@ function Canvas3D({
         }
       }
       
+      // Calculate rotation center: 3D point under cursor
+      // Use ray casting to find the point on a plane through the current target
+      if (!draggingFrameIdRef.current && viewport.camera3D) {
+        const ray = createRayFromScreen(
+          [x, y, 0],
+          viewport.camera3D,
+          canvasWidth,
+          canvasHeight
+        )
+        
+        // Intersect ray with plane through target, perpendicular to camera direction
+        const target = viewport.camera3D.target
+        const cameraPos = viewport.camera3D.position
+        const cameraDir = [
+          target[0] - cameraPos[0],
+          target[1] - cameraPos[1],
+          target[2] - cameraPos[2]
+        ]
+        const dirLength = Math.sqrt(cameraDir[0] ** 2 + cameraDir[1] ** 2 + cameraDir[2] ** 2)
+        
+        if (dirLength > 0.001) {
+          // Normalize camera direction
+          const normalizedDir = [
+            cameraDir[0] / dirLength,
+            cameraDir[1] / dirLength,
+            cameraDir[2] / dirLength
+          ]
+          
+          // Plane normal is camera direction, plane point is target
+          // Ray: origin + t * direction
+          // Plane: (point - target) . normal = 0
+          const planeNormal = normalizedDir
+          const planePoint = target
+          
+          // Calculate intersection
+          const rayOrigin = ray.origin
+          const rayDir = ray.direction
+          
+          const denom = rayDir[0] * planeNormal[0] + rayDir[1] * planeNormal[1] + rayDir[2] * planeNormal[2]
+          
+          if (Math.abs(denom) > 0.001) {
+            const t = (
+              (planePoint[0] - rayOrigin[0]) * planeNormal[0] +
+              (planePoint[1] - rayOrigin[1]) * planeNormal[1] +
+              (planePoint[2] - rayOrigin[2]) * planeNormal[2]
+            ) / denom
+            
+            if (t > 0) {
+              rotationCenterRef.current = [
+                rayOrigin[0] + t * rayDir[0],
+                rayOrigin[1] + t * rayDir[1],
+                rayOrigin[2] + t * rayDir[2]
+              ]
+            } else {
+              // Ray is behind camera, use target as fallback
+              rotationCenterRef.current = target
+            }
+          } else {
+            // Ray is parallel to plane, use target as fallback
+            rotationCenterRef.current = target
+          }
+        } else {
+          // Camera direction is invalid, use target as fallback
+          rotationCenterRef.current = target
+        }
+      }
+      
       isDraggingRef.current = true
       isPanningRef.current = true
       lastMousePosRef.current = { x, y }
@@ -464,17 +533,22 @@ function Canvas3D({
         return
       }
       
-      // Handle camera rotation (panning = rotating camera around target)
+      // Handle camera rotation (panning = rotating camera around cursor point)
       if (isPanningRef.current && isDraggingRef.current && lastMousePosRef.current && viewport.camera3D && onViewportChange) {
-        if (!draggingFrameIdRef.current) {
-          // Rotate camera around target
+        if (!draggingFrameIdRef.current && rotationCenterRef.current) {
+          // Rotate camera around the point under cursor
           // Drag right = rotate camera right (positive theta)
           // Drag down = rotate camera down (positive phi)
           const dx = (x - lastMousePosRef.current.x) * 0.01 // Rotation speed
           const dy = (y - lastMousePosRef.current.y) * 0.01
           
           // Negate horizontal rotation to fix reversed direction
-          const newCamera = rotateCameraAroundTarget(viewport.camera3D, -dx, -dy)
+          const newCamera = rotateCameraAroundPoint(
+            viewport.camera3D,
+            rotationCenterRef.current,
+            -dx,
+            -dy
+          )
           
           onViewportChange({
             ...viewport,
@@ -505,6 +579,7 @@ function Canvas3D({
       isPanningRef.current = false
       lastMousePosRef.current = null
       draggingFrameIdRef.current = null
+      rotationCenterRef.current = null
     }
 
     const handleWheel = (e: WheelEvent) => {

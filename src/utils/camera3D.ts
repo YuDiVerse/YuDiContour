@@ -2,25 +2,27 @@ import type { CameraState, Point3D } from '../types'
 import { subtract3D, normalize3D, cross3D, scale3D, add3D, magnitude3D } from './vector3D'
 
 /**
- * Rotate camera around target point
+ * Rotate camera around a point in 3D space
  * @param camera Current camera state
+ * @param rotationCenter Point to rotate around
  * @param deltaX Horizontal rotation (in radians)
  * @param deltaY Vertical rotation (in radians)
  * @returns New camera state
  */
-export function rotateCameraAroundTarget(
+export function rotateCameraAroundPoint(
   camera: CameraState,
+  rotationCenter: Point3D,
   deltaX: number,
   deltaY: number
 ): CameraState {
-  const { position, target } = camera
+  const { position } = camera
   
-  // Calculate vector from target to position (camera offset)
-  const offset = subtract3D(position, target)
+  // Calculate vector from rotation center to camera position
+  const offset = subtract3D(position, rotationCenter)
   const distance = magnitude3D(offset)
   
   if (distance < 0.001) {
-    // Too close to target, don't rotate
+    // Too close to rotation center, don't rotate
     return camera
   }
   
@@ -47,7 +49,17 @@ export function rotateCameraAroundTarget(
   const newDz = newRho * Math.cos(newTheta)
   
   const newOffset: Point3D = [newDx, newDy, newDz]
-  const newPosition = add3D(target, newOffset)
+  const newPosition = add3D(rotationCenter, newOffset)
+  
+  // Calculate new target to keep rotation center in view
+  // Target should be in the direction from camera to rotation center
+  const cameraToCenter = subtract3D(rotationCenter, newPosition)
+  const centerDistance = magnitude3D(cameraToCenter)
+  
+  // Set target at a reasonable distance from camera along the view direction
+  const targetDistance = Math.max(0.1, Math.min(centerDistance, 100))
+  const normalized = normalize3D(cameraToCenter)
+  const newTarget = add3D(newPosition, scale3D(normalized, targetDistance))
   
   // Keep up vector vertical for now (can be improved later)
   const newUp: Point3D = [0, 1, 0]
@@ -55,8 +67,24 @@ export function rotateCameraAroundTarget(
   return {
     ...camera,
     position: newPosition,
+    target: newTarget,
     up: newUp,
   }
+}
+
+/**
+ * Rotate camera around target point (legacy function for backward compatibility)
+ * @param camera Current camera state
+ * @param deltaX Horizontal rotation (in radians)
+ * @param deltaY Vertical rotation (in radians)
+ * @returns New camera state
+ */
+export function rotateCameraAroundTarget(
+  camera: CameraState,
+  deltaX: number,
+  deltaY: number
+): CameraState {
+  return rotateCameraAroundPoint(camera, camera.target, deltaX, deltaY)
 }
 
 /**
