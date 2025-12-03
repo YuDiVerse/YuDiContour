@@ -16,6 +16,7 @@ import { drawFrame3D } from '../utils/frameDrawing3D'
 import { selectFrame3D } from '../utils/frameSelection3D'
 import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
 import { rotateCameraAroundPoint, zoomCameraDistance } from '../utils/camera3D'
+import { subtract3D, add3D, scale3D, normalize3D, magnitude3D } from '../utils/vector3D'
 import type { CameraState } from '../types'
 import { createRayFromScreen } from '../utils/rayCasting3D'
 import { createLine3D } from '../utils/rendering3D'
@@ -536,9 +537,45 @@ function Canvas3D({
       }
       
       // Store initial camera state and mouse position when starting rotation
-      if (!draggingFrameIdRef.current && viewport.camera3D && rotationCenterRef.current) {
-        // Store the actual camera state (no adjustments)
-        initialCameraStateRef.current = { ...viewport.camera3D }
+      if (!draggingFrameIdRef.current && viewport.camera3D && rotationCenterRef.current && onViewportChange) {
+        // Adjust camera target to point at rotation center to prevent initial jump
+        // This ensures the rotation center is at the center of the screen when we start
+        const currentCamera = viewport.camera3D
+        const cameraToCenter = subtract3D(rotationCenterRef.current, currentCamera.position)
+        const centerDistance = magnitude3D(cameraToCenter)
+        
+        let adjustedCamera: CameraState
+        
+        if (centerDistance > 0.001) {
+          // Preserve the original distance from camera to target
+          const originalTargetDistance = magnitude3D(
+            subtract3D(currentCamera.target, currentCamera.position)
+          )
+          const targetDistance = originalTargetDistance > 0.001 ? originalTargetDistance : centerDistance
+          
+          // Set target to point at rotation center, preserving distance
+          const normalized = normalize3D(cameraToCenter)
+          const adjustedTarget = add3D(currentCamera.position, scale3D(normalized, targetDistance))
+          
+          // Create adjusted camera state (target now points at rotation center)
+          adjustedCamera = {
+            ...currentCamera,
+            target: adjustedTarget
+          }
+          
+          // Update viewport immediately so camera points at rotation center
+          // This prevents the jump during rotation
+          onViewportChange({
+            ...viewport,
+            camera3D: adjustedCamera
+          })
+        } else {
+          // Too close, use current state
+          adjustedCamera = { ...currentCamera }
+        }
+        
+        // Store adjusted camera state as baseline for rotation
+        initialCameraStateRef.current = adjustedCamera
         initialMousePosRef.current = { x, y }
         initialAngleOffsetRef.current = null
       }
