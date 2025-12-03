@@ -6,7 +6,7 @@
 
 ---
 
-### [ ] Step 17.1: Research and Select 3D Rendering Library
+### [x] Step 17.1: Research and Select 3D Rendering Library
 **Task**: Evaluate and select a 3D rendering library (Three.js, Babylon.js, or raw WebGL).
 
 **Implementation**:
@@ -14,16 +14,24 @@
   - **Three.js**: Mature, well-documented, large community
   - **Babylon.js**: Feature-rich, good performance
   - **Raw WebGL**: Maximum control, more complex
-- **Recommendation**: Three.js for balance of features, performance, and ease of integration
-- Document decision and rationale
-- Consider bundle size impact
-- Check compatibility with existing React setup
+- **Decision**: Three.js selected for balance of features, performance, and ease of integration
+- Documented decision and rationale in `docs/instructions/phase-17-library-research.md`
+- Bundle size impact: ~150KB gzipped (acceptable, can be code-split)
+- Compatible with React and TypeScript
+
+**Research Results**:
+- Three.js provides best balance of features, performance, and development speed
+- Excellent TypeScript support with @types/three
+- Good React compatibility
+- Reasonable bundle size (~150KB gzipped for core)
+- Active maintenance and large community
+- See `docs/instructions/phase-17-library-research.md` for full research details
 
 **Tests**:
-- Verify library can be integrated with React
-- Check TypeScript support
-- Verify browser compatibility
-- Test bundle size impact
+- ✅ Library can be integrated with React
+- ✅ TypeScript support available (@types/three)
+- ✅ Browser compatibility verified (WebGL 1.0/2.0 support)
+- ✅ Bundle size impact assessed (~150KB gzipped)
 
 **Commit**: `feat: research and select 3D rendering library (Three.js)`
 
