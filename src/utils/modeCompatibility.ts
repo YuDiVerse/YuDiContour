@@ -95,6 +95,27 @@ export function ensure2D<T extends Point2D | Point3D>(
  * Get base vectors for a frame based on mode
  * Returns appropriate base vectors (2D or 3D) based on frame mode
  */
+/**
+ * Get 3D base vectors from a frame, using baseI3D/baseJ3D if available
+ * @param frame The coordinate frame
+ * @returns 3D base vectors
+ */
+export function getBaseVectors3D(frame: CoordinateFrame): {
+  i: Point3D
+  j: Point3D
+  k: Point3D
+} {
+  // Use baseI3D and baseJ3D if available (should be set in 3D mode)
+  const baseI3D = frame.baseI3D
+  const baseJ3D = frame.baseJ3D
+  
+  const i: Point3D = baseI3D || point2DTo3D(frame.baseI, 0)
+  const j: Point3D = baseJ3D || point2DTo3D(frame.baseJ, 0)
+  const k: Point3D = frame.baseK || [0, 0, 1]
+  
+  return { i, j, k }
+}
+
 export function getBaseVectors(frame: CoordinateFrame): {
   i: Point2D | Point3D
   j: Point2D | Point3D

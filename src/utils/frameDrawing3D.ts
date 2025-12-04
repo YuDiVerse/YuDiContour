@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { CoordinateFrame, Point3D } from '../types'
-import { point2DTo3D } from './modeCompatibility'
+import { getBaseVectors3D, point2DTo3D } from './modeCompatibility'
 import { createLine3D } from './rendering3D'
 
 /**
@@ -19,10 +19,8 @@ export function drawFrame3D(
 ): THREE.Group {
   const group = new THREE.Group()
   
-  // Get 3D base vectors
-  const baseI: Point3D = point2DTo3D(frame.baseI, 0)
-  const baseJ: Point3D = point2DTo3D(frame.baseJ, 0)
-  const baseK = frame.baseK || [0, 0, 1]
+  // Get 3D base vectors (using baseI3D/baseJ3D if available)
+  const { i: baseI, j: baseJ, k: baseK } = getBaseVectors3D(frame)
   
   // Get origin
   const origin = frame.origin3D || point2DTo3D(frame.origin, 0)

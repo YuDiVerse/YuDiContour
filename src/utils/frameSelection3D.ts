@@ -1,41 +1,11 @@
 import type { CoordinateFrame, Point3D, CameraState } from '../types'
-import { createRayFromScreen, intersectRayWithParallelepiped, distanceToCamera } from './rayCasting3D'
-import { point2DTo3D } from './modeCompatibility'
+import { createRayFromScreen, intersectRayWithPlane, distanceToCamera } from './rayCasting3D'
+import { getBaseVectors3D, point2DTo3D } from './modeCompatibility'
+import { magnitude3D } from './vector3D'
 
 /**
- * Calculate 8 vertices of a frame's parallelepiped
- */
-export function getFrameVertices(frame: CoordinateFrame): Point3D[] {
-  const baseI: Point3D = point2DTo3D(frame.baseI, 0)
-  const baseJ: Point3D = point2DTo3D(frame.baseJ, 0)
-  const baseK = frame.baseK || [0, 0, 1]
-  const origin = frame.origin3D || point2DTo3D(frame.origin, 0)
-  
-  // Use frame bounds to determine size
-  const frameSize = 1.0 // Default size (will be improved)
-  
-  const vertices: Point3D[] = []
-  for (let i = 0; i <= 1; i++) {
-    for (let j = 0; j <= 1; j++) {
-      for (let k = 0; k <= 1; k++) {
-        const u = (i - 0.5) * frameSize
-        const v = (j - 0.5) * frameSize
-        const w = (k - 0.5) * frameSize
-        
-        const x = origin[0] + u * baseI[0] + v * baseJ[0] + w * baseK[0]
-        const y = origin[1] + u * baseI[1] + v * baseJ[1] + w * baseK[1]
-        const z = origin[2] + u * baseI[2] + v * baseJ[2] + w * baseK[2]
-        
-        vertices.push([x, y, z])
-      }
-    }
-  }
-  
-  return vertices
-}
-
-/**
- * Select frame at screen position using ray casting
+ * Select frame at screen position using ray casting on grid planes
+ * Checks intersection with the three grid planes spanned by base vector pairs
  * @param screenX Screen X coordinate
  * @param screenY Screen Y coordinate
  * @param frames All frames
@@ -62,15 +32,42 @@ export function selectFrame3D(
   for (const frame of frames) {
     if (frame.mode !== '3d') continue
     
-    const vertices = getFrameVertices(frame)
-    const intersection = intersectRayWithParallelepiped(ray.origin, ray.direction, vertices)
+    // Get 3D base vectors and origin
+    const { i: baseI, j: baseJ, k: baseK } = getBaseVectors3D(frame)
+    const origin = frame.origin3D || point2DTo3D(frame.origin, 0)
     
-    if (intersection) {
-      const distance = distanceToCamera(intersection, camera)
-      if (distance < closestDistance) {
-        closestDistance = distance
-        closestFrame = frame
+    // Calculate grid range (same as in createFrameGrid3D)
+    const iMag = magnitude3D(baseI)
+    const jMag = magnitude3D(baseJ)
+    const kMag = magnitude3D(baseK)
+    const maxMag = Math.max(iMag, jMag, kMag)
+    const gridRange = Math.max(3, Math.min(10, Math.ceil(maxMag * 2)))
+    
+    // Check intersection with each of the three grid planes
+    // Grid 1: baseI x baseJ
+    const intersection1 = intersectRayWithPlane(ray.origin, ray.direction, origin, baseI, baseJ, gridRange)
+    // Grid 2: baseI x baseK
+    const intersection2 = intersectRayWithPlane(ray.origin, ray.direction, origin, baseI, baseK, gridRange)
+    // Grid 3: baseJ x baseK
+    const intersection3 = intersectRayWithPlane(ray.origin, ray.direction, origin, baseJ, baseK, gridRange)
+    
+    // Find closest intersection among the three planes
+    let closestIntersection: Point3D | null = null
+    let minDist = Infinity
+    
+    for (const intersection of [intersection1, intersection2, intersection3]) {
+      if (intersection) {
+        const distance = distanceToCamera(intersection, camera)
+        if (distance < minDist) {
+          minDist = distance
+          closestIntersection = intersection
+        }
       }
+    }
+    
+    if (closestIntersection && minDist < closestDistance) {
+      closestDistance = minDist
+      closestFrame = frame
     }
   }
   

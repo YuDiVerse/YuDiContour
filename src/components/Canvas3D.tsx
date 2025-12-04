@@ -12,7 +12,7 @@ import { createGrid3D, updateGridPosition } from '../utils/grid3D'
 import { createDetailedAxes3D } from '../utils/axes3D'
 import { createFrameGrid3D } from '../utils/grid3DFrame'
 import { drawFrameAxes3D } from '../utils/axes3DFrame'
-import { drawFrame3D } from '../utils/frameDrawing3D'
+import { drawFrameVectors3D } from '../utils/vectorDrawing3D'
 import { selectFrame3D } from '../utils/frameSelection3D'
 import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
 import { rotateCameraAroundPoint, zoomCameraDistance, panCamera } from '../utils/camera3D'
@@ -55,9 +55,10 @@ function Canvas3D({
   const animationFrameRef = useRef<number | null>(null)
   const gridRef = useRef<THREE.Group | null>(null)
   const axesRef = useRef<THREE.Group | null>(null)
-  const frameGridsRef = useRef<THREE.GridHelper[]>([])
+  const frameGridsRef = useRef<THREE.Group[]>([])
   const frameAxesRef = useRef<THREE.Group[]>([])
-  const frameEdgesRef = useRef<THREE.Group[]>([])
+  const frameVectorsRef = useRef<THREE.Group[]>([])
+  const hoveredFrameIdRef = useRef<string | null>(null)
   const isDraggingRef = useRef<boolean>(false)
   const lastMousePosRef = useRef<{ x: number; y: number } | null>(null)
   const initialMousePosRef = useRef<{ x: number; y: number } | null>(null)
@@ -202,8 +203,8 @@ function Canvas3D({
     for (const frame of framesToRender) {
       // Only render frames in 3D mode
       if (frame.mode === '3d') {
-        // Create frame grid
-        const grids = createFrameGrid3D(frame)
+        // Create frame grid (with selection and hover states)
+        const grids = createFrameGrid3D(frame, selectedId, hoveredFrameIdRef.current)
         frameGridsRef.current.push(...grids)
         grids.forEach(grid => scene.add(grid))
         
@@ -211,19 +212,28 @@ function Canvas3D({
         const axes = drawFrameAxes3D(scene, frame)
         frameAxesRef.current.push(axes)
         
-        // Draw frame edges
-        const edges = drawFrame3D(scene, frame, framesToRender, selectedId)
-        frameEdgesRef.current.push(edges)
+        // Draw frame vectors (3D only)
+        if (viewport.camera3D) {
+          const vectors = drawFrameVectors3D(scene, frame, viewport.camera3D, framesToRender)
+          frameVectorsRef.current.push(vectors)
+        }
       }
     }
-  }, [])
+  }, [viewport.camera3D])
 
   // Helper function to cleanup frame objects
   const cleanupFrames = useCallback((scene: THREE.Scene) => {
     // Remove frame grids
     frameGridsRef.current.forEach(grid => {
       scene.remove(grid)
-      grid.dispose()
+      grid.traverse((child) => {
+        if (child instanceof THREE.LineSegments || child instanceof THREE.Line) {
+          child.geometry.dispose()
+          if (child.material instanceof THREE.Material) {
+            child.material.dispose()
+          }
+        }
+      })
     })
     frameGridsRef.current = []
     
@@ -241,10 +251,10 @@ function Canvas3D({
     })
     frameAxesRef.current = []
     
-    // Remove frame edges
-    frameEdgesRef.current.forEach(edges => {
-      scene.remove(edges)
-      edges.traverse((child) => {
+    // Remove frame vectors
+    frameVectorsRef.current.forEach(vectors => {
+      scene.remove(vectors)
+      vectors.traverse((child) => {
         if (child instanceof THREE.Mesh || child instanceof THREE.Line) {
           child.geometry.dispose()
           if (child.material instanceof THREE.Material) {
@@ -253,7 +263,7 @@ function Canvas3D({
         }
       })
     })
-    frameEdgesRef.current = []
+    frameVectorsRef.current = []
   }, [])
 
   // Update grid and axes when viewport grid step changes
@@ -541,6 +551,22 @@ function Canvas3D({
         return
       }
       
+      // Check for hover (only when not dragging)
+      if (!isDraggingRef.current && viewport.camera3D && sceneRef.current) {
+        const hoveredId = selectFrame3D(x, y, frames, viewport.camera3D, canvasWidth, canvasHeight)
+        if (hoveredId !== hoveredFrameIdRef.current) {
+          hoveredFrameIdRef.current = hoveredId
+          // Re-render frames to update hover state
+          renderFrames(sceneRef.current, frames, selectedFrameId)
+        }
+      } else if (isDraggingRef.current && hoveredFrameIdRef.current !== null) {
+        // Clear hover when dragging
+        hoveredFrameIdRef.current = null
+        if (sceneRef.current) {
+          renderFrames(sceneRef.current, frames, selectedFrameId)
+        }
+      }
+      
       // Handle camera rotation (left button: rotate around viewport center)
       if (isRotatingRef.current && isDraggingRef.current && viewport.camera3D && onViewportChange && initialCameraStateRef.current && initialMousePosRef.current) {
         if (!draggingFrameIdRef.current) {
@@ -621,6 +647,14 @@ function Canvas3D({
       draggingFrameIdRef.current = null
       initialCameraStateRef.current = null
       zoomDirectionRef.current = null // Reset zoom direction when interaction ends
+    }
+
+    const handleMouseLeave = () => {
+      // Clear hover state when mouse leaves canvas
+      if (hoveredFrameIdRef.current !== null && sceneRef.current) {
+        hoveredFrameIdRef.current = null
+        renderFrames(sceneRef.current, frames, selectedFrameId)
+      }
     }
 
     const handleWheel = (e: WheelEvent) => {
@@ -848,6 +882,7 @@ function Canvas3D({
     canvas.addEventListener('mousedown', handleMouseDown)
     canvas.addEventListener('mousemove', handleMouseMove)
     canvas.addEventListener('mouseup', handleMouseUp)
+    canvas.addEventListener('mouseleave', handleMouseLeave)
     canvas.addEventListener('wheel', handleWheel, { passive: false })
     canvas.addEventListener('touchstart', handleTouchStart, { passive: false })
     canvas.addEventListener('touchmove', handleTouchMove, { passive: false })
@@ -858,6 +893,7 @@ function Canvas3D({
       canvas.removeEventListener('mousedown', handleMouseDown)
       canvas.removeEventListener('mousemove', handleMouseMove)
       canvas.removeEventListener('mouseup', handleMouseUp)
+      canvas.removeEventListener('mouseleave', handleMouseLeave)
       canvas.removeEventListener('wheel', handleWheel)
       canvas.removeEventListener('touchstart', handleTouchStart)
       canvas.removeEventListener('touchmove', handleTouchMove)

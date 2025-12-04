@@ -26,8 +26,10 @@ function PropertiesPanel({
   const [originZ, setOriginZ] = useState<string>('0')
   const [baseIX, setBaseIX] = useState<number>(1)
   const [baseIY, setBaseIY] = useState<number>(0)
+  const [baseIZ, setBaseIZ] = useState<number>(0)
   const [baseJX, setBaseJX] = useState<number>(0)
   const [baseJY, setBaseJY] = useState<number>(1)
+  const [baseJZ, setBaseJZ] = useState<number>(0)
   const [baseKX, setBaseKX] = useState<number>(0)
   const [baseKY, setBaseKY] = useState<number>(0)
   const [baseKZ, setBaseKZ] = useState<number>(1)
@@ -43,8 +45,14 @@ function PropertiesPanel({
       setOriginZ(origin3D[2].toString())
       setBaseIX(selectedFrame.baseI[0])
       setBaseIY(selectedFrame.baseI[1])
+      // In 3D mode, check if baseI3D and baseJ3D are stored
+      // Otherwise, default Z to 0
+      const baseI3D = selectedFrame.baseI3D
+      const baseJ3D = selectedFrame.baseJ3D
+      setBaseIZ(baseI3D ? baseI3D[2] : 0)
       setBaseJX(selectedFrame.baseJ[0])
       setBaseJY(selectedFrame.baseJ[1])
+      setBaseJZ(baseJ3D ? baseJ3D[2] : 0)
       const baseK = selectedFrame.baseK || [0, 0, 1]
       setBaseKX(baseK[0])
       setBaseKY(baseK[1])
@@ -68,6 +76,8 @@ function PropertiesPanel({
     normalize: boolean,
     changedVector: 'baseI' | 'baseJ' | 'none' = 'none',
     newOriginZ?: string,
+    newBaseIZ?: number,
+    newBaseJZ?: number,
     newBaseKX?: number,
     newBaseKY?: number,
     newBaseKZ?: number
@@ -92,22 +102,33 @@ function PropertiesPanel({
       return
     }
 
+    // Get Z components for baseI and baseJ (default to 0 if not provided)
+    const baseIZValue = newBaseIZ !== undefined ? newBaseIZ : (is3D ? baseIZ : 0)
+    const baseJZValue = newBaseJZ !== undefined ? newBaseJZ : (is3D ? baseJZ : 0)
+    
     let baseI: Point2D = [newBaseIX, newBaseIY]
     let baseJ: Point2D = [newBaseJX, newBaseJY]
     let baseK: Point3D | undefined = undefined
     
     // Handle 3D base vectors
-    if (is3D && newBaseKX !== undefined && newBaseKY !== undefined && newBaseKZ !== undefined) {
-      baseK = [newBaseKX, newBaseKY, newBaseKZ]
+    if (is3D) {
+      // Create 3D versions of baseI and baseJ for validation
+      const baseI3D: Point3D = [newBaseIX, newBaseIY, baseIZValue]
+      const baseJ3D: Point3D = [newBaseJX, newBaseJY, baseJZValue]
       
-      // Validate 3D base vectors form a valid basis
-      const baseI3D: Point3D = [baseI[0], baseI[1], 0]
-      const baseJ3D: Point3D = [baseJ[0], baseJ[1], 0]
-      
-      if (!checkBaseVectors3D(baseI3D, baseJ3D, baseK)) {
-        setError('Base vectors must form a valid 3D basis (not coplanar, non-zero)')
-        return
+      if (newBaseKX !== undefined && newBaseKY !== undefined && newBaseKZ !== undefined) {
+        baseK = [newBaseKX, newBaseKY, newBaseKZ]
+        
+        // Validate 3D base vectors form a valid basis
+        if (!checkBaseVectors3D(baseI3D, baseJ3D, baseK)) {
+          setError('Base vectors must form a valid 3D basis (not coplanar, non-zero)')
+          return
+        }
       }
+      
+      // Note: baseI and baseJ are still stored as Point2D in the frame
+      // The Z components will be handled separately (see updates below)
+      // TODO: Update type system to support Point3D for baseI and baseJ in 3D mode
     }
 
     // Normalize base vectors if enabled
@@ -198,6 +219,9 @@ function PropertiesPanel({
       if (baseK) {
         updates.baseK = baseK
       }
+      // Store 3D versions of baseI and baseJ with Z components
+      updates.baseI3D = [newBaseIX, newBaseIY, baseIZValue]
+      updates.baseJ3D = [newBaseJX, newBaseJY, baseJZValue]
     }
     
     onFrameUpdate(selectedFrame.id, updates)
@@ -215,29 +239,65 @@ function PropertiesPanel({
 
   const handleBaseIXChange = (value: number) => {
     setBaseIX(value)
-    updateFrame(originX, originY, value, baseIY, baseJX, baseJY, normalizeEnabled, 'baseI')
+    const is3D = selectedFrame && is3DMode(selectedFrame.mode)
+    if (is3D) {
+      updateFrame(originX, originY, value, baseIY, baseJX, baseJY, normalizeEnabled, 'baseI', originZ, baseIZ, baseJZ, baseKX, baseKY, baseKZ)
+    } else {
+      updateFrame(originX, originY, value, baseIY, baseJX, baseJY, normalizeEnabled, 'baseI')
+    }
   }
 
   const handleBaseIYChange = (value: number) => {
     setBaseIY(value)
-    updateFrame(originX, originY, baseIX, value, baseJX, baseJY, normalizeEnabled, 'baseI')
+    const is3D = selectedFrame && is3DMode(selectedFrame.mode)
+    if (is3D) {
+      updateFrame(originX, originY, baseIX, value, baseJX, baseJY, normalizeEnabled, 'baseI', originZ, baseIZ, baseJZ, baseKX, baseKY, baseKZ)
+    } else {
+      updateFrame(originX, originY, baseIX, value, baseJX, baseJY, normalizeEnabled, 'baseI')
+    }
+  }
+
+  const handleBaseIZChange = (value: number) => {
+    setBaseIZ(value)
+    const is3D = selectedFrame && is3DMode(selectedFrame.mode)
+    if (is3D) {
+      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'baseI', originZ, value, baseJZ, baseKX, baseKY, baseKZ)
+    }
   }
 
   const handleBaseJXChange = (value: number) => {
     setBaseJX(value)
-    updateFrame(originX, originY, baseIX, baseIY, value, baseJY, normalizeEnabled, 'baseJ')
+    const is3D = selectedFrame && is3DMode(selectedFrame.mode)
+    if (is3D) {
+      updateFrame(originX, originY, baseIX, baseIY, value, baseJY, normalizeEnabled, 'baseJ', originZ, baseIZ, baseJZ, baseKX, baseKY, baseKZ)
+    } else {
+      updateFrame(originX, originY, baseIX, baseIY, value, baseJY, normalizeEnabled, 'baseJ')
+    }
   }
 
   const handleBaseJYChange = (value: number) => {
     setBaseJY(value)
-    updateFrame(originX, originY, baseIX, baseIY, baseJX, value, normalizeEnabled, 'baseJ')
+    const is3D = selectedFrame && is3DMode(selectedFrame.mode)
+    if (is3D) {
+      updateFrame(originX, originY, baseIX, baseIY, baseJX, value, normalizeEnabled, 'baseJ', originZ, baseIZ, baseJZ, baseKX, baseKY, baseKZ)
+    } else {
+      updateFrame(originX, originY, baseIX, baseIY, baseJX, value, normalizeEnabled, 'baseJ')
+    }
+  }
+
+  const handleBaseJZChange = (value: number) => {
+    setBaseJZ(value)
+    const is3D = selectedFrame && is3DMode(selectedFrame.mode)
+    if (is3D) {
+      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'baseJ', originZ, baseIZ, value, baseKX, baseKY, baseKZ)
+    }
   }
 
   const handleOriginZChange = (value: string) => {
     setOriginZ(value)
     const is3D = selectedFrame && is3DMode(selectedFrame.mode)
     if (is3D) {
-      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'none', value, baseKX, baseKY, baseKZ)
+      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'none', value, baseIZ, baseJZ, baseKX, baseKY, baseKZ)
     }
   }
 
@@ -245,7 +305,7 @@ function PropertiesPanel({
     setBaseKX(value)
     const is3D = selectedFrame && is3DMode(selectedFrame.mode)
     if (is3D) {
-      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'none', originZ, value, baseKY, baseKZ)
+      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'none', originZ, baseIZ, baseJZ, value, baseKY, baseKZ)
     }
   }
 
@@ -253,7 +313,7 @@ function PropertiesPanel({
     setBaseKY(value)
     const is3D = selectedFrame && is3DMode(selectedFrame.mode)
     if (is3D) {
-      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'none', originZ, baseKX, value, baseKZ)
+      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'none', originZ, baseIZ, baseJZ, baseKX, value, baseKZ)
     }
   }
 
@@ -261,7 +321,7 @@ function PropertiesPanel({
     setBaseKZ(value)
     const is3D = selectedFrame && is3DMode(selectedFrame.mode)
     if (is3D) {
-      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'none', originZ, baseKX, baseKY, value)
+      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'none', originZ, baseIZ, baseJZ, baseKX, baseKY, value)
     }
   }
 
@@ -271,7 +331,7 @@ function PropertiesPanel({
     if (enabled && selectedFrame) {
       const is3D = is3DMode(selectedFrame.mode)
       if (is3D) {
-        updateFrame(originX, originY, selectedFrame.baseI[0], selectedFrame.baseI[1], selectedFrame.baseJ[0], selectedFrame.baseJ[1], true, 'none', originZ, baseKX, baseKY, baseKZ)
+        updateFrame(originX, originY, selectedFrame.baseI[0], selectedFrame.baseI[1], selectedFrame.baseJ[0], selectedFrame.baseJ[1], true, 'none', originZ, baseIZ, baseJZ, baseKX, baseKY, baseKZ)
       } else {
         updateFrame(originX, originY, selectedFrame.baseI[0], selectedFrame.baseI[1], selectedFrame.baseJ[0], selectedFrame.baseJ[1], true, 'none')
       }
@@ -424,6 +484,23 @@ function PropertiesPanel({
                 className="w-full h-2 bg-bg-primary rounded-lg appearance-none cursor-pointer accent-primary"
               />
             </div>
+            {selectedFrame && is3DMode(selectedFrame.mode) && (
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs text-text-secondary">Z</label>
+                  <span className="text-xs text-text-secondary">{baseIZ.toFixed(2)}</span>
+                </div>
+                <input
+                  type="range"
+                  min="-2"
+                  max="2"
+                  step="0.1"
+                  value={baseIZ}
+                  onChange={(e) => handleBaseIZChange(parseFloat(e.target.value))}
+                  className="w-full h-2 bg-bg-primary rounded-lg appearance-none cursor-pointer accent-primary"
+                />
+              </div>
+            )}
           </div>
         </div>
 
@@ -463,6 +540,23 @@ function PropertiesPanel({
                 className="w-full h-2 bg-bg-primary rounded-lg appearance-none cursor-pointer accent-primary"
               />
             </div>
+            {selectedFrame && is3DMode(selectedFrame.mode) && (
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs text-text-secondary">Z</label>
+                  <span className="text-xs text-text-secondary">{baseJZ.toFixed(2)}</span>
+                </div>
+                <input
+                  type="range"
+                  min="-2"
+                  max="2"
+                  step="0.1"
+                  value={baseJZ}
+                  onChange={(e) => handleBaseJZChange(parseFloat(e.target.value))}
+                  className="w-full h-2 bg-bg-primary rounded-lg appearance-none cursor-pointer accent-primary"
+                />
+              </div>
+            )}
           </div>
         </div>
 

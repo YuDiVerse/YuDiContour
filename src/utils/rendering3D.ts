@@ -7,14 +7,14 @@ import type { Point3D } from '../types'
  * @param end End point [x, y, z]
  * @param color Arrow color (hex number or string)
  * @param thickness Arrow shaft thickness (default: 0.1)
- * @returns ArrowHelper object
+ * @returns Group containing arrow (shaft + head)
  */
 export function createArrow3D(
   start: Point3D,
   end: Point3D,
   color: number | string = 0x00ff00,
   thickness: number = 0.1
-): THREE.ArrowHelper {
+): THREE.Group {
   const startVec = new THREE.Vector3(start[0], start[1], start[2])
   const endVec = new THREE.Vector3(end[0], end[1], end[2])
   
@@ -23,15 +23,8 @@ export function createArrow3D(
   const length = direction.length()
   
   if (length < 0.001) {
-    // Zero-length vector, return arrow at start point
-    return new THREE.ArrowHelper(
-      new THREE.Vector3(1, 0, 0),
-      startVec,
-      thickness * 2,
-      color,
-      thickness * 2,
-      thickness
-    )
+    // Zero-length vector, return empty group
+    return new THREE.Group()
   }
   
   direction.normalize()
@@ -39,19 +32,44 @@ export function createArrow3D(
   // Convert color to number if string
   const colorNum = typeof color === 'string' ? parseInt(color.replace('#', ''), 16) : color
   
-  // Create arrow helper
-  const arrowLength = length
-  const headLength = Math.min(length * 0.2, 0.5)
-  const headWidth = headLength * 0.5
+  const group = new THREE.Group()
   
-  return new THREE.ArrowHelper(
-    direction,
-    startVec,
-    arrowLength,
-    colorNum,
-    headLength,
-    headWidth
-  )
+  // Calculate arrow head dimensions - fixed size based on thickness, not length
+  // This prevents head from stretching on long vectors
+  // Head size is optimal for base vectors (thickness ~0.008)
+  const headLength = thickness * 8 // Fixed size based on thickness only
+  const headWidth = thickness * 4 // Head width should be noticeably wider than shaft
+  const shaftLength = Math.max(0, length - headLength) // Ensure shaft doesn't go negative
+  
+  // Create shaft using cylinder geometry (for thickness control)
+  if (shaftLength > 0.001) {
+    const shaftGeometry = new THREE.CylinderGeometry(thickness, thickness, shaftLength, 8)
+    const shaftMaterial = new THREE.MeshBasicMaterial({ color: colorNum })
+    const shaft = new THREE.Mesh(shaftGeometry, shaftMaterial)
+    
+    // Position and orient the shaft
+    const shaftCenter = new THREE.Vector3().addVectors(startVec, direction.clone().multiplyScalar(shaftLength / 2))
+    shaft.position.copy(shaftCenter)
+    shaft.lookAt(endVec)
+    shaft.rotateX(Math.PI / 2) // Rotate to align with direction
+    
+    group.add(shaft)
+  }
+  
+  // Create arrow head using cone geometry - smaller and neater
+  const headGeometry = new THREE.ConeGeometry(headWidth, headLength, 8)
+  const headMaterial = new THREE.MeshBasicMaterial({ color: colorNum })
+  const head = new THREE.Mesh(headGeometry, headMaterial)
+  
+  // Position and orient the head
+  const headCenter = new THREE.Vector3().addVectors(startVec, direction.clone().multiplyScalar(shaftLength + headLength / 2))
+  head.position.copy(headCenter)
+  head.lookAt(endVec)
+  head.rotateX(Math.PI / 2) // Rotate to align with direction
+  
+  group.add(head)
+  
+  return group
 }
 
 /**
@@ -295,14 +313,13 @@ export function updateObject3DColor(
         }
       }
     }
-  } else if (object instanceof THREE.ArrowHelper) {
-    // ArrowHelper has separate materials for line and cone
-    if (object.line.material instanceof THREE.Material && 'color' in object.line.material) {
-      (object.line.material as any).color.setHex(colorNum)
-    }
-    if (object.cone.material instanceof THREE.Material && 'color' in object.cone.material) {
-      (object.cone.material as any).color.setHex(colorNum)
-    }
+  } else if (object instanceof THREE.Group) {
+    // Group containing arrow (shaft + head meshes)
+    object.traverse((child) => {
+      if (child instanceof THREE.Mesh && child.material instanceof THREE.Material && 'color' in child.material) {
+        (child.material as any).color.setHex(colorNum)
+      }
+    })
   }
 }
 

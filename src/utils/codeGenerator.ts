@@ -1,4 +1,6 @@
 import { CoordinateFrame } from '../types'
+import { is3DMode } from '../types'
+import { getBaseVectors3D, point2DTo3D } from './modeCompatibility'
 
 /**
  * Generates default Python code template for a frame
@@ -7,6 +9,7 @@ import { CoordinateFrame } from '../types'
  */
 export function generateDefaultCode(frame: CoordinateFrame): string {
   const { origin, baseI, baseJ, parameters } = frame
+  const is3D = is3DMode(frame.mode)
   
   // Generate parameter variables (t1, t2, t3, etc.)
   let parameterCode = ''
@@ -28,6 +31,82 @@ export function generateDefaultCode(frame: CoordinateFrame): string {
     }
   }
   
+  if (is3D) {
+    // 3D mode: include z components and base_k
+    const origin3D = frame.origin3D || point2DTo3D(origin, 0)
+    const { i: baseI3D, j: baseJ3D, k: baseK3D } = getBaseVectors3D(frame)
+    
+    return `import math
+import numpy as np
+from scipy import linalg
+
+# Coordinate frame definition
+origin = np.array([${origin3D[0]}, ${origin3D[1]}, ${origin3D[2]}])  # Frame origin in parent coordinate system
+base_i = np.array([${baseI3D[0]}, ${baseI3D[1]}, ${baseI3D[2]}])  # Base i vector
+base_j = np.array([${baseJ3D[0]}, ${baseJ3D[1]}, ${baseJ3D[2]}])  # Base j vector
+base_k = np.array([${baseK3D[0]}, ${baseK3D[1]}, ${baseK3D[2]}])  # Base k vector
+
+# Base vectors matrix
+basis_matrix = np.column_stack([base_i, base_j, base_k])${parameterCode}
+
+# Everything above this line can be changed by the code generator
+
+
+# Predefined functions available:
+# - draw(vector, color?) - Draw a vector from origin
+#   Example: draw(np.array([2, 3]), color='#00ff00')
+#   Example: draw(np.array([1, 2, 3]), color='#00ff00')  # 3D vector
+# - plot(formula, x_min, x_max, color?, num_points?) - Plot a function
+#   Example: plot('2*x + 1', x_min=-5, x_max=5, color='#ff00ff')
+#   Example: plot(lambda x: x**2, x_min=-5, x_max=5, color='#00ff00', num_points=1000)
+# - plot_parametric(x_func, y_func, t_min, t_max, color?) - Plot a parametric curve
+#   Example: plot_parametric('cos(t)', 'sin(t)', 0, 2*np.pi)  # Circle (string expressions)
+#   Example: plot_parametric('2*cos(t)', 'sin(t)', 0, 2*np.pi, color='#ff0000')  # Ellipse
+#   Example: plot_parametric('t*cos(t)', 't*sin(t)', 0, 4*np.pi)  # Spiral
+#   Example: plot_parametric('sin(3*t)', 'cos(2*t)', 0, 2*np.pi)  # Lissajous curve
+#   Example: plot_parametric(lambda t: np.cos(t), lambda t: np.sin(t), 0, 2*np.pi)  # Circle (lambdas)
+#   Example: plot_parametric(lambda t: t*np.cos(t), lambda t: t*np.sin(t), 0, 4*np.pi)  # Spiral (lambdas)
+#   Example: plot_parametric(lambda t: [np.cos(t), np.sin(t), t], 0, 2*np.pi)  # 3D helix
+# - plot_implicit(equation, x_min, x_max, y_min, y_max, color?) - Plot an implicit curve f(x, y) = 0
+#   Example: plot_implicit('x**2 + y**2 - 16', -10, 10, -10, 10)  # Circle
+#   Example: plot_implicit('x**2/4 + y**2 - 1', -5, 5, -5, 5, color='#ff0000')  # Ellipse
+#   Example: plot_implicit('x**2 - y**2 - 1', -5, 5, -5, 5)  # Hyperbola
+#   Example: plot_implicit(lambda x, y: x**2 + y**2 - 16, -10, 10, -10, 10)  # Circle (lambda)
+# - fill_determinant(vector1, vector2, color?) - Fill parallelogram formed by two vectors (visualizes determinant)
+#   Example: fill_determinant(np.array([1, 0]), np.array([0, 1]))  # Unit square
+#   Example: fill_determinant(np.array([3, 0]), np.array([0, 2]), color='#ff000080')  # Rectangle
+#   Example: fill_determinant(np.array([2, 1]), np.array([1, 2]))  # Parallelogram
+# - show_formula(formula, x, y, color?, size?) - Display a LaTeX formula at specified coordinates
+#   Example: show_formula(r'x^2 + y^2 = r^2', 0, 0)
+#   Example: show_formula(r'\\frac{a}{b}', 2, 2, color='#ff0000')
+#   Example: show_formula(r'\\alpha + \\beta = \\gamma', -2, 2, size=20)
+#   Example: show_formula(r'\\int_{0}^{1} x^2 dx = \\frac{1}{3}', 0, -2, color='#00ff00', size=18)
+# - draw_matrix(matrix, x, y, color?, size?) - Display a matrix using LaTeX (sugar syntax for show_formula)
+#   Example: draw_matrix(np.array([[1, 2], [3, 4]]), 0, 0)
+#   Example: draw_matrix([[1, 0, 0], [0, 1, 0], [0, 0, 1]], 2, 2, color='#ff0000')
+#   Example: draw_matrix(np.eye(3), -2, -2, size=20)
+
+# Example usage:
+# draw(np.array([2, 3]), color='#00ff00')  # 2D vector
+# draw(np.array([1, 2, 3]), color='#00ff00')  # 3D vector
+# plot('x**2', x_min=-5, x_max=5, color='#ff00ff')
+# plot_parametric('cos(t)', 'sin(t)', 0, 2*np.pi, color='#0000ff')  # Circle
+# plot_parametric(lambda t: np.cos(t), lambda t: np.sin(t), 0, 2*np.pi)  # Circle with lambdas
+# plot_parametric(lambda t: [np.cos(t), np.sin(t), t], 0, 2*np.pi)  # 3D helix
+# plot_implicit('x**2 + y**2 - 16', -10, 10, -10, 10, color='#00ff00')  # Circle
+# plot_implicit(lambda x, y: x**2 + y**2 - 16, -10, 10, -10, 10)  # Circle with lambda
+# fill_determinant(np.array([1, 0]), np.array([0, 1]), color='#3b82f680')  # Unit square
+# show_formula(r'x^2 + y^2 = r^2', 0, 0)  # Simple formula
+# show_formula(r'\\frac{a}{b}', 2, 2)  # Fraction
+# show_formula(r'\\alpha + \\beta = \\gamma', -2, 2, color='#ffff00')  # Greek letters
+# show_formula(r'\\int_{0}^{1} x^2 dx = \\frac{1}{3}', 0, -2, color='#00ff00', size=18)  # Complex formula
+# draw_matrix(np.array([[1, 2], [3, 4]]), 0, 0)  # 2x2 matrix
+# draw_matrix(np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]]), 2, 2)  # 3x3 identity matrix
+# draw_matrix(np.eye(3), -2, -2, color='#ff0000', size=20)  # Identity matrix with color and size
+`
+  }
+  
+  // 2D mode: keep existing 2D code generation
   return `import math
 import numpy as np
 from scipy import linalg
@@ -320,10 +399,21 @@ export function generateCode(frame: CoordinateFrame, existingCode?: string): str
  * @returns true if code should be regenerated
  */
 export function shouldRegenerateCode(frame: CoordinateFrame, existingCode: string): boolean {
+  const is3D = is3DMode(frame.mode)
+  
   // Check if code contains the expected template structure
   const hasOrigin = existingCode.includes('origin = np.array([')
   const hasBaseI = existingCode.includes('base_i = np.array([')
   const hasBaseJ = existingCode.includes('base_j = np.array([')
+  const hasBaseK = existingCode.includes('base_k = np.array([')
+  
+  // For 3D mode, we need base_k; for 2D mode, we shouldn't have it
+  if (is3D && !hasBaseK) {
+    return true
+  }
+  if (!is3D && hasBaseK) {
+    return true
+  }
   
   // If template structure is missing, regenerate
   if (!hasOrigin || !hasBaseI || !hasBaseJ) {
@@ -334,8 +424,13 @@ export function shouldRegenerateCode(frame: CoordinateFrame, existingCode: strin
   const originMatch = existingCode.match(/origin = np\.array\(\[([^\]]+)\]/)
   const baseIMatch = existingCode.match(/base_i = np\.array\(\[([^\]]+)\]/)
   const baseJMatch = existingCode.match(/base_j = np\.array\(\[([^\]]+)\]/)
+  const baseKMatch = is3D ? existingCode.match(/base_k = np\.array\(\[([^\]]+)\]/) : null
   
   if (!originMatch || !baseIMatch || !baseJMatch) {
+    return true
+  }
+  
+  if (is3D && !baseKMatch) {
     return true
   }
   
@@ -343,17 +438,67 @@ export function shouldRegenerateCode(frame: CoordinateFrame, existingCode: strin
   const codeOrigin = originMatch[1].split(',').map(v => parseFloat(v.trim()))
   const codeBaseI = baseIMatch[1].split(',').map(v => parseFloat(v.trim()))
   const codeBaseJ = baseJMatch[1].split(',').map(v => parseFloat(v.trim()))
+  const codeBaseK = baseKMatch ? baseKMatch[1].split(',').map(v => parseFloat(v.trim())) : null
   
-  // Check if values match frame properties (with small tolerance for floating point)
+  // Check dimension mismatch
+  if (is3D) {
+    // 3D mode: check for 3 components
+    if (codeOrigin.length !== 3 || codeBaseI.length !== 3 || codeBaseJ.length !== 3 || !codeBaseK || codeBaseK.length !== 3) {
+      return true
+    }
+  } else {
+    // 2D mode: check for 2 components
+    if (codeOrigin.length !== 2 || codeBaseI.length !== 2 || codeBaseJ.length !== 2) {
+      return true
+    }
+  }
+  
+  // Get frame values
   const tolerance = 1e-6
-  const originMatches = Math.abs(codeOrigin[0] - frame.origin[0]) < tolerance &&
-                        Math.abs(codeOrigin[1] - frame.origin[1]) < tolerance
-  const baseIMatches = Math.abs(codeBaseI[0] - frame.baseI[0]) < tolerance &&
-                       Math.abs(codeBaseI[1] - frame.baseI[1]) < tolerance
-  const baseJMatches = Math.abs(codeBaseJ[0] - frame.baseJ[0]) < tolerance &&
-                       Math.abs(codeBaseJ[1] - frame.baseJ[1]) < tolerance
   
-  // Regenerate if any property doesn't match
-  return !(originMatches && baseIMatches && baseJMatches)
+  if (is3D) {
+    // 3D mode: compare 3D values
+    const origin3D = frame.origin3D || point2DTo3D(frame.origin, 0)
+    const { i: baseI3D, j: baseJ3D, k: baseK3D } = getBaseVectors3D(frame)
+    
+    const originMatches = 
+      Math.abs(codeOrigin[0] - origin3D[0]) < tolerance &&
+      Math.abs(codeOrigin[1] - origin3D[1]) < tolerance &&
+      Math.abs(codeOrigin[2] - origin3D[2]) < tolerance
+    
+    const baseIMatches = 
+      Math.abs(codeBaseI[0] - baseI3D[0]) < tolerance &&
+      Math.abs(codeBaseI[1] - baseI3D[1]) < tolerance &&
+      Math.abs(codeBaseI[2] - baseI3D[2]) < tolerance
+    
+    const baseJMatches = 
+      Math.abs(codeBaseJ[0] - baseJ3D[0]) < tolerance &&
+      Math.abs(codeBaseJ[1] - baseJ3D[1]) < tolerance &&
+      Math.abs(codeBaseJ[2] - baseJ3D[2]) < tolerance
+    
+    const baseKMatches = codeBaseK &&
+      Math.abs(codeBaseK[0] - baseK3D[0]) < tolerance &&
+      Math.abs(codeBaseK[1] - baseK3D[1]) < tolerance &&
+      Math.abs(codeBaseK[2] - baseK3D[2]) < tolerance
+    
+    // Regenerate if any property doesn't match
+    return !(originMatches && baseIMatches && baseJMatches && baseKMatches)
+  } else {
+    // 2D mode: compare 2D values
+    const originMatches = 
+      Math.abs(codeOrigin[0] - frame.origin[0]) < tolerance &&
+      Math.abs(codeOrigin[1] - frame.origin[1]) < tolerance
+    
+    const baseIMatches = 
+      Math.abs(codeBaseI[0] - frame.baseI[0]) < tolerance &&
+      Math.abs(codeBaseI[1] - frame.baseI[1]) < tolerance
+    
+    const baseJMatches = 
+      Math.abs(codeBaseJ[0] - frame.baseJ[0]) < tolerance &&
+      Math.abs(codeBaseJ[1] - frame.baseJ[1]) < tolerance
+    
+    // Regenerate if any property doesn't match
+    return !(originMatches && baseIMatches && baseJMatches)
+  }
 }
 

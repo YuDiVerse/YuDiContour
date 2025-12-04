@@ -248,6 +248,10 @@ export interface CoordinateFrame {
   baseI: Point2D
   /** Base j vector (default: [0, 1] - normalized) */
   baseJ: Point2D
+  /** Base i vector in 3D mode (optional, used when mode is '3d', defaults to [baseI[0], baseI[1], 0]) */
+  baseI3D?: Point3D
+  /** Base j vector in 3D mode (optional, used when mode is '3d', defaults to [baseJ[0], baseJ[1], 0]) */
+  baseJ3D?: Point3D
   /** Base k vector for 3D mode (optional, defaults to [0, 0, 1] in 2D mode) */
   baseK?: Point3D
   /** Bounds of the frame viewport (in parent coordinate system) */

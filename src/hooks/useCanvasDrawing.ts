@@ -304,6 +304,8 @@ export function useCanvasDrawing({
         origin3D: is3DMode ? [originX, originY, 0] : undefined,
         baseI,
         baseJ,
+        baseI3D: is3DMode ? [baseI[0], baseI[1], 0] : undefined,
+        baseJ3D: is3DMode ? [baseJ[0], baseJ[1], 0] : undefined,
         baseK: is3DMode ? [0, 0, 1] : undefined,
         parametricPlots: [],
         implicitPlots: [],

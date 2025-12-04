@@ -67,6 +67,50 @@ describe('codeGenerator', () => {
       expect(code).toContain('# draw(np.array([2, 3]), color=\'#00ff00\')')
       expect(code).toContain("# plot('x**2'")
     })
+
+    it('should generate 3D code for 3D frames', () => {
+      const frame3D: CoordinateFrame = {
+        ...mockFrame,
+        mode: '3d',
+        origin3D: [1, 2, 3],
+        baseK: [0, 0, 1],
+      }
+      const code = generateDefaultCode(frame3D)
+      
+      expect(code).toContain('origin = np.array([1, 2, 3])')
+      expect(code).toContain('base_i = np.array([1, 0, 0])')  // baseI [1, 0] -> [1, 0, 0]
+      expect(code).toContain('base_j = np.array([0, 1, 0])')  // baseJ [0, 1] -> [0, 1, 0]
+      expect(code).toContain('base_k = np.array([0, 0, 1])')
+      expect(code).toContain('basis_matrix = np.column_stack([base_i, base_j, base_k])')
+    })
+
+    it('should generate 3D code with custom base vectors', () => {
+      const frame3D: CoordinateFrame = {
+        ...mockFrame,
+        mode: '3d',
+        origin3D: [5, 10, 15],
+        baseI: [2, 0, 0],
+        baseJ: [0, 3, 0],
+        baseK: [0, 0, 4],
+      }
+      const code = generateDefaultCode(frame3D)
+      
+      expect(code).toContain('origin = np.array([5, 10, 15])')
+      expect(code).toContain('base_i = np.array([2, 0, 0])')
+      expect(code).toContain('base_j = np.array([0, 3, 0])')
+      expect(code).toContain('base_k = np.array([0, 0, 4])')
+    })
+
+    it('should use default base_k [0, 0, 1] if not provided', () => {
+      const frame3D: CoordinateFrame = {
+        ...mockFrame,
+        mode: '3d',
+        origin3D: [0, 0, 0],
+      }
+      const code = generateDefaultCode(frame3D)
+      
+      expect(code).toContain('base_k = np.array([0, 0, 1])')
+    })
   })
 
   describe('extractUserCode', () => {
@@ -237,6 +281,43 @@ draw(np.array([1, 2]))
       // Should only have one draw call (in the example comment and user code)
       expect(drawCount).toBeGreaterThanOrEqual(1)
     })
+
+    it('should generate 3D code when frame is in 3D mode', () => {
+      const frame3D: CoordinateFrame = {
+        ...mockFrame,
+        mode: '3d',
+        origin3D: [1, 2, 3],
+        baseK: [0, 0, 1],
+      }
+      const code = generateCode(frame3D)
+      
+      expect(code).toContain('origin = np.array([1, 2, 3])')
+      expect(code).toContain('base_k = np.array([0, 0, 1])')
+      expect(code).toContain('basis_matrix = np.column_stack([base_i, base_j, base_k])')
+    })
+
+    it('should preserve user code when regenerating 3D frame code', () => {
+      const frame3D: CoordinateFrame = {
+        ...mockFrame,
+        mode: '3d',
+        origin3D: [1, 2, 3],
+        baseK: [0, 0, 1],
+      }
+      const existingCode = `import numpy as np
+origin = np.array([1, 2, 3])
+base_i = np.array([1, 0, 0])
+base_j = np.array([0, 1, 0])
+base_k = np.array([0, 0, 1])
+# Everything above this line can be changed by the code generator
+
+draw(np.array([1, 2, 3]), color='#ff0000')
+`
+      const code = generateCode(frame3D, existingCode)
+      
+      expect(code).toContain('origin = np.array([1, 2, 3])')
+      expect(code).toContain('base_k = np.array([0, 0, 1])')
+      expect(code).toContain("draw(np.array([1, 2, 3]), color='#ff0000')")
+    })
   })
 
   describe('shouldRegenerateCode', () => {
@@ -275,6 +356,63 @@ draw(np.array([1, 2]))
       const code = generateDefaultCode(mockFrame)
       // Should not regenerate for tiny differences
       expect(shouldRegenerateCode(frame, code)).toBe(false)
+    })
+
+    it('should return true for 3D frame if code is missing base_k', () => {
+      const frame3D: CoordinateFrame = {
+        ...mockFrame,
+        mode: '3d',
+        origin3D: [1, 2, 3],
+        baseK: [0, 0, 1],
+      }
+      const code2D = generateDefaultCode(mockFrame)  // 2D code
+      expect(shouldRegenerateCode(frame3D, code2D)).toBe(true)
+    })
+
+    it('should return true for 2D frame if code has base_k', () => {
+      const frame3D: CoordinateFrame = {
+        ...mockFrame,
+        mode: '3d',
+        origin3D: [1, 2, 3],
+        baseK: [0, 0, 1],
+      }
+      const code3D = generateDefaultCode(frame3D)  // 3D code
+      expect(shouldRegenerateCode(mockFrame, code3D)).toBe(true)
+    })
+
+    it('should return false if 3D code matches 3D frame properties', () => {
+      const frame3D: CoordinateFrame = {
+        ...mockFrame,
+        mode: '3d',
+        origin3D: [1, 2, 3],
+        baseK: [0, 0, 1],
+      }
+      const code = generateDefaultCode(frame3D)
+      expect(shouldRegenerateCode(frame3D, code)).toBe(false)
+    })
+
+    it('should return true if 3D origin changed', () => {
+      const frame3D: CoordinateFrame = {
+        ...mockFrame,
+        mode: '3d',
+        origin3D: [1, 2, 3],
+        baseK: [0, 0, 1],
+      }
+      const code = generateDefaultCode(frame3D)
+      const updatedFrame = { ...frame3D, origin3D: [10, 20, 30] }
+      expect(shouldRegenerateCode(updatedFrame, code)).toBe(true)
+    })
+
+    it('should return true if 3D base_k changed', () => {
+      const frame3D: CoordinateFrame = {
+        ...mockFrame,
+        mode: '3d',
+        origin3D: [1, 2, 3],
+        baseK: [0, 0, 1],
+      }
+      const code = generateDefaultCode(frame3D)
+      const updatedFrame = { ...frame3D, baseK: [0, 0, 2] }
+      expect(shouldRegenerateCode(updatedFrame, code)).toBe(true)
     })
   })
 

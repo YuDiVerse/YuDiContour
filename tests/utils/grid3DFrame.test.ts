@@ -26,20 +26,20 @@ describe('3D Frame Grid Utilities', () => {
   })
 
   describe('createFrameGrid3D', () => {
-    it('creates grid helpers for a 3D frame', () => {
+    it('creates three grid groups for a 3D frame (one for each plane)', () => {
       const frame = createTestFrame('3d')
       const grids = createFrameGrid3D(frame)
       expect(grids).toBeInstanceOf(Array)
-      expect(grids.length).toBeGreaterThan(0)
+      expect(grids.length).toBe(3) // Should create three grids: baseI-baseJ, baseI-baseK, baseJ-baseK
       grids.forEach(grid => {
-        expect(grid).toBeInstanceOf(THREE.GridHelper)
+        expect(grid).toBeInstanceOf(THREE.Group)
       })
     })
 
     it('creates grids for 2D frame (converts to 3D)', () => {
       const frame = createTestFrame('2d')
       const grids = createFrameGrid3D(frame)
-      expect(grids.length).toBeGreaterThan(0)
+      expect(grids.length).toBe(3) // Should still create three grids
     })
 
     it('positions grids at frame origin', () => {
@@ -47,7 +47,29 @@ describe('3D Frame Grid Utilities', () => {
       frame.origin3D = [5, 10, 15]
       const grids = createFrameGrid3D(frame)
       // Grids should be positioned at origin
-      expect(grids.length).toBeGreaterThan(0)
+      expect(grids.length).toBe(3)
+      // Each grid should be a Group containing LineSegments
+      grids.forEach(grid => {
+        expect(grid).toBeInstanceOf(THREE.Group)
+        expect(grid.children.length).toBeGreaterThan(0)
+        expect(grid.children[0]).toBeInstanceOf(THREE.LineSegments)
+      })
+    })
+
+    it('creates grids aligned with base vectors', () => {
+      const frame = createTestFrame('3d')
+      // Use non-standard base vectors to test alignment
+      frame.baseI = [2, 0, 0]
+      frame.baseJ = [0, 2, 0]
+      frame.baseK = [0, 0, 2]
+      const grids = createFrameGrid3D(frame)
+      expect(grids.length).toBe(3)
+      // Each grid should have LineSegments with geometry
+      grids.forEach(grid => {
+        const lineSegments = grid.children[0] as THREE.LineSegments
+        expect(lineSegments.geometry).toBeDefined()
+        expect(lineSegments.material).toBeDefined()
+      })
     })
   })
 })

@@ -136,7 +136,7 @@ describe('pythonFunctions', () => {
       })
     })
 
-    it('should validate vector is 2D', () => {
+    it('should create a 3D vector from numpy array', () => {
       const mockStoreVector = vi.fn()
       const mockStoreFunction = vi.fn()
       
@@ -144,8 +144,73 @@ describe('pythonFunctions', () => {
       
       const drawWrapper = createPythonFunctionWrapper('draw')
       
+      // Test with regular 3D array
+      drawWrapper([1, 2, 3])
+      expect(mockStoreVector).toHaveBeenCalledWith({
+        start: [0, 0, 0],
+        end: [1, 2, 3],
+        color: '#3b82f6', // Default color
+      })
+      
+      // Test with numpy-like 3D array (has toJs method)
+      const mockNumpyArray3D = {
+        toJs: vi.fn().mockReturnValue([3, 4, 5]),
+        tolist: vi.fn().mockReturnValue([3, 4, 5]),
+        length: 3,
+      }
+      mockStoreVector.mockClear()
+      drawWrapper(mockNumpyArray3D)
+      expect(mockStoreVector).toHaveBeenCalledWith({
+        start: [0, 0, 0],
+        end: [3, 4, 5],
+        color: '#3b82f6',
+      })
+      
+      // Test with numpy-like 3D array (has tolist method)
+      const mockNumpyArray3D2 = {
+        tolist: vi.fn().mockReturnValue([5, 6, 7]),
+        length: 3,
+      }
+      mockStoreVector.mockClear()
+      drawWrapper(mockNumpyArray3D2)
+      expect(mockStoreVector).toHaveBeenCalledWith({
+        start: [0, 0, 0],
+        end: [5, 6, 7],
+        color: '#3b82f6',
+      })
+    })
+
+    it('should handle 3D vector with color parameter', () => {
+      const mockStoreVector = vi.fn()
+      const mockStoreFunction = vi.fn()
+      
+      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      
+      const drawWrapper = createPythonFunctionWrapper('draw')
+      drawWrapper([1, 2, 3], '#ff0000')
+      
+      expect(mockStoreVector).toHaveBeenCalledWith({
+        start: [0, 0, 0],
+        end: [1, 2, 3],
+        color: '#ff0000',
+      })
+    })
+
+    it('should validate vector is 2D or 3D', () => {
+      const mockStoreVector = vi.fn()
+      const mockStoreFunction = vi.fn()
+      
+      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      
+      const drawWrapper = createPythonFunctionWrapper('draw')
+      
+      // Should throw for invalid dimensions (not 2 or 3)
       expect(() => drawWrapper([1])).toThrow()
-      expect(() => drawWrapper([1, 2, 3])).toThrow()
+      expect(() => drawWrapper([1, 2, 3, 4])).toThrow()
+      
+      // Should accept 2D and 3D vectors
+      expect(() => drawWrapper([1, 2])).not.toThrow()
+      expect(() => drawWrapper([1, 2, 3])).not.toThrow()
     })
 
     it('should capture function call', () => {

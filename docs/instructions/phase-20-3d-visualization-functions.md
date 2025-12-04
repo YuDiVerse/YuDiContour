@@ -8,7 +8,7 @@
 
 ---
 
-### [ ] Step 20.1: Extend draw() Function for 3D Vectors
+### [x] Step 20.1: Extend draw() Function for 3D Vectors
 **Task**: Support drawing 3D vectors in 3D mode.
 
 **Implementation**:
@@ -39,7 +39,7 @@
 
 ---
 
-### [ ] Step 20.2: Implement 3D Vector Rendering
+### [x] Step 20.2: Implement 3D Vector Rendering
 **Task**: Render 3D vectors as arrows in WebGL.
 
 **Implementation**:
@@ -256,5 +256,5 @@
 
 ---
 
-**Status**: ⏳ **NOT STARTED** - 3D vectors, surfaces, and curves
+**Status**: 🚧 **IN PROGRESS** - Steps 20.1-20.2 completed (3D vectors), Steps 20.3-20.8 pending (surfaces and curves)
 

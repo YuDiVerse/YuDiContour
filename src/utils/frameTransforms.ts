@@ -414,9 +414,11 @@ export function frameToScreen3D(
   const scaledV = frameV * frameViewport.zoom
   const scaledW = frameW * frameViewport.zoom
   
-  // Get base vectors (3D) - baseI and baseJ are always Point2D, convert to 3D
-  const baseI: Point3D = [frame.baseI[0], frame.baseI[1], 0]
-  const baseJ: Point3D = [frame.baseJ[0], frame.baseJ[1], 0]
+  // Get base vectors (3D) - use baseI3D/baseJ3D if available
+  const baseI3D = frame.baseI3D
+  const baseJ3D = frame.baseJ3D
+  const baseI: Point3D = baseI3D || [frame.baseI[0], frame.baseI[1], 0]
+  const baseJ: Point3D = baseJ3D || [frame.baseJ[0], frame.baseJ[1], 0]
   const baseK = frame.baseK || [0, 0, 1]
   
   // Get origin (3D)
@@ -474,9 +476,11 @@ export function frameToParent3D(point: Point3D, frame: CoordinateFrame): Point3D
   const scaledV = frameV * frameViewport.zoom
   const scaledW = frameW * frameViewport.zoom
   
-  // Get base vectors and origin - baseI and baseJ are always Point2D, convert to 3D
-  const baseI: Point3D = [frame.baseI[0], frame.baseI[1], 0]
-  const baseJ: Point3D = [frame.baseJ[0], frame.baseJ[1], 0]
+  // Get base vectors and origin - use baseI3D/baseJ3D if available
+  const baseI3D = frame.baseI3D
+  const baseJ3D = frame.baseJ3D
+  const baseI: Point3D = baseI3D || [frame.baseI[0], frame.baseI[1], 0]
+  const baseJ: Point3D = baseJ3D || [frame.baseJ[0], frame.baseJ[1], 0]
   const baseK = frame.baseK || [0, 0, 1]
   const origin = frame.origin3D || [frame.origin[0], frame.origin[1], 0]
   
@@ -499,9 +503,11 @@ export function parentToFrame3D(point: Point3D, frame: CoordinateFrame): Point3D
   const dy = py - origin[1]
   const dz = pz - origin[2]
   
-  // Get base vectors - baseI and baseJ are always Point2D, convert to 3D
-  const baseI: Point3D = [frame.baseI[0], frame.baseI[1], 0]
-  const baseJ: Point3D = [frame.baseJ[0], frame.baseJ[1], 0]
+  // Get base vectors - use baseI3D/baseJ3D if available
+  const baseI3D = frame.baseI3D
+  const baseJ3D = frame.baseJ3D
+  const baseI: Point3D = baseI3D || [frame.baseI[0], frame.baseI[1], 0]
+  const baseJ: Point3D = baseJ3D || [frame.baseJ[0], frame.baseJ[1], 0]
   const baseK = frame.baseK || [0, 0, 1]
   
   // Solve for u, v, w in: parent = origin + u * baseI + v * baseJ + w * baseK
