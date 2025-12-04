@@ -48,24 +48,28 @@ export function createGrid3D(
       
       void main() {
         // Calculate distance from camera in XZ plane (horizontal distance on ground)
-        // Only fade based on horizontal distance - this creates the horizon effect
         vec3 cameraToPoint = vWorldPosition - uCameraPosition;
         float horizontalDist = length(cameraToPoint.xz);
         
-        // Fade out as horizontal distance from camera increases (horizon effect)
-        // Grid near camera stays fully visible regardless of camera height
-        float fadeStart = uHorizonDistance;
-        float fadeEnd = uMaxDistance;
+        // Calculate camera height above ground (Y coordinate)
+        float cameraHeight = abs(uCameraPosition.y);
+        
+        // Adjust fade distances based on camera height
+        // When camera is high, we need larger fade distances to only fade the true horizon
+        float adjustedFadeStart = uHorizonDistance + cameraHeight * 0.5;
+        float adjustedFadeEnd = uMaxDistance + cameraHeight * 1.5;
+        
         float alpha = 1.0;
         
-        if (horizontalDist > fadeStart) {
+        // Only fade when we're far enough away (true horizon)
+        if (horizontalDist > adjustedFadeStart) {
           // Smooth fade from fadeStart to fadeEnd
-          // Only fade based on horizontal distance, not vertical
-          alpha = 1.0 - smoothstep(fadeStart, fadeEnd, horizontalDist);
+          // This creates a subtle horizon effect that only affects distant edges
+          alpha = 1.0 - smoothstep(adjustedFadeStart, adjustedFadeEnd, horizontalDist);
         }
         
-        // Increase base opacity to make grid less pale
-        gl_FragColor = vec4(uColor, alpha * 0.8);
+        // Make grid brighter and more visible
+        gl_FragColor = vec4(uColor, alpha * 1.0);
       }
     `,
     transparent: true,
