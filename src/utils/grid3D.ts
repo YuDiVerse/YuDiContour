@@ -2,12 +2,12 @@ import * as THREE from 'three'
 
 /**
  * Create an infinite 3D grid with horizon effect
- * The grid fades out as it gets further from the origin, creating a horizon
+ * The grid fades out based on distance from camera, creating a horizon
  * @param maxSize Maximum visible size (grid extends beyond this but fades)
  * @param divisions Number of divisions
  * @param color Grid color (default: gray)
  * @param horizonDistance Distance at which grid starts fading (default: 50% of maxSize)
- * @returns GridHelper object with custom material for horizon effect
+ * @returns Group object with custom material for horizon effect
  */
 export function createGrid3D(
   maxSize: number = 100,
@@ -15,18 +15,20 @@ export function createGrid3D(
   color: number = 0x888888,
   horizonDistance: number = maxSize * 0.5
 ): THREE.Group {
-  // Create a large grid (effectively infinite)
+  // Create a very large grid (effectively infinite)
   // Use a size much larger than what we'll actually see
-  const gridSize = maxSize * 2
+  const gridSize = maxSize * 10 // Much larger for infinite feel
   
   const group = new THREE.Group()
   
   // Create custom material with distance-based fading (horizon effect)
+  // Fade based on distance from camera, not from origin
   const material = new THREE.ShaderMaterial({
     uniforms: {
       uColor: { value: new THREE.Color(color) },
       uHorizonDistance: { value: horizonDistance },
-      uMaxDistance: { value: maxSize },
+      uMaxDistance: { value: maxSize * 2 },
+      uCameraPosition: { value: new THREE.Vector3(0, 0, 0) }, // Will be updated each frame
     },
     vertexShader: `
       varying vec3 vWorldPosition;
@@ -40,28 +42,32 @@ export function createGrid3D(
       uniform vec3 uColor;
       uniform float uHorizonDistance;
       uniform float uMaxDistance;
+      uniform vec3 uCameraPosition;
       varying vec3 vWorldPosition;
       
       void main() {
-        // Calculate distance from origin in XZ plane (horizontal distance)
-        float dist = length(vWorldPosition.xz);
+        // Calculate distance from camera in XZ plane (horizontal distance on ground)
+        vec3 cameraToPoint = vWorldPosition - uCameraPosition;
+        float horizontalDist = length(cameraToPoint.xz);
+        float verticalDist = abs(cameraToPoint.y);
         
-        // Fade out as distance increases (horizon effect)
+        // Fade out as horizontal distance from camera increases (horizon effect)
         float fadeStart = uHorizonDistance;
         float fadeEnd = uMaxDistance;
         float alpha = 1.0;
         
-        if (dist > fadeStart) {
+        if (horizontalDist > fadeStart) {
           // Smooth fade from fadeStart to fadeEnd
-          alpha = 1.0 - smoothstep(fadeStart, fadeEnd, dist);
+          alpha = 1.0 - smoothstep(fadeStart, fadeEnd, horizontalDist);
         }
         
-        // Also fade based on vertical distance (Y) for better horizon effect
-        float verticalDist = abs(vWorldPosition.y);
-        float verticalFade = 1.0 - smoothstep(fadeStart * 0.5, fadeEnd * 0.5, verticalDist);
+        // Also fade based on vertical distance from camera (how far above/below)
+        // This creates a better horizon effect that accounts for camera height
+        float verticalFade = 1.0 - smoothstep(fadeStart * 0.3, fadeEnd * 0.3, verticalDist);
         alpha *= verticalFade;
         
-        gl_FragColor = vec4(uColor, alpha * 0.5);
+        // Increase base opacity to make grid less pale (from 0.5 to 0.8)
+        gl_FragColor = vec4(uColor, alpha * 0.8);
       }
     `,
     transparent: true,
@@ -93,7 +99,36 @@ export function createGrid3D(
   const lines = new THREE.LineSegments(geometry, material)
   group.add(lines)
   
+  // Store material reference for updating camera position
+  ;(group as any).gridMaterial = material
+  
   return group
+}
+
+/**
+ * Update grid to follow camera position (makes it truly infinite)
+ * @param grid Grid group created by createGrid3D
+ * @param cameraPosition Current camera position
+ */
+export function updateGridPosition(
+  grid: THREE.Group,
+  cameraPosition: THREE.Vector3 | Point3D
+): void {
+  // Update grid position to follow camera in XZ plane (keep Y at 0)
+  const pos = cameraPosition instanceof THREE.Vector3 
+    ? cameraPosition 
+    : new THREE.Vector3(cameraPosition[0], cameraPosition[1], cameraPosition[2])
+  
+  // Snap grid to camera position in XZ plane (makes it appear infinite)
+  grid.position.x = Math.floor(pos.x / 10) * 10 // Snap to grid
+  grid.position.z = Math.floor(pos.z / 10) * 10 // Snap to grid
+  grid.position.y = 0 // Keep grid at ground level
+  
+  // Update camera position in shader for distance-based fading
+  const material = (grid as any).gridMaterial as THREE.ShaderMaterial | undefined
+  if (material && material.uniforms?.uCameraPosition) {
+    material.uniforms.uCameraPosition.value.copy(pos)
+  }
 }
 
 /**

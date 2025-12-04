@@ -8,7 +8,7 @@ import {
   updateCameraFromState,
   getDefaultCameraState,
 } from '../utils/renderer3D'
-import { createGrid3D } from '../utils/grid3D'
+import { createGrid3D, updateGridPosition } from '../utils/grid3D'
 import { createDetailedAxes3D } from '../utils/axes3D'
 import { createFrameGrid3D } from '../utils/grid3DFrame'
 import { drawFrameAxes3D } from '../utils/axes3DFrame'
@@ -111,12 +111,24 @@ function Canvas3D({
 
     // Add grid and axes to scene
     // Grid size based on viewport grid step (scale appropriately)
-    const gridSize = Math.max(viewport.gridStep * 20, 20)
-    const gridDivisions = Math.max(Math.floor(gridSize / viewport.gridStep), 10)
-    const horizonDistance = gridSize * 0.4 // Start fading at 40% of max size for horizon effect
+    // Use larger base size for infinite grid
+    const gridSize = Math.max(viewport.gridStep * 50, 100) // Larger for infinite feel
+    const gridDivisions = Math.max(Math.floor(gridSize / viewport.gridStep), 50) // More divisions
+    // Horizon distance based on camera distance - will be updated dynamically
+    const horizonDistance = gridSize * 0.3 // Start fading at 30% of max size
     const grid = createGrid3D(gridSize, gridDivisions, 0x888888, horizonDistance)
     scene.add(grid)
     gridRef.current = grid
+    
+    // Initialize grid position to follow camera
+    if (viewport.camera3D) {
+      const cameraPos = new THREE.Vector3(
+        viewport.camera3D.position[0],
+        viewport.camera3D.position[1],
+        viewport.camera3D.position[2]
+      )
+      updateGridPosition(grid, cameraPos)
+    }
 
     // Add axes (length based on grid step)
     const axesLength = Math.max(viewport.gridStep * 5, 5)
@@ -271,10 +283,20 @@ function Canvas3D({
     })
 
     // Create new grid and axes with updated size
-    const gridSize = Math.max(viewport.gridStep * 20, 20)
-    const gridDivisions = Math.max(Math.floor(gridSize / viewport.gridStep), 10)
-    const horizonDistance = gridSize * 0.4 // Start fading at 40% of max size
+    const gridSize = Math.max(viewport.gridStep * 50, 100) // Larger for infinite feel
+    const gridDivisions = Math.max(Math.floor(gridSize / viewport.gridStep), 50) // More divisions
+    const horizonDistance = gridSize * 0.3 // Start fading at 30% of max size
     const newGrid = createGrid3D(gridSize, gridDivisions, 0x888888, horizonDistance)
+    
+    // Update grid position to follow camera
+    if (viewport.camera3D) {
+      const cameraPos = new THREE.Vector3(
+        viewport.camera3D.position[0],
+        viewport.camera3D.position[1],
+        viewport.camera3D.position[2]
+      )
+      updateGridPosition(newGrid, cameraPos)
+    }
     sceneRef.current.add(newGrid)
     gridRef.current = newGrid
 
@@ -409,6 +431,16 @@ function Canvas3D({
     if (!cameraRef.current || !viewport.camera3D) return
     
     updateCameraFromState(cameraRef.current, viewport.camera3D)
+    
+    // Update grid position to follow camera (makes it truly infinite)
+    if (gridRef.current && viewport.camera3D) {
+      const cameraPos = new THREE.Vector3(
+        viewport.camera3D.position[0],
+        viewport.camera3D.position[1],
+        viewport.camera3D.position[2]
+      )
+      updateGridPosition(gridRef.current, cameraPos)
+    }
   }, [viewport.camera3D])
 
   // Render loop
