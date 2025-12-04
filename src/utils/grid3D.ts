@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import type { Point3D } from '../types'
 
 /**
  * Create an infinite 3D grid with horizon effect
