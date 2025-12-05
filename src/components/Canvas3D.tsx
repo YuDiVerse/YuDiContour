@@ -18,8 +18,8 @@ import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
 import { rotateCameraAroundPoint, zoomCameraDistance, panCamera } from '../utils/camera3D'
 import type { CameraState, Point3D } from '../types'
 import { subtract3D, normalize3D, magnitude3D } from '../utils/vector3D'
-import { createLine3D } from '../utils/rendering3D'
-import { frameToParent3D } from '../utils/frameTransforms'
+import { createOriginMarker, createBaseVectorPreview } from '../utils/drawingVisualFeedback'
+import DrawingCancelOverlay from './DrawingCancelOverlay'
 
 interface Canvas3DProps {
   viewport: ViewportState
@@ -76,7 +76,7 @@ function Canvas3D({
   }>({ touches: null, initialDistance: null, initialCamera: null })
 
   // Use drawing hook for 3D mode
-  const { drawingRect, handleMouseDown: handleDrawingMouseDown, handleMouseMove: handleDrawingMouseMove, handleMouseUp: handleDrawingMouseUp } = useCanvasDrawing({
+  const { drawingState, handleMouseDown: handleDrawingMouseDown, handleMouseMove: handleDrawingMouseMove, handleMouseUp: handleDrawingMouseUp, handleCancel } = useCanvasDrawing({
     isDrawing,
     viewport,
     frames,
@@ -85,8 +85,8 @@ function Canvas3D({
     onFrameCreated,
   })
   
-  // Drawing rectangle visualization in 3D
-  const drawingRectRef = useRef<THREE.Group | null>(null)
+  // Drawing visual feedback in 3D
+  const drawingFeedbackRef = useRef<THREE.Group | null>(null)
 
   // Initialize Three.js scene, camera, and renderer
   useEffect(() => {
@@ -323,96 +323,95 @@ function Canvas3D({
     renderFrames(sceneRef.current, frames, selectedFrameId)
   }, [frames, selectedFrameId, renderFrames])
 
-  // Render drawing rectangle in 3D
+  // Render drawing visual feedback in 3D
   useEffect(() => {
     if (!sceneRef.current || !viewport.camera3D) return
     
-    // Remove old drawing rectangle
-    if (drawingRectRef.current) {
-      sceneRef.current.remove(drawingRectRef.current)
-      drawingRectRef.current.traverse((child) => {
-        if (child instanceof THREE.Mesh || child instanceof THREE.Line) {
-          child.geometry.dispose()
-          if (child.material instanceof THREE.Material) {
-            child.material.dispose()
-          }
-        }
-      })
-      drawingRectRef.current = null
-    }
-    
-    // Draw new rectangle if drawing
-    if (isDrawing && drawingRect.start && drawingRect.end) {
-      const group = new THREE.Group()
-      
-      // Find parent frame if drawing inside one
-      const parentFrame = drawingRect.parentFrame
-      
-      // Convert rectangle corners to 3D world coordinates
-      let corners3D: [number, number, number][]
-      
-      if (parentFrame) {
-        // Drawing inside a frame - convert frame coordinates to world
-        // Create rectangle corners in frame coordinates
-        const [u1, v1] = drawingRect.start
-        const [u2, v2] = drawingRect.end
-        const minU = Math.min(u1, u2)
-        const maxU = Math.max(u1, u2)
-        const minV = Math.min(v1, v2)
-        const maxV = Math.max(v1, v2)
-        
-        corners3D = [
-          frameToParent3D([minU, maxV, 0], parentFrame),
-          frameToParent3D([maxU, maxV, 0], parentFrame),
-          frameToParent3D([maxU, minV, 0], parentFrame),
-          frameToParent3D([minU, minV, 0], parentFrame),
-        ]
-      } else {
-        // Drawing on background - convert 2D to 3D
-        const [x1, y1] = drawingRect.start
-        const [x2, y2] = drawingRect.end
-        const minX = Math.min(x1, x2)
-        const maxX = Math.max(x1, x2)
-        const minY = Math.min(y1, y2)
-        const maxY = Math.max(y1, y2)
-        
-        corners3D = [
-          [minX, maxY, 0],
-          [maxX, maxY, 0],
-          [maxX, minY, 0],
-          [minX, minY, 0],
-        ]
-      }
-      
-      // Draw rectangle edges
-      const edges = [
-        [0, 1], [1, 2], [2, 3], [3, 0] // Rectangle edges
-      ]
-      
-      for (const [startIdx, endIdx] of edges) {
-        const line = createLine3D([corners3D[startIdx], corners3D[endIdx]], 0x3b82f6, 2)
-        group.add(line)
-      }
-      
-      sceneRef.current.add(group)
-      drawingRectRef.current = group
-    }
-    
-    return () => {
-      if (drawingRectRef.current && sceneRef.current) {
-        sceneRef.current.remove(drawingRectRef.current)
-        drawingRectRef.current.traverse((child) => {
+    // Remove old drawing feedback
+    if (drawingFeedbackRef.current) {
+      sceneRef.current.remove(drawingFeedbackRef.current)
+      drawingFeedbackRef.current.traverse((child) => {
+        if (child instanceof THREE.Mesh || child instanceof THREE.Line || child instanceof THREE.Group) {
           if (child instanceof THREE.Mesh || child instanceof THREE.Line) {
             child.geometry.dispose()
             if (child.material instanceof THREE.Material) {
               child.material.dispose()
             }
+          } else {
+            // For groups, dispose children
+            child.traverse((grandchild) => {
+              if (grandchild instanceof THREE.Mesh || grandchild instanceof THREE.Line) {
+                grandchild.geometry.dispose()
+                if (grandchild.material instanceof THREE.Material) {
+                  grandchild.material.dispose()
+                }
+              }
+            })
+          }
+        }
+      })
+      drawingFeedbackRef.current = null
+    }
+    
+    // Draw visual feedback if drawing
+    if (isDrawing && drawingState.state !== 'idle' && drawingState.origin) {
+      const group = new THREE.Group()
+      
+      // Get canvas dimensions for screen-space scaling
+      const canvas = canvasRef.current
+      const canvasHeight = canvas ? (canvas.height || canvas.getBoundingClientRect().height || 600) : 600
+      
+      // Always show origin marker
+      const originMarker = createOriginMarker(
+        drawingState.origin,
+        drawingState.parentFrame,
+        viewport.camera3D,
+        canvasHeight
+      )
+      group.add(originMarker)
+      
+      // Show base vector preview if in definingBaseVector state
+      if (drawingState.state === 'definingBaseVector' && drawingState.currentPoint) {
+        const vectorPreview = createBaseVectorPreview(
+          drawingState.origin,
+          drawingState.currentPoint,
+          drawingState.parentFrame,
+          viewport.camera3D,
+          canvasHeight
+        )
+        group.add(vectorPreview)
+      }
+      
+      sceneRef.current.add(group)
+      drawingFeedbackRef.current = group
+    }
+    
+    return () => {
+      if (drawingFeedbackRef.current && sceneRef.current) {
+        sceneRef.current.remove(drawingFeedbackRef.current)
+        drawingFeedbackRef.current.traverse((child) => {
+          if (child instanceof THREE.Mesh || child instanceof THREE.Line || child instanceof THREE.Group) {
+            if (child instanceof THREE.Mesh || child instanceof THREE.Line) {
+              child.geometry.dispose()
+              if (child.material instanceof THREE.Material) {
+                child.material.dispose()
+              }
+            } else {
+              child.traverse((grandchild) => {
+                if (grandchild instanceof THREE.Mesh || grandchild instanceof THREE.Line) {
+                  grandchild.geometry.dispose()
+                  if (grandchild.material instanceof THREE.Material) {
+                    grandchild.material.dispose()
+                  }
+                }
+              })
+            }
           }
         })
-        drawingRectRef.current = null
+        drawingFeedbackRef.current = null
       }
     }
-  }, [isDrawing, drawingRect, viewport.camera3D, frames])
+  }, [isDrawing, drawingState, viewport.camera3D])
 
   // Handle resize
   useEffect(() => {
@@ -548,13 +547,16 @@ function Canvas3D({
       const rect = canvas.getBoundingClientRect()
       const canvasWidth = canvas.width || rect.width || 800
       const canvasHeight = canvas.height || rect.height || 600
-      const x = e.clientX - rect.left
-      const y = e.clientY - rect.top
+      // Account for canvas scaling (device pixel ratio)
+      const scaleX = canvas.width / rect.width
+      const scaleY = canvas.height / rect.height
+      const x = (e.clientX - rect.left) * scaleX
+      const y = (e.clientY - rect.top) * scaleY
       
       // Handle drawing mode
       if (isDrawing) {
         handleDrawingMouseMove(x, y, canvasWidth, canvasHeight)
-        return
+        // Don't return - allow hover detection even during drawing
       }
       
       // Check for hover (only when not dragging and not in drawing mode)
@@ -635,15 +637,16 @@ function Canvas3D({
       const rect = canvas.getBoundingClientRect()
       const canvasWidth = canvas.width || rect.width || 800
       const canvasHeight = canvas.height || rect.height || 600
-      const x = e.clientX - rect.left
-      const y = e.clientY - rect.top
+      // Account for canvas scaling (device pixel ratio)
+      const scaleX = canvas.width / rect.width
+      const scaleY = canvas.height / rect.height
+      const x = (e.clientX - rect.left) * scaleX
+      const y = (e.clientY - rect.top) * scaleY
       
       // Handle drawing mode
       if (isDrawing) {
         handleDrawingMouseUp(x, y, canvasWidth, canvasHeight)
-        if (onDrawingModeChange) {
-          onDrawingModeChange(false)
-        }
+        // Note: drawing mode change is handled by the hook when frame is created
       }
       
       // Handle frame selection on mouseup (only if minimal movement = click, not drag)
@@ -675,6 +678,17 @@ function Canvas3D({
       if (hoveredFrameIdRef.current !== null && sceneRef.current) {
         hoveredFrameIdRef.current = null
         renderFrames(sceneRef.current, frames, selectedFrameId)
+      }
+    }
+
+    // Handle ESC key to cancel drawing
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (isDrawing && e.key === 'Escape') {
+        handleCancel()
+        if (onDrawingModeChange) {
+          onDrawingModeChange(false)
+        }
+        e.preventDefault()
       }
     }
 
@@ -744,8 +758,11 @@ function Canvas3D({
       // Handle drawing mode (only for single touch)
       if (isDrawing && touches.length === 1) {
         const touch = touches[0]
-        const x = touch.clientX - rect.left
-        const y = touch.clientY - rect.top
+        // Account for canvas scaling (device pixel ratio)
+        const scaleX = canvas.width / rect.width
+        const scaleY = canvas.height / rect.height
+        const x = (touch.clientX - rect.left) * scaleX
+        const y = (touch.clientY - rect.top) * scaleY
         handleDrawingMouseDown(x, y, canvasWidth, canvasHeight)
         e.preventDefault()
         return
@@ -794,9 +811,18 @@ function Canvas3D({
       // Handle drawing mode (only for single touch)
       if (isDrawing && touches.length === 1) {
         const touch = touches[0]
-        const x = touch.clientX - rect.left
-        const y = touch.clientY - rect.top
+        // Account for canvas scaling (device pixel ratio)
+        const scaleX = canvas.width / rect.width
+        const scaleY = canvas.height / rect.height
+        const x = (touch.clientX - rect.left) * scaleX
+        const y = (touch.clientY - rect.top) * scaleY
         handleDrawingMouseMove(x, y, canvasWidth, canvasHeight)
+        e.preventDefault()
+        return
+      }
+      
+      // Don't allow rotation/panning during drawing
+      if (isDrawing) {
         e.preventDefault()
         return
       }
@@ -948,13 +974,14 @@ function Canvas3D({
         // Get the last touch position if available
         if (e.changedTouches.length > 0) {
           const touch = e.changedTouches[0]
-          const x = touch.clientX - rect.left
-          const y = touch.clientY - rect.top
+          // Account for canvas scaling (device pixel ratio)
+          const scaleX = canvas.width / rect.width
+          const scaleY = canvas.height / rect.height
+          const x = (touch.clientX - rect.left) * scaleX
+          const y = (touch.clientY - rect.top) * scaleY
           handleDrawingMouseUp(x, y, canvasWidth, canvasHeight)
         }
-        if (onDrawingModeChange) {
-          onDrawingModeChange(false)
-        }
+        // Note: drawing mode change is handled by the hook when frame is created
         e.preventDefault()
         return
       }
@@ -997,6 +1024,7 @@ function Canvas3D({
     canvas.addEventListener('touchmove', handleTouchMove, { passive: false })
     canvas.addEventListener('touchend', handleTouchEnd, { passive: false })
     canvas.addEventListener('touchcancel', handleTouchEnd, { passive: false })
+    window.addEventListener('keydown', handleKeyDown)
     
     return () => {
       canvas.removeEventListener('mousedown', handleMouseDown)
@@ -1008,15 +1036,26 @@ function Canvas3D({
       canvas.removeEventListener('touchmove', handleTouchMove)
       canvas.removeEventListener('touchend', handleTouchEnd)
       canvas.removeEventListener('touchcancel', handleTouchEnd)
+      window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [viewport, frames, isDrawing, onFrameSelected, onViewportChange, onDrawingModeChange, handleDrawingMouseDown, handleDrawingMouseMove, handleDrawingMouseUp])
+  }, [viewport, frames, isDrawing, onFrameSelected, onViewportChange, onDrawingModeChange, handleDrawingMouseDown, handleDrawingMouseMove, handleDrawingMouseUp, handleCancel])
 
   return (
     <div
       ref={containerRef}
-      className="w-full h-full"
+      className="w-full h-full relative"
       style={{ width: width || '100%', height: height || '100%' }}
-    />
+    >
+      <DrawingCancelOverlay
+        onCancel={() => {
+          handleCancel()
+          if (onDrawingModeChange) {
+            onDrawingModeChange(false)
+          }
+        }}
+        isVisible={isDrawing && drawingState.state !== 'idle'}
+      />
+    </div>
   )
 }
 

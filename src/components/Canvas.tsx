@@ -59,7 +59,9 @@ function Canvas({
     onFrameViewportChange,
   })
 
-  const { drawingRect, handleMouseDown: handleDrawingMouseDown, handleMouseMove: handleDrawingMouseMove, handleMouseUp: handleDrawingMouseUp } = useCanvasDrawing({
+  // For 2D mode, we still use the old drawingRect API
+  // The hook now returns drawingState, but for 2D we can create a compatible drawingRect
+  const { drawingState, handleMouseDown: handleDrawingMouseDown, handleMouseMove: handleDrawingMouseMove, handleMouseUp: handleDrawingMouseUp } = useCanvasDrawing({
     isDrawing,
     viewport,
     frames,
@@ -67,6 +69,15 @@ function Canvas({
     height,
     onFrameCreated,
   })
+  
+  // Convert drawingState to drawingRect for backward compatibility with 2D canvas
+  // In 2D mode, drawingState should remain idle (3D drawing is handled in Canvas3D)
+  // So we create an empty drawingRect
+  const drawingRect = drawingState.state !== 'idle' ? null : {
+    start: null as Point2D | null,
+    end: null as Point2D | null,
+    parentFrame: null as CoordinateFrame | null,
+  }
 
   // Add global mouseup listener when drawing to handle mouseup outside canvas
   useEffect(() => {
@@ -160,7 +171,7 @@ function Canvas({
     })
 
     // Draw rectangle being created
-    if (drawingRect.start && drawingRect.end) {
+    if (drawingRect && drawingRect.start && drawingRect.end) {
       const [x1, y1] = drawingRect.start
       const [x2, y2] = drawingRect.end
 
@@ -175,7 +186,7 @@ function Canvas({
       let bottomRight: Point2D
       
       // Look up parent frame from current frames array to get latest base vectors
-      const parentFrame = drawingRect.parentFrame 
+      const parentFrame = drawingRect && drawingRect.parentFrame 
         ? frames.find(f => f.id === drawingRect.parentFrame!.id) || drawingRect.parentFrame
         : null
       
@@ -188,8 +199,10 @@ function Canvas({
         // 3. Convert all 4 corners to world coordinates
         // 4. Transform to screen
         
-        const startFrame = parentToFrame(drawingRect.start, parentFrame)
-        const endFrame = parentToFrame(drawingRect.end, parentFrame)
+        const startFrame = drawingRect ? parentToFrame(drawingRect.start, parentFrame) : null
+        const endFrame = drawingRect ? parentToFrame(drawingRect.end, parentFrame) : null
+        
+        if (!startFrame || !endFrame) return
         
         // Create rectangle in frame coordinates
         const [u1, v1] = startFrame
