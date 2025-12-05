@@ -151,41 +151,49 @@ export function projectToBaseJLine(
   canvasWidth: number,
   canvasHeight: number
 ): Point3D {
-  // Create ray from camera through screen point
-  const ray = createRayFromScreen([screenPoint[0], screenPoint[1], 0], camera, canvasWidth, canvasHeight)
-  
   // Normalize baseJ direction
   const baseJNormalized = normalize3D(baseJ)
   
-  // Find closest point on baseJ line to the ray
-  // Use standard formula for closest points between two lines in 3D
-  // Line: origin + t * baseJNormalized
-  // Ray: ray.origin + s * ray.direction
+  // Create ray from camera through screen point
+  const ray = createRayFromScreen([screenPoint[0], screenPoint[1], 0], camera, canvasWidth, canvasHeight)
+  
+  // The goal: find a point on the baseJ line (origin + t * baseJNormalized)
+  // that corresponds to the screen point, ensuring the vector goes from origin along baseJ
+  
+  // Strategy: Find the closest point on the baseJ line to the ray
+  // Then ensure the result is relative to origin (not absolute position)
   
   // Vector from ray origin to line origin
   const w = subtract3D(origin, ray.origin)
   
-  // Dot products
-  const a = dot3D(ray.direction, ray.direction)  // ||ray.direction||^2
-  const b = dot3D(ray.direction, baseJNormalized) // ray.direction · baseJ
-  const c = dot3D(baseJNormalized, baseJNormalized) // ||baseJ||^2 = 1 (normalized)
-  const d = dot3D(ray.direction, w)  // ray.direction · w
-  const e = dot3D(baseJNormalized, w)  // baseJ · w
+  // We want to find t such that (origin + t * baseJNormalized) is closest to the ray
+  // The closest point occurs when the vector from ray to line is perpendicular to both directions
   
-  // Denominator for solving the system: a*c - b^2
-  const denom = a * c - b * b
+  // Project the ray direction onto the plane perpendicular to baseJ
+  // This gives us the component of ray direction that's "visible" along baseJ
+  const rayDotBaseJ = dot3D(ray.direction, baseJNormalized)
+  const rayPerpToBaseJ = subtract3D(ray.direction, scale3D(baseJNormalized, rayDotBaseJ))
   
-  if (Math.abs(denom) < 1e-10) {
-    // Ray and line are parallel, use simple projection
+  // Project w (vector from ray origin to line origin) onto the same plane
+  const wDotBaseJ = dot3D(w, baseJNormalized)
+  const wPerpToBaseJ = subtract3D(w, scale3D(baseJNormalized, wDotBaseJ))
+  
+  // If ray is parallel to baseJ, use simple projection
+  if (magnitude3D(rayPerpToBaseJ) < 1e-10) {
     return projectPointOntoLine(ray.origin, origin, baseJNormalized)
   }
   
-  // Solve for parameter t on the baseJ line
-  // Using the formula for closest points between two lines:
-  // t = (a*e - b*d) / (a*c - b^2)
-  const t = (a * e - b * d) / denom
+  // The closest approach occurs when wPerpToBaseJ is perpendicular to rayPerpToBaseJ
+  // This happens at parameter s along the ray: s = -dot(wPerpToBaseJ, rayPerpToBaseJ) / dot(rayPerpToBaseJ, rayPerpToBaseJ)
+  const rayPerpMag2 = dot3D(rayPerpToBaseJ, rayPerpToBaseJ)
+  const s = -dot3D(wPerpToBaseJ, rayPerpToBaseJ) / rayPerpMag2
   
-  // Get point on baseJ line: origin + t * baseJNormalized
+  // At this point along the ray, the closest point on baseJ line is:
+  // t = wDotBaseJ + s * rayDotBaseJ
+  const t = wDotBaseJ + s * rayDotBaseJ
+  
+  // Return point at origin + t * baseJNormalized
+  // This ensures the vector always starts from origin and goes along baseJ
   return add3D(origin, scale3D(baseJNormalized, -t))
 }
 
