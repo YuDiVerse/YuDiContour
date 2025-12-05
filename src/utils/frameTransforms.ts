@@ -1,5 +1,8 @@
 import type { CoordinateFrame, ViewportState, Point2D, Point3D, CameraState } from '../types'
 import { worldToScreen3D, screenToWorld3D } from './coordinates3D'
+import { createRayFromScreen, intersectRayWithPlane } from './rayCasting3D'
+import { getBaseVectors3D, point2DTo3D } from './modeCompatibility'
+import { magnitude3D } from './vector3D'
 
 /**
  * Transform a point from frame coordinates to screen coordinates
@@ -452,11 +455,34 @@ export function screenToFrame3D(
   canvasWidth: number,
   canvasHeight: number
 ): Point3D {
-  // This is a simplified version - full implementation in Phase 19 with proper ray casting
-  // For now, project to z=0 plane
-  const worldPoint = screenToWorld3D(screenPoint, camera, canvasWidth, canvasHeight, 0.5)
+  // Use proper ray-plane intersection to project screen point to frame plane
+  // Create ray from camera through screen point
+  const ray = createRayFromScreen([screenPoint[0], screenPoint[1], 0], camera, canvasWidth, canvasHeight)
   
-  // Transform from world to frame coordinates
+  // Get 3D base vectors and origin
+  const { i: baseI, j: baseJ } = getBaseVectors3D(frame)
+  const origin = frame.origin3D || point2DTo3D(frame.origin, 0)
+  
+  // For drawing, we want to project to the frame's main plane (spanned by baseI and baseJ)
+  // This is the plane where w=0 in frame coordinates
+  // Calculate grid range for intersection bounds
+  const iMag = magnitude3D(baseI)
+  const jMag = magnitude3D(baseJ)
+  const maxMag = Math.max(iMag, jMag)
+  const gridRange = Math.max(10, Math.ceil(maxMag * 3)) // Larger range for drawing
+  
+  // Intersect ray with the frame's main plane (baseI x baseJ)
+  const intersection = intersectRayWithPlane(ray.origin, ray.direction, origin, baseI, baseJ, gridRange)
+  
+  if (intersection) {
+    // Transform intersection point from world to frame coordinates
+    // The intersection is on the w=0 plane, so we get [u, v, 0]
+    const framePoint = parentToFrame3D(intersection, frame)
+    return framePoint
+  }
+  
+  // Fallback: use simplified projection if ray doesn't intersect plane
+  const worldPoint = screenToWorld3D(screenPoint, camera, canvasWidth, canvasHeight, 0.5)
   return parentToFrame3D(worldPoint, frame)
 }
 

@@ -67,6 +67,8 @@ function Canvas3D({
   const isPanningRef = useRef<boolean>(false)
   const initialCameraStateRef = useRef<CameraState | null>(null)
   const zoomDirectionRef = useRef<[number, number, number] | null>(null)
+  const mouseDownPosRef = useRef<{ x: number; y: number } | null>(null)
+  const mouseDownFrameIdRef = useRef<string | null>(null)
   const touchStateRef = useRef<{
     touches: TouchList | null
     initialDistance: number | null
@@ -496,7 +498,8 @@ function Canvas3D({
         return
       }
       
-      // Select frame using ray casting (only for left button)
+      // Store mouse down position and frame for later selection on mouseup
+      mouseDownPosRef.current = { x, y }
       if (e.button === 0 && onFrameSelected) {
         const selectedId = selectFrame3D(
           x,
@@ -506,7 +509,7 @@ function Canvas3D({
           canvasWidth,
           canvasHeight
         )
-        onFrameSelected(selectedId)
+        mouseDownFrameIdRef.current = selectedId
         
         // Check if clicking inside a frame for frame-level navigation
         if (selectedId) {
@@ -514,12 +517,15 @@ function Canvas3D({
         } else {
           draggingFrameIdRef.current = null
         }
+      } else {
+        mouseDownFrameIdRef.current = null
       }
       
       // Determine interaction mode based on mouse button
+      // Always allow rotation/panning - frame selection happens on mouseup if minimal movement
       if (e.button === 0) {
-        // Left button: rotation around viewport center (camera target)
-        if (!draggingFrameIdRef.current && viewport.camera3D) {
+        // Left button: start rotation immediately (selection happens on mouseup)
+        if (viewport.camera3D) {
           initialCameraStateRef.current = { ...viewport.camera3D }
           initialMousePosRef.current = { x, y }
           isRotatingRef.current = true
@@ -527,7 +533,7 @@ function Canvas3D({
       } else if (e.button === 1) {
         // Middle button (wheel hold): panning
         e.preventDefault() // Prevent scrolling
-        if (!draggingFrameIdRef.current && viewport.camera3D) {
+        if (viewport.camera3D) {
           initialCameraStateRef.current = { ...viewport.camera3D }
           initialMousePosRef.current = { x, y }
           isPanningRef.current = true
@@ -551,16 +557,17 @@ function Canvas3D({
         return
       }
       
-      // Check for hover (only when not dragging)
-      if (!isDraggingRef.current && viewport.camera3D && sceneRef.current) {
+      // Check for hover (only when not dragging and not in drawing mode)
+      // Skip hover detection during active gestures to avoid blocking wheel/touch events
+      if (!isDraggingRef.current && !isDrawing && viewport.camera3D && sceneRef.current) {
         const hoveredId = selectFrame3D(x, y, frames, viewport.camera3D, canvasWidth, canvasHeight)
         if (hoveredId !== hoveredFrameIdRef.current) {
           hoveredFrameIdRef.current = hoveredId
           // Re-render frames to update hover state
           renderFrames(sceneRef.current, frames, selectedFrameId)
         }
-      } else if (isDraggingRef.current && hoveredFrameIdRef.current !== null) {
-        // Clear hover when dragging
+      } else if ((isDraggingRef.current || isDrawing) && hoveredFrameIdRef.current !== null) {
+        // Clear hover when dragging or drawing
         hoveredFrameIdRef.current = null
         if (sceneRef.current) {
           renderFrames(sceneRef.current, frames, selectedFrameId)
@@ -639,6 +646,18 @@ function Canvas3D({
         }
       }
       
+      // Handle frame selection on mouseup (only if minimal movement = click, not drag)
+      if (e.button === 0 && onFrameSelected && mouseDownPosRef.current) {
+        const movement = Math.sqrt(
+          Math.pow(x - mouseDownPosRef.current.x, 2) + 
+          Math.pow(y - mouseDownPosRef.current.y, 2)
+        )
+        // If movement is small (< 5 pixels), treat as click and select frame
+        if (movement < 5) {
+          onFrameSelected(mouseDownFrameIdRef.current)
+        }
+      }
+      
       isDraggingRef.current = false
       isRotatingRef.current = false
       isPanningRef.current = false
@@ -647,6 +666,8 @@ function Canvas3D({
       draggingFrameIdRef.current = null
       initialCameraStateRef.current = null
       zoomDirectionRef.current = null // Reset zoom direction when interaction ends
+      mouseDownPosRef.current = null
+      mouseDownFrameIdRef.current = null
     }
 
     const handleMouseLeave = () => {
@@ -658,10 +679,34 @@ function Canvas3D({
     }
 
     const handleWheel = (e: WheelEvent) => {
-      if (!viewport.camera3D) return
+      if (!viewport.camera3D || !onViewportChange) return
       
       e.preventDefault()
       
+      // Trackpad two-finger gesture detection:
+      // 1. Ctrl/Cmd + wheel = pinch zoom (browser default, but we handle it as pan)
+      // 2. Wheel with significant deltaX/deltaY = two-finger pan (no ctrl needed)
+      // 3. Wheel with only deltaY = scroll zoom
+      const hasHorizontalMovement = Math.abs(e.deltaX) > Math.abs(e.deltaY) * 0.3
+      const hasSignificantMovement = Math.abs(e.deltaX) > 1 || Math.abs(e.deltaY) > 1
+      
+      if (e.ctrlKey || e.metaKey || (hasHorizontalMovement && hasSignificantMovement)) {
+        // Two-finger pan gesture on trackpad (with or without ctrl)
+        // Use deltaX and deltaY for panning (trackpad sends these for two-finger gestures)
+        const panSensitivity = 0.015
+        const panX = -e.deltaX * panSensitivity
+        const panY = -e.deltaY * panSensitivity
+        
+        const newCamera = panCamera(viewport.camera3D, panX, panY, 0)
+        
+        onViewportChange({
+          ...viewport,
+          camera3D: newCamera
+        })
+        return
+      }
+      
+      // Normal wheel: zoom
       // Store zoom direction on first wheel event if not already stored
       if (!zoomDirectionRef.current) {
         const forward = subtract3D(viewport.camera3D.target, viewport.camera3D.position)
@@ -680,22 +725,33 @@ function Canvas3D({
       const linearZoomSpeed = 0.1 // World units per scroll unit - constant linear movement (reduced for smoother control)
       const delta = -e.deltaY * linearZoomSpeed // Inverted: scroll up = zoom in, scroll down = zoom out
       
-      if (onViewportChange && viewport.camera3D) {
-        const newCamera = zoomCameraDistance(viewport.camera3D, delta, zoomDirectionRef.current)
-        onViewportChange({
-          ...viewport,
-          camera3D: newCamera
-        })
-      }
+      const newCamera = zoomCameraDistance(viewport.camera3D, delta, zoomDirectionRef.current)
+      onViewportChange({
+        ...viewport,
+        camera3D: newCamera
+      })
     }
 
     // Touch event handlers
     const handleTouchStart = (e: TouchEvent) => {
       if (!viewport.camera3D) return
       
-      e.preventDefault()
       const touches = e.touches
       const rect = canvas.getBoundingClientRect()
+      const canvasWidth = canvas.width || rect.width || 800
+      const canvasHeight = canvas.height || rect.height || 600
+      
+      // Handle drawing mode (only for single touch)
+      if (isDrawing && touches.length === 1) {
+        const touch = touches[0]
+        const x = touch.clientX - rect.left
+        const y = touch.clientY - rect.top
+        handleDrawingMouseDown(x, y, canvasWidth, canvasHeight)
+        e.preventDefault()
+        return
+      }
+      
+      e.preventDefault()
       
       if (touches.length === 1) {
         // One finger: rotation around viewport center
@@ -728,11 +784,26 @@ function Canvas3D({
     }
     
     const handleTouchMove = (e: TouchEvent) => {
-      if (!viewport.camera3D || !onViewportChange) return
+      if (!viewport.camera3D) return
       
-      e.preventDefault()
       const touches = e.touches
       const rect = canvas.getBoundingClientRect()
+      const canvasWidth = canvas.width || rect.width || 800
+      const canvasHeight = canvas.height || rect.height || 600
+      
+      // Handle drawing mode (only for single touch)
+      if (isDrawing && touches.length === 1) {
+        const touch = touches[0]
+        const x = touch.clientX - rect.left
+        const y = touch.clientY - rect.top
+        handleDrawingMouseMove(x, y, canvasWidth, canvasHeight)
+        e.preventDefault()
+        return
+      }
+      
+      if (!onViewportChange) return
+      
+      e.preventDefault()
       
       if (touches.length === 1 && isRotatingRef.current && initialCameraStateRef.current && initialMousePosRef.current) {
         // One finger: rotation
@@ -868,6 +939,42 @@ function Canvas3D({
     }
     
     const handleTouchEnd = (e: TouchEvent) => {
+      const rect = canvas.getBoundingClientRect()
+      const canvasWidth = canvas.width || rect.width || 800
+      const canvasHeight = canvas.height || rect.height || 600
+      
+      // Handle drawing mode
+      if (isDrawing) {
+        // Get the last touch position if available
+        if (e.changedTouches.length > 0) {
+          const touch = e.changedTouches[0]
+          const x = touch.clientX - rect.left
+          const y = touch.clientY - rect.top
+          handleDrawingMouseUp(x, y, canvasWidth, canvasHeight)
+        }
+        if (onDrawingModeChange) {
+          onDrawingModeChange(false)
+        }
+        e.preventDefault()
+        return
+      }
+      
+      // Handle frame selection on touch end (tap, not drag)
+      if (e.changedTouches.length === 1 && onFrameSelected && mouseDownPosRef.current) {
+        const touch = e.changedTouches[0]
+        const x = touch.clientX - rect.left
+        const y = touch.clientY - rect.top
+        
+        const movement = Math.sqrt(
+          Math.pow(x - mouseDownPosRef.current.x, 2) + 
+          Math.pow(y - mouseDownPosRef.current.y, 2)
+        )
+        // If movement is small (< 10 pixels for touch), treat as tap and select/deselect frame
+        if (movement < 10) {
+          onFrameSelected(mouseDownFrameIdRef.current)
+        }
+      }
+      
       e.preventDefault()
       isDraggingRef.current = false
       isRotatingRef.current = false
@@ -877,6 +984,8 @@ function Canvas3D({
       draggingFrameIdRef.current = null
       initialCameraStateRef.current = null
       touchStateRef.current = { touches: null, initialDistance: null, initialCamera: null }
+      mouseDownPosRef.current = null
+      mouseDownFrameIdRef.current = null
     }
 
     canvas.addEventListener('mousedown', handleMouseDown)

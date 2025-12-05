@@ -1,7 +1,8 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import type { ViewportState, CoordinateFrame, Point2D, FrameBounds } from '../types'
 import { screenToWorld, snapPointToGrid, worldToScreen } from '../utils/coordinates'
-import { screenToFrame, parentToFrame, nestedFrameToScreen, frameCoordsToParentWorld } from '../utils/frameTransforms'
+import { screenToFrame, parentToFrame, nestedFrameToScreen, frameCoordsToParentWorld, screenToFrame3D, frameToParent3D } from '../utils/frameTransforms'
+import { screenToWorld3D } from '../utils/coordinates3D'
 import { generateCode } from '../utils/codeGenerator'
 
 interface UseCanvasDrawingProps {
@@ -107,17 +108,39 @@ export function useCanvasDrawing({
     let snappedPoint: Point2D
 
     if (parentFrame) {
-      // Convert screen to frame coordinates (screenToFrame already returns raw frame coordinates, viewport is undone)
-      const rawFramePoint = screenToFrame([screenX, screenY], parentFrame, viewport, canvasWidth, canvasHeight)
-      // Snap to grid in frame coordinates (integer intervals)
-      const snappedRawFramePoint = snapPointToGrid(rawFramePoint, 1.0)
-      // Convert back to parent world coordinates WITHOUT viewport
-      // Bounds should represent the rectangle in parent frame coordinates, not accounting for viewport
-      // Use frameCoordsToParentWorld which does NOT apply viewport
-      snappedPoint = frameCoordsToParentWorld(snappedRawFramePoint, parentFrame)
+      // Check if we're in 3D mode
+      if (viewport.camera3D) {
+        // 3D mode: use screenToFrame3D
+        const rawFramePoint3D = screenToFrame3D([screenX, screenY], parentFrame, viewport, viewport.camera3D, canvasWidth, canvasHeight)
+        // Snap to grid in frame coordinates (only u, v components for 2D frames)
+        const snappedRawFramePoint3D: [number, number, number] = [
+          Math.round(rawFramePoint3D[0]),
+          Math.round(rawFramePoint3D[1]),
+          Math.round(rawFramePoint3D[2])
+        ]
+        // Convert back to parent world coordinates (3D)
+        const worldPoint3D = frameToParent3D(snappedRawFramePoint3D, parentFrame)
+        // Convert 3D world point to 2D (drop z for 2D frames)
+        snappedPoint = [worldPoint3D[0], worldPoint3D[1]]
+      } else {
+        // 2D mode: use existing logic
+        const rawFramePoint = screenToFrame([screenX, screenY], parentFrame, viewport, canvasWidth, canvasHeight)
+        const snappedRawFramePoint = snapPointToGrid(rawFramePoint, 1.0)
+        snappedPoint = frameCoordsToParentWorld(snappedRawFramePoint, parentFrame)
+      }
     } else {
-      const worldPoint = screenToWorld(screenX, screenY, viewport, canvasWidth, canvasHeight)
-      snappedPoint = snapPointToGrid(worldPoint, viewport.gridStep)
+      // No parent frame
+      if (viewport.camera3D) {
+        // 3D mode: use screenToWorld3D and project to z=0 plane
+        const worldPoint3D = screenToWorld3D([screenX, screenY], viewport.camera3D, canvasWidth, canvasHeight, 0.5)
+        // Project to z=0 for 2D drawing
+        const worldPoint2D: Point2D = [worldPoint3D[0], worldPoint3D[1]]
+        snappedPoint = snapPointToGrid(worldPoint2D, viewport.gridStep)
+      } else {
+        // 2D mode: use existing logic
+        const worldPoint = screenToWorld(screenX, screenY, viewport, canvasWidth, canvasHeight)
+        snappedPoint = snapPointToGrid(worldPoint, viewport.gridStep)
+      }
     }
 
     drawingRectStartRef.current = snappedPoint
@@ -143,17 +166,39 @@ export function useCanvasDrawing({
     let snappedPoint: Point2D
 
     if (parentFrame) {
-      // Convert screen to frame coordinates (screenToFrame already returns raw frame coordinates, viewport is undone)
-      const rawFramePoint = screenToFrame([screenX, screenY], parentFrame, viewport, canvasWidth, canvasHeight)
-      // Snap to grid in frame coordinates (integer intervals)
-      const snappedRawFramePoint = snapPointToGrid(rawFramePoint, 1.0)
-      // Convert back to parent world coordinates WITHOUT viewport
-      // Bounds should represent the rectangle in parent frame coordinates, not accounting for viewport
-      // Use frameCoordsToParentWorld which does NOT apply viewport
-      snappedPoint = frameCoordsToParentWorld(snappedRawFramePoint, parentFrame)
+      // Check if we're in 3D mode
+      if (viewport.camera3D) {
+        // 3D mode: use screenToFrame3D
+        const rawFramePoint3D = screenToFrame3D([screenX, screenY], parentFrame, viewport, viewport.camera3D, canvasWidth, canvasHeight)
+        // Snap to grid in frame coordinates (only u, v components for 2D frames)
+        const snappedRawFramePoint3D: [number, number, number] = [
+          Math.round(rawFramePoint3D[0]),
+          Math.round(rawFramePoint3D[1]),
+          Math.round(rawFramePoint3D[2])
+        ]
+        // Convert back to parent world coordinates (3D)
+        const worldPoint3D = frameToParent3D(snappedRawFramePoint3D, parentFrame)
+        // Convert 3D world point to 2D (drop z for 2D frames)
+        snappedPoint = [worldPoint3D[0], worldPoint3D[1]]
+      } else {
+        // 2D mode: use existing logic
+        const rawFramePoint = screenToFrame([screenX, screenY], parentFrame, viewport, canvasWidth, canvasHeight)
+        const snappedRawFramePoint = snapPointToGrid(rawFramePoint, 1.0)
+        snappedPoint = frameCoordsToParentWorld(snappedRawFramePoint, parentFrame)
+      }
     } else {
-      const worldPoint = screenToWorld(screenX, screenY, viewport, canvasWidth, canvasHeight)
-      snappedPoint = snapPointToGrid(worldPoint, viewport.gridStep)
+      // No parent frame
+      if (viewport.camera3D) {
+        // 3D mode: use screenToWorld3D and project to z=0 plane
+        const worldPoint3D = screenToWorld3D([screenX, screenY], viewport.camera3D, canvasWidth, canvasHeight, 0.5)
+        // Project to z=0 for 2D drawing
+        const worldPoint2D: Point2D = [worldPoint3D[0], worldPoint3D[1]]
+        snappedPoint = snapPointToGrid(worldPoint2D, viewport.gridStep)
+      } else {
+        // 2D mode: use existing logic
+        const worldPoint = screenToWorld(screenX, screenY, viewport, canvasWidth, canvasHeight)
+        snappedPoint = snapPointToGrid(worldPoint, viewport.gridStep)
+      }
     }
 
     setDrawingRect((prev) => {
