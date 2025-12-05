@@ -158,6 +158,7 @@ export function projectToBaseJLine(
   const baseJNormalized = normalize3D(baseJ)
   
   // Find closest point on baseJ line to the ray
+  // Use standard formula for closest points between two lines in 3D
   // Line: origin + t * baseJNormalized
   // Ray: ray.origin + s * ray.direction
   
@@ -165,25 +166,25 @@ export function projectToBaseJLine(
   const w = subtract3D(origin, ray.origin)
   
   // Dot products
-  const a = dot3D(ray.direction, ray.direction)
-  const b = dot3D(ray.direction, baseJNormalized)
-  const c = dot3D(baseJNormalized, baseJNormalized)
-  const d = dot3D(ray.direction, w)
-  const e = dot3D(baseJNormalized, w)
+  const a = dot3D(ray.direction, ray.direction)  // ||ray.direction||^2
+  const b = dot3D(ray.direction, baseJNormalized) // ray.direction · baseJ
+  const c = dot3D(baseJNormalized, baseJNormalized) // ||baseJ||^2 = 1 (normalized)
+  const d = dot3D(ray.direction, w)  // ray.direction · w
+  const e = dot3D(baseJNormalized, w)  // baseJ · w
   
-  // Denominator for solving the system
+  // Denominator for solving the system: a*c - b^2
   const denom = a * c - b * b
   
   if (Math.abs(denom) < 1e-10) {
     // Ray and line are parallel, use simple projection
-    // Project ray origin onto baseJ line
     return projectPointOntoLine(ray.origin, origin, baseJNormalized)
   }
   
-  // Solve for parameter t (line) - we only need t to find point on baseJ line
+  // Solve for parameter t on the baseJ line
+  // Using the formula for closest points between two lines:
+  // t = (a*e - b*d) / (a*c - b^2)
   const t = (a * e - b * d) / denom
   
-  // Flip sign to match mouse movement direction
   // Get point on baseJ line: origin + t * baseJNormalized
   return add3D(origin, scale3D(baseJNormalized, -t))
 }
