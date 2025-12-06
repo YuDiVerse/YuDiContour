@@ -193,7 +193,7 @@
 **Implementation**:
 - Add `plot_implicit_3d()` to Python function registry:
   - Signature: `plot_implicit_3d(formula, x_min, x_max, y_min, y_max, z_min, z_max, color?, resolution?)`
-  - `formula`: Function f(x, y, z) that returns value
+  - `formula`: Lambda function f(x, y, z) that returns value (e.g., `lambda x, y, z: x**2 + y**2 + z**2 - 1`)
   - `x_min, x_max, y_min, y_max, z_min, z_max`: Domain bounds
   - `color`: Optional surface color
   - `resolution`: Optional grid resolution
@@ -205,7 +205,7 @@
   ```typescript
   interface ImplicitSurface3D {
     id: string
-    formula: string | ((x: number, y: number, z: number) => number)
+    formula: string  // Extracted from lambda expression
     xMin: number
     xMax: number
     yMin: number

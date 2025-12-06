@@ -35,6 +35,7 @@ export { plotParametricPointsImplementation } from './pythonParametricPlotPoints
 export { plotImplicitImplementation } from './pythonImplicitPlot'
 export { plotImplicitPointsImplementation } from './pythonImplicitPlotPoints'
 export { plotSurfaceImplementation } from './pythonSurface'
+export { plotSurfacePointsImplementation } from './pythonSurfacePoints'
 export { fillDeterminantImplementation } from './pythonDeterminantFill'
 export { showFormulaImplementation } from './pythonFormula'
 export { drawMatrixImplementation } from './pythonMatrix'
@@ -52,6 +53,7 @@ import { plotParametricPointsImplementation } from './pythonParametricPlotPoints
 import { plotImplicitImplementation } from './pythonImplicitPlot'
 import { plotImplicitPointsImplementation } from './pythonImplicitPlotPoints'
 import { plotSurfaceImplementation } from './pythonSurface'
+import { plotSurfacePointsImplementation } from './pythonSurfacePoints'
 import { fillDeterminantImplementation } from './pythonDeterminantFill'
 import { showFormulaImplementation } from './pythonFormula'
 import { drawMatrixImplementation } from './pythonMatrix'
@@ -70,6 +72,7 @@ export function initializeFunctions(): void {
   registerFunction('plot_implicit', plotImplicitImplementation)
   registerFunction('plot_implicit_points', plotImplicitPointsImplementation)
   registerFunction('plot_surface', plotSurfaceImplementation)
+  registerFunction('plot_surface_points', plotSurfacePointsImplementation)
   registerFunction('fill_determinant', fillDeterminantImplementation)
   registerFunction('show_formula', showFormulaImplementation)
   registerFunction('draw_matrix', drawMatrixImplementation)

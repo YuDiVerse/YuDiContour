@@ -201,12 +201,14 @@ export function drawFrameSurfaces3D(
   
   // Draw each surface
   frame.surfacePlots.forEach((surface: SurfacePlot) => {
-    // Generate vertices if not already computed
+    // Use pre-computed vertices if available, otherwise generate from formula
     let vertices = surface.vertices
     if (!vertices) {
+      if (!surface.formula) {
+        // No formula and no vertices - skip this surface
+        return
+      }
       vertices = generateSurfaceVertices(surface)
-      // Cache vertices for future use (optional optimization)
-      // surface.vertices = vertices
     }
     
     // Create mesh from vertices

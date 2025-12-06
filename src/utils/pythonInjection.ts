@@ -770,7 +770,10 @@ def plot_surface(formula, x_min=None, x_max=None, y_min=None, y_max=None, color=
     
     # Check if formula is callable
     if callable(formula):
-        # For callables, try to extract expression from source code
+        # For callables, try to extract expression from source code first
+        original_callable = formula
+        extracted_expression = None
+        
         try:
             import inspect
             source = inspect.getsource(formula)
@@ -786,14 +789,47 @@ def plot_surface(formula, x_min=None, x_max=None, y_min=None, y_max=None, color=
                         expr = expr[1:-1].strip()
                     # Remove newlines and extra whitespace
                     expr = ' '.join(expr.split())
+                    extracted_expression = expr
                     formula = expr
                 else:
                     raise ValueError("Could not extract expression from lambda")
             else:
                 raise ValueError("Not a lambda function")
         except Exception as e:
-            print(f"[plot_surface wrapper] Could not extract expression from callable: {e}")
-            raise ValueError(f"plot_surface() callable functions must be lambda expressions. Error: {str(e)}")
+            # If extraction fails, evaluate the lambda over a grid and pass vertices
+            print(f"[plot_surface wrapper] Could not extract expression, will evaluate lambda over grid: {e}")
+            import numpy as np
+            
+            # Use resolution if provided, otherwise default to 50
+            grid_resolution = resolution if resolution is not None else 50
+            
+            # Create grid of (x, y) points
+            x_values = np.linspace(x_min, x_max, grid_resolution)
+            y_values = np.linspace(y_min, y_max, grid_resolution)
+            
+            # Evaluate lambda over grid
+            vertices = []
+            for y in y_values:
+                row = []
+                for x in x_values:
+                    try:
+                        z = float(original_callable(x, y))
+                        if np.isfinite(z):
+                            row.append([float(x), float(y), z])
+                        else:
+                            row.append([float(x), float(y), float('nan')])
+                    except:
+                        row.append([float(x), float(y), float('nan')])
+                vertices.append(row)
+            
+            # Pass vertices to plot_surface_points
+            args_list = [vertices, x_min, x_max, y_min, y_max]
+            if color is not None:
+                args_list.append(color)
+            if resolution is not None:
+                args_list.append(resolution)
+            
+            return _yudimath.plot_surface_points(*args_list)
     
     # Build arguments list
     args = [formula, x_min, x_max, y_min, y_max]
@@ -2250,7 +2286,10 @@ def plot_surface(formula, x_min=None, x_max=None, y_min=None, y_max=None, color=
     
     # Check if formula is callable
     if callable(formula):
-        # For callables, try to extract expression from source code
+        # For callables, try to extract expression from source code first
+        original_callable = formula
+        extracted_expression = None
+        
         try:
             import inspect
             source = inspect.getsource(formula)
@@ -2266,14 +2305,47 @@ def plot_surface(formula, x_min=None, x_max=None, y_min=None, y_max=None, color=
                         expr = expr[1:-1].strip()
                     # Remove newlines and extra whitespace
                     expr = ' '.join(expr.split())
+                    extracted_expression = expr
                     formula = expr
                 else:
                     raise ValueError("Could not extract expression from lambda")
             else:
                 raise ValueError("Not a lambda function")
         except Exception as e:
-            print(f"[plot_surface wrapper] Could not extract expression from callable: {e}")
-            raise ValueError(f"plot_surface() callable functions must be lambda expressions. Error: {str(e)}")
+            # If extraction fails, evaluate the lambda over a grid and pass vertices
+            print(f"[plot_surface wrapper] Could not extract expression, will evaluate lambda over grid: {e}")
+            import numpy as np
+            
+            # Use resolution if provided, otherwise default to 50
+            grid_resolution = resolution if resolution is not None else 50
+            
+            # Create grid of (x, y) points
+            x_values = np.linspace(x_min, x_max, grid_resolution)
+            y_values = np.linspace(y_min, y_max, grid_resolution)
+            
+            # Evaluate lambda over grid
+            vertices = []
+            for y in y_values:
+                row = []
+                for x in x_values:
+                    try:
+                        z = float(original_callable(x, y))
+                        if np.isfinite(z):
+                            row.append([float(x), float(y), z])
+                        else:
+                            row.append([float(x), float(y), float('nan')])
+                    except:
+                        row.append([float(x), float(y), float('nan')])
+                vertices.append(row)
+            
+            # Pass vertices to plot_surface_points
+            args_list = [vertices, x_min, x_max, y_min, y_max]
+            if color is not None:
+                args_list.append(color)
+            if resolution is not None:
+                args_list.append(resolution)
+            
+            return _yudimath.plot_surface_points(*args_list)
     
     # Build arguments list
     args = [formula, x_min, x_max, y_min, y_max]
