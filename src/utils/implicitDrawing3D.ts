@@ -61,15 +61,23 @@ function createImplicitSurfaceMesh(vertices: Point3D[], faces: number[][], color
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
   geometry.setIndex(indices)
+  
+  // Compute normals - this will handle face winding automatically
   geometry.computeVertexNormals()
   
-  // Create material
+  // Ensure normals are facing outward by checking and potentially flipping
+  // For implicit surfaces, we want normals pointing away from the surface
+  // Since marching cubes can have inconsistent winding, we'll use DoubleSide material
+  // and ensure normals are computed correctly
+  
+  // Create material with DoubleSide to render both inside and outside
   const material = new THREE.MeshStandardMaterial({
     color: colorObj,
     vertexColors: false,
-    side: THREE.DoubleSide,
+    side: THREE.DoubleSide, // Render both sides of the surface
     transparent: true,
     opacity: 0.7,
+    flatShading: false, // Use smooth shading for better appearance
   })
   
   return new THREE.Mesh(geometry, material)
@@ -154,7 +162,14 @@ export function drawFrameImplicitSurfaces3D(
     }
     
     positionAttribute.needsUpdate = true
+    
+    // Recompute normals after transformation to ensure they're correct
+    // This is important because vertex positions changed
     mesh.geometry.computeVertexNormals()
+    
+    // For implicit surfaces, we want to ensure both sides are visible
+    // DoubleSide material should handle this, but we can also ensure normals are correct
+    // by checking if we need to flip them based on the surface orientation
     
     // Add wireframe for better visibility
     const wireframe = new THREE.WireframeGeometry(mesh.geometry)

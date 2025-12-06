@@ -188,24 +188,64 @@ export function extractImplicitSurface(
           grid[i + 1][j + 1][k]   // 7: (x, y+dy, z+dz)
         ]
         
-        // Skip if any corner is NaN
-        if (values.some(v => !isFinite(v))) {
+        // Check how many corners are valid (finite)
+        const validCorners = values.filter(v => isFinite(v))
+        
+        // Skip if we don't have at least 4 valid corners (minimum for a cube)
+        if (validCorners.length < 4) {
           continue
         }
         
-        // Determine cube configuration (which corners are inside/outside)
+        // For corners that are NaN, we can't determine if they're inside or outside
+        // So we'll use a conservative approach: only process edges where both endpoints are valid
+        // But first, let's determine cube configuration for valid corners
         let cubeIndex = 0
-        if (values[0] < 0) cubeIndex |= 1
-        if (values[1] < 0) cubeIndex |= 2
-        if (values[2] < 0) cubeIndex |= 4
-        if (values[3] < 0) cubeIndex |= 8
-        if (values[4] < 0) cubeIndex |= 16
-        if (values[5] < 0) cubeIndex |= 32
-        if (values[6] < 0) cubeIndex |= 64
-        if (values[7] < 0) cubeIndex |= 128
+        let hasValidData = false
         
-        // Skip if cube is entirely inside or outside
-        if (cubeIndex === 0 || cubeIndex === 255) {
+        // Only set bits for corners that are valid
+        if (isFinite(values[0])) {
+          if (values[0] < 0) cubeIndex |= 1
+          hasValidData = true
+        }
+        if (isFinite(values[1])) {
+          if (values[1] < 0) cubeIndex |= 2
+          hasValidData = true
+        }
+        if (isFinite(values[2])) {
+          if (values[2] < 0) cubeIndex |= 4
+          hasValidData = true
+        }
+        if (isFinite(values[3])) {
+          if (values[3] < 0) cubeIndex |= 8
+          hasValidData = true
+        }
+        if (isFinite(values[4])) {
+          if (values[4] < 0) cubeIndex |= 16
+          hasValidData = true
+        }
+        if (isFinite(values[5])) {
+          if (values[5] < 0) cubeIndex |= 32
+          hasValidData = true
+        }
+        if (isFinite(values[6])) {
+          if (values[6] < 0) cubeIndex |= 64
+          hasValidData = true
+        }
+        if (isFinite(values[7])) {
+          if (values[7] < 0) cubeIndex |= 128
+          hasValidData = true
+        }
+        
+        // Skip if we don't have enough valid data
+        if (!hasValidData) {
+          continue
+        }
+        
+        // Skip if all valid corners have the same sign (entirely inside or outside)
+        // But only if we have enough corners to be sure
+        const validSigns = values.filter(v => isFinite(v)).map(v => v < 0)
+        const allSameSign = validSigns.length > 0 && validSigns.every(s => s === validSigns[0])
+        if (validCorners.length === 8 && allSameSign) {
           continue
         }
         
@@ -248,39 +288,200 @@ export function extractImplicitSurface(
         ]
         
         // Find intersection points on edges
+        // Important: We need to generate a unique key for each edge that works across cube boundaries
+        // Edges are shared between adjacent cubes, so we need a consistent key generation
         const edgeVertices: (number | null)[] = new Array(12).fill(null)
         for (let e = 0; e < 12; e++) {
-          if (edgeFlags & (1 << e)) {
-            const [p1, p2, idx1, idx2] = edges[e]
-            const v1 = values[idx1]
-            const v2 = values[idx2]
+          const [p1, p2, idx1, idx2] = edges[e]
+          const v1 = values[idx1]
+          const v2 = values[idx2]
+          
+          // Only process edges where both endpoints are valid (finite)
+          if (!isFinite(v1) || !isFinite(v2)) {
+            continue
+          }
+          
+          // Check if edge intersects surface (sign change)
+          // Handle all cases: negative to positive, positive to negative, and zero crossings
+          const sign1 = Math.sign(v1)
+          const sign2 = Math.sign(v2)
+          const hasSignChange = sign1 !== sign2 && sign1 !== 0 && sign2 !== 0
+          const hasZeroCrossing = (v1 === 0 && v2 !== 0) || (v1 !== 0 && v2 === 0)
+          const hasZeroInBetween = (v1 < 0 && v2 > 0) || (v1 > 0 && v2 < 0)
+          
+          if (hasSignChange || hasZeroCrossing || hasZeroInBetween) {
+            // Generate a unique key for this edge that works across cube boundaries
+            // Use the actual 3D position of the edge midpoint
+            // This ensures uniqueness and sharing across cubes
+            const midPoint: Point3D = [
+              (p1[0] + p2[0]) / 2,
+              (p1[1] + p2[1]) / 2,
+              (p1[2] + p2[2]) / 2
+            ]
+            // Round to avoid floating point precision issues
+            const precision = 1e-6
+            const roundedMid = [
+              Math.round(midPoint[0] / precision) * precision,
+              Math.round(midPoint[1] / precision) * precision,
+              Math.round(midPoint[2] / precision) * precision
+            ]
+            const edgeKey = `${roundedMid[0]},${roundedMid[1]},${roundedMid[2]}`
             
-            // Check if edge intersects surface (sign change)
-            if ((v1 < 0) !== (v2 < 0)) {
-              const edgeKey = `${i},${j},${k},${e}`
-              if (vertexMap.has(edgeKey)) {
-                edgeVertices[e] = vertexMap.get(edgeKey)!
-              } else {
-                const intersection = interpolateZero(p1, p2, v1, v2)
-                const vertexIndex = vertices.length
-                vertices.push(intersection)
-                edgeVertices[e] = vertexIndex
-                vertexMap.set(edgeKey, vertexIndex)
-              }
+            if (vertexMap.has(edgeKey)) {
+              edgeVertices[e] = vertexMap.get(edgeKey)!
+            } else {
+              const intersection = interpolateZero(p1, p2, v1, v2)
+              const vertexIndex = vertices.length
+              vertices.push(intersection)
+              edgeVertices[e] = vertexIndex
+              vertexMap.set(edgeKey, vertexIndex)
             }
           }
         }
         
         // Generate triangles using triangle table
-        const triangles = TRIANGLE_TABLE[cubeIndex]
+        // First, try the standard triangle table lookup
+        let triangles = TRIANGLE_TABLE[cubeIndex]
+        let usedTable = false
+        
         if (triangles && triangles.length > 0) {
+          usedTable = true
           for (let t = 0; t < triangles.length; t += 3) {
             const v0 = edgeVertices[triangles[t]]
             const v1 = edgeVertices[triangles[t + 1]]
             const v2 = edgeVertices[triangles[t + 2]]
             
             if (v0 !== null && v1 !== null && v2 !== null) {
-              faces.push([v0, v1, v2])
+              // For implicit surfaces, we need consistent winding order
+              // The marching cubes algorithm can generate triangles with inconsistent winding
+              // We'll use a simpler approach: ensure normals point in the direction of the gradient
+              // by checking the sign of the function values at the cube corners
+              
+              const p0 = vertices[v0]
+              const p1 = vertices[v1]
+              const p2 = vertices[v2]
+              
+              // Calculate triangle center
+              const center = [
+                (p0[0] + p1[0] + p2[0]) / 3,
+                (p0[1] + p1[1] + p2[1]) / 3,
+                (p0[2] + p1[2] + p2[2]) / 3
+              ]
+              
+              // Get function value at center and at a point slightly offset along potential normal
+              const fCenter = evaluateImplicit3DExpression(formula, center[0], center[1], center[2]) ?? 0
+              
+              // Calculate triangle normal
+              const edge1 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]]
+              const edge2 = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]]
+              const normal = [
+                edge1[1] * edge2[2] - edge1[2] * edge2[1],
+                edge1[2] * edge2[0] - edge1[0] * edge2[2],
+                edge1[0] * edge2[1] - edge1[1] * edge2[0]
+              ]
+              
+              // Normalize normal
+              const normLen = Math.sqrt(normal[0] ** 2 + normal[1] ** 2 + normal[2] ** 2)
+              if (normLen > 1e-10) {
+                normal[0] /= normLen
+                normal[1] /= normLen
+                normal[2] /= normLen
+                
+                // Check function value at a point along the normal direction
+                const epsilon = 0.01
+                const testPoint = [
+                  center[0] + normal[0] * epsilon,
+                  center[1] + normal[1] * epsilon,
+                  center[2] + normal[2] * epsilon
+                ]
+                const fTest = evaluateImplicit3DExpression(formula, testPoint[0], testPoint[1], testPoint[2]) ?? 0
+                
+                // If function value increases along normal, we want normals pointing outward
+                // For f(x,y,z) = 0, normals should point where f > 0 (outside the surface)
+                // If fTest > fCenter, normal is pointing in the right direction
+                // Otherwise, flip the triangle
+                if (fTest < fCenter) {
+                  // Normal is pointing inward, flip triangle
+                  faces.push([v0, v2, v1])
+                } else {
+                  // Normal is pointing outward, keep original winding
+                  faces.push([v0, v1, v2])
+                }
+              } else {
+                // Degenerate triangle, use original winding
+                faces.push([v0, v1, v2])
+              }
+            }
+          }
+        }
+        
+        // Fallback: if triangle table didn't work or we have edge vertices that weren't used,
+        // try to generate triangles directly from the detected edge vertices
+        if (!usedTable || triangles.length === 0) {
+          // Collect all valid edge vertices for this cube
+          const validEdgeVertices: number[] = []
+          for (let e = 0; e < 12; e++) {
+            if (edgeVertices[e] !== null) {
+              validEdgeVertices.push(edgeVertices[e]!)
+            }
+          }
+          
+          // If we have 3 or more edge vertices, try to form triangles
+          // Use a simple approach: connect adjacent vertices
+          if (validEdgeVertices.length >= 3) {
+            // For simplicity, create triangles by connecting consecutive vertices
+            // This is a basic fallback - a more sophisticated approach would use
+            // proper triangulation, but this should help fill in missing surfaces
+            for (let v = 0; v < validEdgeVertices.length - 2; v++) {
+              const v0 = validEdgeVertices[v]
+              const v1 = validEdgeVertices[v + 1]
+              const v2 = validEdgeVertices[v + 2]
+              
+              // Check if triangle is valid (not degenerate)
+              const p0 = vertices[v0]
+              const p1 = vertices[v1]
+              const p2 = vertices[v2]
+              
+              // Calculate triangle area to check if it's degenerate
+              const edge1 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]]
+              const edge2 = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]]
+              const cross = [
+                edge1[1] * edge2[2] - edge1[2] * edge2[1],
+                edge1[2] * edge2[0] - edge1[0] * edge2[2],
+                edge1[0] * edge2[1] - edge1[1] * edge2[0]
+              ]
+              const area = Math.sqrt(cross[0] ** 2 + cross[1] ** 2 + cross[2] ** 2)
+              
+              // Only add triangle if it has significant area
+              if (area > 1e-10) {
+                // Determine winding order using the same method as above
+                const center = [
+                  (p0[0] + p1[0] + p2[0]) / 3,
+                  (p0[1] + p1[1] + p2[1]) / 3,
+                  (p0[2] + p1[2] + p2[2]) / 3
+                ]
+                const fCenter = evaluateImplicit3DExpression(formula, center[0], center[1], center[2]) ?? 0
+                
+                const normLen = Math.sqrt(cross[0] ** 2 + cross[1] ** 2 + cross[2] ** 2)
+                if (normLen > 1e-10) {
+                  const normal = [cross[0] / normLen, cross[1] / normLen, cross[2] / normLen]
+                  const epsilon = 0.01
+                  const testPoint = [
+                    center[0] + normal[0] * epsilon,
+                    center[1] + normal[1] * epsilon,
+                    center[2] + normal[2] * epsilon
+                  ]
+                  const fTest = evaluateImplicit3DExpression(formula, testPoint[0], testPoint[1], testPoint[2]) ?? 0
+                  
+                  if (fTest < fCenter) {
+                    faces.push([v0, v2, v1])
+                  } else {
+                    faces.push([v0, v1, v2])
+                  }
+                } else {
+                  faces.push([v0, v1, v2])
+                }
+              }
             }
           }
         }
