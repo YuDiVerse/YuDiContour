@@ -256,5 +256,152 @@
 
 ---
 
-**Status**: 🚧 **IN PROGRESS** - Steps 20.1-20.2 completed (3D vectors), Steps 20.3-20.8 pending (surfaces and curves)
+### [x] Step 20.9: Extend fill_determinant() for 3x3 Matrices
+**Task**: Extend `fill_determinant()` to accept 2x2 or 3x3 matrices and support 3D parallelepiped visualization.
+
+**Implementation**:
+- Refactor `fill_determinant()` function signature:
+  - **New signature**: `fill_determinant(matrix, color?)` where `matrix` is a 2x2 or 3x3 numpy array
+  - Detect matrix size (2x2 vs 3x3) from input
+- Update `src/utils/pythonDeterminantFill.ts`:
+  - Accept matrix input (2D array) only
+  - Extract column vectors from matrix: `matrix[:, 0]`, `matrix[:, 1]`, `matrix[:, 2]` (for 3x3)
+  - Calculate determinant:
+    - 2x2: `det = matrix[0][0] * matrix[1][1] - matrix[0][1] * matrix[1][0]`
+    - 3x3: Use Sarrus' rule or cofactor expansion
+  - Store determinant fill data with dimension information
+- Update `DeterminantFill` type in `src/types/index.ts`:
+  ```typescript
+  export interface DeterminantFill {
+    id: string
+    /** For 2x2: vector1 and vector2. For 3x3: vector1, vector2, vector3 */
+    vector1: Point2D | Point3D
+    vector2: Point2D | Point3D
+    vector3?: Point3D  // Only for 3x3 matrices
+    /** Matrix dimension: 2 for 2x2, 3 for 3x3 */
+    dimension: 2 | 3
+    color: string
+    determinant?: number
+  }
+  ```
+- Update validation in `src/utils/pythonValidation.ts`:
+  - Add `toMatrix2D()` and `toMatrix3D()` helpers
+  - Validate matrix dimensions and extract column vectors
+
+**Tests**:
+- Test 2x2 matrix input: `fill_determinant(np.array([[1, 2], [3, 4]]))`
+- Test 3x3 matrix input: `fill_determinant(np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]]))`
+- Test determinant calculation for both 2x2 and 3x3
+- Test error handling for invalid matrix sizes (1x1, 4x4, non-square, etc.)
+- Test color parameter
+
+**Commit**: `feat: extend fill_determinant() to accept 2x2 or 3x3 matrices`
+
+---
+
+### [x] Step 20.10: Implement 3D Parallelepiped Rendering for 3x3 Determinants
+**Task**: Render 3D parallelepipeds (volumes) for 3x3 matrix determinants in WebGL.
+
+**Implementation**:
+- Create `src/utils/determinantDrawing3D.ts`:
+  - `drawFrameDeterminantFills3D(scene, frame, camera, allFrames)` - Draw 3D determinant fills
+  - `calculateParallelepipedVertices(vector1: Point3D, vector2: Point3D, vector3: Point3D): Point3D[]`:
+    - Calculate 8 vertices of parallelepiped:
+      - `v0 = origin = [0, 0, 0]`
+      - `v1 = vector1`
+      - `v2 = vector2`
+      - `v3 = vector3`
+      - `v4 = vector1 + vector2`
+      - `v5 = vector1 + vector3`
+      - `v6 = vector2 + vector3`
+      - `v7 = vector1 + vector2 + vector3`
+  - Create Three.js mesh from parallelepiped vertices:
+    - Use `THREE.BufferGeometry` with indexed faces
+    - Create 6 faces (each face is a quadrilateral)
+    - Apply semi-transparent material with color
+    - Optionally draw wireframe edges for clarity
+  - Transform parallelepiped to frame coordinate system
+  - Support both 2D (parallelogram) and 3D (parallelepiped) rendering based on `dimension`
+- Update `src/components/Canvas3D.tsx`:
+  - Integrate `drawFrameDeterminantFills3D` into 3D rendering pipeline
+  - Render 3D determinant fills for frames in 3D mode
+- Handle 2D determinant fills in 3D mode:
+  - Project 2D parallelograms onto the frame's baseI-baseJ plane
+  - Set z-coordinate to 0 (or frame's baseK origin)
+- Optimize rendering:
+  - Use instanced geometry for multiple parallelepipeds
+  - Frustum culling
+  - Level of detail based on camera distance
+
+**Tests**:
+- Test 3D parallelepiped vertex calculation
+- Test parallelepiped mesh creation
+- Test 3D rendering with different camera angles
+- Test color and transparency
+- Test wireframe edges
+- Test transformation to frame coordinate system
+- Test 2D parallelogram rendering in 3D mode
+- Test multiple determinant fills
+- Test performance with multiple parallelepipeds
+
+**Commit**: `feat: implement 3D parallelepiped rendering for 3x3 determinants`
+
+---
+
+### [ ] Step 20.11: Extend show_formula() and draw_matrix() for 3D Coordinates
+**Task**: Extend `show_formula()` and `draw_matrix()` to accept location as an array of 2 or 3 coordinates.
+
+**Implementation**:
+- Refactor `show_formula()` function signature:
+  - **New signature**: `show_formula(formula, location, color?, size?)` where `location` is `[x, y]` or `[x, y, z]`
+  - Detect coordinate dimension (2D vs 3D) from `location` array length
+- Update `src/utils/pythonFormula.ts`:
+  - Accept `location` as first coordinate argument (array)
+  - Extract coordinates: `toPoint2D(location)` or `toPoint3D(location)`
+  - Update `FormulaLabel` type to support 3D:
+    ```typescript
+    export interface FormulaLabel {
+      id: string
+      formula: string
+      position: Point2D | Point3D  // Support both 2D and 3D
+      color: string
+      size?: number
+    }
+    ```
+- Refactor `draw_matrix()` function signature:
+  - **New signature**: `draw_matrix(matrix, location, color?, size?)` where `location` is `[x, y]` or `[x, y, z]`
+  - Internally call `show_formula()` with location array
+- Update `src/utils/pythonMatrix.ts`:
+  - Accept `location` parameter (array)
+  - Pass location array directly to `show_formula()`
+- Update `src/utils/formulaDrawing.ts`:
+  - Extend `drawFrameFormulas()` to handle 3D positions:
+    - For 3D positions, project to screen using 3D-to-2D projection
+    - Use camera and viewport state for 3D projection
+    - Transform 3D position to frame coordinate system first
+  - Create `drawFrameFormulas3D()` for 3D mode:
+    - Use Three.js text rendering (e.g., `THREE.TextGeometry` or HTML overlay)
+    - Position text at 3D coordinates in world space
+    - Face camera (billboard) or maintain orientation
+    - Scale text size based on camera distance
+- Update `src/components/Canvas3D.tsx`:
+  - Integrate 3D formula rendering
+  - Use HTML overlay or Three.js sprites for text rendering
+  - Handle 2D formulas in 3D mode (project to frame plane)
+
+**Tests**:
+- Test `show_formula()` with 2D location: `show_formula(r'x^2', [0, 0])`
+- Test `show_formula()` with 3D location: `show_formula(r'x^2', [0, 0, 1])`
+- Test `draw_matrix()` with 2D location: `draw_matrix(np.eye(2), [1, 1])`
+- Test `draw_matrix()` with 3D location: `draw_matrix(np.eye(3), [1, 1, 1])`
+- Test 3D formula rendering at different camera angles
+- Test text scaling with camera distance
+- Test text positioning in frame coordinate system
+- Test error handling for invalid location formats (non-array, wrong length, etc.)
+
+**Commit**: `feat: extend show_formula() and draw_matrix() to accept 2D or 3D location arrays`
+
+---
+
+**Status**: 🚧 **IN PROGRESS** - Steps 20.1-20.2 completed (3D vectors), Steps 20.3-20.8 pending (surfaces and curves), Steps 20.9-20.10 completed (3x3 determinants), Step 20.11 pending (3D coordinates for formulas)
 

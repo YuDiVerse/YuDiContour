@@ -541,23 +541,18 @@ def plot(formula, x_min=None, x_max=None, color=None):
 
 # Wrapper for plot_parametric() that handles keyword arguments and callables
 # Wrapper for fill_determinant() that handles keyword arguments and numpy arrays
-def fill_determinant(vector1, vector2, color=None):
-    # Convert numpy arrays to lists if needed
+def fill_determinant(matrix, color=None):
+    # Convert numpy array to list if needed
     import numpy as np
-    if isinstance(vector1, np.ndarray):
-        vector1 = vector1.tolist()
-    elif hasattr(vector1, 'tolist'):
-        vector1 = vector1.tolist()
-    
-    if isinstance(vector2, np.ndarray):
-        vector2 = vector2.tolist()
-    elif hasattr(vector2, 'tolist'):
-        vector2 = vector2.tolist()
+    if isinstance(matrix, np.ndarray):
+        matrix = matrix.tolist()
+    elif hasattr(matrix, 'tolist'):
+        matrix = matrix.tolist()
     
     if color is not None:
-        return __yudimath_functions.fill_determinant(vector1, vector2, color)
+        return __yudimath_functions.fill_determinant(matrix, color)
     else:
-        return __yudimath_functions.fill_determinant(vector1, vector2)
+        return __yudimath_functions.fill_determinant(matrix)
 
 def plot_parametric(x_func, y_func, t_min=None, t_max=None, color=None):
     # Handle both positional and keyword arguments
@@ -768,23 +763,18 @@ def plot_parametric(x_func, y_func, t_min=None, t_max=None, color=None):
         raise ValueError(f"plot_parametric() could not evaluate functions. Error: {str(e)}")
 
 # Wrapper for fill_determinant() that handles keyword arguments and numpy arrays
-def fill_determinant(vector1, vector2, color=None):
-    # Convert numpy arrays to lists if needed
+def fill_determinant(matrix, color=None):
+    # Convert numpy array to list if needed
     import numpy as np
-    if isinstance(vector1, np.ndarray):
-        vector1 = vector1.tolist()
-    elif hasattr(vector1, 'tolist'):
-        vector1 = vector1.tolist()
-    
-    if isinstance(vector2, np.ndarray):
-        vector2 = vector2.tolist()
-    elif hasattr(vector2, 'tolist'):
-        vector2 = vector2.tolist()
+    if isinstance(matrix, np.ndarray):
+        matrix = matrix.tolist()
+    elif hasattr(matrix, 'tolist'):
+        matrix = matrix.tolist()
     
     if color is not None:
-        return _yudimath.fill_determinant(vector1, vector2, color)
+        return _yudimath.fill_determinant(matrix, color)
     else:
-        return _yudimath.fill_determinant(vector1, vector2)
+        return _yudimath.fill_determinant(matrix)
 
 # Wrapper for show_formula() that handles keyword arguments
 def show_formula(formula, x, y, color=None, size=None):
@@ -1974,23 +1964,18 @@ def plot(formula, x_min=None, x_max=None, color=None, num_points=None):
 
 # Wrapper for plot_parametric() that handles keyword arguments and callables
 # Wrapper for fill_determinant() that handles keyword arguments and numpy arrays
-def fill_determinant(vector1, vector2, color=None):
-    # Convert numpy arrays to lists if needed
+def fill_determinant(matrix, color=None):
+    # Convert numpy array to list if needed
     import numpy as np
-    if isinstance(vector1, np.ndarray):
-        vector1 = vector1.tolist()
-    elif hasattr(vector1, 'tolist'):
-        vector1 = vector1.tolist()
-    
-    if isinstance(vector2, np.ndarray):
-        vector2 = vector2.tolist()
-    elif hasattr(vector2, 'tolist'):
-        vector2 = vector2.tolist()
+    if isinstance(matrix, np.ndarray):
+        matrix = matrix.tolist()
+    elif hasattr(matrix, 'tolist'):
+        matrix = matrix.tolist()
     
     if color is not None:
-        return __yudimath_functions.fill_determinant(vector1, vector2, color)
+        return __yudimath_functions.fill_determinant(matrix, color)
     else:
-        return __yudimath_functions.fill_determinant(vector1, vector2)
+        return __yudimath_functions.fill_determinant(matrix)
 
 def plot_parametric(x_func, y_func, t_min=None, t_max=None, color=None):
     # Handle both positional and keyword arguments
@@ -2198,23 +2183,18 @@ def plot_parametric(x_func, y_func, t_min=None, t_max=None, color=None):
         raise ValueError(f"plot_parametric() could not evaluate functions. Error: {str(e)}")
 
 # Wrapper for fill_determinant() that handles keyword arguments and numpy arrays
-def fill_determinant(vector1, vector2, color=None):
-    # Convert numpy arrays to lists if needed
+def fill_determinant(matrix, color=None):
+    # Convert numpy array to list if needed
     import numpy as np
-    if isinstance(vector1, np.ndarray):
-        vector1 = vector1.tolist()
-    elif hasattr(vector1, 'tolist'):
-        vector1 = vector1.tolist()
-    
-    if isinstance(vector2, np.ndarray):
-        vector2 = vector2.tolist()
-    elif hasattr(vector2, 'tolist'):
-        vector2 = vector2.tolist()
+    if isinstance(matrix, np.ndarray):
+        matrix = matrix.tolist()
+    elif hasattr(matrix, 'tolist'):
+        matrix = matrix.tolist()
     
     if color is not None:
-        return _yudimath.fill_determinant(vector1, vector2, color)
+        return _yudimath.fill_determinant(matrix, color)
     else:
-        return _yudimath.fill_determinant(vector1, vector2)
+        return _yudimath.fill_determinant(matrix)
 
 # Wrapper for show_formula() that handles keyword arguments
 def show_formula(formula, x, y, color=None, size=None):

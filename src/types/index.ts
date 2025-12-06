@@ -196,19 +196,23 @@ export interface FrameBounds {
 }
 
 /**
- * Determinant fill definition - represents a filled parallelogram formed by two vectors
- * The filled area represents the absolute value of the determinant
+ * Determinant fill definition - represents a filled parallelogram (2x2) or parallelepiped (3x3) formed by matrix column vectors
+ * The filled area/volume represents the absolute value of the determinant
  */
 export interface DeterminantFill {
   /** Unique identifier for the determinant fill */
   id: string
-  /** First column vector (in frame coordinates) */
-  vector1: Point2D
+  /** For 2x2: vector1 and vector2. For 3x3: vector1, vector2, vector3 */
+  vector1: Point2D | Point3D
   /** Second column vector (in frame coordinates) */
-  vector2: Point2D
+  vector2: Point2D | Point3D
+  /** Third column vector (only for 3x3 matrices) */
+  vector3?: Point3D
+  /** Matrix dimension: 2 for 2x2, 3 for 3x3 */
+  dimension: 2 | 3
   /** Color of the fill (hex format, e.g., '#3b82f680' with alpha) */
   color: string
-  /** Calculated determinant value (vector1[0] * vector2[1] - vector1[1] * vector2[0]) */
+  /** Calculated determinant value */
   determinant?: number
 }
 

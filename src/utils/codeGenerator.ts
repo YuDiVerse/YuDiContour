@@ -72,10 +72,12 @@ basis_matrix = np.column_stack([base_i, base_j, base_k])${parameterCode}
 #   Example: plot_implicit('x**2/4 + y**2 - 1', -5, 5, -5, 5, color='#ff0000')  # Ellipse
 #   Example: plot_implicit('x**2 - y**2 - 1', -5, 5, -5, 5)  # Hyperbola
 #   Example: plot_implicit(lambda x, y: x**2 + y**2 - 16, -10, 10, -10, 10)  # Circle (lambda)
-# - fill_determinant(vector1, vector2, color?) - Fill parallelogram formed by two vectors (visualizes determinant)
-#   Example: fill_determinant(np.array([1, 0]), np.array([0, 1]))  # Unit square
-#   Example: fill_determinant(np.array([3, 0]), np.array([0, 2]), color='#ff000080')  # Rectangle
-#   Example: fill_determinant(np.array([2, 1]), np.array([1, 2]))  # Parallelogram
+# - fill_determinant(matrix, color?) - Fill parallelogram (2x2) or parallelepiped (3x3) formed by matrix column vectors (visualizes determinant)
+#   Example: fill_determinant(np.array([[1, 0], [0, 1]]))  # 2x2 unit square
+#   Example: fill_determinant(np.array([[3, 0], [0, 2]]), color='#ff000080')  # 2x2 rectangle
+#   Example: fill_determinant(np.array([[2, 1], [1, 2]]))  # 2x2 parallelogram
+#   Example: fill_determinant(np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]]))  # 3x3 unit cube
+#   Example: fill_determinant(np.eye(3), color='#00ff0080')  # 3x3 identity matrix
 # - show_formula(formula, x, y, color?, size?) - Display a LaTeX formula at specified coordinates
 #   Example: show_formula(r'x^2 + y^2 = r^2', 0, 0)
 #   Example: show_formula(r'\\frac{a}{b}', 2, 2, color='#ff0000')
@@ -95,7 +97,8 @@ basis_matrix = np.column_stack([base_i, base_j, base_k])${parameterCode}
 # plot_parametric(lambda t: [np.cos(t), np.sin(t), t], 0, 2*np.pi)  # 3D helix
 # plot_implicit('x**2 + y**2 - 16', -10, 10, -10, 10, color='#00ff00')  # Circle
 # plot_implicit(lambda x, y: x**2 + y**2 - 16, -10, 10, -10, 10)  # Circle with lambda
-# fill_determinant(np.array([1, 0]), np.array([0, 1]), color='#3b82f680')  # Unit square
+# fill_determinant(np.array([[1, 0], [0, 1]]), color='#3b82f680')  # 2x2 unit square
+# fill_determinant(np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]]))  # 3x3 unit cube
 # show_formula(r'x^2 + y^2 = r^2', 0, 0)  # Simple formula
 # show_formula(r'\\frac{a}{b}', 2, 2)  # Fraction
 # show_formula(r'\\alpha + \\beta = \\gamma', -2, 2, color='#ffff00')  # Greek letters
@@ -140,10 +143,12 @@ basis_matrix = np.column_stack([base_i, base_j])${parameterCode}
 #   Example: plot_implicit('x**2/4 + y**2 - 1', -5, 5, -5, 5, color='#ff0000')  # Ellipse
 #   Example: plot_implicit('x**2 - y**2 - 1', -5, 5, -5, 5)  # Hyperbola
 #   Example: plot_implicit(lambda x, y: x**2 + y**2 - 16, -10, 10, -10, 10)  # Circle (lambda)
-# - fill_determinant(vector1, vector2, color?) - Fill parallelogram formed by two vectors (visualizes determinant)
-#   Example: fill_determinant(np.array([1, 0]), np.array([0, 1]))  # Unit square
-#   Example: fill_determinant(np.array([3, 0]), np.array([0, 2]), color='#ff000080')  # Rectangle
-#   Example: fill_determinant(np.array([2, 1]), np.array([1, 2]))  # Parallelogram
+# - fill_determinant(matrix, color?) - Fill parallelogram (2x2) or parallelepiped (3x3) formed by matrix column vectors (visualizes determinant)
+#   Example: fill_determinant(np.array([[1, 0], [0, 1]]))  # 2x2 unit square
+#   Example: fill_determinant(np.array([[3, 0], [0, 2]]), color='#ff000080')  # 2x2 rectangle
+#   Example: fill_determinant(np.array([[2, 1], [1, 2]]))  # 2x2 parallelogram
+#   Example: fill_determinant(np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]]))  # 3x3 unit cube
+#   Example: fill_determinant(np.eye(3), color='#00ff0080')  # 3x3 identity matrix
 # - show_formula(formula, x, y, color?, size?) - Display a LaTeX formula at specified coordinates
 #   Example: show_formula(r'x^2 + y^2 = r^2', 0, 0)
 #   Example: show_formula(r'\\frac{a}{b}', 2, 2, color='#ff0000')
@@ -161,7 +166,8 @@ basis_matrix = np.column_stack([base_i, base_j])${parameterCode}
 # plot_parametric(lambda t: np.cos(t), lambda t: np.sin(t), 0, 2*np.pi)  # Circle with lambdas
 # plot_implicit('x**2 + y**2 - 16', -10, 10, -10, 10, color='#00ff00')  # Circle
 # plot_implicit(lambda x, y: x**2 + y**2 - 16, -10, 10, -10, 10)  # Circle with lambda
-# fill_determinant(np.array([1, 0]), np.array([0, 1]), color='#3b82f680')  # Unit square
+# fill_determinant(np.array([[1, 0], [0, 1]]), color='#3b82f680')  # 2x2 unit square
+# fill_determinant(np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]]))  # 3x3 unit cube
 # show_formula(r'x^2 + y^2 = r^2', 0, 0)  # Simple formula
 # show_formula(r'\\frac{a}{b}', 2, 2)  # Fraction
 # show_formula(r'\\alpha + \\beta = \\gamma', -2, 2, color='#ffff00')  # Greek letters

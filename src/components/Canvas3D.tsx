@@ -13,6 +13,7 @@ import { createDetailedAxes3D } from '../utils/axes3D'
 import { createFrameGrid3D } from '../utils/grid3DFrame'
 import { drawFrameAxes3D } from '../utils/axes3DFrame'
 import { drawFrameVectors3D } from '../utils/vectorDrawing3D'
+import { drawFrameDeterminantFills3D } from '../utils/determinantDrawing3D'
 import { selectFrame3D } from '../utils/frameSelection3D'
 import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
 import { rotateCameraAroundPoint, zoomCameraDistance, panCamera } from '../utils/camera3D'
@@ -58,6 +59,7 @@ function Canvas3D({
   const frameGridsRef = useRef<THREE.Group[]>([])
   const frameAxesRef = useRef<THREE.Group[]>([])
   const frameVectorsRef = useRef<THREE.Group[]>([])
+  const frameDeterminantFillsRef = useRef<THREE.Group[]>([])
   const hoveredFrameIdRef = useRef<string | null>(null)
   const isDraggingRef = useRef<boolean>(false)
   const lastMousePosRef = useRef<{ x: number; y: number } | null>(null)
@@ -218,6 +220,10 @@ function Canvas3D({
         if (viewport.camera3D) {
           const vectors = drawFrameVectors3D(scene, frame, viewport.camera3D, framesToRender)
           frameVectorsRef.current.push(vectors)
+          
+          // Draw frame determinant fills (3D only)
+          const determinantFills = drawFrameDeterminantFills3D(scene, frame, viewport.camera3D, framesToRender)
+          frameDeterminantFillsRef.current.push(determinantFills)
         }
       }
     }
@@ -266,6 +272,20 @@ function Canvas3D({
       })
     })
     frameVectorsRef.current = []
+    
+    // Remove frame determinant fills
+    frameDeterminantFillsRef.current.forEach(fills => {
+      scene.remove(fills)
+      fills.traverse((child) => {
+        if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments) {
+          child.geometry.dispose()
+          if (child.material instanceof THREE.Material) {
+            child.material.dispose()
+          }
+        }
+      })
+    })
+    frameDeterminantFillsRef.current = []
   }, [])
 
   // Update grid and axes when viewport grid step changes

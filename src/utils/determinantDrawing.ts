@@ -53,8 +53,21 @@ export function drawFrameDeterminantFills(
   // Draw each determinant fill
   frame.determinantFills.forEach((fill: DeterminantFill) => {
     try {
+      // Only draw 2D determinants in 2D mode (skip 3D parallelepipeds)
+      if (fill.dimension === 3) {
+        return
+      }
+      
+      // Ensure vectors are Point2D for 2D rendering
+      if (fill.dimension !== 2) {
+        return
+      }
+      
+      const vector1 = fill.vector1 as Point2D
+      const vector2 = fill.vector2 as Point2D
+      
       // Calculate parallelogram vertices
-      const [v0, v1, v2, v3] = calculateParallelogramVertices(fill.vector1, fill.vector2)
+      const [v0, v1, v2, v3] = calculateParallelogramVertices(vector1, vector2)
       
       // Transform vertices to screen coordinates
       const v0Screen = transformToScreen(v0)
