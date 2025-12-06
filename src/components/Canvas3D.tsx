@@ -15,6 +15,7 @@ import { drawFrameAxes3D } from '../utils/axes3DFrame'
 import { drawFrameVectors3D } from '../utils/vectorDrawing3D'
 import { drawFrameDeterminantFills3D } from '../utils/determinantDrawing3D'
 import { drawFrameSurfaces3D } from '../utils/surfaceDrawing3D'
+import { drawFrameParametricCurves3D } from '../utils/parametricDrawing3D'
 import { selectFrame3D } from '../utils/frameSelection3D'
 import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
 import { rotateCameraAroundPoint, zoomCameraDistance, panCamera } from '../utils/camera3D'
@@ -235,6 +236,9 @@ function Canvas3D({
           // Draw frame surfaces (3D only)
           const surfaces = drawFrameSurfaces3D(scene, frame, viewport.camera3D, framesToRender)
           frameSurfacesRef.current.push(surfaces)
+          
+          // Draw frame parametric curves (3D only)
+          drawFrameParametricCurves3D(scene, frame, viewport.camera3D, framesToRender)
         }
       }
     }
@@ -315,6 +319,23 @@ function Canvas3D({
       })
     })
     frameSurfacesRef.current = []
+    
+    // Clean up parametric curves
+    const parametricCurvesToRemove: THREE.Object3D[] = []
+    scene.traverse((object) => {
+      if (object instanceof THREE.Line && object.userData.isParametricCurve) {
+        parametricCurvesToRemove.push(object)
+      }
+    })
+    parametricCurvesToRemove.forEach((obj) => {
+      scene.remove(obj)
+      if (obj instanceof THREE.Line) {
+        obj.geometry.dispose()
+        if (obj.material instanceof THREE.Material) {
+          obj.material.dispose()
+        }
+      }
+    })
   }, [])
 
   // Update 3D formula elements in render loop to keep them in sync with camera

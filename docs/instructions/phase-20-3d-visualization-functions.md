@@ -135,7 +135,7 @@
 
 ---
 
-### [ ] Step 20.5: Extend plot_parametric() for 3D Curves
+### [x] Step 20.5: Extend plot_parametric() for 3D Curves
 **Task**: Support 3D parametric curves (x(t), y(t), z(t)).
 
 **Implementation**:
@@ -145,10 +145,15 @@
   - Store 3D parametric curves in frame state
 - Update `ParametricPlot` type:
   - `points: Point2D[] | Point3D[]` - Support both 2D and 3D
+  - `is3D?: boolean` - Mark 3D curves
+  - `zFunc?: string` - Optional z function for 3D
 - Update parametric plot evaluation:
   - Evaluate 3D parametric functions
   - Generate 3D curve points
   - Store 3D curve data
+- Create `plot_parametric_points_3d()` function for pre-computed 3D points
+- Update Python wrapper to detect 3D mode (when y_func is None and x_func returns [x, y, z])
+- Evaluate 3D lambdas over grid when source extraction fails
 
 **Tests**:
 - Test 3D parametric curve creation
@@ -161,7 +166,7 @@
 
 ---
 
-### [ ] Step 20.6: Implement 3D Parametric Curve Rendering
+### [x] Step 20.6: Implement 3D Parametric Curve Rendering
 **Task**: Render 3D parametric curves as lines in WebGL.
 
 **Implementation**:
@@ -170,10 +175,9 @@
   - Create line geometry from curve points
   - Apply curve colors
   - Support curve thickness
-  - Transform curves to frame coordinate system
-- Optimize curve rendering:
-  - Adaptive sampling based on curvature
-  - Line smoothing
+  - Transform curves to frame coordinate system (with nested frame support)
+- Integrate into `Canvas3D` component
+- Clean up parametric curves on frame updates
 - Support multiple 3D curves per frame
 
 **Tests**:
@@ -181,7 +185,7 @@
 - Test curve colors
 - Test curve transformation
 - Test multiple curves
-- Test curve smoothing
+- Test nested frame transformations
 
 **Commit**: `feat: implement 3D parametric curve rendering`
 

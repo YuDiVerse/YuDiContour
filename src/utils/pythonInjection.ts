@@ -554,14 +554,117 @@ def fill_determinant(matrix, color=None):
     else:
         return __yudimath_functions.fill_determinant(matrix)
 
-def plot_parametric(x_func, y_func, t_min=None, t_max=None, color=None):
+def plot_parametric(x_func, y_func=None, t_min=None, t_max=None, color=None):
     # Handle both positional and keyword arguments
+    # Support two modes:
+    # 1. 2D: plot_parametric(x_func, y_func, t_min, t_max, color?)
+    # 2. 3D: plot_parametric(lambda t: [x(t), y(t), z(t)], t_min, t_max, color?)
     if t_min is None or t_max is None:
         raise ValueError("plot_parametric() requires t_min and t_max arguments")
     
+    # Check if first argument is a callable that returns a list/array (3D mode)
+    # If y_func is None and x_func is callable, check if it returns [x, y, z]
+    is_3d_mode = False
+    if y_func is None and callable(x_func):
+        # Test if it returns a 3D point
+        try:
+            test_result = x_func(0.0)
+            if isinstance(test_result, (list, tuple)) and len(test_result) == 3:
+                is_3d_mode = True
+            elif hasattr(test_result, '__len__') and len(test_result) == 3:
+                is_3d_mode = True
+        except:
+            pass  # Not 3D mode, treat as 2D
+    
+    if is_3d_mode:
+        # 3D mode: single function returning [x, y, z]
+        original_func = x_func
+        
+        # Evaluate 3D function at points
+        try:
+            import numpy as np
+            t_range = t_max - t_min
+            
+            # Calculate optimal number of points
+            pixels_covered = t_range * _pixels_per_unit
+            if _is_slider_change:
+                points_per_pixel = 0.15
+                initial_n = max(50, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 150)
+            elif _pixels_per_unit > 200:
+                points_per_pixel = 8.0
+                initial_n = max(5000, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 30000)
+            elif _pixels_per_unit > 100:
+                points_per_pixel = 6.0
+                initial_n = max(3000, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 25000)
+            elif _pixels_per_unit > 50:
+                points_per_pixel = 5.0
+                initial_n = max(2000, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 15000)
+            else:
+                points_per_pixel = 4.0
+                initial_n = max(1000, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 6000)
+            
+            # Evaluate function at t values
+            points = []
+            t_samples = np.linspace(t_min, t_max, initial_n)
+            
+            eval_cache = {}
+            for t in t_samples:
+                t_key = round(t, 12)
+                point = None
+                if t_key in eval_cache:
+                    point = eval_cache[t_key]
+                else:
+                    try:
+                        result = original_func(t)
+                        # Convert to list if needed
+                        if hasattr(result, 'tolist'):
+                            point_list = result.tolist()
+                        elif isinstance(result, (list, tuple)):
+                            point_list = list(result)
+                        else:
+                            point_list = [float(result[0]), float(result[1]), float(result[2])]
+                        
+                        if len(point_list) == 3:
+                            x_val = float(point_list[0])
+                            y_val = float(point_list[1])
+                            z_val = float(point_list[2])
+                            if np.isfinite(x_val) and np.isfinite(y_val) and np.isfinite(z_val):
+                                point = [x_val, y_val, z_val]
+                                eval_cache[t_key] = point
+                            else:
+                                continue
+                        else:
+                            continue
+                    except:
+                        continue
+                
+                if point is not None:
+                    points.append(point)
+            
+            if len(points) == 0:
+                raise ValueError(f"plot_parametric() could not evaluate 3D function at any points in range [{t_min}, {t_max}]")
+            
+            # Convert to JavaScript-compatible format
+            points_list = [[float(p[0]), float(p[1]), float(p[2])] for p in points]
+            
+            # Pass points to JavaScript using plot_parametric_points_3d
+            if color is not None:
+                return _yudimath.plot_parametric_points_3d(points_list, t_min, t_max, color)
+            else:
+                return _yudimath.plot_parametric_points_3d(points_list, t_min, t_max)
+        except Exception as e:
+            print(f"[plot_parametric wrapper] 3D evaluation failed: {e}")
+            raise ValueError(f"plot_parametric() could not evaluate 3D function. Error: {str(e)}")
+    
+    # 2D mode: x_func and y_func (original behavior)
     # Check if x_func or y_func are callables
     x_is_callable = callable(x_func)
-    y_is_callable = callable(y_func)
+    y_is_callable = callable(y_func) if y_func is not None else False
     
     # If both are strings, pass through to JavaScript
     if not x_is_callable and not y_is_callable:
@@ -2073,14 +2176,117 @@ def fill_determinant(matrix, color=None):
     else:
         return __yudimath_functions.fill_determinant(matrix)
 
-def plot_parametric(x_func, y_func, t_min=None, t_max=None, color=None):
+def plot_parametric(x_func, y_func=None, t_min=None, t_max=None, color=None):
     # Handle both positional and keyword arguments
+    # Support two modes:
+    # 1. 2D: plot_parametric(x_func, y_func, t_min, t_max, color?)
+    # 2. 3D: plot_parametric(lambda t: [x(t), y(t), z(t)], t_min, t_max, color?)
     if t_min is None or t_max is None:
         raise ValueError("plot_parametric() requires t_min and t_max arguments")
     
+    # Check if first argument is a callable that returns a list/array (3D mode)
+    # If y_func is None and x_func is callable, check if it returns [x, y, z]
+    is_3d_mode = False
+    if y_func is None and callable(x_func):
+        # Test if it returns a 3D point
+        try:
+            test_result = x_func(0.0)
+            if isinstance(test_result, (list, tuple)) and len(test_result) == 3:
+                is_3d_mode = True
+            elif hasattr(test_result, '__len__') and len(test_result) == 3:
+                is_3d_mode = True
+        except:
+            pass  # Not 3D mode, treat as 2D
+    
+    if is_3d_mode:
+        # 3D mode: single function returning [x, y, z]
+        original_func = x_func
+        
+        # Evaluate 3D function at points
+        try:
+            import numpy as np
+            t_range = t_max - t_min
+            
+            # Calculate optimal number of points
+            pixels_covered = t_range * _pixels_per_unit
+            if _is_slider_change:
+                points_per_pixel = 0.15
+                initial_n = max(50, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 150)
+            elif _pixels_per_unit > 200:
+                points_per_pixel = 8.0
+                initial_n = max(5000, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 30000)
+            elif _pixels_per_unit > 100:
+                points_per_pixel = 6.0
+                initial_n = max(3000, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 25000)
+            elif _pixels_per_unit > 50:
+                points_per_pixel = 5.0
+                initial_n = max(2000, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 15000)
+            else:
+                points_per_pixel = 4.0
+                initial_n = max(1000, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 6000)
+            
+            # Evaluate function at t values
+            points = []
+            t_samples = np.linspace(t_min, t_max, initial_n)
+            
+            eval_cache = {}
+            for t in t_samples:
+                t_key = round(t, 12)
+                point = None
+                if t_key in eval_cache:
+                    point = eval_cache[t_key]
+                else:
+                    try:
+                        result = original_func(t)
+                        # Convert to list if needed
+                        if hasattr(result, 'tolist'):
+                            point_list = result.tolist()
+                        elif isinstance(result, (list, tuple)):
+                            point_list = list(result)
+                        else:
+                            point_list = [float(result[0]), float(result[1]), float(result[2])]
+                        
+                        if len(point_list) == 3:
+                            x_val = float(point_list[0])
+                            y_val = float(point_list[1])
+                            z_val = float(point_list[2])
+                            if np.isfinite(x_val) and np.isfinite(y_val) and np.isfinite(z_val):
+                                point = [x_val, y_val, z_val]
+                                eval_cache[t_key] = point
+                            else:
+                                continue
+                        else:
+                            continue
+                    except:
+                        continue
+                
+                if point is not None:
+                    points.append(point)
+            
+            if len(points) == 0:
+                raise ValueError(f"plot_parametric() could not evaluate 3D function at any points in range [{t_min}, {t_max}]")
+            
+            # Convert to JavaScript-compatible format
+            points_list = [[float(p[0]), float(p[1]), float(p[2])] for p in points]
+            
+            # Pass points to JavaScript using plot_parametric_points_3d
+            if color is not None:
+                return __yudimath_plot_parametric_points_3d(points_list, t_min, t_max, color)
+            else:
+                return __yudimath_plot_parametric_points_3d(points_list, t_min, t_max)
+        except Exception as e:
+            print(f"[plot_parametric wrapper] 3D evaluation failed: {e}")
+            raise ValueError(f"plot_parametric() could not evaluate 3D function. Error: {str(e)}")
+    
+    # 2D mode: x_func and y_func (original behavior)
     # Check if x_func or y_func are callables
     x_is_callable = callable(x_func)
-    y_is_callable = callable(y_func)
+    y_is_callable = callable(y_func) if y_func is not None else False
     
     # If both are strings, pass through to JavaScript
     if not x_is_callable and not y_is_callable:

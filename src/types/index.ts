@@ -121,23 +121,27 @@ export interface FunctionPlot {
 }
 
 /**
- * Parametric plot definition - represents a parametric curve where x and y are functions of parameter t
+ * Parametric plot definition - represents a parametric curve where x and y (and optionally z) are functions of parameter t
  */
 export interface ParametricPlot {
   /** Unique identifier for the parametric plot */
   id: string
-  /** X-coordinate function of parameter t (string expression or callable marker) */
+  /** X-coordinate function of parameter t (string expression or callable marker) - empty for 3D curves using single function */
   xFunc: string
-  /** Y-coordinate function of parameter t (string expression or callable marker) */
+  /** Y-coordinate function of parameter t (string expression or callable marker) - empty for 3D curves using single function */
   yFunc: string
+  /** Z-coordinate function of parameter t (string expression or callable marker) - only for 3D curves */
+  zFunc?: string
+  /** Whether this is a 3D parametric curve */
+  is3D?: boolean
   /** Minimum parameter value */
   tMin: number
   /** Maximum parameter value */
   tMax: number
   /** Color of the parametric curve (hex format, e.g., '#ff00ff') */
   color: string
-  /** Pre-computed points for the parametric curve - used when provided instead of expressions */
-  points?: Array<[number, number]>
+  /** Pre-computed points for the parametric curve - used when provided instead of expressions (2D: [x, y], 3D: [x, y, z]) */
+  points?: Array<[number, number]> | Array<[number, number, number]>
   /** Number of points to sample for plotting */
   numPoints?: number
   /** Whether this plot uses progressive rendering */
