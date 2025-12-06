@@ -99,6 +99,8 @@ basis_matrix = np.column_stack([base_i, base_j, base_k])${parameterCode}
 # plot_parametric(lambda t: [np.cos(t), np.sin(t), t], 0, 2*np.pi)  # 3D helix
 # plot_implicit('x**2 + y**2 - 16', -10, 10, -10, 10, color='#00ff00')  # Circle
 # plot_implicit(lambda x, y: x**2 + y**2 - 16, -10, 10, -10, 10)  # Circle with lambda
+# plot_surface('x**2 + y**2', -5, 5, -5, 5, color='#3b82f6')  # Paraboloid
+# plot_surface('sin(x) * cos(y)', -np.pi, np.pi, -np.pi, np.pi)  # Wave surface
 # fill_determinant(np.array([[1, 0], [0, 1]]), color='#3b82f680')  # 2x2 unit square
 # fill_determinant(np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]]))  # 3x3 unit cube
 # show_formula(r'x^2 + y^2 = r^2', [0, 0])  # Simple formula
@@ -170,6 +172,8 @@ basis_matrix = np.column_stack([base_i, base_j])${parameterCode}
 # plot_parametric(lambda t: np.cos(t), lambda t: np.sin(t), 0, 2*np.pi)  # Circle with lambdas
 # plot_implicit('x**2 + y**2 - 16', -10, 10, -10, 10, color='#00ff00')  # Circle
 # plot_implicit(lambda x, y: x**2 + y**2 - 16, -10, 10, -10, 10)  # Circle with lambda
+# plot_surface('x**2 + y**2', -5, 5, -5, 5, color='#3b82f6')  # Paraboloid
+# plot_surface('sin(x) * cos(y)', -np.pi, np.pi, -np.pi, np.pi)  # Wave surface
 # fill_determinant(np.array([[1, 0], [0, 1]]), color='#3b82f680')  # 2x2 unit square
 # fill_determinant(np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]]))  # 3x3 unit cube
 # show_formula(r'x^2 + y^2 = r^2', [0, 0])  # Simple formula
@@ -267,7 +271,7 @@ export function extractUserCode(code: string): string[] {
       // Also exclude parameter variable assignments (t1 = ..., t2 = ..., etc.)
       if (trimmed && !trimmed.startsWith('#') && 
           !trimmed.match(/^\s*t\d+\s*=\s*-?\d+\.?\d*\s*(?:#.*)?$/i) &&
-          (trimmed.includes('draw(') || trimmed.includes('plot(') || trimmed.includes('plot_parametric(') || trimmed.includes('plot_implicit(') || trimmed.includes('fill_determinant('))) {
+          (trimmed.includes('draw(') || trimmed.includes('plot(') || trimmed.includes('plot_parametric(') || trimmed.includes('plot_implicit(') || trimmed.includes('plot_surface(') || trimmed.includes('fill_determinant('))) {
         userCode.push(line)
       }
     }

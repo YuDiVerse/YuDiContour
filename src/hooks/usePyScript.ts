@@ -6,7 +6,7 @@ import {
   injectFunctionsIntoPyodide,
   updateCanvasInfoInPyodide,
 } from '../utils/pythonFunctions'
-import type { Vector, FunctionPlot, ParametricPlot, ImplicitPlot, DeterminantFill, FormulaLabel } from '../types'
+import type { Vector, FunctionPlot, ParametricPlot, ImplicitPlot, SurfacePlot, DeterminantFill, FormulaLabel } from '../types'
 
 interface PyScriptError {
   message: string
@@ -23,6 +23,7 @@ interface UsePyScriptReturn {
     onFunctionCreated: (func: Omit<FunctionPlot, 'id'>) => void,
     onParametricPlotCreated?: (plot: Omit<ParametricPlot, 'id'>) => void,
     onImplicitPlotCreated?: (plot: Omit<ImplicitPlot, 'id'>) => void,
+    onSurfacePlotCreated?: (plot: Omit<SurfacePlot, 'id'>) => void,
     onDeterminantFillCreated?: (fill: Omit<DeterminantFill, 'id'>) => void,
     onFormulaCreated?: (formula: Omit<FormulaLabel, 'id'>) => void,
     canvasWidth?: number,
@@ -49,6 +50,7 @@ let executionQueue: Array<{
   onFunctionCreated: (func: Omit<FunctionPlot, 'id'>) => void
   onParametricPlotCreated?: (plot: Omit<ParametricPlot, 'id'>) => void
   onImplicitPlotCreated?: (plot: Omit<ImplicitPlot, 'id'>) => void
+  onSurfacePlotCreated?: (plot: Omit<SurfacePlot, 'id'>) => void
   onDeterminantFillCreated?: (fill: Omit<DeterminantFill, 'id'>) => void
   onFormulaCreated?: (formula: Omit<FormulaLabel, 'id'>) => void
   canvasWidth?: number
@@ -251,6 +253,7 @@ export function usePyScript(): UsePyScriptReturn {
             item.onFunctionCreated,
             item.onParametricPlotCreated,
             item.onImplicitPlotCreated,
+            item.onSurfacePlotCreated,
             item.onDeterminantFillCreated,
             item.onFormulaCreated,
             item.canvasWidth,
@@ -265,6 +268,7 @@ export function usePyScript(): UsePyScriptReturn {
             item.onFunctionCreated,
             item.onParametricPlotCreated,
             item.onImplicitPlotCreated,
+            item.onSurfacePlotCreated,
             item.onDeterminantFillCreated,
             item.onFormulaCreated,
             item.canvasWidth,
@@ -395,6 +399,7 @@ export function usePyScript(): UsePyScriptReturn {
       onFunctionCreated: (func: Omit<FunctionPlot, 'id'>) => void,
       onParametricPlotCreated?: (plot: Omit<ParametricPlot, 'id'>) => void,
       onImplicitPlotCreated?: (plot: Omit<ImplicitPlot, 'id'>) => void,
+      onSurfacePlotCreated?: (plot: Omit<SurfacePlot, 'id'>) => void,
       onDeterminantFillCreated?: (fill: Omit<DeterminantFill, 'id'>) => void,
       onFormulaCreated?: (formula: Omit<FormulaLabel, 'id'>) => void,
       canvasWidth?: number,
@@ -424,6 +429,7 @@ export function usePyScript(): UsePyScriptReturn {
             onFunctionCreated,
             onParametricPlotCreated,
             onImplicitPlotCreated,
+            onSurfacePlotCreated,
             onDeterminantFillCreated,
             onFormulaCreated,
             canvasWidth,

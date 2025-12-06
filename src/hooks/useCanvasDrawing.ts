@@ -380,6 +380,7 @@ function createFrameFromDrawing(
     },
     parametricPlots: [],
     implicitPlots: [],
+    surfacePlots: [],
     determinantFills: [],
     formulas: [],
     vectors: [],

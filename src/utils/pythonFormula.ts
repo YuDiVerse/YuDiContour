@@ -27,6 +27,7 @@ export const showFormulaImplementation: FunctionImplementation = (
   _storeFunction,
   _storeParametricPlot,
   _storeImplicitPlot,
+  _storeSurfacePlot,
   _storeDeterminantFill,
   storeFormula
 ) => {

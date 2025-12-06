@@ -762,6 +762,48 @@ def plot_parametric(x_func, y_func, t_min=None, t_max=None, color=None):
         print(f"[plot_parametric wrapper] Evaluation failed: {e}")
         raise ValueError(f"plot_parametric() could not evaluate functions. Error: {str(e)}")
 
+# Wrapper for plot_surface() that handles keyword arguments and callables
+def plot_surface(formula, x_min=None, x_max=None, y_min=None, y_max=None, color=None, resolution=None):
+    # Handle both positional and keyword arguments
+    if x_min is None or x_max is None or y_min is None or y_max is None:
+        raise ValueError("plot_surface() requires x_min, x_max, y_min, and y_max arguments")
+    
+    # Check if formula is callable
+    if callable(formula):
+        # For callables, try to extract expression from source code
+        try:
+            import inspect
+            source = inspect.getsource(formula)
+            if 'lambda' in source:
+                # Extract expression from lambda x, y: expression
+                lambda_part = source.split('lambda', 1)[1]
+                if ':' in lambda_part:
+                    expr = lambda_part.split(':', 1)[1].strip()
+                    # Clean up: remove trailing commas, parentheses, whitespace, newlines
+                    expr = expr.rstrip(',').rstrip(')').rstrip().strip()
+                    # Remove any leading/trailing quotes
+                    while (expr.startswith('"') and expr.endswith('"')) or (expr.startswith("'") and expr.endswith("'")):
+                        expr = expr[1:-1].strip()
+                    # Remove newlines and extra whitespace
+                    expr = ' '.join(expr.split())
+                    formula = expr
+                else:
+                    raise ValueError("Could not extract expression from lambda")
+            else:
+                raise ValueError("Not a lambda function")
+        except Exception as e:
+            print(f"[plot_surface wrapper] Could not extract expression from callable: {e}")
+            raise ValueError(f"plot_surface() callable functions must be lambda expressions. Error: {str(e)}")
+    
+    # Build arguments list
+    args = [formula, x_min, x_max, y_min, y_max]
+    if color is not None:
+        args.append(color)
+    if resolution is not None:
+        args.append(resolution)
+    
+    return _yudimath.plot_surface(*args)
+
 # Wrapper for fill_determinant() that handles keyword arguments and numpy arrays
 def fill_determinant(matrix, color=None):
     # Convert numpy array to list if needed
@@ -2199,6 +2241,48 @@ def plot_parametric(x_func, y_func, t_min=None, t_max=None, color=None):
     except Exception as e:
         print(f"[plot_parametric wrapper] Evaluation failed: {e}")
         raise ValueError(f"plot_parametric() could not evaluate functions. Error: {str(e)}")
+
+# Wrapper for plot_surface() that handles keyword arguments and callables
+def plot_surface(formula, x_min=None, x_max=None, y_min=None, y_max=None, color=None, resolution=None):
+    # Handle both positional and keyword arguments
+    if x_min is None or x_max is None or y_min is None or y_max is None:
+        raise ValueError("plot_surface() requires x_min, x_max, y_min, and y_max arguments")
+    
+    # Check if formula is callable
+    if callable(formula):
+        # For callables, try to extract expression from source code
+        try:
+            import inspect
+            source = inspect.getsource(formula)
+            if 'lambda' in source:
+                # Extract expression from lambda x, y: expression
+                lambda_part = source.split('lambda', 1)[1]
+                if ':' in lambda_part:
+                    expr = lambda_part.split(':', 1)[1].strip()
+                    # Clean up: remove trailing commas, parentheses, whitespace, newlines
+                    expr = expr.rstrip(',').rstrip(')').rstrip().strip()
+                    # Remove any leading/trailing quotes
+                    while (expr.startswith('"') and expr.endswith('"')) or (expr.startswith("'") and expr.endswith("'")):
+                        expr = expr[1:-1].strip()
+                    # Remove newlines and extra whitespace
+                    expr = ' '.join(expr.split())
+                    formula = expr
+                else:
+                    raise ValueError("Could not extract expression from lambda")
+            else:
+                raise ValueError("Not a lambda function")
+        except Exception as e:
+            print(f"[plot_surface wrapper] Could not extract expression from callable: {e}")
+            raise ValueError(f"plot_surface() callable functions must be lambda expressions. Error: {str(e)}")
+    
+    # Build arguments list
+    args = [formula, x_min, x_max, y_min, y_max]
+    if color is not None:
+        args.append(color)
+    if resolution is not None:
+        args.append(resolution)
+    
+    return _yudimath.plot_surface(*args)
 
 # Wrapper for fill_determinant() that handles keyword arguments and numpy arrays
 def fill_determinant(matrix, color=None):

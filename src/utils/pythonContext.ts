@@ -1,4 +1,4 @@
-import type { Vector, FunctionPlot, ParametricPlot, ImplicitPlot, DeterminantFill, FormulaLabel } from '../types'
+import type { Vector, FunctionPlot, ParametricPlot, ImplicitPlot, SurfacePlot, DeterminantFill, FormulaLabel } from '../types'
 import type { PythonFunctionCallback } from './pythonFunctions'
 import { getFunctionImplementation } from './pythonFunctionRegistry'
 import { parsePythonArgs } from './pythonArgParsing'
@@ -28,6 +28,7 @@ let storeVectorFn: ((vector: Omit<Vector, 'id'>) => void) | null = null
 let storeFunctionFn: ((func: Omit<FunctionPlot, 'id'>) => void) | null = null
 let storeParametricPlotFn: ((plot: Omit<ParametricPlot, 'id'>) => void) | null = null
 let storeImplicitPlotFn: ((plot: Omit<ImplicitPlot, 'id'>) => void) | null = null
+let storeSurfacePlotFn: ((plot: Omit<SurfacePlot, 'id'>) => void) | null = null
 let storeDeterminantFillFn: ((fill: Omit<DeterminantFill, 'id'>) => void) | null = null
 let storeFormulaFn: ((formula: Omit<FormulaLabel, 'id'>) => void) | null = null
 
@@ -47,6 +48,7 @@ let canvasInfo: {
  * @param onFunctionCreated Callback to store a function plot
  * @param onParametricPlotCreated Optional callback to store a parametric plot
  * @param onImplicitPlotCreated Optional callback to store an implicit plot
+ * @param onSurfacePlotCreated Optional callback to store a surface plot
  * @param onDeterminantFillCreated Optional callback to store a determinant fill
  * @param onFormulaCreated Optional callback to store a formula label
  * @param canvasWidth Optional canvas width for screen-resolution-aware sampling
@@ -59,6 +61,7 @@ export function setupFunctionContext(
   onFunctionCreated: (func: Omit<FunctionPlot, 'id'>) => void,
   onParametricPlotCreated?: (plot: Omit<ParametricPlot, 'id'>) => void,
   onImplicitPlotCreated?: (plot: Omit<ImplicitPlot, 'id'>) => void,
+  onSurfacePlotCreated?: (plot: Omit<SurfacePlot, 'id'>) => void,
   onDeterminantFillCreated?: (fill: Omit<DeterminantFill, 'id'>) => void,
   onFormulaCreated?: (formula: Omit<FormulaLabel, 'id'>) => void,
   canvasWidth?: number,
@@ -70,6 +73,7 @@ export function setupFunctionContext(
   storeFunctionFn = onFunctionCreated
   storeParametricPlotFn = onParametricPlotCreated || null
   storeImplicitPlotFn = onImplicitPlotCreated || null
+  storeSurfacePlotFn = onSurfacePlotCreated || null
   storeDeterminantFillFn = onDeterminantFillCreated || null
   storeFormulaFn = onFormulaCreated || null
   capturedCalls = []
@@ -91,6 +95,7 @@ export function clearFunctionContext(): void {
   storeFunctionFn = null
   storeParametricPlotFn = null
   storeImplicitPlotFn = null
+  storeSurfacePlotFn = null
   storeDeterminantFillFn = null
   storeFormulaFn = null
   capturedCalls = []
@@ -193,6 +198,7 @@ export function createPythonFunctionWrapper(name: string): PythonFunctionCallbac
         storeFunctionFn,
         storeParametricPlotFn || undefined,
         storeImplicitPlotFn || undefined,
+        storeSurfacePlotFn || undefined,
         storeDeterminantFillFn || undefined,
         storeFormulaFn || undefined
       )

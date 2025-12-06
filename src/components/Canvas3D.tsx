@@ -14,6 +14,7 @@ import { createFrameGrid3D } from '../utils/grid3DFrame'
 import { drawFrameAxes3D } from '../utils/axes3DFrame'
 import { drawFrameVectors3D } from '../utils/vectorDrawing3D'
 import { drawFrameDeterminantFills3D } from '../utils/determinantDrawing3D'
+import { drawFrameSurfaces3D } from '../utils/surfaceDrawing3D'
 import { selectFrame3D } from '../utils/frameSelection3D'
 import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
 import { rotateCameraAroundPoint, zoomCameraDistance, panCamera } from '../utils/camera3D'
@@ -63,6 +64,7 @@ function Canvas3D({
   const frameAxesRef = useRef<THREE.Group[]>([])
   const frameVectorsRef = useRef<THREE.Group[]>([])
   const frameDeterminantFillsRef = useRef<THREE.Group[]>([])
+  const frameSurfacesRef = useRef<THREE.Group[]>([])
   const formulaOverlayRef = useRef<HTMLDivElement>(null)
   const [formulaElements, setFormulaElements] = useState<Formula3DElement[]>([])
   const hoveredFrameIdRef = useRef<string | null>(null)
@@ -229,6 +231,10 @@ function Canvas3D({
           // Draw frame determinant fills (3D only)
           const determinantFills = drawFrameDeterminantFills3D(scene, frame, viewport.camera3D, framesToRender)
           frameDeterminantFillsRef.current.push(determinantFills)
+          
+          // Draw frame surfaces (3D only)
+          const surfaces = drawFrameSurfaces3D(scene, frame, viewport.camera3D, framesToRender)
+          frameSurfacesRef.current.push(surfaces)
         }
       }
     }
@@ -291,6 +297,24 @@ function Canvas3D({
       })
     })
     frameDeterminantFillsRef.current = []
+    
+    // Remove frame surfaces
+    frameSurfacesRef.current.forEach(surfaces => {
+      scene.remove(surfaces)
+      surfaces.traverse((child) => {
+        if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments) {
+          if (child.geometry) child.geometry.dispose()
+          if (child.material) {
+            if (Array.isArray(child.material)) {
+              child.material.forEach(mat => mat.dispose())
+            } else {
+              child.material.dispose()
+            }
+          }
+        }
+      })
+    })
+    frameSurfacesRef.current = []
   }, [])
 
   // Update 3D formula elements in render loop to keep them in sync with camera

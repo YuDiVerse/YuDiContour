@@ -175,6 +175,30 @@ export interface ImplicitPlot {
 }
 
 /**
+ * Surface plot definition - represents a 3D surface where z = f(x, y)
+ */
+export interface SurfacePlot {
+  /** Unique identifier for the surface plot */
+  id: string
+  /** Function expression f(x, y) that returns z (string expression or callable marker) */
+  formula: string
+  /** Minimum x value for domain */
+  xMin: number
+  /** Maximum x value for domain */
+  xMax: number
+  /** Minimum y value for domain */
+  yMin: number
+  /** Maximum y value for domain */
+  yMax: number
+  /** Color of the surface (hex format, e.g., '#3b82f6') */
+  color: string
+  /** Grid resolution (default: 50x50) */
+  resolution?: number
+  /** Pre-computed vertices for the surface mesh (optional, for caching) */
+  vertices?: Point3D[][]
+}
+
+/**
  * Rectangle bounds - defines the position and size of a frame viewport
  */
 export interface FrameBounds {
@@ -270,6 +294,8 @@ export interface CoordinateFrame {
   parametricPlots: ParametricPlot[]
   /** Implicit plots defined in this frame (via plot_implicit() calls) */
   implicitPlots: ImplicitPlot[]
+  /** Surface plots defined in this frame (via plot_surface() calls) - 3D only */
+  surfacePlots: SurfacePlot[]
   /** Determinant fills defined in this frame (via fill_determinant() calls) */
   determinantFills: DeterminantFill[]
   /** Formula labels defined in this frame (via show_formula() and draw_matrix() calls) */

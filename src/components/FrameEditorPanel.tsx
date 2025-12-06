@@ -1,7 +1,7 @@
 import { useState, useEffect, memo, useCallback } from 'react'
 import PropertiesPanel from './PropertiesPanel'
 import CodePanel from './CodePanel'
-import type { CoordinateFrame, ViewportState, Vector, FunctionPlot, ParametricPlot, ImplicitPlot, DeterminantFill, FormulaLabel } from '../types'
+import type { CoordinateFrame, ViewportState, Vector, FunctionPlot, ParametricPlot, ImplicitPlot, SurfacePlot, DeterminantFill, FormulaLabel } from '../types'
 
 interface FrameEditorPanelProps {
   selectedFrame: CoordinateFrame | null
@@ -13,12 +13,14 @@ interface FrameEditorPanelProps {
   onFunctionsUpdate?: (frameId: string, functions: FunctionPlot[], replace?: boolean) => void
   onParametricPlotsUpdate?: (frameId: string, parametricPlots: ParametricPlot[], replace?: boolean) => void
   onImplicitPlotsUpdate?: (frameId: string, implicitPlots: ImplicitPlot[], replace?: boolean) => void
+  onSurfacePlotsUpdate?: (frameId: string, surfacePlots: SurfacePlot[], replace?: boolean) => void
   onDeterminantFillsUpdate?: (frameId: string, determinantFills: DeterminantFill[], replace?: boolean) => void
   onFormulasUpdate?: (frameId: string, formulas: FormulaLabel[], replace?: boolean) => void
   onVectorsClear?: (frameId: string) => void
   onFunctionsClear?: (frameId: string) => void
   onParametricPlotsClear?: (frameId: string) => void
   onImplicitPlotsClear?: (frameId: string) => void
+  onSurfacePlotsClear?: (frameId: string) => void
   onDeterminantFillsClear?: (frameId: string) => void
   onFormulasClear?: (frameId: string) => void
   externalExecutionResult?: { success: boolean; error?: string } | null
@@ -37,12 +39,14 @@ function FrameEditorPanel({
   onFunctionsUpdate,
   onParametricPlotsUpdate,
   onImplicitPlotsUpdate,
+  onSurfacePlotsUpdate,
   onDeterminantFillsUpdate,
   onFormulasUpdate,
   onVectorsClear,
   onFunctionsClear,
   onParametricPlotsClear,
   onImplicitPlotsClear,
+  onSurfacePlotsClear,
   onDeterminantFillsClear,
   onFormulasClear,
   externalExecutionResult,
@@ -253,12 +257,14 @@ function FrameEditorPanel({
             onFunctionsUpdate={onFunctionsUpdate}
             onParametricPlotsUpdate={onParametricPlotsUpdate}
             onImplicitPlotsUpdate={onImplicitPlotsUpdate}
+            onSurfacePlotsUpdate={onSurfacePlotsUpdate}
             onDeterminantFillsUpdate={onDeterminantFillsUpdate}
             onFormulasUpdate={onFormulasUpdate}
             onVectorsClear={onVectorsClear}
             onFunctionsClear={onFunctionsClear}
             onParametricPlotsClear={onParametricPlotsClear}
             onImplicitPlotsClear={onImplicitPlotsClear}
+            onSurfacePlotsClear={onSurfacePlotsClear}
             onDeterminantFillsClear={onDeterminantFillsClear}
             onFormulasClear={onFormulasClear}
             externalExecutionResult={externalExecutionResult}

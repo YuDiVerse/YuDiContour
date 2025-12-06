@@ -64,7 +64,7 @@
 
 ---
 
-### [ ] Step 20.3: Implement plot_surface() Function
+### [x] Step 20.3: Implement plot_surface() Function
 **Task**: Add function to plot 3D surfaces (z = f(x, y)).
 
 **Implementation**:
@@ -104,7 +104,7 @@
 
 ---
 
-### [ ] Step 20.4: Implement 3D Surface Rendering
+### [x] Step 20.4: Implement 3D Surface Rendering
 **Task**: Render 3D surfaces as meshes in WebGL.
 
 **Implementation**:
@@ -403,5 +403,5 @@
 
 ---
 
-**Status**: 🚧 **IN PROGRESS** - Steps 20.1-20.2 completed (3D vectors), Steps 20.3-20.8 pending (surfaces and curves), Steps 20.9-20.11 completed (3x3 determinants and 3D coordinates for formulas)
+**Status**: 🚧 **IN PROGRESS** - Steps 20.1-20.4 completed (3D vectors and surfaces), Steps 20.5-20.8 pending (parametric and implicit curves), Steps 20.9-20.11 completed (3x3 determinants and 3D coordinates for formulas)
 
