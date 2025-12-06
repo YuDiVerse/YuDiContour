@@ -651,9 +651,9 @@ def plot_parametric(x_func, y_func=None, z_func=None, t_min=None, t_max=None, co
             
             # Pass points to JavaScript using plot_parametric_points_3d
             if color is not None:
-                return __yudimath_plot_parametric_points_3d(points_list, t_min, t_max, color)
+                return _yudimath.plot_parametric_points_3d(points_list, t_min, t_max, color)
             else:
-                return __yudimath_plot_parametric_points_3d(points_list, t_min, t_max)
+                return _yudimath.plot_parametric_points_3d(points_list, t_min, t_max)
         except Exception as e:
             print(f"[plot_parametric wrapper] 3D expression evaluation failed: {e}")
             raise ValueError(f"plot_parametric() could not evaluate 3D expressions. Error: {str(e)}")
@@ -2355,9 +2355,9 @@ def plot_parametric(x_func, y_func=None, z_func=None, t_min=None, t_max=None, co
             
             # Pass points to JavaScript using plot_parametric_points_3d
             if color is not None:
-                return __yudimath_plot_parametric_points_3d(points_list, t_min, t_max, color)
+                return _yudimath.plot_parametric_points_3d(points_list, t_min, t_max, color)
             else:
-                return __yudimath_plot_parametric_points_3d(points_list, t_min, t_max)
+                return _yudimath.plot_parametric_points_3d(points_list, t_min, t_max)
         except Exception as e:
             print(f"[plot_parametric wrapper] 3D expression evaluation failed: {e}")
             raise ValueError(f"plot_parametric() could not evaluate 3D expressions. Error: {str(e)}")
@@ -2440,9 +2440,9 @@ def plot_parametric(x_func, y_func=None, z_func=None, t_min=None, t_max=None, co
             
             # Pass points to JavaScript using plot_parametric_points_3d
             if color is not None:
-                return __yudimath_plot_parametric_points_3d(points_list, t_min, t_max, color)
+                return _yudimath.plot_parametric_points_3d(points_list, t_min, t_max, color)
             else:
-                return __yudimath_plot_parametric_points_3d(points_list, t_min, t_max)
+                return _yudimath.plot_parametric_points_3d(points_list, t_min, t_max)
         except Exception as e:
             print(f"[plot_parametric wrapper] 3D evaluation failed: {e}")
             raise ValueError(f"plot_parametric() could not evaluate 3D function. Error: {str(e)}")
