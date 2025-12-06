@@ -834,9 +834,34 @@ function Canvas3D({
       if (touches.length === 1) {
         // One finger: rotation around viewport center
         const touch = touches[0]
+        // CSS pixel coordinates (for rotation and movement calculation)
         const x = touch.clientX - rect.left
         const y = touch.clientY - rect.top
         
+        // Store touch position for frame selection on touch end (in CSS pixels for movement calculation)
+        mouseDownPosRef.current = { x, y }
+        
+        // Detect frame at touch position (for selection on touch end)
+        // Use scaled coordinates to match canvas pixel dimensions for accurate frame detection
+        if (onFrameSelected) {
+          const scaleX = canvas.width / rect.width
+          const scaleY = canvas.height / rect.height
+          const scaledX = x * scaleX
+          const scaledY = y * scaleY
+          const selectedId = selectFrame3D(
+            scaledX,
+            scaledY,
+            frames,
+            viewport.camera3D,
+            canvasWidth,
+            canvasHeight
+          )
+          mouseDownFrameIdRef.current = selectedId
+        } else {
+          mouseDownFrameIdRef.current = null
+        }
+        
+        // Store unscaled coordinates for rotation (rotation uses pixel deltas, doesn't need scaling)
         initialCameraStateRef.current = { ...viewport.camera3D }
         initialMousePosRef.current = { x, y }
         isRotatingRef.current = true
@@ -852,6 +877,10 @@ function Canvas3D({
         
         const midX = (touch1.clientX + touch2.clientX) / 2 - rect.left
         const midY = (touch1.clientY + touch2.clientY) / 2 - rect.top
+        
+        // Store touch position for frame selection (though unlikely with two fingers)
+        mouseDownPosRef.current = { x: midX, y: midY }
+        mouseDownFrameIdRef.current = null  // Don't select frame with two-finger gesture
         
         initialCameraStateRef.current = { ...viewport.camera3D }
         initialMousePosRef.current = { x: midX, y: midY }
@@ -1048,16 +1077,17 @@ function Canvas3D({
       }
       
       // Handle frame selection on touch end (tap, not drag)
-      if (e.changedTouches.length === 1 && onFrameSelected && mouseDownPosRef.current) {
+      if (e.changedTouches.length === 1 && onFrameSelected && mouseDownPosRef.current && viewport.camera3D) {
         const touch = e.changedTouches[0]
         const x = touch.clientX - rect.left
         const y = touch.clientY - rect.top
-        
+
         const movement = Math.sqrt(
-          Math.pow(x - mouseDownPosRef.current.x, 2) + 
+          Math.pow(x - mouseDownPosRef.current.x, 2) +
           Math.pow(y - mouseDownPosRef.current.y, 2)
         )
-        // If movement is small (< 10 pixels for touch), treat as tap and select/deselect frame
+        // If movement is small (< 10 pixels for touch), treat as tap and select frame
+        // Match mouse handler behavior exactly: just select the frame detected at touch start
         if (movement < 10) {
           onFrameSelected(mouseDownFrameIdRef.current)
         }
