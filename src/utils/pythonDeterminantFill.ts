@@ -40,6 +40,7 @@ export const fillDeterminantImplementation: FunctionImplementation = (
   _storeParametricPlot,
   _storeImplicitPlot,
   _storeSurfacePlot,
+  _storeImplicitSurface3D,
   storeDeterminantFill
 ) => {
   if (!storeDeterminantFill) {

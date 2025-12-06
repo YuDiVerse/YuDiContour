@@ -381,6 +381,7 @@ function createFrameFromDrawing(
     parametricPlots: [],
     implicitPlots: [],
     surfacePlots: [],
+    implicitSurfaces3D: [],
     determinantFills: [],
     formulas: [],
     vectors: [],

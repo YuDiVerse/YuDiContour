@@ -1,4 +1,4 @@
-import type { Vector, FunctionPlot, ParametricPlot, ImplicitPlot, SurfacePlot, DeterminantFill, FormulaLabel } from '../types'
+import type { Vector, FunctionPlot, ParametricPlot, ImplicitPlot, SurfacePlot, ImplicitSurface3D, DeterminantFill, FormulaLabel } from '../types'
 import type { PythonFunctionCallback } from './pythonFunctions'
 import { getFunctionImplementation } from './pythonFunctionRegistry'
 import { parsePythonArgs } from './pythonArgParsing'
@@ -29,6 +29,7 @@ let storeFunctionFn: ((func: Omit<FunctionPlot, 'id'>) => void) | null = null
 let storeParametricPlotFn: ((plot: Omit<ParametricPlot, 'id'>) => void) | null = null
 let storeImplicitPlotFn: ((plot: Omit<ImplicitPlot, 'id'>) => void) | null = null
 let storeSurfacePlotFn: ((plot: Omit<SurfacePlot, 'id'>) => void) | null = null
+let storeImplicitSurface3DFn: ((surface: Omit<ImplicitSurface3D, 'id'>) => void) | null = null
 let storeDeterminantFillFn: ((fill: Omit<DeterminantFill, 'id'>) => void) | null = null
 let storeFormulaFn: ((formula: Omit<FormulaLabel, 'id'>) => void) | null = null
 
@@ -49,6 +50,7 @@ let canvasInfo: {
  * @param onParametricPlotCreated Optional callback to store a parametric plot
  * @param onImplicitPlotCreated Optional callback to store an implicit plot
  * @param onSurfacePlotCreated Optional callback to store a surface plot
+ * @param onImplicitSurface3DCreated Optional callback to store an implicit surface 3D
  * @param onDeterminantFillCreated Optional callback to store a determinant fill
  * @param onFormulaCreated Optional callback to store a formula label
  * @param canvasWidth Optional canvas width for screen-resolution-aware sampling
@@ -62,6 +64,7 @@ export function setupFunctionContext(
   onParametricPlotCreated?: (plot: Omit<ParametricPlot, 'id'>) => void,
   onImplicitPlotCreated?: (plot: Omit<ImplicitPlot, 'id'>) => void,
   onSurfacePlotCreated?: (plot: Omit<SurfacePlot, 'id'>) => void,
+  onImplicitSurface3DCreated?: (surface: Omit<ImplicitSurface3D, 'id'>) => void,
   onDeterminantFillCreated?: (fill: Omit<DeterminantFill, 'id'>) => void,
   onFormulaCreated?: (formula: Omit<FormulaLabel, 'id'>) => void,
   canvasWidth?: number,
@@ -74,6 +77,7 @@ export function setupFunctionContext(
   storeParametricPlotFn = onParametricPlotCreated || null
   storeImplicitPlotFn = onImplicitPlotCreated || null
   storeSurfacePlotFn = onSurfacePlotCreated || null
+  storeImplicitSurface3DFn = onImplicitSurface3DCreated || null
   storeDeterminantFillFn = onDeterminantFillCreated || null
   storeFormulaFn = onFormulaCreated || null
   capturedCalls = []
@@ -96,6 +100,7 @@ export function clearFunctionContext(): void {
   storeParametricPlotFn = null
   storeImplicitPlotFn = null
   storeSurfacePlotFn = null
+  storeImplicitSurface3DFn = null
   storeDeterminantFillFn = null
   storeFormulaFn = null
   capturedCalls = []
@@ -199,6 +204,7 @@ export function createPythonFunctionWrapper(name: string): PythonFunctionCallbac
         storeParametricPlotFn || undefined,
         storeImplicitPlotFn || undefined,
         storeSurfacePlotFn || undefined,
+        storeImplicitSurface3DFn || undefined,
         storeDeterminantFillFn || undefined,
         storeFormulaFn || undefined
       )

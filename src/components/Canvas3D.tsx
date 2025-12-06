@@ -15,6 +15,7 @@ import { drawFrameAxes3D } from '../utils/axes3DFrame'
 import { drawFrameVectors3D } from '../utils/vectorDrawing3D'
 import { drawFrameDeterminantFills3D } from '../utils/determinantDrawing3D'
 import { drawFrameSurfaces3D } from '../utils/surfaceDrawing3D'
+import { drawFrameImplicitSurfaces3D } from '../utils/implicitDrawing3D'
 import { drawFrameParametricCurves3D } from '../utils/parametricDrawing3D'
 import { selectFrame3D } from '../utils/frameSelection3D'
 import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
@@ -236,6 +237,10 @@ function Canvas3D({
           // Draw frame surfaces (3D only)
           const surfaces = drawFrameSurfaces3D(scene, frame, viewport.camera3D, framesToRender)
           frameSurfacesRef.current.push(surfaces)
+          
+          // Draw frame implicit surfaces 3D (3D only)
+          const implicitSurfaces = drawFrameImplicitSurfaces3D(scene, frame, viewport.camera3D, framesToRender)
+          frameSurfacesRef.current.push(implicitSurfaces)
           
           // Draw frame parametric curves (3D only)
           drawFrameParametricCurves3D(scene, frame, viewport.camera3D, framesToRender)

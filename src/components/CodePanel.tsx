@@ -5,7 +5,7 @@ import { highlight, languages } from 'prismjs'
 import 'prismjs/components/prism-python'
 import 'prismjs/themes/prism-tomorrow.css'
 import { usePyScript } from '../hooks/usePyScript'
-import type { CoordinateFrame, Vector, FunctionPlot, ParametricPlot, ImplicitPlot, SurfacePlot, DeterminantFill, FormulaLabel } from '../types'
+import type { CoordinateFrame, Vector, FunctionPlot, ParametricPlot, ImplicitPlot, SurfacePlot, ImplicitSurface3D, DeterminantFill, FormulaLabel } from '../types'
 
 interface CodePanelProps {
   selectedFrame: CoordinateFrame | null
@@ -16,6 +16,7 @@ interface CodePanelProps {
   onParametricPlotsUpdate?: (frameId: string, parametricPlots: ParametricPlot[], replace?: boolean) => void
   onImplicitPlotsUpdate?: (frameId: string, implicitPlots: ImplicitPlot[], replace?: boolean) => void
   onSurfacePlotsUpdate?: (frameId: string, surfacePlots: SurfacePlot[], replace?: boolean) => void
+  onImplicitSurfaces3DUpdate?: (frameId: string, implicitSurfaces3D: ImplicitSurface3D[], replace?: boolean) => void
   onDeterminantFillsUpdate?: (frameId: string, determinantFills: DeterminantFill[], replace?: boolean) => void
   onFormulasUpdate?: (frameId: string, formulas: FormulaLabel[], replace?: boolean) => void
   onVectorsClear?: (frameId: string) => void
@@ -23,6 +24,7 @@ interface CodePanelProps {
   onParametricPlotsClear?: (frameId: string) => void
   onImplicitPlotsClear?: (frameId: string) => void
   onSurfacePlotsClear?: (frameId: string) => void
+  onImplicitSurfaces3DClear?: (frameId: string) => void
   onDeterminantFillsClear?: (frameId: string) => void
   onFormulasClear?: (frameId: string) => void
   externalExecutionResult?: { success: boolean; error?: string } | null // Execution result from external (auto-execution)
@@ -49,12 +51,15 @@ function CodePanel({
   onParametricPlotsUpdate,
   onImplicitPlotsUpdate,
   onSurfacePlotsUpdate,
+  onImplicitSurfaces3DUpdate,
   onDeterminantFillsUpdate,
   onFormulasUpdate,
   onVectorsClear,
   onFunctionsClear,
   onParametricPlotsClear,
   onImplicitPlotsClear,
+  onSurfacePlotsClear,
+  onImplicitSurfaces3DClear,
   onDeterminantFillsClear,
   onFormulasClear,
   externalExecutionResult,
@@ -384,6 +389,7 @@ function CodePanel({
       const newParametricPlots: ParametricPlot[] = []
       const newImplicitPlots: ImplicitPlot[] = []
       const newSurfacePlots: SurfacePlot[] = []
+      const newImplicitSurfaces3D: ImplicitSurface3D[] = []
       const newDeterminantFills: DeterminantFill[] = []
       const newFormulas: FormulaLabel[] = []
       const result = await executeCode(
@@ -424,6 +430,13 @@ function CodePanel({
             id: generateId('surface'),
           } as SurfacePlot)
         },
+        // onImplicitSurface3DCreated callback
+        (surface) => {
+          newImplicitSurfaces3D.push({
+            ...surface,
+            id: generateId('implicit3d'),
+          } as ImplicitSurface3D)
+        },
         // onDeterminantFillCreated callback
         (fill) => {
           newDeterminantFills.push({
@@ -461,6 +474,12 @@ function CodePanel({
           if (onImplicitPlotsClear) {
             onImplicitPlotsClear(selectedFrame.id)
           }
+          if (onSurfacePlotsClear) {
+            onSurfacePlotsClear(selectedFrame.id)
+          }
+          if (onImplicitSurfaces3DClear) {
+            onImplicitSurfaces3DClear(selectedFrame.id)
+          }
           if (onDeterminantFillsClear) {
             onDeterminantFillsClear(selectedFrame.id)
           }
@@ -486,6 +505,9 @@ function CodePanel({
           }
           if (onSurfacePlotsUpdate) {
             onSurfacePlotsUpdate(selectedFrame.id, newSurfacePlots, true)
+          }
+          if (onImplicitSurfaces3DUpdate) {
+            onImplicitSurfaces3DUpdate(selectedFrame.id, newImplicitSurfaces3D, true)
           }
           if (onDeterminantFillsUpdate) {
             onDeterminantFillsUpdate(selectedFrame.id, newDeterminantFills, true)

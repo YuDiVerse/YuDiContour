@@ -203,6 +203,36 @@ export interface SurfacePlot {
 }
 
 /**
+ * Implicit surface 3D definition - represents a 3D implicit surface where f(x, y, z) = 0
+ */
+export interface ImplicitSurface3D {
+  /** Unique identifier for the implicit surface */
+  id: string
+  /** Function expression f(x, y, z) that returns value (string expression or callable marker) */
+  formula: string
+  /** Minimum x value for domain */
+  xMin: number
+  /** Maximum x value for domain */
+  xMax: number
+  /** Minimum y value for domain */
+  yMin: number
+  /** Maximum y value for domain */
+  yMax: number
+  /** Minimum z value for domain */
+  zMin: number
+  /** Maximum z value for domain */
+  zMax: number
+  /** Color of the surface (hex format, e.g., '#3b82f6') */
+  color?: string
+  /** Grid resolution (default: 30x30x30) */
+  resolution?: number
+  /** Pre-computed vertices for the surface mesh (optional, for caching) */
+  vertices?: Point3D[]
+  /** Pre-computed faces (triangles) for the surface mesh (optional, for caching) */
+  faces?: number[][]
+}
+
+/**
  * Rectangle bounds - defines the position and size of a frame viewport
  */
 export interface FrameBounds {
@@ -300,6 +330,8 @@ export interface CoordinateFrame {
   implicitPlots: ImplicitPlot[]
   /** Surface plots defined in this frame (via plot_surface() calls) - 3D only */
   surfacePlots: SurfacePlot[]
+  /** Implicit surfaces 3D defined in this frame (via plot_implicit_3d() calls) - 3D only */
+  implicitSurfaces3D: ImplicitSurface3D[]
   /** Determinant fills defined in this frame (via fill_determinant() calls) */
   determinantFills: DeterminantFill[]
   /** Formula labels defined in this frame (via show_formula() and draw_matrix() calls) */

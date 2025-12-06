@@ -11,7 +11,7 @@ import { usePyScript, clearQueuedExecutionsForFrame } from './hooks/usePyScript'
 import { useWorkspace } from './hooks/useWorkspace'
 import { downloadWorkspace, importWorkspaceFromFile } from './utils/exportImport'
 import { debounce } from './utils/debounce'
-import type { ViewportState, CoordinateFrame, Vector, FunctionPlot, ParametricPlot, ImplicitPlot, SurfacePlot, DeterminantFill, FormulaLabel, WorkspaceState } from './types'
+import type { ViewportState, CoordinateFrame, Vector, FunctionPlot, ParametricPlot, ImplicitPlot, SurfacePlot, ImplicitSurface3D, DeterminantFill, FormulaLabel, WorkspaceState } from './types'
 import { MIN_ZOOM, MAX_ZOOM, DEFAULT_ZOOM, ZOOM_STEP_MULTIPLIER } from './utils/constants'
 
 function App() {
@@ -230,6 +230,19 @@ function App() {
     workspace.updateFrame(frameId, { surfacePlots: [] })
   }
 
+  const handleImplicitSurfaces3DUpdate = (frameId: string, implicitSurfaces3D: ImplicitSurface3D[], replace: boolean = false) => {
+    const frame = workspace.frames.find(f => f.id === frameId)
+    if (frame) {
+      workspace.updateFrame(frameId, {
+        implicitSurfaces3D: replace ? implicitSurfaces3D : [...(frame.implicitSurfaces3D || []), ...implicitSurfaces3D],
+      })
+    }
+  }
+
+  const handleImplicitSurfaces3DClear = (frameId: string) => {
+    workspace.updateFrame(frameId, { implicitSurfaces3D: [] })
+  }
+
   const handleDeterminantFillsUpdate = (frameId: string, determinantFills: DeterminantFill[], replace: boolean = false) => {
     const frame = workspace.frames.find(f => f.id === frameId)
     if (frame) {
@@ -375,6 +388,7 @@ function App() {
       const newParametricPlots: ParametricPlot[] = []
       const newImplicitPlots: ImplicitPlot[] = []
       const newSurfacePlots: SurfacePlot[] = []
+      const newImplicitSurfaces3D: ImplicitSurface3D[] = []
       const newDeterminantFills: DeterminantFill[] = []
       const newFormulas: FormulaLabel[] = []
       executeCode(
@@ -408,6 +422,13 @@ function App() {
             ...plot,
             id: generateId('surface'),
           } as SurfacePlot)
+        },
+        // onImplicitSurface3DCreated callback
+        (surface) => {
+          newImplicitSurfaces3D.push({
+            ...surface,
+            id: generateId('implicit3d'),
+          } as ImplicitSurface3D)
         },
         // onDeterminantFillCreated callback
         (fill) => {
@@ -453,6 +474,7 @@ function App() {
             handleParametricPlotsUpdate(frameIdToExecute, newParametricPlots, true)
             handleImplicitPlotsUpdate(frameIdToExecute, newImplicitPlots, true)
             handleSurfacePlotsUpdate(frameIdToExecute, newSurfacePlots, true)
+            handleImplicitSurfaces3DUpdate(frameIdToExecute, newImplicitSurfaces3D, true)
             handleFormulasUpdate(frameIdToExecute, newFormulas, true)
           })
         } else {
@@ -733,11 +755,13 @@ function App() {
           onParametricPlotsUpdate={handleParametricPlotsUpdate}
           onImplicitPlotsUpdate={handleImplicitPlotsUpdate}
           onSurfacePlotsUpdate={handleSurfacePlotsUpdate}
+          onImplicitSurfaces3DUpdate={handleImplicitSurfaces3DUpdate}
           onVectorsClear={handleVectorsClear}
           onFunctionsClear={handleFunctionsClear}
           onParametricPlotsClear={handleParametricPlotsClear}
           onImplicitPlotsClear={handleImplicitPlotsClear}
           onSurfacePlotsClear={handleSurfacePlotsClear}
+          onImplicitSurfaces3DClear={handleImplicitSurfaces3DClear}
           onDeterminantFillsUpdate={handleDeterminantFillsUpdate}
           onDeterminantFillsClear={handleDeterminantFillsClear}
           onFormulasUpdate={handleFormulasUpdate}

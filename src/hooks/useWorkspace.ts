@@ -58,6 +58,8 @@ export function useWorkspace(options: { persist?: boolean } = {}) {
               ...frame,
               parametricPlots: frame.parametricPlots || [],
               implicitPlots: frame.implicitPlots || [],
+              surfacePlots: frame.surfacePlots || [],
+              implicitSurfaces3D: frame.implicitSurfaces3D || [],
               determinantFills: frame.determinantFills || [],
               formulas: frame.formulas || [],
               mode: frame.mode || '2d', // Ensure mode is set (default to 2d for old workspaces)
