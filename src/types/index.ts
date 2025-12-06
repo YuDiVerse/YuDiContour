@@ -224,10 +224,8 @@ export interface FormulaLabel {
   id: string
   /** LaTeX string expression */
   formula: string
-  /** X coordinate in frame coordinate system */
-  x: number
-  /** Y coordinate in frame coordinate system */
-  y: number
+  /** Position in frame coordinate system - [x, y] for 2D or [x, y, z] for 3D */
+  position: Point2D | Point3D
   /** Optional color string (default: text primary color) */
   color?: string
   /** Optional base font size in pixels (default: 16px, will be adjusted by zoom levels) */

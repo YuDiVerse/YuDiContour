@@ -348,7 +348,7 @@
 
 ---
 
-### [ ] Step 20.11: Extend show_formula() and draw_matrix() for 3D Coordinates
+### [x] Step 20.11: Extend show_formula() and draw_matrix() for 3D Coordinates
 **Task**: Extend `show_formula()` and `draw_matrix()` to accept location as an array of 2 or 3 coordinates.
 
 **Implementation**:
@@ -403,5 +403,5 @@
 
 ---
 
-**Status**: 🚧 **IN PROGRESS** - Steps 20.1-20.2 completed (3D vectors), Steps 20.3-20.8 pending (surfaces and curves), Steps 20.9-20.10 completed (3x3 determinants), Step 20.11 pending (3D coordinates for formulas)
+**Status**: 🚧 **IN PROGRESS** - Steps 20.1-20.2 completed (3D vectors), Steps 20.3-20.8 pending (surfaces and curves), Steps 20.9-20.11 completed (3x3 determinants and 3D coordinates for formulas)
 

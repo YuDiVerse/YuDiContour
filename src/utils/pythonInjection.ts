@@ -777,18 +777,30 @@ def fill_determinant(matrix, color=None):
         return _yudimath.fill_determinant(matrix)
 
 # Wrapper for show_formula() that handles keyword arguments
-def show_formula(formula, x, y, color=None, size=None):
+# New signature: show_formula(formula, location, color=None, size=None)
+# where location is [x, y] or [x, y, z]
+def show_formula(formula, location, color=None, size=None):
+    import numpy as np
+    # Convert location to list if it's a numpy array
+    if isinstance(location, np.ndarray):
+        location = location.tolist()
+    elif hasattr(location, 'tolist'):
+        location = location.tolist()
+    
+    # Pass to JavaScript implementation
     if color is not None and size is not None:
-        return _yudimath.show_formula(formula, x, y, color, size)
+        return _yudimath.show_formula(formula, location, color, size)
     elif color is not None:
-        return _yudimath.show_formula(formula, x, y, color)
+        return _yudimath.show_formula(formula, location, color)
     elif size is not None:
-        return _yudimath.show_formula(formula, x, y, None, size)
+        return _yudimath.show_formula(formula, location, None, size)
     else:
-        return _yudimath.show_formula(formula, x, y)
+        return _yudimath.show_formula(formula, location)
 
 # Wrapper for draw_matrix() that handles keyword arguments and numpy arrays
-def draw_matrix(matrix, x, y, color=None, size=None):
+# New signature: draw_matrix(matrix, location, color=None, size=None)
+# where location is [x, y] or [x, y, z]
+def draw_matrix(matrix, location, color=None, size=None):
     # Convert numpy array to list if needed
     import numpy as np
     if isinstance(matrix, np.ndarray):
@@ -796,15 +808,21 @@ def draw_matrix(matrix, x, y, color=None, size=None):
     elif hasattr(matrix, 'tolist'):
         matrix = matrix.tolist()
     
+    # Convert location to list if it's a numpy array
+    if isinstance(location, np.ndarray):
+        location = location.tolist()
+    elif hasattr(location, 'tolist'):
+        location = location.tolist()
+    
     # Pass to JavaScript implementation
     if color is not None and size is not None:
-        return _yudimath.draw_matrix(matrix, x, y, color, size)
+        return _yudimath.draw_matrix(matrix, location, color, size)
     elif color is not None:
-        return _yudimath.draw_matrix(matrix, x, y, color)
+        return _yudimath.draw_matrix(matrix, location, color)
     elif size is not None:
-        return _yudimath.draw_matrix(matrix, x, y, None, size)
+        return _yudimath.draw_matrix(matrix, location, None, size)
     else:
-        return _yudimath.draw_matrix(matrix, x, y)
+        return _yudimath.draw_matrix(matrix, location)
 
 # Wrapper for plot_implicit() that handles keyword arguments and callables
 def plot_implicit(equation, x_min=None, x_max=None, y_min=None, y_max=None, color=None):
@@ -2197,18 +2215,30 @@ def fill_determinant(matrix, color=None):
         return _yudimath.fill_determinant(matrix)
 
 # Wrapper for show_formula() that handles keyword arguments
-def show_formula(formula, x, y, color=None, size=None):
+# New signature: show_formula(formula, location, color=None, size=None)
+# where location is [x, y] or [x, y, z]
+def show_formula(formula, location, color=None, size=None):
+    import numpy as np
+    # Convert location to list if it's a numpy array
+    if isinstance(location, np.ndarray):
+        location = location.tolist()
+    elif hasattr(location, 'tolist'):
+        location = location.tolist()
+    
+    # Pass to JavaScript implementation
     if color is not None and size is not None:
-        return _yudimath.show_formula(formula, x, y, color, size)
+        return _yudimath.show_formula(formula, location, color, size)
     elif color is not None:
-        return _yudimath.show_formula(formula, x, y, color)
+        return _yudimath.show_formula(formula, location, color)
     elif size is not None:
-        return _yudimath.show_formula(formula, x, y, None, size)
+        return _yudimath.show_formula(formula, location, None, size)
     else:
-        return _yudimath.show_formula(formula, x, y)
+        return _yudimath.show_formula(formula, location)
 
 # Wrapper for draw_matrix() that handles keyword arguments and numpy arrays
-def draw_matrix(matrix, x, y, color=None, size=None):
+# New signature: draw_matrix(matrix, location, color=None, size=None)
+# where location is [x, y] or [x, y, z]
+def draw_matrix(matrix, location, color=None, size=None):
     # Convert numpy array to list if needed
     import numpy as np
     if isinstance(matrix, np.ndarray):
@@ -2216,15 +2246,21 @@ def draw_matrix(matrix, x, y, color=None, size=None):
     elif hasattr(matrix, 'tolist'):
         matrix = matrix.tolist()
     
+    # Convert location to list if it's a numpy array
+    if isinstance(location, np.ndarray):
+        location = location.tolist()
+    elif hasattr(location, 'tolist'):
+        location = location.tolist()
+    
     # Pass to JavaScript implementation
     if color is not None and size is not None:
-        return _yudimath.draw_matrix(matrix, x, y, color, size)
+        return _yudimath.draw_matrix(matrix, location, color, size)
     elif color is not None:
-        return _yudimath.draw_matrix(matrix, x, y, color)
+        return _yudimath.draw_matrix(matrix, location, color)
     elif size is not None:
-        return _yudimath.draw_matrix(matrix, x, y, None, size)
+        return _yudimath.draw_matrix(matrix, location, None, size)
     else:
-        return _yudimath.draw_matrix(matrix, x, y)
+        return _yudimath.draw_matrix(matrix, location)
 
 # Wrapper for plot_implicit() that handles keyword arguments and callables
 def plot_implicit(equation, x_min=None, x_max=None, y_min=None, y_max=None, color=None):

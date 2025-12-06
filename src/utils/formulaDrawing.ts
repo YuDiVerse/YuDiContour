@@ -1,11 +1,36 @@
-import type { CoordinateFrame, ViewportState, Point2D } from '../types'
+import type { CoordinateFrame, ViewportState, Point2D, Point3D, CameraState } from '../types'
+import { isPoint3D } from '../types'
 import {
   frameToScreen,
   nestedFrameToScreen,
+  frameToScreen3D,
+  frameToParent3D,
+  parentToFrame3D,
 } from './frameTransforms'
+import { worldToScreen3D } from './coordinates3D'
 import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import domtoimage from 'dom-to-image'
+
+/**
+ * Transform a 3D point from frame coordinates to world coordinates
+ * Recursively transforms through all parent frames for nested frames
+ */
+function frameToWorld3DForFormula(point: Point3D, frame: CoordinateFrame, allFrames: CoordinateFrame[]): Point3D {
+  // If this frame has a parent, transform through the parent first
+  if (frame.parentFrameId) {
+    const parentFrame = allFrames.find(f => f.id === frame.parentFrameId)
+    if (parentFrame) {
+      // Transform point from this frame's coordinate system to parent's coordinate system
+      const parentWorldPoint = frameToParent3D(point, frame)
+      const parentFramePoint = parentToFrame3D(parentWorldPoint, parentFrame)
+      // Recursively transform through parent
+      return frameToWorld3DForFormula(parentFramePoint, parentFrame, allFrames)
+    }
+  }
+  // No parent (or parent not found), transform directly to world coordinates
+  return frameToParent3D(point, frame)
+}
 
 /**
  * Formula cache key - combines formula, size, and color
@@ -371,7 +396,33 @@ export function drawFrameFormulas(
       const effectiveSize = calculateEffectiveFontSize(baseSize, mainZoom, frameZoom)
 
       // Transform formula position to screen coordinates
-      const screenPos = transformToScreen([formula.x, formula.y])
+      // Handle both 2D and 3D positions
+      let screenPos: Point2D
+      if (isPoint3D(formula.position)) {
+        // 3D position: project to screen using 3D camera
+        // For 3D mode, we need camera state - get from viewport if available
+        if (frame.mode === '3d' && (viewport as any).camera3D) {
+          const camera = (viewport as any).camera3D as CameraState
+          // Transform 3D position through frame coordinate system
+          if (frame.parentFrameId) {
+            // Nested frame - need recursive transformation
+            // For now, use simplified approach: transform to world, then project
+            // Import frameToWorld3D function
+            // For nested frames, we need to transform recursively
+            const worldPos = frameToWorld3DForFormula(formula.position, frame, allFrames)
+            screenPos = worldToScreen3D(worldPos, camera, canvasWidth, canvasHeight)
+          } else {
+            // Top-level frame - use frameToScreen3D
+            screenPos = frameToScreen3D(formula.position, frame, viewport, camera, canvasWidth, canvasHeight)
+          }
+        } else {
+          // Fallback: project 3D to 2D by dropping z coordinate
+          screenPos = transformToScreen([formula.position[0], formula.position[1]])
+        }
+      } else {
+        // 2D position: use existing 2D transformation
+        screenPos = transformToScreen(formula.position)
+      }
       
       // Clamp screen position to canvas bounds to prevent drawing off-screen
       const clampedX = Math.max(0, Math.min(canvasWidth, screenPos[0]))

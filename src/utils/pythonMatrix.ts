@@ -1,5 +1,6 @@
 import type { FunctionImplementation } from './pythonFunctionRegistry'
-import { toPoint2D } from './pythonValidation'
+import type { Point2D, Point3D } from '../types'
+import { toPoint2D, toPoint3D } from './pythonValidation'
 import { showFormulaImplementation } from './pythonFormula'
 
 /**
@@ -33,12 +34,12 @@ function matrixToLatex(matrix: number[][]): string {
 }
 
 /**
- * Implementation of draw_matrix(matrix, x, y, color?, size?) function
+ * Implementation of draw_matrix(matrix, location, color?, size?) function
  * 
  * Sugar syntax for show_formula - converts matrix to LaTeX and calls show_formula internally.
  * Uses the same rendering pipeline as show_formula with the same defaults.
  * 
- * @param args - Arguments passed to the function: matrix (2D array), x (number), y (number), color (string, optional), size (number, optional)
+ * @param args - Arguments passed to the function: matrix (2D array), location ([x, y] or [x, y, z]), color (string, optional), size (number, optional)
  * @param frameId - The ID of the current frame
  * @param _storeVector - Callback to store a vector (unused)
  * @param _storeFunction - Callback to store a function plot (unused)
@@ -49,9 +50,9 @@ function matrixToLatex(matrix: number[][]): string {
  * @param _storeMatrix - Callback to store a matrix visualization (unused)
  * 
  * Examples:
- *   draw_matrix(np.array([[1, 2], [3, 4]]), 0, 0)
- *   draw_matrix([[1, 0, 0], [0, 1, 0], [0, 0, 1]], 2, 2, color='#ff0000')
- *   draw_matrix(np.eye(3), -2, -2, size=20)
+ *   draw_matrix(np.array([[1, 2], [3, 4]]), [0, 0])
+ *   draw_matrix([[1, 0, 0], [0, 1, 0], [0, 0, 1]], [2, 2], color='#ff0000')
+ *   draw_matrix(np.eye(3), [0, 0, 1], size=20)
  */
 export const drawMatrixImplementation: FunctionImplementation = (
   args,
@@ -67,49 +68,50 @@ export const drawMatrixImplementation: FunctionImplementation = (
     throw new Error('draw_matrix() requires formula storage callback')
   }
 
-  if (args.length < 3) {
-    throw new Error('draw_matrix() requires at least 3 arguments: matrix, x, y')
+  if (args.length < 2) {
+    throw new Error('draw_matrix() requires at least 2 arguments: matrix, location')
   }
 
   const matrixArg = args[0]
-  const xArg = args[1]
-  const yArg = args[2]
+  const locationArg = args[1]
   
-  // Handle argument extraction carefully:
-  // - If args[3] is null/undefined, it means color was not provided
-  // - If args[3] is a string, it's the color
-  // - If args[3] is a number, it might be size (if color was None and size was provided)
-  // - If args[4] exists, it's size (when color was provided)
-  // - If args[4] is null/undefined, size was not provided
+  // Handle argument extraction: draw_matrix(matrix, location, color?, size?)
+  // args[0] = matrix
+  // args[1] = location
+  // args[2] = color (optional)
+  // args[3] = size (optional)
   
   let colorArg: unknown = undefined
   let sizeArg: unknown = undefined
   
-  if (args.length > 3) {
-    const arg3 = args[3]
-    // If arg3 is a string, it's the color
-    if (typeof arg3 === 'string') {
-      colorArg = arg3
-      // Check if arg4 exists and is a number (size)
-      if (args.length > 4 && typeof args[4] === 'number') {
-        sizeArg = args[4]
+  if (args.length > 2) {
+    const arg2 = args[2]
+    // If arg2 is a string, it's the color
+    if (typeof arg2 === 'string') {
+      colorArg = arg2
+      // Check if arg3 exists and is a number (size)
+      if (args.length > 3 && typeof args[3] === 'number') {
+        sizeArg = args[3]
       }
     }
-    // If arg3 is a number and arg4 is null/undefined, arg3 is size (color was None)
-    else if (typeof arg3 === 'number' && (args.length <= 4 || args[4] === null || args[4] === undefined)) {
-      sizeArg = arg3
+    // If arg2 is a number, it's size (color was not provided)
+    else if (typeof arg2 === 'number') {
+      sizeArg = arg2
       // colorArg remains undefined
     }
-    // If arg3 is null/undefined, neither was provided
-    else if (arg3 !== null && arg3 !== undefined) {
-      // Unexpected type, treat as color for backward compatibility
-      colorArg = arg3
+    // If arg2 is null/undefined, check if arg3 is size
+    else if ((arg2 === null || arg2 === undefined) && args.length > 3 && typeof args[3] === 'number') {
+      sizeArg = args[3]
+    }
+    // If arg2 is not null/undefined but not string/number, treat as color for backward compatibility
+    else if (arg2 !== null && arg2 !== undefined) {
+      colorArg = arg2
     }
   }
   
-  // If args[4] exists and is a number, and we haven't set sizeArg yet, it's size
-  if (args.length > 4 && sizeArg === undefined && typeof args[4] === 'number') {
-    sizeArg = args[4]
+  // If args[3] exists and is a number, and we haven't set sizeArg yet, it's size
+  if (args.length > 3 && sizeArg === undefined && typeof args[3] === 'number') {
+    sizeArg = args[3]
   }
 
   // Validate matrix is a 2D array
@@ -209,51 +211,26 @@ export const drawMatrixImplementation: FunctionImplementation = (
     }
   }
 
-  // Convert x, y to numbers
-  let x: number
-  let y: number
+  // Convert location to Point2D or Point3D
+  let location: Point2D | Point3D
   
-  // Extract x
-  if (typeof xArg === 'number') {
-    x = xArg
-  } else if (typeof xArg === 'string') {
-    x = parseFloat(xArg)
-    if (isNaN(x)) {
-      throw new Error(`draw_matrix() x must be a number, got ${xArg}`)
-    }
-  } else {
+  // Try to parse as 3D first (3 coordinates)
+  try {
+    location = toPoint3D(locationArg)
+  } catch {
+    // Not 3D, try 2D
     try {
-      const point = toPoint2D(xArg)
-      x = point[0]
+      location = toPoint2D(locationArg)
     } catch {
-      throw new Error(`draw_matrix() x must be a number, got ${xArg}`)
-    }
-  }
-
-  // Extract y
-  if (typeof yArg === 'number') {
-    y = yArg
-  } else if (typeof yArg === 'string') {
-    y = parseFloat(yArg)
-    if (isNaN(y)) {
-      throw new Error(`draw_matrix() y must be a number, got ${yArg}`)
-    }
-  } else {
-    try {
-      const point = toPoint2D(yArg)
-      y = point[1]
-    } catch {
-      throw new Error(`draw_matrix() y must be a number, got ${yArg}`)
+      throw new Error(`draw_matrix() location must be [x, y] or [x, y, z], got ${locationArg}`)
     }
   }
 
   // Convert matrix to LaTeX string
   const latexString = matrixToLatex(matrix)
 
-  // Build arguments for show_formula: [formula, x, y, color?, size?]
-  // We need to preserve the argument order: if size is provided but color is not,
-  // we must pass undefined for color so that size is at the correct position
-  const showFormulaArgs: unknown[] = [latexString, x, y]
+  // Build arguments for show_formula: [formula, location, color?, size?]
+  const showFormulaArgs: unknown[] = [latexString, location]
   
   // If both are provided, add both
   if (colorArg !== undefined && colorArg !== null && sizeArg !== undefined && sizeArg !== null) {

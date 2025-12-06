@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from 'react'
+import { useEffect, useRef, useCallback, useState } from 'react'
 import * as THREE from 'three'
 import type { ViewportState, CoordinateFrame } from '../types'
 import {
@@ -20,7 +20,10 @@ import { rotateCameraAroundPoint, zoomCameraDistance, panCamera } from '../utils
 import type { CameraState, Point3D } from '../types'
 import { subtract3D, normalize3D, magnitude3D } from '../utils/vector3D'
 import { createOriginMarker, createBaseVectorPreview } from '../utils/drawingVisualFeedback'
+import { getFrameFormulas3D, type Formula3DElement } from '../utils/formulaDrawing3D'
 import DrawingCancelOverlay from './DrawingCancelOverlay'
+import katex from 'katex'
+import 'katex/dist/katex.min.css'
 
 interface Canvas3DProps {
   viewport: ViewportState
@@ -60,6 +63,8 @@ function Canvas3D({
   const frameAxesRef = useRef<THREE.Group[]>([])
   const frameVectorsRef = useRef<THREE.Group[]>([])
   const frameDeterminantFillsRef = useRef<THREE.Group[]>([])
+  const formulaOverlayRef = useRef<HTMLDivElement>(null)
+  const [formulaElements, setFormulaElements] = useState<Formula3DElement[]>([])
   const hoveredFrameIdRef = useRef<string | null>(null)
   const isDraggingRef = useRef<boolean>(false)
   const lastMousePosRef = useRef<{ x: number; y: number } | null>(null)
@@ -288,6 +293,39 @@ function Canvas3D({
     frameDeterminantFillsRef.current = []
   }, [])
 
+  // Update 3D formula elements in render loop to keep them in sync with camera
+  // Store update function to call from render loop
+  const updateFormulasRef = useRef<() => void>(() => {})
+  
+  useEffect(() => {
+    updateFormulasRef.current = () => {
+      if (!viewport.camera3D || !containerRef.current || !cameraRef.current) {
+        setFormulaElements([])
+        return
+      }
+
+      const rect = containerRef.current.getBoundingClientRect()
+      const canvasWidth = width || rect.width || 800
+      const canvasHeight = height || rect.height || 600
+
+      if (canvasWidth <= 0 || canvasHeight <= 0) {
+        setFormulaElements([])
+        return
+      }
+
+      // Use Three.js camera for accurate projection
+      const threeCamera = cameraRef.current
+      if (!threeCamera) {
+        setFormulaElements([])
+        return
+      }
+
+      // Get all formulas from all frames and project to screen
+      const elements = getFrameFormulas3D(frames, viewport.camera3D, canvasWidth, canvasHeight, viewport, threeCamera)
+      setFormulaElements(elements)
+    }
+  }, [viewport.camera3D, frames, width, height, viewport.zoom])
+
   // Update grid and axes when viewport grid step changes
   useEffect(() => {
     if (!sceneRef.current || !gridRef.current || !axesRef.current) return
@@ -479,6 +517,9 @@ function Canvas3D({
     if (!rendererRef.current || !sceneRef.current || !cameraRef.current) {
       return
     }
+
+    // Update formulas in sync with render (so they move with camera)
+    updateFormulasRef.current()
 
     // Render the scene
     rendererRef.current.render(sceneRef.current, cameraRef.current)
@@ -1075,6 +1116,48 @@ function Canvas3D({
         }}
         isVisible={isDrawing && drawingState.state !== 'idle'}
       />
+      {/* 3D Formula Overlay */}
+      <div
+        ref={formulaOverlayRef}
+        className="absolute inset-0 pointer-events-none"
+        style={{ zIndex: 10 }}
+      >
+        {formulaElements.map((element, index) => {
+          const [x, y] = element.screenPosition
+          const canvasWidth = width || 800
+          const canvasHeight = height || 600
+          // Only render if position is within canvas bounds (with some margin)
+          // Also check for valid coordinates (not NaN or Infinity)
+          if (
+            !isFinite(x) || !isFinite(y) ||
+            x < -200 || x > canvasWidth + 200 ||
+            y < -200 || y > canvasHeight + 200
+          ) {
+            return null
+          }
+          
+          return (
+            <div
+              key={`formula-${element.formula.id || index}`}
+              className="absolute"
+              style={{
+                left: `${x}px`,
+                top: `${y}px`,
+                transform: 'translate(-50%, -50%)',
+                fontSize: `${element.size}px`,
+                color: element.formula.color || '#ffffff',
+                pointerEvents: 'none',
+              }}
+              dangerouslySetInnerHTML={{
+                __html: katex.renderToString(element.formula.formula, {
+                  throwOnError: false,
+                  displayMode: false,
+                }),
+              }}
+            />
+          )
+        })}
+      </div>
     </div>
   )
 }
