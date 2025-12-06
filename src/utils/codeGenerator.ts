@@ -66,7 +66,8 @@ basis_matrix = np.column_stack([base_i, base_j, base_k])${parameterCode}
 #   Example: plot_parametric('sin(3*t)', 'cos(2*t)', 0, 2*np.pi)  # Lissajous curve
 #   Example: plot_parametric(lambda t: np.cos(t), lambda t: np.sin(t), 0, 2*np.pi)  # Circle (lambdas)
 #   Example: plot_parametric(lambda t: t*np.cos(t), lambda t: t*np.sin(t), 0, 4*np.pi)  # Spiral (lambdas)
-#   Example: plot_parametric(lambda t: [np.cos(t), np.sin(t), t], 0, 2*np.pi)  # 3D helix
+#   Example: plot_parametric(lambda t: [np.cos(t), np.sin(t), t], 0, 2*np.pi)  # 3D helix (lambda)
+#   Example: plot_parametric('cos(t)', 'sin(t)', 't', 0, 2*np.pi)  # 3D helix (expressions)
 # - plot_implicit(equation, x_min, x_max, y_min, y_max, color?) - Plot an implicit curve f(x, y) = 0
 #   Example: plot_implicit('x**2 + y**2 - 16', -10, 10, -10, 10)  # Circle
 #   Example: plot_implicit('x**2/4 + y**2 - 1', -5, 5, -5, 5, color='#ff0000')  # Ellipse
@@ -96,7 +97,8 @@ basis_matrix = np.column_stack([base_i, base_j, base_k])${parameterCode}
 # plot('x**2', x_min=-5, x_max=5, color='#ff00ff')
 # plot_parametric('cos(t)', 'sin(t)', 0, 2*np.pi, color='#0000ff')  # Circle
 # plot_parametric(lambda t: np.cos(t), lambda t: np.sin(t), 0, 2*np.pi)  # Circle with lambdas
-# plot_parametric(lambda t: [np.cos(t), np.sin(t), t], 0, 2*np.pi)  # 3D helix
+# plot_parametric(lambda t: [np.cos(t), np.sin(t), t], 0, 2*np.pi)  # 3D helix (lambda)
+# plot_parametric('cos(t)', 'sin(t)', 't', 0, 2*np.pi)  # 3D helix (expressions)
 # plot_implicit('x**2 + y**2 - 16', -10, 10, -10, 10, color='#00ff00')  # Circle
 # plot_implicit(lambda x, y: x**2 + y**2 - 16, -10, 10, -10, 10)  # Circle with lambda
 # plot_surface(lambda x, y: x**2 + y**2, -5, 5, -5, 5, color='#3b82f6')  # Paraboloid

@@ -20,15 +20,22 @@ export const plotParametricImplementation: FunctionImplementation = (
     throw new Error('plot_parametric() requires parametric plot storage callback')
   }
 
+  // Support both 2D and 3D modes:
+  // 2D: plot_parametric(x_func, y_func, t_min, t_max, color?)
+  // 3D: plot_parametric(x_func, y_func, z_func, t_min, t_max, color?)
   if (args.length < 4) {
-    throw new Error('plot_parametric() requires at least 4 arguments: x_func, y_func, t_min, t_max')
+    throw new Error('plot_parametric() requires at least 4 arguments: x_func, y_func, t_min, t_max (or x_func, y_func, z_func, t_min, t_max for 3D)')
   }
+
+  // Check if third argument is z_func (3D mode) or t_min (2D mode)
+  // If third arg is a string and fourth is a number, it's 3D mode
+  const is3DMode = args.length >= 5 && typeof args[2] === 'string' && typeof args[3] === 'number'
 
   const xFuncArg = args[0]
   const yFuncArg = args[1]
-  const tMinArg = args[2]
-  const tMaxArg = args[3]
-  const colorArg = args.length > 4 ? args[4] : undefined
+  const tMinArg = is3DMode ? args[3] : args[2]
+  const tMaxArg = is3DMode ? args[4] : args[3]
+  const colorArg = is3DMode ? (args.length > 5 ? args[5] : undefined) : (args.length > 4 ? args[4] : undefined)
 
   // Validate x_func - should be a string (Python wrapper should have converted callables)
   let xFuncString: string

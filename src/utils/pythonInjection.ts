@@ -554,29 +554,111 @@ def fill_determinant(matrix, color=None):
     else:
         return __yudimath_functions.fill_determinant(matrix)
 
-def plot_parametric(x_func, y_func=None, t_min=None, t_max=None, color=None):
+def plot_parametric(x_func, y_func=None, z_func=None, t_min=None, t_max=None, color=None):
     # Handle both positional and keyword arguments
-    # Support two modes:
+    # Support three modes:
     # 1. 2D: plot_parametric(x_func, y_func, t_min, t_max, color?)
-    # 2. 3D: plot_parametric(lambda t: [x(t), y(t), z(t)], t_min, t_max, color?)
-    if t_min is None or t_max is None:
-        raise ValueError("plot_parametric() requires t_min and t_max arguments")
+    # 2. 3D lambda: plot_parametric(lambda t: [x(t), y(t), z(t)], t_min, t_max, color?)
+    # 3. 3D expressions: plot_parametric(x_func, y_func, z_func, t_min, t_max, color?)
     
-    # Check if first argument is a callable that returns a list/array (3D mode)
-    # If y_func is None and x_func is callable, check if it returns [x, y, z]
-    is_3d_mode = False
-    if y_func is None and callable(x_func):
+    # Detect 3D mode with expression strings (z_func provided and is string)
+    is_3d_expressions = z_func is not None and isinstance(z_func, str) and not callable(x_func) and not callable(y_func)
+    
+    # Detect 3D mode with lambda (y_func is None and x_func returns [x, y, z])
+    is_3d_lambda = False
+    if y_func is None and z_func is None and callable(x_func):
         # Test if it returns a 3D point
         try:
             test_result = x_func(0.0)
             if isinstance(test_result, (list, tuple)) and len(test_result) == 3:
-                is_3d_mode = True
+                is_3d_lambda = True
             elif hasattr(test_result, '__len__') and len(test_result) == 3:
-                is_3d_mode = True
+                is_3d_lambda = True
         except:
             pass  # Not 3D mode, treat as 2D
     
-    if is_3d_mode:
+    is_3d_mode = is_3d_expressions or is_3d_lambda
+    
+    # Handle argument shifting: if z_func is actually a number (t_min was passed as 3rd arg)
+    if z_func is not None and not isinstance(z_func, str) and not callable(z_func):
+        try:
+            float(z_func)
+            # z_func is actually a number, so it's probably t_min from 2D mode
+            # Shift arguments: z_func -> t_min, t_min -> t_max, t_max -> color
+            if t_min is None:
+                t_min = z_func
+                z_func = None
+                is_3d_mode = False
+            elif t_max is None:
+                t_max = z_func
+                z_func = None
+                is_3d_mode = False
+        except:
+            pass
+    
+    if t_min is None or t_max is None:
+        raise ValueError("plot_parametric() requires t_min and t_max arguments")
+    
+    # Handle 3D mode with expression strings
+    if is_3d_expressions:
+        # 3D mode with expression strings: evaluate in Python
+        try:
+            import numpy as np
+            t_range = t_max - t_min
+            
+            # Calculate optimal number of points
+            pixels_covered = t_range * _pixels_per_unit
+            if _is_slider_change:
+                points_per_pixel = 0.15
+                initial_n = max(50, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 150)
+            elif _pixels_per_unit > 200:
+                points_per_pixel = 8.0
+                initial_n = max(5000, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 30000)
+            elif _pixels_per_unit > 100:
+                points_per_pixel = 6.0
+                initial_n = max(3000, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 25000)
+            elif _pixels_per_unit > 50:
+                points_per_pixel = 5.0
+                initial_n = max(2000, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 15000)
+            else:
+                points_per_pixel = 4.0
+                initial_n = max(1000, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 6000)
+            
+            # Evaluate expressions at t values
+            points = []
+            t_samples = np.linspace(t_min, t_max, initial_n)
+            
+            for t in t_samples:
+                try:
+                    x_val = float(eval(x_func, {'t': t, 'np': np, 'math': __import__('math'), 'sin': np.sin, 'cos': np.cos, 'tan': np.tan, 'exp': np.exp, 'log': np.log, 'sqrt': np.sqrt, 'abs': abs}))
+                    y_val = float(eval(y_func, {'t': t, 'np': np, 'math': __import__('math'), 'sin': np.sin, 'cos': np.cos, 'tan': np.tan, 'exp': np.exp, 'log': np.log, 'sqrt': np.sqrt, 'abs': abs}))
+                    z_val = float(eval(z_func, {'t': t, 'np': np, 'math': __import__('math'), 'sin': np.sin, 'cos': np.cos, 'tan': np.tan, 'exp': np.exp, 'log': np.log, 'sqrt': np.sqrt, 'abs': abs}))
+                    if np.isfinite(x_val) and np.isfinite(y_val) and np.isfinite(z_val):
+                        points.append([float(x_val), float(y_val), float(z_val)])
+                except:
+                    continue
+            
+            if len(points) == 0:
+                raise ValueError(f"plot_parametric() could not evaluate 3D expressions at any points in range [{t_min}, {t_max}]")
+            
+            # Convert to JavaScript-compatible format
+            points_list = [[float(p[0]), float(p[1]), float(p[2])] for p in points]
+            
+            # Pass points to JavaScript using plot_parametric_points_3d
+            if color is not None:
+                return __yudimath_plot_parametric_points_3d(points_list, t_min, t_max, color)
+            else:
+                return __yudimath_plot_parametric_points_3d(points_list, t_min, t_max)
+        except Exception as e:
+            print(f"[plot_parametric wrapper] 3D expression evaluation failed: {e}")
+            raise ValueError(f"plot_parametric() could not evaluate 3D expressions. Error: {str(e)}")
+    
+    if is_3d_lambda:
         # 3D mode: single function returning [x, y, z]
         original_func = x_func
         
@@ -2176,29 +2258,111 @@ def fill_determinant(matrix, color=None):
     else:
         return __yudimath_functions.fill_determinant(matrix)
 
-def plot_parametric(x_func, y_func=None, t_min=None, t_max=None, color=None):
+def plot_parametric(x_func, y_func=None, z_func=None, t_min=None, t_max=None, color=None):
     # Handle both positional and keyword arguments
-    # Support two modes:
+    # Support three modes:
     # 1. 2D: plot_parametric(x_func, y_func, t_min, t_max, color?)
-    # 2. 3D: plot_parametric(lambda t: [x(t), y(t), z(t)], t_min, t_max, color?)
-    if t_min is None or t_max is None:
-        raise ValueError("plot_parametric() requires t_min and t_max arguments")
+    # 2. 3D lambda: plot_parametric(lambda t: [x(t), y(t), z(t)], t_min, t_max, color?)
+    # 3. 3D expressions: plot_parametric(x_func, y_func, z_func, t_min, t_max, color?)
     
-    # Check if first argument is a callable that returns a list/array (3D mode)
-    # If y_func is None and x_func is callable, check if it returns [x, y, z]
-    is_3d_mode = False
-    if y_func is None and callable(x_func):
+    # Detect 3D mode with expression strings (z_func provided and is string)
+    is_3d_expressions = z_func is not None and isinstance(z_func, str) and not callable(x_func) and not callable(y_func)
+    
+    # Detect 3D mode with lambda (y_func is None and x_func returns [x, y, z])
+    is_3d_lambda = False
+    if y_func is None and z_func is None and callable(x_func):
         # Test if it returns a 3D point
         try:
             test_result = x_func(0.0)
             if isinstance(test_result, (list, tuple)) and len(test_result) == 3:
-                is_3d_mode = True
+                is_3d_lambda = True
             elif hasattr(test_result, '__len__') and len(test_result) == 3:
-                is_3d_mode = True
+                is_3d_lambda = True
         except:
             pass  # Not 3D mode, treat as 2D
     
-    if is_3d_mode:
+    is_3d_mode = is_3d_expressions or is_3d_lambda
+    
+    # Handle argument shifting: if z_func is actually a number (t_min was passed as 3rd arg)
+    if z_func is not None and not isinstance(z_func, str) and not callable(z_func):
+        try:
+            float(z_func)
+            # z_func is actually a number, so it's probably t_min from 2D mode
+            # Shift arguments: z_func -> t_min, t_min -> t_max, t_max -> color
+            if t_min is None:
+                t_min = z_func
+                z_func = None
+                is_3d_mode = False
+            elif t_max is None:
+                t_max = z_func
+                z_func = None
+                is_3d_mode = False
+        except:
+            pass
+    
+    if t_min is None or t_max is None:
+        raise ValueError("plot_parametric() requires t_min and t_max arguments")
+    
+    # Handle 3D mode with expression strings
+    if is_3d_expressions:
+        # 3D mode with expression strings: evaluate in Python
+        try:
+            import numpy as np
+            t_range = t_max - t_min
+            
+            # Calculate optimal number of points
+            pixels_covered = t_range * _pixels_per_unit
+            if _is_slider_change:
+                points_per_pixel = 0.15
+                initial_n = max(50, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 150)
+            elif _pixels_per_unit > 200:
+                points_per_pixel = 8.0
+                initial_n = max(5000, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 30000)
+            elif _pixels_per_unit > 100:
+                points_per_pixel = 6.0
+                initial_n = max(3000, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 25000)
+            elif _pixels_per_unit > 50:
+                points_per_pixel = 5.0
+                initial_n = max(2000, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 15000)
+            else:
+                points_per_pixel = 4.0
+                initial_n = max(1000, int(pixels_covered * points_per_pixel))
+                initial_n = min(initial_n, 6000)
+            
+            # Evaluate expressions at t values
+            points = []
+            t_samples = np.linspace(t_min, t_max, initial_n)
+            
+            for t in t_samples:
+                try:
+                    x_val = float(eval(x_func, {'t': t, 'np': np, 'math': __import__('math'), 'sin': np.sin, 'cos': np.cos, 'tan': np.tan, 'exp': np.exp, 'log': np.log, 'sqrt': np.sqrt, 'abs': abs}))
+                    y_val = float(eval(y_func, {'t': t, 'np': np, 'math': __import__('math'), 'sin': np.sin, 'cos': np.cos, 'tan': np.tan, 'exp': np.exp, 'log': np.log, 'sqrt': np.sqrt, 'abs': abs}))
+                    z_val = float(eval(z_func, {'t': t, 'np': np, 'math': __import__('math'), 'sin': np.sin, 'cos': np.cos, 'tan': np.tan, 'exp': np.exp, 'log': np.log, 'sqrt': np.sqrt, 'abs': abs}))
+                    if np.isfinite(x_val) and np.isfinite(y_val) and np.isfinite(z_val):
+                        points.append([float(x_val), float(y_val), float(z_val)])
+                except:
+                    continue
+            
+            if len(points) == 0:
+                raise ValueError(f"plot_parametric() could not evaluate 3D expressions at any points in range [{t_min}, {t_max}]")
+            
+            # Convert to JavaScript-compatible format
+            points_list = [[float(p[0]), float(p[1]), float(p[2])] for p in points]
+            
+            # Pass points to JavaScript using plot_parametric_points_3d
+            if color is not None:
+                return __yudimath_plot_parametric_points_3d(points_list, t_min, t_max, color)
+            else:
+                return __yudimath_plot_parametric_points_3d(points_list, t_min, t_max)
+        except Exception as e:
+            print(f"[plot_parametric wrapper] 3D expression evaluation failed: {e}")
+            raise ValueError(f"plot_parametric() could not evaluate 3D expressions. Error: {str(e)}")
+    
+    if is_3d_lambda:
         # 3D mode: single function returning [x, y, z]
         original_func = x_func
         
@@ -2291,9 +2455,9 @@ def plot_parametric(x_func, y_func=None, t_min=None, t_max=None, color=None):
     # If both are strings, pass through to JavaScript
     if not x_is_callable and not y_is_callable:
         if color is not None:
-            return __yudimath_plot_parametric(x_func, y_func, t_min, t_max, color)
+            return _yudimath.plot_parametric(x_func, y_func, t_min, t_max, color)
         else:
-            return __yudimath_plot_parametric(x_func, y_func, t_min, t_max)
+            return _yudimath.plot_parametric(x_func, y_func, t_min, t_max)
     
     # If either is callable, we need to evaluate in Python
     # Save original callables

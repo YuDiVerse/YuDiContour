@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import type { CoordinateFrame, CameraState, ParametricPlot } from '../types'
 import { frameToParent3D, parentToFrame3D } from './frameTransforms'
+import { evaluateParametricExpression } from './expressionEvaluator'
 import type { Point3D } from '../types'
 
 /**
@@ -52,15 +53,38 @@ export function drawFrameParametricCurves3D(
       return
     }
 
-    // Get points - should be Point3D[] for 3D curves
-    const points = plot.points
-    if (!points || points.length === 0) {
-      return
+    // Get points - use pre-computed points if available, otherwise evaluate expressions
+    let points: Point3D[] = []
+    
+    if (plot.points && plot.points.length > 0) {
+      // Use pre-computed points
+      const firstPoint = plot.points[0]
+      if (Array.isArray(firstPoint) && firstPoint.length === 3) {
+        points = plot.points as Point3D[]
+      }
+    } else if (plot.xFunc && plot.yFunc && plot.zFunc) {
+      // Evaluate expressions
+      const numPoints = plot.numPoints || 200
+      const tMin = plot.tMin
+      const tMax = plot.tMax
+      
+      for (let i = 0; i <= numPoints; i++) {
+        const t = tMin + (i / numPoints) * (tMax - tMin)
+        try {
+          const x = evaluateParametricExpression(plot.xFunc, t)
+          const y = evaluateParametricExpression(plot.yFunc, t)
+          const z = evaluateParametricExpression(plot.zFunc, t)
+          if (isFinite(x) && isFinite(y) && isFinite(z)) {
+            points.push([x, y, z])
+          }
+        } catch (e) {
+          // Skip invalid points
+          continue
+        }
+      }
     }
-
-    // Validate that points are 3D (have z coordinate)
-    const firstPoint = points[0]
-    if (!Array.isArray(firstPoint) || firstPoint.length !== 3) {
+    
+    if (points.length === 0) {
       return
     }
 
