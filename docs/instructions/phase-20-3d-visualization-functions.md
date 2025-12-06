@@ -70,19 +70,20 @@
 **Implementation**:
 - Add `plot_surface()` to Python function registry:
   - Signature: `plot_surface(formula, x_min, x_max, y_min, y_max, color?, resolution?)`
-  - `formula`: Function f(x, y) that returns z
+  - `formula`: Lambda function f(x, y) that returns z (e.g., `lambda x, y: x**2 + y**2`)
   - `x_min, x_max, y_min, y_max`: Domain bounds
   - `color`: Optional surface color
   - `resolution`: Optional grid resolution (default 50x50)
 - Create `src/utils/pythonSurface.ts`:
   - `plotSurfaceImplementation()` - Handle surface plot creation
+  - Extract lambda expression to string for evaluation
   - Evaluate formula over grid
   - Store surface data in frame state
 - Add `SurfacePlot` type:
   ```typescript
   interface SurfacePlot {
     id: string
-    formula: string | ((x: number, y: number) => number)
+    formula: string  // Extracted from lambda expression
     xMin: number
     xMax: number
     yMin: number
@@ -95,7 +96,8 @@
 
 **Tests**:
 - Test plot_surface function registration
-- Test surface formula evaluation
+- Test surface formula evaluation with lambda functions (e.g., `lambda x, y: x**2 + y**2`)
+- Test lambda expression extraction to string
 - Test surface data storage
 - Test parameter validation
 - Test surface with different resolutions
