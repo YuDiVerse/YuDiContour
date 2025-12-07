@@ -1004,10 +1004,25 @@ function Canvas({
               }}
               width={position.width}
               height={position.height}
-              frames={frames.filter(f => 
-                // Only include 3D child frames (not the 3D viewport frame itself)
-                f.parentFrameId === frame.id && f.mode === '3d'
-              )}
+              frames={(() => {
+                // Helper function to recursively find all descendant 3D frames
+                const getDescendant3DFrames = (parentId: string, allFrames: typeof frames): typeof frames => {
+                  const descendants: typeof frames = []
+                  const directChildren = allFrames.filter(f => f.parentFrameId === parentId && (f.frameType === '3d' || f.mode === '3d'))
+                  
+                  for (const child of directChildren) {
+                    descendants.push(child)
+                    // Recursively get nested children
+                    const nested = getDescendant3DFrames(child.id, allFrames)
+                    descendants.push(...nested)
+                  }
+                  
+                  return descendants
+                }
+                
+                const filtered = getDescendant3DFrames(frame.id, frames)
+                return filtered
+              })()}
               selectedFrameId={isFrameSelected ? null : selectedFrameId}
               onFrameSelected={(frameId) => {
                 // When a child frame is selected inside Canvas3D, pass it through
@@ -1023,9 +1038,14 @@ function Canvas({
                 }
               }}
               onFrameViewportChange={onFrameViewportChange}
-              isDrawing={isDrawing && isFrameSelected}
+              isDrawing={isDrawing && (isFrameSelected || (selectedFrameId ? frames.some(f => f.id === selectedFrameId && f.parentFrameId === frame.id) : false))}
               onDrawingModeChange={onDrawingModeChange}
-              defaultParentFrameId={frame.id}
+              defaultParentFrameId={(() => {
+                // If a child 3D frame is selected, use it as the parent for new frames
+                // Otherwise, use the viewport frame
+                const selectedChildFrame = frames.find(f => f.id === selectedFrameId && f.parentFrameId === frame.id && f.frameType === '3d')
+                return selectedChildFrame ? selectedChildFrame.id : frame.id
+              })()}
               allFrames={frames}
               onFrameCreated={(newFrame, parentFrameId) => {
                 // When creating a frame inside 3D viewport, ensure parentFrameId is set correctly
