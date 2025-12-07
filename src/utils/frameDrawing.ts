@@ -41,13 +41,24 @@ export function drawCoordinateFrame(
   let topLeft: Point2D
   let bottomRight: Point2D
   
+  // Skip 3D frames entirely - they're rendered in the 3D scene, not on the 2D canvas
+  // Also skip 3D viewport frames - they're rendered as Canvas3D components
+  if (frame.frameType === '3d' || frame.frameType === '3d-viewport') {
+    // For 3D viewport frames, we still need to draw the frame border/background
+    // but skip the 2D content (grid, axes, etc.)
+    // For 3D frames (child frames), skip entirely
+    if (frame.frameType === '3d') {
+      return
+    }
+  }
+  
   if (frame.parentFrameId) {
     // Nested frame: bounds are stored in parent world coordinates
     // Need to account for parent's viewport (pan/zoom) and base vectors
     const parentFrame = allFrames.find(f => f.id === frame.parentFrameId)
     if (parentFrame) {
-      // DEBUG: Log parent frame info
-      console.log('[drawCoordinateFrame] Nested frame:', frame.id)
+      // DEBUG: Log parent frame info (only for 2D nested frames)
+      console.log('[drawCoordinateFrame] Nested 2D frame:', frame.id)
       console.log('  Parent frame baseI:', parentFrame.baseI, 'baseJ:', parentFrame.baseJ)
       console.log('  Parent frame viewport:', parentFrame.viewport)
       console.log('  Bounds (parent world):', bounds)
@@ -259,42 +270,48 @@ export function drawCoordinateFrame(
   ctx.closePath()
   ctx.clip()
   
-  // Draw grid within clipped region
-  drawFrameGrid(ctx, frame, viewport, canvasWidth, canvasHeight, nestingLevel, allFrames)
-  
-  // Draw frame axes with labels
-  drawFrameAxes(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
-  
-  // Draw base vectors within clipped region
-  const baseVectorScale = 1.0
-  const baseIEndScreen = frame.parentFrameId
-    ? nestedFrameToScreen([baseVectorScale, 0], frame, allFrames, viewport, canvasWidth, canvasHeight)
-    : frameToScreen([baseVectorScale, 0], frame, viewport, canvasWidth, canvasHeight)
-  const baseJEndScreen = frame.parentFrameId
-    ? nestedFrameToScreen([0, baseVectorScale], frame, allFrames, viewport, canvasWidth, canvasHeight)
-    : frameToScreen([0, baseVectorScale], frame, viewport, canvasWidth, canvasHeight)
+  // For 3D viewport frames, skip 2D content drawing (Canvas3D will handle 3D rendering)
+  // 3D frames (child frames) are already skipped above
+  // Only draw 2D content for 2D frames
+  if (frame.frameType !== '3d-viewport') {
+    // Draw grid within clipped region
+    drawFrameGrid(ctx, frame, viewport, canvasWidth, canvasHeight, nestingLevel, allFrames)
+    
+    // Draw frame axes with labels
+    drawFrameAxes(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
+    
+    // Draw base vectors within clipped region
+    const baseVectorScale = 1.0
+    const baseIEndScreen = frame.parentFrameId
+      ? nestedFrameToScreen([baseVectorScale, 0], frame, allFrames, viewport, canvasWidth, canvasHeight)
+      : frameToScreen([baseVectorScale, 0], frame, viewport, canvasWidth, canvasHeight)
+    const baseJEndScreen = frame.parentFrameId
+      ? nestedFrameToScreen([0, baseVectorScale], frame, allFrames, viewport, canvasWidth, canvasHeight)
+      : frameToScreen([0, baseVectorScale], frame, viewport, canvasWidth, canvasHeight)
 
-  drawArrow(ctx, originScreen, baseIEndScreen, '#f97316', 3.5, 8) // Orange to match X-axis labels, thicker for base vectors
-  drawArrow(ctx, originScreen, baseJEndScreen, '#10b981', 3.5, 8) // Green to match Y-axis labels, thicker for base vectors
-  
-  // Draw determinant fills first (behind vectors and plots)
-  drawFrameDeterminantFills(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
-  
-  // Draw vectors within clipped region
-  drawFrameVectors(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
-  
-  // Draw function plots within clipped region
-  drawFrameFunctions(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
-  drawFrameParametricPlots(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
-  drawFrameImplicitPlots(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
-  
-  // Draw formula labels within clipped region (includes matrices rendered via draw_matrix)
-  drawFrameFormulas(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
+    drawArrow(ctx, originScreen, baseIEndScreen, '#f97316', 3.5, 8) // Orange to match X-axis labels, thicker for base vectors
+    drawArrow(ctx, originScreen, baseJEndScreen, '#10b981', 3.5, 8) // Green to match Y-axis labels, thicker for base vectors
+    
+    // Draw determinant fills first (behind vectors and plots)
+    drawFrameDeterminantFills(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
+    
+    // Draw vectors within clipped region
+    drawFrameVectors(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
+    
+    // Draw function plots within clipped region
+    drawFrameFunctions(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
+    drawFrameParametricPlots(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
+    drawFrameImplicitPlots(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
+    
+    // Draw formula labels within clipped region (includes matrices rendered via draw_matrix)
+    drawFrameFormulas(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
+  }
   
   // Recursively draw child frames
+  // Skip 3D frames - they're rendered in the 3D scene, not on the 2D canvas
   frame.childFrameIds.forEach(childId => {
     const childFrame = allFrames.find(f => f.id === childId)
-    if (childFrame) {
+    if (childFrame && childFrame.frameType !== '3d') {
       drawCoordinateFrame(ctx, childFrame, viewport, canvasWidth, canvasHeight, allFrames, selectedFrameId, nestingLevel + 1)
     }
   })

@@ -8,6 +8,7 @@ import { useCanvasZoom } from '../hooks/useCanvasZoom'
 import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
 import { MIN_ZOOM, MAX_ZOOM, FRAME_MIN_ZOOM, FRAME_MAX_ZOOM } from '../utils/constants'
 import { setFormulaRedrawCallback } from '../utils/formulaDrawing'
+import Canvas3D from './Canvas3D'
 
 interface CanvasProps {
   viewport: ViewportState
@@ -112,6 +113,40 @@ function Canvas({
     () => frames.filter(f => f.parentFrameId === null),
     [frames]
   )
+
+  // Calculate screen positions for 3D viewport frames
+  const threeDViewportFrames = useMemo(() => {
+    const container = containerRef.current
+    if (!container) return []
+    
+    const rect = container.getBoundingClientRect()
+    const canvasWidth = width || rect.width || 800
+    const canvasHeight = height || rect.height || 600
+    
+    return topLevelFrames
+      .filter(frame => frame.frameType === '3d-viewport' && frame.viewport.camera3D)
+      .map(frame => {
+        // Calculate frame rectangle in screen coordinates
+        const topLeft = worldToScreen(frame.bounds.x, frame.bounds.y + frame.bounds.height, viewport, canvasWidth, canvasHeight)
+        const bottomRight = worldToScreen(frame.bounds.x + frame.bounds.width, frame.bounds.y, viewport, canvasWidth, canvasHeight)
+        
+        const left = Math.min(topLeft[0], bottomRight[0])
+        const top = Math.min(topLeft[1], bottomRight[1])
+        const right = Math.max(topLeft[0], bottomRight[0])
+        const bottom = Math.max(topLeft[1], bottomRight[1])
+        
+        return {
+          frame,
+          position: {
+            left,
+            top,
+            width: right - left,
+            height: bottom - top,
+          },
+        }
+      })
+      .filter(({ position }) => position.width > 0 && position.height > 0)
+  }, [topLevelFrames, viewport, width, height])
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current
@@ -324,6 +359,25 @@ function Canvas({
     const screenY = e.clientY - rect.top
 
     if (isDrawing) {
+      // Check if clicking inside a 3D viewport frame - if so, don't handle drawing here
+      // (Canvas3D will handle it)
+      const clicked3DViewportFrame = frames.find(f => {
+        if (f.frameType !== '3d-viewport') return false
+        // Check if click is inside the 3D viewport frame bounds
+        const topLeft = worldToScreen(f.bounds.x, f.bounds.y + f.bounds.height, viewport, canvasWidth, canvasHeight)
+        const bottomRight = worldToScreen(f.bounds.x + f.bounds.width, f.bounds.y, viewport, canvasWidth, canvasHeight)
+        const minX = Math.min(topLeft[0], bottomRight[0])
+        const maxX = Math.max(topLeft[0], bottomRight[0])
+        const minY = Math.min(topLeft[1], bottomRight[1])
+        const maxY = Math.max(topLeft[1], bottomRight[1])
+        return screenX >= minX && screenX <= maxX && screenY >= minY && screenY <= maxY
+      })
+      
+      // If clicking inside a 3D viewport frame, don't handle drawing in 2D canvas
+      if (clicked3DViewportFrame) {
+        return
+      }
+      
       handleDrawingMouseDown(screenX, screenY, canvasWidth, canvasHeight)
       return
     }
@@ -331,12 +385,18 @@ function Canvas({
     {
       // Check if clicking on a frame (for selection)
       // We need to check in screen space, accounting for each frame's viewport
+      // Skip 3D viewport frames here - they're handled by Canvas3D
       let clickedFrame: CoordinateFrame | null = null
       let smallestArea = Infinity
       
       // Check each frame by converting its bounds to screen coordinates
       // and checking if the click point is inside
+      // Exclude 3D viewport frames - they're rendered as Canvas3D and handle their own selection
       for (const frame of frames) {
+        // Skip 3D viewport frames - they're handled separately by Canvas3D
+        if (frame.frameType === '3d-viewport') {
+          continue
+        }
         // Get all 4 corners of the frame in screen coordinates
         let cornersScreen: Point2D[]
         
@@ -452,6 +512,25 @@ function Canvas({
     const screenY = e.clientY - rect.top
 
     if (isDrawing) {
+      // Check if mouse is inside a 3D viewport frame - if so, don't handle drawing here
+      // (Canvas3D will handle it)
+      const clicked3DViewportFrame = frames.find(f => {
+        if (f.frameType !== '3d-viewport') return false
+        // Check if mouse is inside the 3D viewport frame bounds
+        const topLeft = worldToScreen(f.bounds.x, f.bounds.y + f.bounds.height, viewport, canvasWidth, canvasHeight)
+        const bottomRight = worldToScreen(f.bounds.x + f.bounds.width, f.bounds.y, viewport, canvasWidth, canvasHeight)
+        const minX = Math.min(topLeft[0], bottomRight[0])
+        const maxX = Math.max(topLeft[0], bottomRight[0])
+        const minY = Math.min(topLeft[1], bottomRight[1])
+        const maxY = Math.max(topLeft[1], bottomRight[1])
+        return screenX >= minX && screenX <= maxX && screenY >= minY && screenY <= maxY
+      })
+      
+      // If mouse is inside a 3D viewport frame, don't handle drawing in 2D canvas
+      if (clicked3DViewportFrame) {
+        return
+      }
+      
       handleDrawingMouseMove(screenX, screenY, canvasWidth, canvasHeight)
       return
     }
@@ -899,6 +978,66 @@ function Canvas({
         onTouchEnd={handleTouchEnd}
         style={{ touchAction: 'none' }} // Prevent browser zoom on touch
       />
+      {/* Render 3D viewport frames as Canvas3D components */}
+      {threeDViewportFrames.map(({ frame, position }) => {
+        // Check if this 3D viewport frame is selected
+        const isFrameSelected = selectedFrameId === frame.id
+        
+        return (
+          <div
+            key={frame.id}
+            className="absolute"
+            style={{
+              left: `${position.left}px`,
+              top: `${position.top}px`,
+              width: `${position.width}px`,
+              height: `${position.height}px`,
+              zIndex: 1,
+            }}
+          >
+            <Canvas3D
+              viewport={frame.viewport}
+              onViewportChange={(newViewport) => {
+                if (onFrameViewportChange) {
+                  onFrameViewportChange(frame.id, newViewport)
+                }
+              }}
+              width={position.width}
+              height={position.height}
+              frames={frames.filter(f => 
+                // Only include 3D child frames (not the 3D viewport frame itself)
+                f.parentFrameId === frame.id && f.mode === '3d'
+              )}
+              selectedFrameId={isFrameSelected ? null : selectedFrameId}
+              onFrameSelected={(frameId) => {
+                // When a child frame is selected inside Canvas3D, pass it through
+                // If clicking on background (null), select the 3D viewport frame instead
+                if (onFrameSelected) {
+                  if (frameId === null) {
+                    // Clicked on background in 3D viewport - select the viewport frame itself
+                    onFrameSelected(frame.id)
+                  } else {
+                    // Child frame selected
+                    onFrameSelected(frameId)
+                  }
+                }
+              }}
+              onFrameViewportChange={onFrameViewportChange}
+              isDrawing={isDrawing && isFrameSelected}
+              onDrawingModeChange={onDrawingModeChange}
+              defaultParentFrameId={frame.id}
+              allFrames={frames}
+              onFrameCreated={(newFrame, parentFrameId) => {
+                // When creating a frame inside 3D viewport, ensure parentFrameId is set correctly
+                if (onFrameCreated) {
+                  // If parentFrameId is null, it should be the 3D viewport frame
+                  onFrameCreated(newFrame, parentFrameId || frame.id)
+                }
+              }}
+            />
+          </div>
+        )
+      })}
     </div>
   )
 }

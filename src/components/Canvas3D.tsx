@@ -40,6 +40,8 @@ interface Canvas3DProps {
   isDrawing?: boolean
   onDrawingModeChange?: (isDrawing: boolean) => void
   onFrameCreated?: (frame: CoordinateFrame, parentFrameId: string | null) => void
+  defaultParentFrameId?: string | null  // Default parent frame when drawing (e.g., 3D viewport frame)
+  allFrames?: CoordinateFrame[]  // All frames including the default parent (for finding defaultParentFrameId)
 }
 
 function Canvas3D({
@@ -53,6 +55,8 @@ function Canvas3D({
   onFrameCreated,
   selectedFrameId = null,
   onFrameSelected,
+  defaultParentFrameId = null,
+  allFrames = frames,
 }: Canvas3DProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -94,6 +98,8 @@ function Canvas3D({
     width,
     height,
     onFrameCreated,
+    defaultParentFrameId,
+    allFrames,
   })
   
   // Drawing visual feedback in 3D
@@ -768,6 +774,8 @@ function Canvas3D({
         )
         // If movement is small (< 5 pixels), treat as click and select frame
         if (movement < 5) {
+          // mouseDownFrameIdRef.current will be null if clicking on background
+          // The parent component (Canvas) will handle converting null to the 3D viewport frame ID
           onFrameSelected(mouseDownFrameIdRef.current)
         }
       }

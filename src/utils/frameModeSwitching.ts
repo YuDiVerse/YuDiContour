@@ -81,13 +81,19 @@ export function switchFrameMode(
   }
 
   // Reset viewport to defaults
+  // When switching to 3D, always ensure camera3D is set (create new if not present)
+  // When switching to 2D, remove camera3D
   const resetViewport: ViewportState = {
     ...DEFAULT_FRAME_VIEWPORT,
-    // Preserve mode in viewport if switching to 3D
     mode: newMode,
-    // Add camera3D if switching to 3D
-    camera3D: newMode === '3d' ? frame.viewport.camera3D || getDefaultCamera3D() : undefined,
+    // Always set camera3D when switching to 3D, even if frame already had one
+    // This ensures the viewport is properly initialized for 3D rendering
+    camera3D: newMode === '3d' ? getDefaultCamera3D() : undefined,
   }
+
+  // When switching to 3D viewport mode, clear child frames
+  // (2D child frames can't exist in a 3D viewport)
+  const childFrameIds = newFrameType === '3d-viewport' ? [] : frame.childFrameIds
 
   // Return updated frame
   return {
@@ -101,6 +107,7 @@ export function switchFrameMode(
     baseK,
     origin3D,
     viewport: resetViewport,
+    childFrameIds,
     ...clearedContent,
   }
 }
@@ -169,11 +176,12 @@ function determineFrameTypeForMode(
  * @returns Default camera state
  */
 function getDefaultCamera3D() {
+  // Use same defaults as renderer3D.ts for consistency
   return {
     position: [5, 5, 5] as [number, number, number],
     target: [0, 0, 0] as [number, number, number],
     up: [0, 1, 0] as [number, number, number],
-    fov: 50,
+    fov: 75, // Match renderer3D.ts default
     near: 0.1,
     far: 1000,
   }

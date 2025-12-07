@@ -216,8 +216,15 @@ export function projectToPlane(
   canvasHeight: number
 ): Point3D {
   if (parentFrame && viewport.camera3D) {
-    // Project to parent frame's plane
-    return projectToFramePlane([screenX, screenY], parentFrame, viewport.camera3D, canvasWidth, canvasHeight)
+    // Only project to parent frame's plane if it's a 3D frame (not a 3D viewport frame)
+    // 3D viewport frames are containers, so we project to ground plane instead
+    if (parentFrame.frameType === '3d' && parentFrame.mode === '3d') {
+      // Project to parent 3D frame's plane
+      return projectToFramePlane([screenX, screenY], parentFrame, viewport.camera3D, canvasWidth, canvasHeight)
+    } else {
+      // For 3D viewport frames, project to ground plane
+      return projectToGroundPlane([screenX, screenY], viewport.camera3D, canvasWidth, canvasHeight)
+    }
   } else if (viewport.camera3D) {
     // Project to ground plane
     return projectToGroundPlane([screenX, screenY], viewport.camera3D, canvasWidth, canvasHeight)

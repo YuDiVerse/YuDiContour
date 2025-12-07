@@ -17,6 +17,8 @@ interface UseCanvasDrawingProps {
   width?: number
   height?: number
   onFrameCreated?: (frame: CoordinateFrame, parentFrameId: string | null) => void
+  defaultParentFrameId?: string | null  // Default parent frame when drawing (e.g., 3D viewport frame)
+  allFrames?: CoordinateFrame[]  // All frames including the default parent (for finding defaultParentFrameId)
 }
 
 // 3D two-step drawing state (for 3D frames)
@@ -39,6 +41,8 @@ export function useCanvasDrawing({
   viewport,
   frames,
   onFrameCreated,
+  defaultParentFrameId = null,
+  allFrames = frames,
 }: UseCanvasDrawingProps) {
   // 2D rectangle drawing state (for 2D frames)
   const [drawingRect, setDrawingRect] = useState<{
@@ -155,12 +159,19 @@ export function useCanvasDrawing({
         const selectedId = selectFrame3D(screenX, screenY, frames, viewport.camera3D, canvasWidth, canvasHeight)
         if (selectedId) {
           parentFrame = frames.find(f => f.id === selectedId) || null
+        } else {
+          // No child frame selected - use default parent (e.g., 3D viewport frame)
+          // The default parent might not be in the frames array (it's the 3D viewport frame itself)
+          // So we need to find it in allFrames
+          if (defaultParentFrameId) {
+            parentFrame = allFrames.find(f => f.id === defaultParentFrameId) || null
+          }
         }
       }
     }
 
     return parentFrame
-  }, [frames, viewport, is3DMode])
+  }, [frames, viewport, is3DMode, defaultParentFrameId, allFrames])
 
   const handleMouseDown = useCallback((
     screenX: number,
@@ -174,6 +185,12 @@ export function useCanvasDrawing({
 
     if (is3DMode) {
       // 3D mode: use two-step approach
+      // Clear any 2D drawing state when starting 3D drawing
+      setDrawingRect({ start: null, end: null, parentFrame: null })
+      drawingRectStartRef.current = null
+      drawingRectEndRef.current = null
+      drawingRectParentFrameRef.current = null
+      
       if (drawingState.state === 'idle') {
         const origin = projectToPlane(screenX, screenY, parentFrame, viewport, canvasWidth, canvasHeight)
         setDrawingState({
@@ -329,10 +346,10 @@ export function useCanvasDrawing({
       } else if (drawingState.state === 'definingBaseVector') {
         // Complete frame creation
         if (drawingState.origin && drawingState.currentPoint && onFrameCreated) {
-          createFrameFromDrawing(drawingState, viewport, frames, onFrameCreated)
+          createFrameFromDrawing(drawingState, viewport, allFrames, onFrameCreated, defaultParentFrameId)
         }
         
-        // Reset drawing state
+        // Reset drawing state (both 3D and 2D)
         setDrawingState({
           state: 'idle',
           origin: null,
@@ -341,9 +358,24 @@ export function useCanvasDrawing({
           currentPointScreen: null,
           parentFrame: null,
         })
+        // Also clear 2D drawing state to prevent 2D frame from appearing
+        setDrawingRect({ start: null, end: null, parentFrame: null })
+        drawingRectStartRef.current = null
+        drawingRectEndRef.current = null
+        drawingRectParentFrameRef.current = null
       }
     } else {
       // 2D mode: handle rectangle drawing (from master branch)
+      // IMPORTANT: Only create 2D frames if we're actually in 2D mode (not 3D mode)
+      // This prevents 2D frames from being created when drawing in 3D viewport frames
+      if (is3DMode) {
+        // In 3D mode, don't create 2D frames - clear state and return
+        setDrawingRect({ start: null, end: null, parentFrame: null })
+        drawingRectStartRef.current = null
+        drawingRectEndRef.current = null
+        drawingRectParentFrameRef.current = null
+        return
+      }
       if (!drawingRectStartRef.current || !onFrameCreated) return
 
       let startPoint: Point2D = drawingRectStartRef.current
@@ -560,9 +592,22 @@ function createFrameFromDrawing(
   drawingState: DrawingStateData,
   viewport: ViewportState,
   allFrames: CoordinateFrame[],
-  onFrameCreated: (frame: CoordinateFrame, parentFrameId: string | null) => void
+  onFrameCreated: (frame: CoordinateFrame, parentFrameId: string | null) => void,
+  defaultParentFrameId: string | null = null
 ) {
   if (!drawingState.origin || !drawingState.currentPoint) return
+  
+  // Debug: Log what we're working with
+  console.log('[createFrameFromDrawing] Debug:', {
+    parentFrameFromState: drawingState.parentFrame ? { id: drawingState.parentFrame.id, frameType: drawingState.parentFrame.frameType, mode: drawingState.parentFrame.mode } : null,
+    defaultParentFrameId,
+    allFramesCount: allFrames.length,
+    allFramesInfo: allFrames.map(f => ({ id: f.id, frameType: f.frameType, mode: f.mode })),
+    viewportHasCamera3D: !!viewport.camera3D
+  })
+  
+  // Use defaultParentFrameId if parentFrame is not set in drawing state
+  const effectiveParentFrameId = drawingState.parentFrame?.id || defaultParentFrameId
 
   // The second step sets the y coordinate by moving along baseJ
   // So currentPoint - origin gives us the y offset along baseJ
@@ -635,14 +680,34 @@ function createFrameFromDrawing(
 
   // Generate frame ID
   const frameId = `frame-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
-  const parentFrameId = drawingState.parentFrame?.id || null
-
+  // Use parent frame from drawing state, or fall back to default parent (e.g., 3D viewport frame)
+  const parentFrameId = effectiveParentFrameId
+  
+  // Find parent frame to check its type
+  const parentFrame = parentFrameId ? allFrames.find(f => f.id === parentFrameId) : null
+  // Get parent type - check frameType first, then infer from mode
+  let parentType: '2d' | '3d' | '3d-viewport' | null = null
+  if (parentFrame) {
+    if (parentFrame.frameType) {
+      parentType = parentFrame.frameType
+    } else if (parentFrame.mode === '3d') {
+      parentType = '3d'
+    } else {
+      parentType = '2d'
+    }
+  }
+  
   // Determine frame mode and type
-  const modeParam = new URLSearchParams(window.location.search).get('mode')
-  const is3DMode = modeParam === '3d' || viewport.camera3D !== undefined
+  // If parent is 3D viewport or 3D frame, this MUST be a 3D frame
+  // Also, if we're using 3D drawing (viewport has camera3D), it's 3D
+  const is3DMode = viewport.camera3D !== undefined || parentType === '3d-viewport' || parentType === '3d'
   
   // Determine frame type based on context
-  const frameType = determineFrameTypeForCreation(is3DMode, parentFrameId, allFrames)
+  // Force 3D type if parent is 3D viewport or 3D frame
+  let frameType = determineFrameTypeForCreation(is3DMode, parentFrameId, allFrames)
+  if (parentType === '3d-viewport' || parentType === '3d') {
+    frameType = '3d'
+  }
 
   const newFrame: CoordinateFrame = {
     id: frameId,
@@ -655,7 +720,7 @@ function createFrameFromDrawing(
     baseI3D: is3DMode ? baseI : undefined,
     baseJ3D: is3DMode ? baseJ : undefined,
     baseK: is3DMode ? baseK : undefined,
-    mode: is3DMode ? '3d' : '2d',
+    mode: (is3DMode || frameType === '3d' || parentType === '3d-viewport' || parentType === '3d') ? '3d' : '2d',
     bounds,
     viewport: {
       x: 0,
@@ -678,6 +743,18 @@ function createFrameFromDrawing(
   
   // Generate initial code for the frame
   newFrame.code = generateCode(newFrame)
+
+  // Debug: Log the created frame
+  console.log('[createFrameFromDrawing] Created frame:', {
+    id: newFrame.id,
+    frameType: newFrame.frameType,
+    mode: newFrame.mode,
+    parentFrameId,
+    hasOrigin3D: !!newFrame.origin3D,
+    hasBaseI3D: !!newFrame.baseI3D,
+    hasBaseJ3D: !!newFrame.baseJ3D,
+    hasBaseK: !!newFrame.baseK
+  })
 
   onFrameCreated(newFrame, parentFrameId)
 }

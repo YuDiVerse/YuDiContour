@@ -233,9 +233,31 @@ export function useWorkspace(options: { persist?: boolean } = {}) {
 
       try {
         const updatedFrame = switchFrameMode(frame, newMode, prev.frames)
+        
+        // If switching to 3D viewport mode, remove all child frames
+        // (2D child frames can't exist in a 3D viewport)
+        let framesToKeep = prev.frames.map((f) => (f.id === frameId ? updatedFrame : f))
+        
+        if (updatedFrame.frameType === '3d-viewport') {
+          // Remove all child frames recursively
+          const removeChildFrames = (parentId: string, frames: CoordinateFrame[]): CoordinateFrame[] => {
+            const parent = frames.find(f => f.id === parentId)
+            if (!parent) return frames
+            
+            let remaining = frames
+            for (const childId of parent.childFrameIds) {
+              // Remove child and its descendants
+              remaining = removeChildFrames(childId, remaining.filter(f => f.id !== childId))
+            }
+            return remaining
+          }
+          
+          framesToKeep = removeChildFrames(frameId, framesToKeep)
+        }
+        
         return {
           ...prev,
-          frames: prev.frames.map((f) => (f.id === frameId ? updatedFrame : f)),
+          frames: framesToKeep,
         }
       } catch (error) {
         console.error('[useWorkspace] Failed to switch frame mode:', error)
