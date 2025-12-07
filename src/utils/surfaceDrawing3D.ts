@@ -82,10 +82,12 @@ function generateSurfaceVertices(surface: SurfacePlot): Point3D[][] {
       const x = surface.xMin + j * xStep
       const z = evaluateSurfaceExpression(surface.formula, x, y)
       
-      if (z !== null) {
+      if (z !== null && isFinite(z)) {
+        // Keep all valid values - we'll detect discontinuities when creating quads
+        // Don't filter out large values here, just mark them for discontinuity checking later
         row.push([x, y, z])
       } else {
-        // Invalid point - use NaN to mark it
+        // Invalid point (NaN, Infinity, or null) - use NaN to mark it as discontinuity
         row.push([x, y, NaN])
       }
     }
@@ -122,11 +124,91 @@ function createSurfaceMesh(vertices: Point3D[][], color: string): THREE.Mesh {
       const v2 = vertices[i + 1][j]
       const v3 = vertices[i + 1][j + 1]
       
-      // Skip quads with invalid vertices
-      if (
-        isNaN(v0[2]) || isNaN(v1[2]) || isNaN(v2[2]) || isNaN(v3[2])
-      ) {
+      // Skip quads with invalid vertices (NaN or Infinity)
+      const hasInvalidVertex = 
+        !isFinite(v0[2]) || !isFinite(v1[2]) || !isFinite(v2[2]) || !isFinite(v3[2])
+      
+      if (hasInvalidVertex) {
         continue
+      }
+      
+      // AGGRESSIVE discontinuity detection for functions like tan(x), 1/x, etc.
+      // Check each edge individually - this is the most reliable method
+      const edges: [Point3D, Point3D][] = [
+        [v0, v1], [v1, v3], [v3, v2], [v2, v0]
+      ]
+      
+      let hasDiscontinuity = false
+      
+      for (const [vA, vB] of edges) {
+        const zA = vA[2]
+        const zB = vB[2]
+        const absZA = Math.abs(zA)
+        const absZB = Math.abs(zB)
+        const diff = Math.abs(zA - zB)
+        const avgAbsZ = (absZA + absZB) / 2
+        const maxAbs = Math.max(absZA, absZB)
+        const minAbs = Math.min(absZA, absZB)
+        
+        // Balanced discontinuity detection - break connections but keep high values visible
+        // Check 1: Sign change with significant difference (catches tan(x) asymptotes)
+        // tan(x) jumps from -inf to +inf, so sign change with diff > 5 is suspicious
+        if (Math.sign(zA) !== Math.sign(zB) && diff > 5) {
+          hasDiscontinuity = true
+          break
+        }
+        
+        // Check 2: Large absolute difference (catches jumps)
+        // For tan(x), values can jump significantly, but we want to show the high values
+        // So we only break if the jump is very large
+        if (diff > 50) {
+          hasDiscontinuity = true
+          break
+        }
+        
+        // Check 3: Relative jump - if difference is much larger than average magnitude
+        // This catches cases where one value is normal and the other is huge
+        // Balanced: 5x - enough to catch discontinuities but not cut off high values
+        if (avgAbsZ > 0.1 && diff > 5 * avgAbsZ && diff > 10) {
+          hasDiscontinuity = true
+          break
+        }
+        
+        // Check 4: One value is very large and the other is small (asymptote nearby)
+        // This catches the case where we're crossing an asymptote
+        // But we want to show the large value, so only break if the difference is huge
+        if (maxAbs > 100 && minAbs < 5 && diff > 50) {
+          hasDiscontinuity = true
+          break
+        }
+        
+        // Note: We DON'T filter out large values themselves - we want to show them
+        // We only break connections across discontinuities
+      }
+      
+      if (hasDiscontinuity) {
+        continue
+      }
+      
+      // Fallback: Check for sign changes across the quad with large range
+      const signs = [
+        Math.sign(v0[2]),
+        Math.sign(v1[2]),
+        Math.sign(v2[2]),
+        Math.sign(v3[2])
+      ]
+      const hasSignChange = signs.some(s => s !== signs[0])
+      
+      if (hasSignChange) {
+        const maxZ = Math.max(v0[2], v1[2], v2[2], v3[2])
+        const minZ = Math.min(v0[2], v1[2], v2[2], v3[2])
+        const zRange = maxZ - minZ
+        
+        // Balanced: if sign change and range is very large, it's likely a discontinuity
+        // But we want to show the high values, so only break if range is huge
+        if (zRange > 100) {
+          continue
+        }
       }
       
       // Add vertices and create two triangles per quad

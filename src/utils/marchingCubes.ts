@@ -167,7 +167,9 @@ export function extractImplicitSurface(
       for (let k = 0; k <= resolution; k++) {
         const x = xMin + k * dx
         const value = evaluateImplicit3DExpression(formula, x, y, z)
-        grid[i][j][k] = value !== null ? value : Number.NaN
+        // Store value, or NaN if invalid (handles discontinuities)
+        // Also check for Infinity values which indicate discontinuities
+        grid[i][j][k] = (value !== null && isFinite(value)) ? value : Number.NaN
       }
     }
   }
