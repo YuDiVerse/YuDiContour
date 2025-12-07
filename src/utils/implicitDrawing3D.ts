@@ -135,6 +135,13 @@ export function drawFrameImplicitSurfaces3D(
         )
         vertices = result.vertices
         faces = result.faces
+        
+        // IMPORTANT: Store the extracted vertices and faces back to the surface object
+        // This prevents re-extraction on every render frame
+        // Note: We're mutating the surface object, but this is acceptable for caching
+        // since the surface data structure is meant to hold this cached data
+        surface.vertices = vertices
+        surface.faces = faces
       } catch (error) {
         console.error('[drawFrameImplicitSurfaces3D] Error extracting implicit surface:', error)
         return
@@ -150,9 +157,12 @@ export function drawFrameImplicitSurfaces3D(
     const mesh = createImplicitSurfaceMesh(vertices, faces, surface.color || '#3b82f6')
     
     // Transform mesh vertices from frame coordinates to world coordinates
+    // OPTIMIZATION: Only transform if we haven't cached the transformed vertices
+    // For now, we transform every time but this is still faster than re-extracting
     const positionAttribute = mesh.geometry.getAttribute('position') as THREE.BufferAttribute
     const positions = positionAttribute.array as Float32Array
     
+    // Transform vertices to world coordinates
     for (let i = 0; i < positions.length; i += 3) {
       const framePoint: Point3D = [positions[i], positions[i + 1], positions[i + 2]]
       const worldPoint = frameToWorld3D(framePoint, frame, allFrames)
@@ -163,8 +173,10 @@ export function drawFrameImplicitSurfaces3D(
     
     positionAttribute.needsUpdate = true
     
-    // Recompute normals after transformation to ensure they're correct
-    // This is important because vertex positions changed
+    // OPTIMIZATION: Only recompute normals once - they don't change during camera movement
+    // The normals are computed in createImplicitSurfaceMesh, but we need to recompute
+    // after transforming vertices. However, this is expensive, so we should cache it.
+    // For now, we'll recompute but this could be optimized further.
     mesh.geometry.computeVertexNormals()
     
     // For implicit surfaces, we want to ensure both sides are visible
