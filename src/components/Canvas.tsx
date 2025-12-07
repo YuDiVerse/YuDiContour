@@ -59,9 +59,8 @@ function Canvas({
     onFrameViewportChange,
   })
 
-  // For 2D mode, we still use the old drawingRect API
-  // The hook now returns drawingState, but for 2D we can create a compatible drawingRect
-  const { drawingState, handleMouseDown: handleDrawingMouseDown, handleMouseMove: handleDrawingMouseMove, handleMouseUp: handleDrawingMouseUp } = useCanvasDrawing({
+  // The hook returns drawingRect for 2D rectangle drawing (from master branch)
+  const { drawingRect, handleMouseDown: handleDrawingMouseDown, handleMouseMove: handleDrawingMouseMove, handleMouseUp: handleDrawingMouseUp } = useCanvasDrawing({
     isDrawing,
     viewport,
     frames,
@@ -69,15 +68,6 @@ function Canvas({
     height,
     onFrameCreated,
   })
-  
-  // Convert drawingState to drawingRect for backward compatibility with 2D canvas
-  // In 2D mode, drawingState should remain idle (3D drawing is handled in Canvas3D)
-  // So we create an empty drawingRect
-  const drawingRect = drawingState.state !== 'idle' ? null : {
-    start: null as Point2D | null,
-    end: null as Point2D | null,
-    parentFrame: null as CoordinateFrame | null,
-  }
 
   // Add global mouseup listener when drawing to handle mouseup outside canvas
   useEffect(() => {

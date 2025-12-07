@@ -1,12 +1,12 @@
-import { useState, useCallback, useEffect } from 'react'
+import { useState, useRef, useCallback, useEffect } from 'react'
 import type { ViewportState, CoordinateFrame, Point2D, Point3D, FrameBounds } from '../types'
+import { screenToWorld, snapPointToGrid, worldToScreen } from '../utils/coordinates'
+import { screenToFrame, parentToFrame, nestedFrameToScreen, frameCoordsToParentWorld } from '../utils/frameTransforms'
 import { projectToPlane, projectToBaseJLine } from '../utils/drawingProjection'
 import { subtract3D, normalize3D, dot3D, magnitude3D } from '../utils/vector3D'
 import { getBaseVectors3D } from '../utils/modeCompatibility'
 import { generateCode } from '../utils/codeGenerator'
 import { point3DTo2D } from '../utils/modeCompatibility'
-import { frameToScreen } from '../utils/frameTransforms'
-import { isPointInPolygon } from '../utils/coordinates'
 import { selectFrame3D } from '../utils/frameSelection3D'
 import { determineFrameTypeForCreation } from '../utils/frameTypeUtils'
 
@@ -19,6 +19,7 @@ interface UseCanvasDrawingProps {
   onFrameCreated?: (frame: CoordinateFrame, parentFrameId: string | null) => void
 }
 
+// 3D two-step drawing state (for 3D frames)
 type DrawingState = 
   | 'idle'
   | 'selectingOrigin'
@@ -39,6 +40,18 @@ export function useCanvasDrawing({
   frames,
   onFrameCreated,
 }: UseCanvasDrawingProps) {
+  // 2D rectangle drawing state (for 2D frames)
+  const [drawingRect, setDrawingRect] = useState<{
+    start: Point2D | null
+    end: Point2D | null
+    parentFrame: CoordinateFrame | null
+  }>({ start: null, end: null, parentFrame: null })
+
+  const drawingRectEndRef = useRef<Point2D | null>(null)
+  const drawingRectStartRef = useRef<Point2D | null>(null)
+  const drawingRectParentFrameRef = useRef<CoordinateFrame | null>(null)
+
+  // 3D two-step drawing state (for 3D frames)
   const [drawingState, setDrawingState] = useState<DrawingStateData>({
     state: 'idle',
     origin: null,
@@ -48,9 +61,17 @@ export function useCanvasDrawing({
     parentFrame: null,
   })
 
+  // Determine if we should use 2D rectangle drawing or 3D two-step
+  const is3DMode = viewport.camera3D !== undefined
+
   // Reset drawing state when drawing mode is activated
   useEffect(() => {
     if (isDrawing) {
+      // Reset all drawing state when drawing mode is turned on
+      setDrawingRect({ start: null, end: null, parentFrame: null })
+      drawingRectStartRef.current = null
+      drawingRectEndRef.current = null
+      drawingRectParentFrameRef.current = null
       setDrawingState({
         state: 'idle',
         origin: null,
@@ -61,6 +82,10 @@ export function useCanvasDrawing({
       })
     } else {
       // Reset when drawing mode is turned off
+      setDrawingRect({ start: null, end: null, parentFrame: null })
+      drawingRectStartRef.current = null
+      drawingRectEndRef.current = null
+      drawingRectParentFrameRef.current = null
       setDrawingState({
         state: 'idle',
         origin: null,
@@ -81,52 +106,61 @@ export function useCanvasDrawing({
     let parentFrame: CoordinateFrame | null = null
     let smallestArea = Infinity
 
-    if (!viewport.camera3D) {
-      // 2D mode: use existing frame finding logic
+    if (!is3DMode) {
+      // 2D mode: use original frame finding logic from master
       for (const frame of frames) {
-        if (frame.mode === '2d') {
-          // Get frame bounds corners
-          const minX = 'minX' in frame.bounds ? frame.bounds.minX : frame.bounds.x
-          const maxX = 'maxX' in frame.bounds ? frame.bounds.maxX : frame.bounds.x + (frame.bounds as any).width
-          const minY = 'minY' in frame.bounds ? frame.bounds.minY : frame.bounds.y
-          const maxY = 'maxY' in frame.bounds ? frame.bounds.maxY : frame.bounds.y + (frame.bounds as any).height
-          
-          const corners: Point2D[] = [
-            [minX, maxY],
-            [maxX, maxY],
-            [maxX, minY],
-            [minX, minY],
-          ]
-          
-          const cornersScreen = corners.map(corner => 
-            frameToScreen(corner, frame, viewport, canvasWidth, canvasHeight)
-          )
+        let frameTopLeft: Point2D
+        let frameBottomRight: Point2D
 
-          const screenPoint: Point2D = [screenX, screenY]
-          if (isPointInPolygon(screenPoint, cornersScreen)) {
-            const frameMinX = Math.min(...cornersScreen.map(c => c[0]))
-            const frameMaxX = Math.max(...cornersScreen.map(c => c[0]))
-            const frameMinY = Math.min(...cornersScreen.map(c => c[1]))
-            const frameMaxY = Math.max(...cornersScreen.map(c => c[1]))
-            const frameArea = (frameMaxX - frameMinX) * (frameMaxY - frameMinY)
-            
-            if (frameArea < smallestArea) {
-              smallestArea = frameArea
-              parentFrame = frame
-            }
+        if (frame.parentFrameId) {
+          const parentFrameForCheck = frames.find(f => f.id === frame.parentFrameId)
+          if (parentFrameForCheck) {
+            const bounds = frame.bounds
+            const topLeftWorld: Point2D = [bounds.x, bounds.y + bounds.height]
+            const bottomRightWorld: Point2D = [bounds.x + bounds.width, bounds.y]
+            const topLeftFrame = parentToFrame(topLeftWorld, parentFrameForCheck)
+            const bottomRightFrame = parentToFrame(bottomRightWorld, parentFrameForCheck)
+            frameTopLeft = nestedFrameToScreen(topLeftFrame, parentFrameForCheck, frames, viewport, canvasWidth, canvasHeight)
+            frameBottomRight = nestedFrameToScreen(bottomRightFrame, parentFrameForCheck, frames, viewport, canvasWidth, canvasHeight)
+          } else {
+            continue
+          }
+        } else {
+          frameTopLeft = worldToScreen(frame.bounds.x, frame.bounds.y + frame.bounds.height, viewport, canvasWidth, canvasHeight)
+          frameBottomRight = worldToScreen(frame.bounds.x + frame.bounds.width, frame.bounds.y, viewport, canvasWidth, canvasHeight)
+        }
+
+        const screenPoint: Point2D = [screenX, screenY]
+        const minX = Math.min(frameTopLeft[0], frameBottomRight[0])
+        const maxX = Math.max(frameTopLeft[0], frameBottomRight[0])
+        const minY = Math.min(frameTopLeft[1], frameBottomRight[1])
+        const maxY = Math.max(frameTopLeft[1], frameBottomRight[1])
+
+        if (
+          screenPoint[0] >= minX &&
+          screenPoint[0] <= maxX &&
+          screenPoint[1] >= minY &&
+          screenPoint[1] <= maxY
+        ) {
+          const frameArea = (maxX - minX) * (maxY - minY)
+          if (frameArea < smallestArea) {
+            smallestArea = frameArea
+            parentFrame = frame
           }
         }
       }
     } else {
       // 3D mode: use ray casting
-      const selectedId = selectFrame3D(screenX, screenY, frames, viewport.camera3D, canvasWidth, canvasHeight)
-      if (selectedId) {
-        parentFrame = frames.find(f => f.id === selectedId) || null
+      if (viewport.camera3D) {
+        const selectedId = selectFrame3D(screenX, screenY, frames, viewport.camera3D, canvasWidth, canvasHeight)
+        if (selectedId) {
+          parentFrame = frames.find(f => f.id === selectedId) || null
+        }
       }
     }
 
     return parentFrame
-  }, [frames, viewport])
+  }, [frames, viewport, is3DMode])
 
   const handleMouseDown = useCallback((
     screenX: number,
@@ -136,24 +170,45 @@ export function useCanvasDrawing({
   ) => {
     if (!isDrawing) return
 
-    if (drawingState.state === 'idle') {
-      // Step 1: Start origin selection
-      const parentFrame = findParentFrame(screenX, screenY, canvasWidth, canvasHeight)
-      const origin = projectToPlane(screenX, screenY, parentFrame, viewport, canvasWidth, canvasHeight)
-      
-      setDrawingState({
-        state: 'selectingOrigin',
-        origin,
-        originScreen: [screenX, screenY],
-        currentPoint: null,
-        currentPointScreen: null,
-        parentFrame,
-      })
-    } else if (drawingState.state === 'selectingOrigin') {
-      // Transition to base vector definition (on mouse up, not down)
-      // This will be handled in handleMouseUp
+    const parentFrame = findParentFrame(screenX, screenY, canvasWidth, canvasHeight)
+
+    if (is3DMode) {
+      // 3D mode: use two-step approach
+      if (drawingState.state === 'idle') {
+        const origin = projectToPlane(screenX, screenY, parentFrame, viewport, canvasWidth, canvasHeight)
+        setDrawingState({
+          state: 'selectingOrigin',
+          origin,
+          originScreen: [screenX, screenY],
+          currentPoint: null,
+          currentPointScreen: null,
+          parentFrame,
+        })
+      }
+    } else {
+      // 2D mode: use rectangle drawing (from master branch)
+      let snappedPoint: Point2D
+
+      if (parentFrame) {
+        // Convert screen to frame coordinates (screenToFrame already returns raw frame coordinates, viewport is undone)
+        const rawFramePoint = screenToFrame([screenX, screenY], parentFrame, viewport, canvasWidth, canvasHeight)
+        // Snap to grid in frame coordinates (integer intervals)
+        const snappedRawFramePoint = snapPointToGrid(rawFramePoint, 1.0)
+        // Convert back to parent world coordinates WITHOUT viewport
+        // Bounds should represent the rectangle in parent frame coordinates, not accounting for viewport
+        // Use frameCoordsToParentWorld which does NOT apply viewport
+        snappedPoint = frameCoordsToParentWorld(snappedRawFramePoint, parentFrame)
+      } else {
+        const worldPoint = screenToWorld(screenX, screenY, viewport, canvasWidth, canvasHeight)
+        snappedPoint = snapPointToGrid(worldPoint, viewport.gridStep)
+      }
+
+      drawingRectStartRef.current = snappedPoint
+      drawingRectEndRef.current = snappedPoint
+      drawingRectParentFrameRef.current = parentFrame
+      setDrawingRect({ start: snappedPoint, end: snappedPoint, parentFrame })
     }
-  }, [isDrawing, drawingState.state, viewport, findParentFrame])
+  }, [isDrawing, is3DMode, drawingState.state, viewport, findParentFrame])
 
   const handleMouseMove = useCallback((
     screenX: number,
@@ -163,55 +218,87 @@ export function useCanvasDrawing({
   ) => {
     if (!isDrawing) return
 
-    if (drawingState.state === 'selectingOrigin') {
-      // Update origin as user drags (allows repositioning before mouse up)
-      const newOrigin = projectToPlane(
-        screenX,
-        screenY,
-        drawingState.parentFrame,
-        viewport,
-        canvasWidth,
-        canvasHeight
-      )
-      setDrawingState(prev => ({
-        ...prev,
-        origin: newOrigin,  // Update origin during drag
-        originScreen: [screenX, screenY],
-        currentPoint: newOrigin,  // Also update currentPoint for visual feedback
-        currentPointScreen: [screenX, screenY],
-      }))
-    } else if (drawingState.state === 'definingBaseVector') {
-      // Update base vector preview - constrain to baseJ direction (y coordinate)
-      // This allows selecting the y coordinate by moving along baseJ
-      if (!drawingState.origin) return
-      
-      // Get baseJ from parent frame or root
-      let baseJ: Point3D
-      if (drawingState.parentFrame) {
-        const { j: parentBaseJ } = getBaseVectors3D(drawingState.parentFrame)
-        baseJ = parentBaseJ
-      } else {
-        // Root space: baseJ is [0, 1, 0] (Y-axis)
-        baseJ = [0, 1, 0]
+    if (is3DMode) {
+      // 3D mode: handle two-step drawing
+      if (drawingState.state === 'selectingOrigin') {
+        // Update origin as user drags (allows repositioning before mouse up)
+        const newOrigin = projectToPlane(
+          screenX,
+          screenY,
+          drawingState.parentFrame,
+          viewport,
+          canvasWidth,
+          canvasHeight
+        )
+        setDrawingState(prev => ({
+          ...prev,
+          origin: newOrigin,  // Update origin during drag
+          originScreen: [screenX, screenY],
+          currentPoint: newOrigin,  // Also update currentPoint for visual feedback
+          currentPointScreen: [screenX, screenY],
+        }))
+      } else if (drawingState.state === 'definingBaseVector') {
+        // Update base vector preview - constrain to baseJ direction (y coordinate)
+        if (!drawingState.origin) return
+        
+        // Get baseJ from parent frame or root
+        let baseJ: Point3D
+        if (drawingState.parentFrame) {
+          const { j: parentBaseJ } = getBaseVectors3D(drawingState.parentFrame)
+          baseJ = parentBaseJ
+        } else {
+          // Root space: baseJ is [0, 1, 0] (Y-axis)
+          baseJ = [0, 1, 0]
+        }
+        
+        // Project screen point to baseJ line (constrains movement to y direction)
+        const currentPoint = projectToBaseJLine(
+          [screenX, screenY],
+          drawingState.origin,
+          baseJ,
+          drawingState.parentFrame,
+          viewport.camera3D!,
+          canvasWidth,
+          canvasHeight
+        )
+        setDrawingState(prev => ({
+          ...prev,
+          currentPoint,
+          currentPointScreen: [screenX, screenY],
+        }))
       }
-      
-      // Project screen point to baseJ line (constrains movement to y direction)
-      const currentPoint = projectToBaseJLine(
-        [screenX, screenY],
-        drawingState.origin,
-        baseJ,
-        drawingState.parentFrame,
-        viewport.camera3D!,
-        canvasWidth,
-        canvasHeight
-      )
-      setDrawingState(prev => ({
-        ...prev,
-        currentPoint,
-        currentPointScreen: [screenX, screenY],
-      }))
+    } else {
+      // 2D mode: handle rectangle drawing
+      if (!drawingRect.start) return
+
+      // Look up parent frame from current frames array to ensure we have latest base vectors
+      const parentFrameRef = drawingRect.parentFrame
+      const parentFrame = parentFrameRef 
+        ? frames.find(f => f.id === parentFrameRef.id) || parentFrameRef
+        : null
+
+      let snappedPoint: Point2D
+
+      if (parentFrame) {
+        // Convert screen to frame coordinates (screenToFrame already returns raw frame coordinates, viewport is undone)
+        const rawFramePoint = screenToFrame([screenX, screenY], parentFrame, viewport, canvasWidth, canvasHeight)
+        // Snap to grid in frame coordinates (integer intervals)
+        const snappedRawFramePoint = snapPointToGrid(rawFramePoint, 1.0)
+        // Convert back to parent world coordinates WITHOUT viewport
+        // Bounds should represent the rectangle in parent frame coordinates, not accounting for viewport
+        // Use frameCoordsToParentWorld which does NOT apply viewport
+        snappedPoint = frameCoordsToParentWorld(snappedRawFramePoint, parentFrame)
+      } else {
+        const worldPoint = screenToWorld(screenX, screenY, viewport, canvasWidth, canvasHeight)
+        snappedPoint = snapPointToGrid(worldPoint, viewport.gridStep)
+      }
+
+      setDrawingRect((prev) => {
+        drawingRectEndRef.current = snappedPoint
+        return { ...prev, end: snappedPoint }
+      })
     }
-  }, [isDrawing, drawingState, viewport])
+  }, [isDrawing, is3DMode, drawingState, drawingRect, viewport, frames])
 
   const handleMouseUp = useCallback((
     screenX: number,
@@ -221,41 +308,230 @@ export function useCanvasDrawing({
   ) => {
     if (!isDrawing) return
 
-    if (drawingState.state === 'selectingOrigin') {
-      // Lock origin, move to base vector definition
-      const currentPoint = projectToPlane(
-        screenX,
-        screenY,
-        drawingState.parentFrame,
-        viewport,
-        canvasWidth,
-        canvasHeight
-      )
-      setDrawingState(prev => ({
-        ...prev,
-        state: 'definingBaseVector',
-        currentPoint,
-        currentPointScreen: [screenX, screenY],
-      }))
-    } else if (drawingState.state === 'definingBaseVector') {
-      // Complete frame creation
-      if (drawingState.origin && drawingState.currentPoint && onFrameCreated) {
-        createFrameFromDrawing(drawingState, viewport, frames, onFrameCreated)
+    if (is3DMode) {
+      // 3D mode: handle two-step drawing
+      if (drawingState.state === 'selectingOrigin') {
+        // Lock origin, move to base vector definition
+        const currentPoint = projectToPlane(
+          screenX,
+          screenY,
+          drawingState.parentFrame,
+          viewport,
+          canvasWidth,
+          canvasHeight
+        )
+        setDrawingState(prev => ({
+          ...prev,
+          state: 'definingBaseVector',
+          currentPoint,
+          currentPointScreen: [screenX, screenY],
+        }))
+      } else if (drawingState.state === 'definingBaseVector') {
+        // Complete frame creation
+        if (drawingState.origin && drawingState.currentPoint && onFrameCreated) {
+          createFrameFromDrawing(drawingState, viewport, frames, onFrameCreated)
+        }
+        
+        // Reset drawing state
+        setDrawingState({
+          state: 'idle',
+          origin: null,
+          originScreen: null,
+          currentPoint: null,
+          currentPointScreen: null,
+          parentFrame: null,
+        })
       }
-      
-      // Reset drawing state
-      setDrawingState({
-        state: 'idle',
-        origin: null,
-        originScreen: null,
-        currentPoint: null,
-        currentPointScreen: null,
-        parentFrame: null,
-      })
+    } else {
+      // 2D mode: handle rectangle drawing (from master branch)
+      if (!drawingRectStartRef.current || !onFrameCreated) return
+
+      let startPoint: Point2D = drawingRectStartRef.current
+      // Look up parent frame from current frames array to ensure we have latest base vectors
+      const parentFrameRef = drawingRectParentFrameRef.current
+      const parentFrame = parentFrameRef 
+        ? frames.find(f => f.id === parentFrameRef.id) || parentFrameRef
+        : null
+
+      let newBounds: FrameBounds
+      let snappedRawFramePointStart: Point2D | null = null
+      let snappedRawFramePointEnd: Point2D | null = null
+
+      if (parentFrame) {
+        // Convert screen to frame coordinates for end point (screenToFrame already returns raw frame coordinates)
+        const rawFramePointEnd = screenToFrame([screenX, screenY], parentFrame, viewport, canvasWidth, canvasHeight)
+        // Snap to grid in frame coordinates (integer intervals)
+        snappedRawFramePointEnd = snapPointToGrid(rawFramePointEnd, 1.0)
+        
+        // Convert start point from parent world to frame coordinates (raw, no viewport)
+        const rawFramePointStart = parentToFrame(startPoint, parentFrame)
+        // Snap to grid in frame coordinates
+        snappedRawFramePointStart = snapPointToGrid(rawFramePointStart, 1.0)
+        
+        // Create rectangle in frame coordinates (this is the actual rectangle we want)
+        const [u1, v1] = snappedRawFramePointStart
+        const [u2, v2] = snappedRawFramePointEnd
+        const minU = Math.min(u1, u2)
+        const maxU = Math.max(u1, u2)
+        const minV = Math.min(v1, v2)
+        const maxV = Math.max(v1, v2)
+        
+        // Convert all 4 corners of the rectangle (in frame coordinates) to world coordinates
+        // With non-orthogonal base vectors, this rectangle becomes a parallelogram in world space
+        const topLeftWorld = frameCoordsToParentWorld([minU, maxV], parentFrame)
+        const topRightWorld = frameCoordsToParentWorld([maxU, maxV], parentFrame)
+        const bottomRightWorld = frameCoordsToParentWorld([maxU, minV], parentFrame)
+        const bottomLeftWorld = frameCoordsToParentWorld([minU, minV], parentFrame)
+        
+        // Take bounding box of the 4 corners in world coordinates
+        const allWorldX = [topLeftWorld[0], topRightWorld[0], bottomRightWorld[0], bottomLeftWorld[0]]
+        const allWorldY = [topLeftWorld[1], topRightWorld[1], bottomRightWorld[1], bottomLeftWorld[1]]
+        const minX = Math.min(...allWorldX)
+        const maxX = Math.max(...allWorldX)
+        const minY = Math.min(...allWorldY)
+        const maxY = Math.max(...allWorldY)
+        
+        const frameWidth = maxX - minX
+        const frameHeight = maxY - minY
+        
+        if (frameWidth > 0.1 && frameHeight > 0.1) {
+          newBounds = {
+            x: minX,
+            y: minY,
+            width: frameWidth,
+            height: frameHeight,
+            frameCoords: {
+              minU,
+              maxU,
+              minV,
+              maxV,
+            },
+          }
+        } else {
+          // Clear drawing state
+          setDrawingRect({ start: null, end: null, parentFrame: null })
+          drawingRectStartRef.current = null
+          drawingRectEndRef.current = null
+          drawingRectParentFrameRef.current = null
+          return
+        }
+      } else {
+        const worldPoint = screenToWorld(screenX, screenY, viewport, canvasWidth, canvasHeight)
+        const snappedWorldPoint = snapPointToGrid(worldPoint, viewport.gridStep)
+        
+        const [x1, y1] = startPoint
+        const [x2, y2] = snappedWorldPoint
+
+        const minX = Math.min(x1, x2)
+        const maxX = Math.max(x1, x2)
+        const minY = Math.min(y1, y2)
+        const maxY = Math.max(y1, y2)
+
+        const frameWidth = maxX - minX
+        const frameHeight = maxY - minY
+
+        if (frameWidth > 0.1 && frameHeight > 0.1) {
+          newBounds = {
+            x: minX,
+            y: minY,
+            width: frameWidth,
+            height: frameHeight,
+          }
+        } else {
+          // Clear drawing state
+          setDrawingRect({ start: null, end: null, parentFrame: null })
+          drawingRectStartRef.current = null
+          drawingRectEndRef.current = null
+          drawingRectParentFrameRef.current = null
+          return
+        }
+      }
+
+      if (newBounds) {
+        const frameId = `frame-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
+
+        const parentFrameId = parentFrame?.id || null
+        // For nested frames, calculate origin in frame coordinates, then convert to world
+        let originX: number
+        let originY: number
+        
+        if (parentFrame && snappedRawFramePointStart && snappedRawFramePointEnd) {
+          // Calculate origin in frame coordinates (center of rectangle)
+          const [u1, v1] = snappedRawFramePointStart
+          const [u2, v2] = snappedRawFramePointEnd
+          const centerU = (Math.min(u1, u2) + Math.max(u1, u2)) / 2
+          const centerV = (Math.min(v1, v2) + Math.max(v1, v2)) / 2
+          // Convert to world coordinates
+          const originWorld = frameCoordsToParentWorld([centerU, centerV], parentFrame)
+          originX = originWorld[0]
+          originY = originWorld[1]
+        } else {
+          originX = newBounds.x + newBounds.width / 2
+          originY = newBounds.y + newBounds.height / 2
+        }
+
+        let baseI: Point2D = [1, 0]
+        let baseJ: Point2D = [0, 1]
+
+        if (parentFrame) {
+          baseI = [...parentFrame.baseI]
+          baseJ = [...parentFrame.baseJ]
+        }
+
+        // Determine frame type (should be '2d' for 2D frames)
+        const frameType = determineFrameTypeForCreation(false, parentFrameId, frames)
+
+        const newFrame: CoordinateFrame = {
+          id: frameId,
+          frameType,
+          isMaximized: false,
+          origin: [originX, originY],
+          origin3D: undefined,
+          baseI,
+          baseJ,
+          baseI3D: undefined,
+          baseJ3D: undefined,
+          baseK: undefined,
+          parametricPlots: [],
+          implicitPlots: [],
+          surfacePlots: [],
+          implicitSurfaces3D: [],
+          determinantFills: [],
+          formulas: [],
+          bounds: newBounds,
+          viewport: {
+            x: 0,
+            y: 0,
+            zoom: 1,
+            gridStep: 1,
+          },
+          mode: '2d',
+          vectors: [],
+          functions: [],
+          code: '', // Will be generated below
+          parentFrameId: parentFrameId,
+          childFrameIds: [],
+        }
+        
+        // Generate initial code for the frame
+        newFrame.code = generateCode(newFrame)
+
+        onFrameCreated(newFrame, parentFrameId)
+      }
+
+      // Clear drawing state
+      setDrawingRect({ start: null, end: null, parentFrame: null })
+      drawingRectStartRef.current = null
+      drawingRectEndRef.current = null
+      drawingRectParentFrameRef.current = null
     }
-  }, [isDrawing, drawingState, viewport, onFrameCreated])
+  }, [isDrawing, is3DMode, drawingState, viewport, onFrameCreated, frames])
 
   const handleCancel = useCallback(() => {
+    setDrawingRect({ start: null, end: null, parentFrame: null })
+    drawingRectStartRef.current = null
+    drawingRectEndRef.current = null
+    drawingRectParentFrameRef.current = null
     setDrawingState({
       state: 'idle',
       origin: null,
@@ -267,7 +543,9 @@ export function useCanvasDrawing({
   }, [])
 
   return {
-    drawingState,
+    // Return both states for compatibility
+    drawingRect: is3DMode ? null : drawingRect,
+    drawingState: is3DMode ? drawingState : { state: 'idle' as const, origin: null, originScreen: null, currentPoint: null, currentPointScreen: null, parentFrame: null },
     handleMouseDown,
     handleMouseMove,
     handleMouseUp,
@@ -276,7 +554,7 @@ export function useCanvasDrawing({
 }
 
 /**
- * Create frame from drawing state
+ * Create frame from 3D two-step drawing state
  */
 function createFrameFromDrawing(
   drawingState: DrawingStateData,
