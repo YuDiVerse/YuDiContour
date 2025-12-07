@@ -8,6 +8,7 @@ import { point3DTo2D } from '../utils/modeCompatibility'
 import { frameToScreen } from '../utils/frameTransforms'
 import { isPointInPolygon } from '../utils/coordinates'
 import { selectFrame3D } from '../utils/frameSelection3D'
+import { determineFrameTypeForCreation } from '../utils/frameTypeUtils'
 
 interface UseCanvasDrawingProps {
   isDrawing: boolean
@@ -239,7 +240,7 @@ export function useCanvasDrawing({
     } else if (drawingState.state === 'definingBaseVector') {
       // Complete frame creation
       if (drawingState.origin && drawingState.currentPoint && onFrameCreated) {
-        createFrameFromDrawing(drawingState, viewport, onFrameCreated)
+        createFrameFromDrawing(drawingState, viewport, frames, onFrameCreated)
       }
       
       // Reset drawing state
@@ -280,6 +281,7 @@ export function useCanvasDrawing({
 function createFrameFromDrawing(
   drawingState: DrawingStateData,
   viewport: ViewportState,
+  allFrames: CoordinateFrame[],
   onFrameCreated: (frame: CoordinateFrame, parentFrameId: string | null) => void
 ) {
   if (!drawingState.origin || !drawingState.currentPoint) return
@@ -357,12 +359,17 @@ function createFrameFromDrawing(
   const frameId = `frame-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
   const parentFrameId = drawingState.parentFrame?.id || null
 
-  // Determine frame mode
+  // Determine frame mode and type
   const modeParam = new URLSearchParams(window.location.search).get('mode')
   const is3DMode = modeParam === '3d' || viewport.camera3D !== undefined
+  
+  // Determine frame type based on context
+  const frameType = determineFrameTypeForCreation(is3DMode, parentFrameId, allFrames)
 
   const newFrame: CoordinateFrame = {
     id: frameId,
+    frameType,
+    isMaximized: false,
     origin: origin2D,
     origin3D: is3DMode ? origin3D : undefined,
     baseI: baseI2D,

@@ -1,8 +1,6 @@
 import { useMemo } from 'react'
 import type { ViewportState, CoordinateFrame } from '../types'
-import { getDefaultCameraState } from '../utils/renderer3D'
 import Canvas from './Canvas'
-import Canvas3D from './Canvas3D'
 
 interface CanvasRendererProps {
   viewport: ViewportState
@@ -19,66 +17,28 @@ interface CanvasRendererProps {
 }
 
 /**
- * CanvasRenderer - Wrapper component that conditionally renders 2D or 3D canvas
- * based on the current mode. Supports temporary 3D mode access via URL parameter.
+ * CanvasRenderer - Wrapper component that renders 2D canvas as root.
+ * Root coordinate system is always 2D. 3D content is rendered inside 3D viewport frames.
  */
 function CanvasRenderer(props: CanvasRendererProps) {
-  // Determine if 3D mode should be enabled
-  // Check URL parameter for temporary 3D mode access
-  const is3DMode = useMemo(() => {
-    // Check URL parameter ?mode=3d (temporary access method)
-    const urlParams = new URLSearchParams(window.location.search)
-    const modeParam = urlParams.get('mode')
-    
-    // If URL has ?mode=2d, force 2D mode
-    if (modeParam === '2d') {
-      return false
+  // Root coordinate system is always 2D
+  // Ensure viewport mode is 2D for root
+  const rootViewport = useMemo(() => {
+    const viewport = { ...props.viewport }
+    // Force root viewport to 2D mode
+    if (viewport.mode === '3d') {
+      viewport.mode = '2d'
+      // Remove camera3D from root viewport (3D content is in frames)
+      delete viewport.camera3D
     }
-    
-    // If URL has ?mode=3d, enable 3D mode
-    if (modeParam === '3d') {
-      console.log('[CanvasRenderer] 3D mode enabled via URL parameter')
-      return true
-    }
-    
-    // Otherwise, check viewport mode
-    return props.viewport.mode === '3d'
-  }, [props.viewport.mode])
+    return viewport
+  }, [props.viewport])
 
-  // Ensure viewport has camera3D in 3D mode
-  const viewportWithCamera = useMemo(() => {
-    if (is3DMode && !props.viewport.camera3D) {
-      return {
-        ...props.viewport,
-        mode: '3d' as const,
-        camera3D: getDefaultCameraState(),
-      }
-    }
-    return props.viewport
-  }, [is3DMode, props.viewport])
-
-  if (is3DMode) {
-    return (
-      <Canvas3D
-        viewport={viewportWithCamera}
-        onViewportChange={props.onViewportChange}
-        width={props.width}
-        height={props.height}
-        frames={props.frames}
-        isDrawing={props.isDrawing}
-        onDrawingModeChange={props.onDrawingModeChange}
-        onFrameCreated={props.onFrameCreated}
-        selectedFrameId={props.selectedFrameId}
-        onFrameSelected={props.onFrameSelected}
-        onFrameViewportChange={props.onFrameViewportChange}
-      />
-    )
-  }
-
-  // 2D mode - use existing Canvas component
+  // Always render 2D canvas as root
+  // 3D viewport frames will render their 3D content inside the 2D canvas
   return (
     <Canvas
-      viewport={props.viewport}
+      viewport={rootViewport}
       onViewportChange={props.onViewportChange}
       width={props.width}
       height={props.height}

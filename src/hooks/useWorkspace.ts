@@ -1,5 +1,7 @@
 import { useState, useCallback, useEffect } from 'react'
 import type { ViewportState, CoordinateFrame, WorkspaceState } from '../types'
+import { inferFrameType } from '../utils/frameTypeUtils'
+import { switchFrameMode } from '../utils/frameModeSwitching'
 
 const STORAGE_KEY = 'yudimath-workspace'
 
@@ -20,6 +22,7 @@ const DEFAULT_WORKSPACE: WorkspaceState = {
   viewport: DEFAULT_VIEWPORT,
   frames: [],
   selectedFrameId: null,
+  maximizedFrameId: null,
   defaultMode: '2d', // Default to 2D mode for backward compatibility
 }
 
@@ -53,22 +56,30 @@ export function useWorkspace(options: { persist?: boolean } = {}) {
             Array.isArray(parsed.frames) &&
             (parsed.selectedFrameId === null || typeof parsed.selectedFrameId === 'string')
           ) {
-            // Migration: ensure all frames have required arrays and 3D support
-            const migratedFrames = parsed.frames.map((frame: CoordinateFrame) => ({
-              ...frame,
-              parametricPlots: frame.parametricPlots || [],
-              implicitPlots: frame.implicitPlots || [],
-              surfacePlots: frame.surfacePlots || [],
-              implicitSurfaces3D: frame.implicitSurfaces3D || [],
-              determinantFills: frame.determinantFills || [],
-              formulas: frame.formulas || [],
-              mode: frame.mode || '2d', // Ensure mode is set (default to 2d for old workspaces)
-              // baseK and origin3D will be added when needed in 3D mode
-            }))
+            // Migration: ensure all frames have required arrays, 3D support, and frame types
+            const migratedFrames = parsed.frames.map((frame: CoordinateFrame, _index: number, frames: CoordinateFrame[]) => {
+              // Infer frame type if not present (backward compatibility)
+              const frameType = frame.frameType || inferFrameType(frame, frames)
+              
+              return {
+                ...frame,
+                frameType,
+                isMaximized: frame.isMaximized || false,
+                parametricPlots: frame.parametricPlots || [],
+                implicitPlots: frame.implicitPlots || [],
+                surfacePlots: frame.surfacePlots || [],
+                implicitSurfaces3D: frame.implicitSurfaces3D || [],
+                determinantFills: frame.determinantFills || [],
+                formulas: frame.formulas || [],
+                mode: frame.mode || '2d', // Ensure mode is set (default to 2d for old workspaces)
+                // baseK and origin3D will be added when needed in 3D mode
+              }
+            })
             return {
               ...parsed,
               frames: migratedFrames,
               defaultMode: parsed.defaultMode || '2d', // Ensure defaultMode is set
+              maximizedFrameId: parsed.maximizedFrameId || null, // Ensure maximizedFrameId is set
             }
           }
         }
@@ -215,6 +226,85 @@ export function useWorkspace(options: { persist?: boolean } = {}) {
     updateFrame(frameId, { viewport })
   }, [updateFrame])
 
+  const switchFrameModeMethod = useCallback((frameId: string, newMode: '2d' | '3d') => {
+    setWorkspace((prev) => {
+      const frame = prev.frames.find((f) => f.id === frameId)
+      if (!frame) return prev
+
+      try {
+        const updatedFrame = switchFrameMode(frame, newMode, prev.frames)
+        return {
+          ...prev,
+          frames: prev.frames.map((f) => (f.id === frameId ? updatedFrame : f)),
+        }
+      } catch (error) {
+        console.error('[useWorkspace] Failed to switch frame mode:', error)
+        return prev
+      }
+    })
+  }, [])
+
+  const maximizeFrame = useCallback((frameId: string) => {
+    setWorkspace((prev) => {
+      const frame = prev.frames.find((f) => f.id === frameId)
+      if (!frame) return prev
+
+      // Store current viewport state before maximizing
+      const maximizedViewport = frame.viewport
+
+      // Update frame to be maximized
+      const updatedFrames = prev.frames.map((f) => {
+        if (f.id === frameId) {
+          return {
+            ...f,
+            isMaximized: true,
+            maximizedViewport,
+          }
+        }
+        // Unmaximize any other maximized frames
+        if (f.isMaximized) {
+          return {
+            ...f,
+            isMaximized: false,
+          }
+        }
+        return f
+      })
+
+      return {
+        ...prev,
+        frames: updatedFrames,
+        maximizedFrameId: frameId,
+      }
+    })
+  }, [])
+
+  const minimizeFrame = useCallback(() => {
+    setWorkspace((prev) => {
+      if (!prev.maximizedFrameId) return prev
+
+      const updatedFrames = prev.frames.map((f) => {
+        if (f.id === prev.maximizedFrameId) {
+          // Restore viewport from maximizedViewport if available
+          const restoredViewport = f.maximizedViewport || f.viewport
+          return {
+            ...f,
+            isMaximized: false,
+            viewport: restoredViewport,
+            maximizedViewport: undefined,
+          }
+        }
+        return f
+      })
+
+      return {
+        ...prev,
+        frames: updatedFrames,
+        maximizedFrameId: null,
+      }
+    })
+  }, [])
+
   // Selected frame management
   const setSelectedFrameId = useCallback((frameId: string | null) => {
     setWorkspace((prev) => ({
@@ -254,6 +344,7 @@ export function useWorkspace(options: { persist?: boolean } = {}) {
     frames: workspace.frames,
     selectedFrameId: workspace.selectedFrameId,
     selectedFrame: getSelectedFrame(),
+    maximizedFrameId: workspace.maximizedFrameId || null,
 
     // Viewport actions
     setViewport,
@@ -264,6 +355,9 @@ export function useWorkspace(options: { persist?: boolean } = {}) {
     removeFrame,
     updateFrame,
     updateFrameViewport,
+    switchFrameMode: switchFrameModeMethod,
+    maximizeFrame,
+    minimizeFrame,
 
     // Selection actions
     setSelectedFrameId,

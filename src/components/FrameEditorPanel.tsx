@@ -5,6 +5,7 @@ import type { CoordinateFrame, ViewportState, Vector, FunctionPlot, ParametricPl
 
 interface FrameEditorPanelProps {
   selectedFrame: CoordinateFrame | null
+  allFrames?: CoordinateFrame[]
   onFrameUpdate: (frameId: string, updates: Partial<CoordinateFrame>) => void
   onFrameViewportChange?: (frameId: string, viewport: ViewportState) => void
   onCodeChange: (frameId: string, code: string) => void
@@ -27,12 +28,17 @@ interface FrameEditorPanelProps {
   onFormulasClear?: (frameId: string) => void
   externalExecutionResult?: { success: boolean; error?: string } | null
   onFrameDelete?: (frameId: string) => void
+  onSwitchFrameMode?: (frameId: string, newMode: '2d' | '3d') => void
+  onMaximizeFrame?: (frameId: string) => void
+  onMinimizeFrame?: () => void
+  isMaximized?: boolean
 }
 
 type TabType = 'properties' | 'code'
 
 function FrameEditorPanel({
   selectedFrame,
+  allFrames = [],
   onFrameUpdate,
   onFrameViewportChange,
   onCodeChange,
@@ -55,6 +61,10 @@ function FrameEditorPanel({
   onFormulasClear,
   externalExecutionResult,
   onFrameDelete,
+  onSwitchFrameMode,
+  onMaximizeFrame,
+  onMinimizeFrame,
+  isMaximized = false,
 }: FrameEditorPanelProps) {
   const [activeTab, setActiveTab] = useState<TabType>('properties')
   const [hasExecutionError, setHasExecutionError] = useState(false)
@@ -242,10 +252,15 @@ function FrameEditorPanel({
         >
           <PropertiesPanel
             selectedFrame={selectedFrame}
+            allFrames={allFrames}
             onFrameUpdate={onFrameUpdate}
             onFrameViewportChange={onFrameViewportChange}
             onCodeRun={onCodeRun}
             onFrameDelete={onFrameDelete}
+            onSwitchFrameMode={onSwitchFrameMode}
+            onMaximizeFrame={onMaximizeFrame}
+            onMinimizeFrame={onMinimizeFrame}
+            isMaximized={isMaximized}
           />
         </div>
         <div 

@@ -4,23 +4,40 @@ import { is3DMode } from '../types'
 import { areVectorsCollinear, normalizeVector, vectorMagnitude, orthogonalVector } from '../utils/vectorUtils'
 import { checkBaseVectors3D } from '../utils/vector3D'
 import { point2DTo3D } from '../utils/modeCompatibility'
+import { getFrameType } from '../utils/frameTypeUtils'
+import { moveCameraToOrigin, resetViewportZoom } from '../utils/viewportControls3D'
 import ParameterSliders from './ParameterSliders'
+import Modal from './Modal'
 
 interface PropertiesPanelProps {
   selectedFrame: CoordinateFrame | null
+  allFrames?: CoordinateFrame[]
   onFrameUpdate: (frameId: string, updates: Partial<CoordinateFrame>) => void
   onFrameViewportChange?: (frameId: string, viewport: ViewportState) => void
   onCodeRun?: (frameId: string, code: string) => void
   onFrameDelete?: (frameId: string) => void
+  onSwitchFrameMode?: (frameId: string, newMode: '2d' | '3d') => void
+  onMaximizeFrame?: (frameId: string) => void
+  onMinimizeFrame?: () => void
+  isMaximized?: boolean
 }
 
 function PropertiesPanel({
   selectedFrame,
+  allFrames = [],
   onFrameUpdate,
   onFrameViewportChange,
   onCodeRun,
   onFrameDelete,
+  onSwitchFrameMode,
+  onMaximizeFrame,
+  onMinimizeFrame,
+  isMaximized = false,
 }: PropertiesPanelProps) {
+  const [modeSwitchModal, setModeSwitchModal] = useState<{ isOpen: boolean; newMode: '2d' | '3d' | null }>({
+    isOpen: false,
+    newMode: null,
+  })
   const [originX, setOriginX] = useState<string>('0')
   const [originY, setOriginY] = useState<string>('0')
   const [originZ, setOriginZ] = useState<string>('0')
@@ -365,6 +382,30 @@ function PropertiesPanel({
     }
   }
 
+  const frameType = selectedFrame ? getFrameType(selectedFrame, allFrames) : null
+  const frameTypeLabel = frameType === '3d-viewport' ? '3D Viewport' : frameType === '3d' ? '3D' : '2D'
+
+  const handleModeSwitchClick = (newMode: '2d' | '3d') => {
+    if (!selectedFrame || !onSwitchFrameMode) return
+    setModeSwitchModal({ isOpen: true, newMode })
+  }
+
+  const handleModeSwitchConfirm = () => {
+    if (!selectedFrame || !onSwitchFrameMode || !modeSwitchModal.newMode) return
+    onSwitchFrameMode(selectedFrame.id, modeSwitchModal.newMode)
+    setModeSwitchModal({ isOpen: false, newMode: null })
+  }
+
+  const handleMaximizeClick = () => {
+    if (!selectedFrame || !onMaximizeFrame) return
+    onMaximizeFrame(selectedFrame.id)
+  }
+
+  const handleMinimizeClick = () => {
+    if (!onMinimizeFrame) return
+    onMinimizeFrame()
+  }
+
   return (
     <div className="h-full px-4 pt-4 pb-0 flex flex-col min-h-0">
       <div className="flex items-center justify-between mb-4 flex-shrink-0">
@@ -391,6 +432,113 @@ function PropertiesPanel({
           </button>
         )}
       </div>
+
+      {/* Frame Type Indicator */}
+      {selectedFrame && (
+        <div className="mb-4 flex items-center gap-2 flex-shrink-0">
+          <span className="text-xs px-2 py-1 rounded bg-primary/20 text-primary font-medium">
+            {frameTypeLabel}
+          </span>
+          {isMaximized ? (
+            <button
+              onClick={handleMinimizeClick}
+              className="px-2 py-1 text-xs font-medium text-text-secondary hover:text-text-primary hover:bg-bg-secondary rounded transition-colors"
+              title="Minimize (F11 or Esc)"
+            >
+              Minimize
+            </button>
+          ) : (
+            onMaximizeFrame && (
+              <button
+                onClick={handleMaximizeClick}
+                className="px-2 py-1 text-xs font-medium text-text-secondary hover:text-text-primary hover:bg-bg-secondary rounded transition-colors"
+                title="Maximize (F11)"
+              >
+                Maximize
+              </button>
+            )
+          )}
+        </div>
+      )}
+
+      {/* Mode Toggle */}
+      {selectedFrame && onSwitchFrameMode && (
+        <div className="mb-4 flex-shrink-0">
+          <label className="block text-sm font-medium text-text-secondary mb-2">
+            Mode
+          </label>
+          <div className="flex gap-2">
+            <button
+              onClick={() => selectedFrame.mode !== '2d' && handleModeSwitchClick('2d')}
+              className={`flex-1 px-3 py-2 text-sm font-medium rounded transition-colors ${
+                selectedFrame.mode === '2d'
+                  ? 'bg-primary text-white'
+                  : 'bg-bg-primary text-text-secondary hover:bg-bg-secondary'
+              }`}
+            >
+              2D
+            </button>
+            <button
+              onClick={() => selectedFrame.mode !== '3d' && handleModeSwitchClick('3d')}
+              className={`flex-1 px-3 py-2 text-sm font-medium rounded transition-colors ${
+                selectedFrame.mode === '3d'
+                  ? 'bg-primary text-white'
+                  : 'bg-bg-primary text-text-secondary hover:bg-bg-secondary'
+              }`}
+            >
+              3D
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Mode Switch Confirmation Modal */}
+      <Modal
+        isOpen={modeSwitchModal.isOpen}
+        onClose={() => setModeSwitchModal({ isOpen: false, newMode: null })}
+        title="Switch Frame Mode"
+        message={`Switching this frame to ${modeSwitchModal.newMode?.toUpperCase()} mode will clear all frame content (vectors, functions, plots, etc.). This action cannot be undone.\n\nAre you sure you want to continue?`}
+        confirmText="Switch Mode"
+        cancelText="Cancel"
+        onConfirm={handleModeSwitchConfirm}
+        onCancel={() => setModeSwitchModal({ isOpen: false, newMode: null })}
+        variant="danger"
+      />
+
+      {/* 3D Viewport Controls - Only for 3D viewport frames */}
+      {selectedFrame && frameType === '3d-viewport' && selectedFrame.viewport.camera3D && onFrameViewportChange && (
+        <div className="mb-4 flex-shrink-0">
+          <label className="block text-sm font-medium text-text-secondary mb-2">
+            Viewport Controls
+          </label>
+          <div className="flex gap-2">
+            <button
+              onClick={() => {
+                if (!selectedFrame.viewport.camera3D) return
+                const updatedCamera = moveCameraToOrigin(selectedFrame, selectedFrame.viewport.camera3D)
+                onFrameViewportChange(selectedFrame.id, {
+                  ...selectedFrame.viewport,
+                  camera3D: updatedCamera,
+                })
+              }}
+              className="flex-1 px-3 py-2 text-sm font-medium bg-bg-primary text-text-primary hover:bg-bg-secondary border border-border rounded transition-colors"
+              title="Move camera to frame origin"
+            >
+              Move to Origin
+            </button>
+            <button
+              onClick={() => {
+                const updatedViewport = resetViewportZoom(selectedFrame, selectedFrame.viewport)
+                onFrameViewportChange(selectedFrame.id, updatedViewport)
+              }}
+              className="flex-1 px-3 py-2 text-sm font-medium bg-bg-primary text-text-primary hover:bg-bg-secondary border border-border rounded transition-colors"
+              title="Reset zoom to default (1.0)"
+            >
+              Reset Zoom
+            </button>
+          </div>
+        </div>
+      )}
       
       {degenerateStatus && (
         <div className={`mb-4 p-3 bg-warning/20 border border-warning/50 rounded text-sm font-medium ${degenerateColor} flex-shrink-0`}>

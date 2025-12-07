@@ -291,6 +291,11 @@ export interface FormulaLabel {
 }
 
 /**
+ * Frame type - determines how a frame is rendered and what properties it has
+ */
+export type FrameType = '2d' | '3d-viewport' | '3d'
+
+/**
  * Coordinate frame - represents a viewport with its own coordinate system
  * Each frame is a rectangular region snapped to the background coordinate system
  * but has its own independent coordinate grid based on base vectors
@@ -300,6 +305,12 @@ export interface FormulaLabel {
 export interface CoordinateFrame {
   /** Unique identifier for the frame */
   id: string
+  /** Frame type: '2d' (2D frame), '3d-viewport' (3D viewport on 2D grid), '3d' (3D frame inside viewport) */
+  frameType?: FrameType
+  /** Whether this frame is currently maximized to full-screen */
+  isMaximized?: boolean
+  /** Viewport state stored when frame is minimized (restored when minimized) */
+  maximizedViewport?: ViewportState
   /** Origin position in parent coordinate system (background or parent frame, snapped to grid) */
   origin: Point2D
   /** Origin position in 3D (optional, defaults to [origin[0], origin[1], 0] in 2D mode) */
@@ -356,6 +367,8 @@ export interface WorkspaceState {
   frames: CoordinateFrame[]
   /** ID of currently selected frame (null if none selected) */
   selectedFrameId: string | null
+  /** ID of currently maximized frame (null if none maximized) */
+  maximizedFrameId?: string | null
   /** Default coordinate mode for new frames (2D or 3D) */
   defaultMode?: CoordinateMode
 }

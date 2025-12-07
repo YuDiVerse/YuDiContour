@@ -6,6 +6,7 @@ import FrameEditorPanel from './components/FrameEditorPanel'
 import LoadingOverlay from './components/LoadingOverlay'
 import Modal from './components/Modal'
 import ErrorBoundary from './components/ErrorBoundary'
+import MaximizedFrameView from './components/MaximizedFrameView'
 import { generateCode } from './utils/codeGenerator'
 import { usePyScript, clearQueuedExecutionsForFrame } from './hooks/usePyScript'
 import { useWorkspace } from './hooks/useWorkspace'
@@ -746,6 +747,7 @@ function App() {
       <div className={`absolute top-4 right-4 z-10 ${workspace.selectedFrame ? 'pointer-events-auto' : 'pointer-events-none'}`}>
         <FrameEditorPanel
           selectedFrame={workspace.selectedFrame}
+          allFrames={workspace.frames}
           onFrameUpdate={handleFrameUpdate}
           onFrameViewportChange={handleFrameViewportChange}
           onCodeChange={handleCodeChange}
@@ -768,6 +770,10 @@ function App() {
           onFormulasClear={handleFormulasClear}
           externalExecutionResult={autoExecutionResult}
           onFrameDelete={handleFrameDelete}
+          onSwitchFrameMode={workspace.switchFrameMode}
+          onMaximizeFrame={workspace.maximizeFrame}
+          onMinimizeFrame={workspace.minimizeFrame}
+          isMaximized={workspace.maximizedFrameId === workspace.selectedFrameId}
         />
       </div>
       {/* Modal */}
@@ -784,6 +790,22 @@ function App() {
         secondaryText={modalState.secondaryText}
         onSecondary={modalState.onSecondary}
       />
+      {/* Maximized Frame View */}
+      {workspace.maximizedFrameId && (() => {
+        const maximizedFrame = workspace.frames.find(f => f.id === workspace.maximizedFrameId)
+        return maximizedFrame ? (
+          <MaximizedFrameView
+            frame={maximizedFrame}
+            allFrames={workspace.frames}
+            onFrameViewportChange={handleFrameViewportChange}
+            onMinimize={workspace.minimizeFrame}
+            onFrameSelected={workspace.setSelectedFrameId}
+            isDrawing={isDrawing}
+            onDrawingModeChange={setIsDrawing}
+            onFrameCreated={handleFrameCreated}
+          />
+        ) : null
+      })()}
       </div>
     </ErrorBoundary>
   )
