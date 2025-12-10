@@ -223,8 +223,33 @@ export function useWorkspace(options: { persist?: boolean } = {}) {
   }, [])
 
   const updateFrameViewport = useCallback((frameId: string, viewport: ViewportState) => {
-    updateFrame(frameId, { viewport })
-  }, [updateFrame])
+    setWorkspace((prev) => {
+      const frame = prev.frames.find((f) => f.id === frameId)
+      if (!frame) return prev
+      
+      // If frame is maximized, update maximizedViewport instead of viewport
+      if (frame.isMaximized) {
+        return {
+          ...prev,
+          frames: prev.frames.map((f) =>
+            f.id === frameId
+              ? { ...f, maximizedViewport: viewport }
+              : f
+          ),
+        }
+      } else {
+        // Otherwise, update viewport normally
+        return {
+          ...prev,
+          frames: prev.frames.map((f) =>
+            f.id === frameId
+              ? { ...f, viewport }
+              : f
+          ),
+        }
+      }
+    })
+  }, [])
 
   const switchFrameModeMethod = useCallback((frameId: string, newMode: '2d' | '3d') => {
     setWorkspace((prev) => {
@@ -297,6 +322,7 @@ export function useWorkspace(options: { persist?: boolean } = {}) {
         ...prev,
         frames: updatedFrames,
         maximizedFrameId: frameId,
+        selectedFrameId: frameId, // Automatically select the frame when maximized
       }
     })
   }, [])

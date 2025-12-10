@@ -175,7 +175,7 @@ function determineFrameTypeForMode(
  * Get default 3D camera state
  * @returns Default camera state
  */
-function getDefaultCamera3D() {
+export function getDefaultCamera3D() {
   // Use same defaults as renderer3D.ts for consistency
   return {
     position: [5, 5, 5] as [number, number, number],

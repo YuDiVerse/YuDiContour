@@ -12,6 +12,9 @@ import { usePyScript, clearQueuedExecutionsForFrame } from './hooks/usePyScript'
 import { useWorkspace } from './hooks/useWorkspace'
 import { downloadWorkspace, importWorkspaceFromFile } from './utils/exportImport'
 import { debounce } from './utils/debounce'
+import { zoomCameraDistance } from './utils/camera3D'
+import { getDefaultCamera3D } from './utils/frameModeSwitching'
+import { magnitude3D, subtract3D } from './utils/vector3D'
 import type { ViewportState, CoordinateFrame, Vector, FunctionPlot, ParametricPlot, ImplicitPlot, SurfacePlot, ImplicitSurface3D, DeterminantFill, FormulaLabel, WorkspaceState } from './types'
 import { MIN_ZOOM, MAX_ZOOM, DEFAULT_ZOOM, ZOOM_STEP_MULTIPLIER } from './utils/constants'
 
@@ -707,35 +710,132 @@ function App() {
         <h1 className="text-xl font-bold text-text-primary">YuDiMath</h1>
         <p className="text-xs text-text-secondary">Linear Algebra & Calculus Visualizer</p>
       </div>
-      {/* Toolbar at bottom left */}
-      <Toolbar
-        gridStep={workspace.viewport.gridStep}
-        onGridStepChange={handleGridStepChange}
-        zoom={workspace.viewport.zoom}
-        onZoomIn={handleZoomIn}
-        onZoomOut={handleZoomOut}
-        onZoomReset={handleZoomReset}
-        onExport={handleExportWorkspace}
-        onImport={handleImportClick}
-        onClear={() => {
-          setModalState({
-            isOpen: true,
-            title: 'Clear Workspace',
-            message: 'Are you sure you want to clear the entire workspace? This will remove all frames and reset the viewport.',
-            confirmText: 'Clear',
-            cancelText: 'Cancel',
-            onConfirm: () => {
-              workspace.clearWorkspace()
-            },
-            onCancel: () => {
-              // Cancel: do nothing, just close the modal
-            },
-            variant: 'danger',
-          })
-        }}
-        isDrawing={isDrawing}
-        onDrawingToggle={() => setIsDrawing(!isDrawing)}
-      />
+      {/* Toolbar at bottom left - higher z-index when maximized */}
+      {(() => {
+        // Use maximized frame's viewport if a frame is maximized
+        const maximizedFrame = workspace.maximizedFrameId 
+          ? workspace.frames.find(f => f.id === workspace.maximizedFrameId)
+          : null
+        const activeViewport = maximizedFrame 
+          ? (maximizedFrame.maximizedViewport || maximizedFrame.viewport)
+          : workspace.viewport
+        
+        const handleMaximizedZoomIn = () => {
+          if (maximizedFrame && maximizedFrame.frameType === '3d-viewport' && activeViewport.camera3D) {
+            // For 3D viewport, zoom by moving camera closer to target
+            const zoomDelta = -1.0
+            const newCamera = zoomCameraDistance(activeViewport.camera3D, zoomDelta)
+            handleFrameViewportChange(maximizedFrame.id, {
+              ...activeViewport,
+              camera3D: newCamera,
+            })
+          } else if (maximizedFrame) {
+            // For 2D frames, use standard zoom
+            const currentZoom = activeViewport.zoom || 1
+            const newZoom = Math.min(currentZoom * ZOOM_STEP_MULTIPLIER, MAX_ZOOM)
+            handleFrameViewportChange(maximizedFrame.id, {
+              ...activeViewport,
+              zoom: newZoom,
+            })
+          } else {
+            handleZoomIn()
+          }
+        }
+        
+        const handleMaximizedZoomOut = () => {
+          if (maximizedFrame && maximizedFrame.frameType === '3d-viewport' && activeViewport.camera3D) {
+            // For 3D viewport, zoom by moving camera away from target
+            const zoomDelta = 1.0
+            const newCamera = zoomCameraDistance(activeViewport.camera3D, zoomDelta)
+            handleFrameViewportChange(maximizedFrame.id, {
+              ...activeViewport,
+              camera3D: newCamera,
+            })
+          } else if (maximizedFrame) {
+            // For 2D frames, use standard zoom
+            const currentZoom = activeViewport.zoom || 1
+            const newZoom = Math.max(currentZoom / ZOOM_STEP_MULTIPLIER, MIN_ZOOM)
+            handleFrameViewportChange(maximizedFrame.id, {
+              ...activeViewport,
+              zoom: newZoom,
+            })
+          } else {
+            handleZoomOut()
+          }
+        }
+        
+        const handleMaximizedZoomReset = () => {
+          if (maximizedFrame && maximizedFrame.frameType === '3d-viewport' && activeViewport.camera3D) {
+            // Reset 3D camera to default
+            handleFrameViewportChange(maximizedFrame.id, {
+              ...activeViewport,
+              camera3D: getDefaultCamera3D(),
+            })
+          } else if (maximizedFrame) {
+            // For 2D frames, reset zoom
+            handleFrameViewportChange(maximizedFrame.id, {
+              ...activeViewport,
+              zoom: DEFAULT_ZOOM,
+            })
+          } else {
+            handleZoomReset()
+          }
+        }
+        
+        const getZoomValue = () => {
+          if (maximizedFrame && maximizedFrame.frameType === '3d-viewport' && activeViewport.camera3D) {
+            const forward = subtract3D(activeViewport.camera3D.target, activeViewport.camera3D.position)
+            const distance = magnitude3D(forward)
+            const defaultDistance = 10
+            return defaultDistance / distance
+          }
+          return activeViewport.zoom || 1
+        }
+        
+        const handleMaximizedGridStepChange = (step: number) => {
+          if (maximizedFrame) {
+            handleFrameViewportChange(maximizedFrame.id, {
+              ...activeViewport,
+              gridStep: step,
+            })
+          } else {
+            handleGridStepChange(step)
+          }
+        }
+        
+        return (
+          <div className={maximizedFrame ? 'absolute bottom-4 left-4 z-[60]' : 'absolute bottom-4 left-4 z-10'}>
+            <Toolbar
+              gridStep={activeViewport.gridStep}
+              onGridStepChange={handleMaximizedGridStepChange}
+              zoom={getZoomValue()}
+              onZoomIn={handleMaximizedZoomIn}
+              onZoomOut={handleMaximizedZoomOut}
+              onZoomReset={handleMaximizedZoomReset}
+              onExport={handleExportWorkspace}
+              onImport={handleImportClick}
+              onClear={() => {
+                setModalState({
+                  isOpen: true,
+                  title: 'Clear Workspace',
+                  message: 'Are you sure you want to clear the entire workspace? This will remove all frames and reset the viewport.',
+                  confirmText: 'Clear',
+                  cancelText: 'Cancel',
+                  onConfirm: () => {
+                    workspace.clearWorkspace()
+                  },
+                  onCancel: () => {
+                    // Cancel: do nothing, just close the modal
+                  },
+                  variant: 'danger',
+                })
+              }}
+              isDrawing={isDrawing}
+              onDrawingToggle={() => setIsDrawing(!isDrawing)}
+            />
+          </div>
+        )
+      })()}
       {/* Hidden file input for import */}
       <input
         ref={fileInputRef}
@@ -744,7 +844,7 @@ function App() {
         onChange={handleFileChange}
         style={{ display: 'none' }}
       />
-      <div className={`absolute top-4 right-4 z-10 ${workspace.selectedFrame ? 'pointer-events-auto' : 'pointer-events-none'}`}>
+      <div className={`absolute top-4 right-4 ${workspace.maximizedFrameId ? 'z-[60]' : 'z-10'} ${(workspace.selectedFrame || workspace.maximizedFrameId) ? 'pointer-events-auto' : 'pointer-events-none'}`}>
         <FrameEditorPanel
           selectedFrame={workspace.selectedFrame}
           allFrames={workspace.frames}
@@ -800,6 +900,7 @@ function App() {
             onFrameViewportChange={handleFrameViewportChange}
             onMinimize={workspace.minimizeFrame}
             onFrameSelected={workspace.setSelectedFrameId}
+            selectedFrameId={workspace.selectedFrameId}
             isDrawing={isDrawing}
             onDrawingModeChange={setIsDrawing}
             onFrameCreated={handleFrameCreated}
