@@ -56,8 +56,23 @@ export function frameToScreen(
   
   // Transform to screen coordinates using parent viewport
   // Parent zoom only affects frame position on screen, not frame content (which is already scaled by frame zoom)
+  // SPECIAL CASE: If frame is maximized and root, and viewports are the same, skip double zoom application
   const centerX = canvasWidth / 2
   const centerY = canvasHeight / 2
+  const isMaximizedRoot = frame.isMaximized && !frame.parentFrameId
+  const viewportsMatch = frameViewport.x === parentViewport.x && 
+                         frameViewport.y === parentViewport.y && 
+                         frameViewport.zoom === parentViewport.zoom
+  
+  if (isMaximizedRoot && viewportsMatch) {
+    // Frame viewport zoom already applied in scaledU/scaledV, skip applying parent viewport zoom again
+    // parentX already has zoom applied via scaledU * frameViewport.zoom
+    // We just need to apply the pan offset and center (without zoom)
+    const screenX = centerX + (parentX - parentViewport.x)
+    const screenY = centerY - (parentY - parentViewport.y)
+    return [screenX, screenY]
+  }
+  
   const screenX = centerX + (parentX - parentViewport.x) * parentViewport.zoom
   const screenY = centerY - (parentY - parentViewport.y) * parentViewport.zoom
   
@@ -226,19 +241,24 @@ export function nestedFrameToScreen(
       // Transform point from this frame's coordinate system to parent's coordinate system
       // Step 1: Convert from this frame's coordinates to parent's world coordinates
       // frameToParent applies this frame's viewport pan/zoom, then transforms using base vectors
+      // frameToParent uses frame.origin, which for nested frames is in parent frame coordinates
       const parentWorldPoint = frameToParent(point, frame)
       
       // Step 2: Convert from parent's world coordinates to parent's frame coordinates
       // parentToFrame does NOT apply viewport - it's just the coordinate transformation
+      // parentToFrame uses parentFrame.origin, which for maximized parent is [0, 0]
+      // This should work correctly because nested frames' bounds were adjusted to be relative to [0, 0]
       const parentFramePoint = parentToFrame(parentWorldPoint, parentFrame)
       
       // Step 3: Recursively transform through parent (which will apply parent's viewport)
+      // If parent is maximized, frameToScreen will handle it correctly with special case
       return nestedFrameToScreen(parentFramePoint, parentFrame, allFrames, rootViewport, canvasWidth, canvasHeight)
     }
   }
   
   // No parent (or parent not found), transform directly using this frame
   // frameToScreen applies this frame's viewport pan/zoom and transforms to screen
+  // If this frame is maximized and root, frameToScreen has special handling
   return frameToScreen(point, frame, rootViewport, canvasWidth, canvasHeight)
 }
 
@@ -320,6 +340,7 @@ export function screenToNestedFrame(
       //    a. Convert world -> raw frame coords (using parentToFrame - accounts for base vector distortion)
       //    b. Apply viewport transformation to get the world that frameToScreen would produce
       //      (frameToScreen does: (rawU - viewport.x) * viewport.zoom, then transforms using base vectors)
+      // SPECIAL CASE: If parent is maximized, frameToScreen has special handling that skips double zoom
       for (const chainFrame of frameChain) {
         // Convert world to frame coords (raw, no viewport) - this accounts for base vector distortion/rotation
         // parentToFrame uses determinant to solve for coordinates, handling non-orthogonal base vectors
@@ -330,23 +351,45 @@ export function screenToNestedFrame(
         //   1. frameU = rawU - viewport.x (subtract pan)
         //   2. scaledU = frameU * viewport.zoom (apply zoom)
         //   3. world = origin + scaledU * baseI + scaledV * baseJ (transform using base vectors)
+        // SPECIAL CASE: If frame is maximized and root, frameToScreen skips applying parent viewport zoom
         const { viewport: chainViewport } = chainFrame
         const [originX, originY] = chainFrame.origin
         const [iX, iY] = chainFrame.baseI
         const [jX, jY] = chainFrame.baseJ
         
-        // Apply viewport transformation: (rawU - viewport.x) * viewport.zoom
-        const frameU = frameCoordsRaw[0] - chainViewport.x
-        const frameV = frameCoordsRaw[1] - chainViewport.y
-        const scaledU = frameU * chainViewport.zoom
-        const scaledV = frameV * chainViewport.zoom
+        // Check if this is a maximized root frame
+        const isMaximizedRoot = chainFrame.isMaximized && !chainFrame.parentFrameId
+        const viewportsMatch = chainViewport.x === rootViewport.x && 
+                               chainViewport.y === rootViewport.y &&
+                               chainViewport.zoom === rootViewport.zoom
         
-        // Transform to world using base vectors (accounts for rotation/distortion/skew)
-        // This is the inverse of what frameToScreen does
-        currentWorld = [
-          originX + scaledU * iX + scaledV * jX,
-          originY + scaledU * iY + scaledV * jY
-        ]
+        if (isMaximizedRoot && viewportsMatch) {
+          // For maximized root, frameToScreen skips applying parent viewport zoom
+          // So we need to do the inverse: apply viewport transformation but without the parent zoom
+          const frameU = frameCoordsRaw[0] - chainViewport.x
+          const frameV = frameCoordsRaw[1] - chainViewport.y
+          const scaledU = frameU * chainViewport.zoom
+          const scaledV = frameV * chainViewport.zoom
+          
+          // Transform to world using base vectors (without applying parent zoom again)
+          currentWorld = [
+            originX + scaledU * iX + scaledV * jX,
+            originY + scaledU * iY + scaledV * jY
+          ]
+        } else {
+          // Normal case: apply viewport transformation
+          const frameU = frameCoordsRaw[0] - chainViewport.x
+          const frameV = frameCoordsRaw[1] - chainViewport.y
+          const scaledU = frameU * chainViewport.zoom
+          const scaledV = frameV * chainViewport.zoom
+          
+          // Transform to world using base vectors (accounts for rotation/distortion/skew)
+          // This is the inverse of what frameToScreen does
+          currentWorld = [
+            originX + scaledU * iX + scaledV * jX,
+            originY + scaledU * iY + scaledV * jY
+          ]
+        }
       }
       
       // Step 4: Convert final parent world to this frame coords (with viewport)

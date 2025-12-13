@@ -22,6 +22,7 @@ interface CanvasProps {
   selectedFrameId?: string | null
   onFrameSelected?: (frameId: string | null) => void
   onFrameViewportChange?: (frameId: string, viewport: ViewportState) => void
+  hideMainGrid?: boolean // If true, skip drawing the main grid and axes (for maximized frames)
 }
 
 function Canvas({
@@ -36,6 +37,7 @@ function Canvas({
   selectedFrameId = null,
   onFrameSelected,
   onFrameViewportChange,
+  hideMainGrid = false,
 }: CanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -184,11 +186,13 @@ function Canvas({
     // Clear canvas
     ctx.clearRect(0, 0, canvasWidth, canvasHeight)
 
-    // Draw grid first (so axes appear on top)
-    drawGrid(ctx, viewport, canvasWidth, canvasHeight)
+    // Draw grid first (so axes appear on top) - skip if hideMainGrid is true
+    if (!hideMainGrid) {
+      drawGrid(ctx, viewport, canvasWidth, canvasHeight)
 
-    // Draw axes on top
-    drawAxes(ctx, viewport, canvasWidth, canvasHeight)
+      // Draw axes on top
+      drawAxes(ctx, viewport, canvasWidth, canvasHeight)
+    }
 
     // Draw existing frames (only top-level frames, children are drawn recursively)
     topLevelFrames.forEach((frame) => {
@@ -464,8 +468,10 @@ function Canvas({
       }
       
       // Handle frame selection (but don't prevent panning)
+      // IMPORTANT: In maximized view, if the maximized frame itself is clicked, we might want to select it
+      // But nested frames should also be selectable
       if (clickedFrame && onFrameSelected) {
-        // Select the clicked frame
+        // Select the clicked frame (could be maximized frame or nested frame)
         onFrameSelected(clickedFrame.id)
       } else if (onFrameSelected) {
         // Clicked on background, deselect
@@ -473,25 +479,28 @@ function Canvas({
       }
       
       // Start panning - check if inside a frame for frame-level panning
-      if (clickedFrame && onFrameViewportChange) {
+      // BUT: if frame is maximized, treat it as root panning (frame IS the root in maximized view)
+      // Nested frames inside maximized frame should still pan normally
+      if (clickedFrame && onFrameViewportChange && !clickedFrame.isMaximized) {
         // Panning inside a frame - will update frame viewport
         panningFrameRef.current = clickedFrame.id
       } else {
-        // Panning background
+        // Panning background (or maximized frame, which IS the root)
         panningFrameRef.current = null
       }
       isPanningRef.current = true
       lastPanPointRef.current = { x: screenX, y: screenY }
       
       // Store the world/frame point under cursor when panning starts (before viewport changes)
-      if (clickedFrame && onFrameViewportChange) {
-        // Store frame point
+      // BUT: if frame is maximized, treat it as root panning (frame IS the root in maximized view)
+      if (clickedFrame && onFrameViewportChange && !clickedFrame.isMaximized) {
+        // Store frame point (only for non-maximized frames)
         startFramePointRef.current = clickedFrame.parentFrameId
           ? screenToNestedFrame([screenX, screenY], clickedFrame, frames, viewport, canvasWidth, canvasHeight)
           : screenToFrame([screenX, screenY], clickedFrame, viewport, canvasWidth, canvasHeight)
         startWorldPointRef.current = null
       } else {
-        // Store world point
+        // Store world point (for background or maximized frames)
         startWorldPointRef.current = screenToWorld(screenX, screenY, viewport, canvasWidth, canvasHeight)
         startFramePointRef.current = null
       }
@@ -742,16 +751,17 @@ function Canvas({
       }
       
       // Start panning - check if inside a frame for frame-level panning
-      if (clickedFrame && onFrameViewportChange) {
+      // BUT: if frame is maximized, treat it as root panning (frame IS the root in maximized view)
+      if (clickedFrame && onFrameViewportChange && !clickedFrame.isMaximized) {
         panningFrameRef.current = clickedFrame.id
-        // Store frame point when panning starts
+        // Store frame point when panning starts (only for non-maximized frames)
         startFramePointRef.current = clickedFrame.parentFrameId
           ? screenToNestedFrame([screenX, screenY], clickedFrame, frames, viewport, canvasWidth, canvasHeight)
           : screenToFrame([screenX, screenY], clickedFrame, viewport, canvasWidth, canvasHeight)
         startWorldPointRef.current = null
       } else {
         panningFrameRef.current = null
-        // Store world point when panning starts
+        // Store world point when panning starts (for background or maximized frames)
         startWorldPointRef.current = screenToWorld(screenX, screenY, viewport, canvasWidth, canvasHeight)
         startFramePointRef.current = null
       }

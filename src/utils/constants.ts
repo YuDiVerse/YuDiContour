@@ -13,8 +13,8 @@ export const FRAME_MIN_ZOOM = 0.1
 export const FRAME_MAX_ZOOM = 10.0
 
 // Zoom sensitivity settings
-export const ZOOM_SENSITIVITY = 0.25  // Increased from 0.1 for better desktop responsiveness
-export const FRAME_ZOOM_SENSITIVITY = 0.015  // Increased from 0.005 for better desktop responsiveness
+export const ZOOM_SENSITIVITY = 0.3  // Increased for better desktop responsiveness
+export const FRAME_ZOOM_SENSITIVITY = 0.02  // Increased for better desktop responsiveness
 
 // Zoom step multiplier
 export const ZOOM_STEP_MULTIPLIER = 1.2

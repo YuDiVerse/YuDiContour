@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react'
 import type { ViewportState, CoordinateFrame, WorkspaceState } from '../types'
 import { inferFrameType } from '../utils/frameTypeUtils'
 import { switchFrameMode } from '../utils/frameModeSwitching'
+import { worldToScreen } from '../utils/coordinates'
 
 const STORAGE_KEY = 'yudimath-workspace'
 
@@ -227,13 +228,27 @@ export function useWorkspace(options: { persist?: boolean } = {}) {
       const frame = prev.frames.find((f) => f.id === frameId)
       if (!frame) return prev
       
-      // If frame is maximized, update maximizedViewport instead of viewport
+      // If frame is maximized, update both maximizedViewport and frame.viewport
+      // maximizedViewport is used for rendering (has effective zoom = rootZoom * frameZoom)
+      // frame.viewport is the actual frame zoom (independent of root zoom)
+      // When user zooms in maximized view, the viewport passed in has the new effective zoom
+      // We need to convert it back to frame zoom: frameZoom = effectiveZoom / rootZoom
       if (frame.isMaximized) {
+        const newFrameZoom = viewport.zoom / prev.viewport.zoom
+        const newFrameViewport = {
+          ...viewport,
+          zoom: newFrameZoom, // Store the frame's zoom (not the effective zoom)
+        }
+        
         return {
           ...prev,
           frames: prev.frames.map((f) =>
             f.id === frameId
-              ? { ...f, maximizedViewport: viewport }
+              ? { 
+                  ...f, 
+                  maximizedViewport: viewport, // Store effective zoom for rendering
+                  viewport: newFrameViewport, // Store frame zoom (independent of root zoom)
+                }
               : f
           ),
         }
@@ -296,16 +311,62 @@ export function useWorkspace(options: { persist?: boolean } = {}) {
       const frame = prev.frames.find((f) => f.id === frameId)
       if (!frame) return prev
 
-      // Store current viewport state before maximizing
-      const maximizedViewport = frame.viewport
+      // Calculate the frame's screen size in the non-maximized view
+      // We need to account for the fact that the frame only takes up a portion of the screen
+      // When maximized, it takes up the full screen, so we need to adjust the zoom
+      // Use a reasonable default for main canvas size (will be adjusted in MaximizedFrameView if needed)
+      const mainCanvasWidth = 1200 // Default estimate
+      const mainCanvasHeight = 800 // Default estimate
+      
+      // Calculate frame corners in world coordinates
+      const frameTopLeft: [number, number] = [frame.bounds.x, frame.bounds.y + frame.bounds.height]
+      const frameTopRight: [number, number] = [frame.bounds.x + frame.bounds.width, frame.bounds.y + frame.bounds.height]
+      const frameBottomLeft: [number, number] = [frame.bounds.x, frame.bounds.y]
+      const frameBottomRight: [number, number] = [frame.bounds.x + frame.bounds.width, frame.bounds.y]
+      
+      // Convert to screen coordinates using root viewport
+      const screenTopLeft = worldToScreen(frameTopLeft[0], frameTopLeft[1], prev.viewport, mainCanvasWidth, mainCanvasHeight)
+      const screenTopRight = worldToScreen(frameTopRight[0], frameTopRight[1], prev.viewport, mainCanvasWidth, mainCanvasHeight)
+      const screenBottomLeft = worldToScreen(frameBottomLeft[0], frameBottomLeft[1], prev.viewport, mainCanvasWidth, mainCanvasHeight)
+      const screenBottomRight = worldToScreen(frameBottomRight[0], frameBottomRight[1], prev.viewport, mainCanvasWidth, mainCanvasHeight)
+      
+      // Calculate frame screen size (handle rotation/skew by using bounding box)
+      const screenXCoords = [screenTopLeft[0], screenTopRight[0], screenBottomLeft[0], screenBottomRight[0]]
+      const screenYCoords = [screenTopLeft[1], screenTopRight[1], screenBottomLeft[1], screenBottomRight[1]]
+      const frameScreenWidth = Math.max(...screenXCoords) - Math.min(...screenXCoords)
+      const frameScreenHeight = Math.max(...screenYCoords) - Math.min(...screenYCoords)
+      
+      // Estimate maximized canvas size (will be adjusted in MaximizedFrameView)
+      const maximizedCanvasWidth = 1920 // Default estimate
+      const maximizedCanvasHeight = 1080 // Default estimate
+      
+      // Calculate zoom adjustment factor based on size ratio
+      // If frame takes up 50% of screen width and now takes 100%, zoom should be doubled
+      const widthRatio = maximizedCanvasWidth / Math.max(frameScreenWidth, 1)
+      const heightRatio = maximizedCanvasHeight / Math.max(frameScreenHeight, 1)
+      // Use the smaller ratio to ensure content fits (or average for better appearance)
+      const sizeRatio = Math.min(widthRatio, heightRatio)
+      
+      // In normal view, the effective zoom is rootZoom * frameZoom
+      // When maximizing, we need to preserve the visual appearance AND account for size change
+      // So we calculate: effectiveZoom * sizeRatio
+      const effectiveZoom = prev.viewport.zoom * frame.viewport.zoom
+      const adjustedZoom = effectiveZoom * sizeRatio
+      
+      const maximizedViewport = {
+        ...frame.viewport,
+        zoom: adjustedZoom, // Use adjusted zoom to preserve visual appearance and account for size change
+      }
 
       // Update frame to be maximized
+      // IMPORTANT: Keep frame.viewport unchanged - it preserves the original frame zoom
       const updatedFrames = prev.frames.map((f) => {
         if (f.id === frameId) {
           return {
             ...f,
             isMaximized: true,
-            maximizedViewport,
+            maximizedViewport, // Store adjusted zoom for maximized view
+            // frame.viewport stays unchanged (preserves original frame zoom for restore)
           }
         }
         // Unmaximize any other maximized frames
@@ -323,6 +384,7 @@ export function useWorkspace(options: { persist?: boolean } = {}) {
         frames: updatedFrames,
         maximizedFrameId: frameId,
         selectedFrameId: frameId, // Automatically select the frame when maximized
+        // prev.viewport stays unchanged (preserves main grid zoom)
       }
     })
   }, [])
@@ -333,13 +395,14 @@ export function useWorkspace(options: { persist?: boolean } = {}) {
 
       const updatedFrames = prev.frames.map((f) => {
         if (f.id === prev.maximizedFrameId) {
-          // Restore viewport from maximizedViewport if available
-          const restoredViewport = f.maximizedViewport || f.viewport
+          // When minimizing, the frame's original viewport is already preserved in frame.viewport
+          // We just clear the maximizedViewport and unmaximize
+          // The frame.viewport was never changed, so it still has the original frame zoom
           return {
             ...f,
             isMaximized: false,
-            viewport: restoredViewport,
             maximizedViewport: undefined,
+            // frame.viewport is unchanged (still has original frame zoom)
           }
         }
         return f
@@ -349,6 +412,7 @@ export function useWorkspace(options: { persist?: boolean } = {}) {
         ...prev,
         frames: updatedFrames,
         maximizedFrameId: null,
+        // prev.viewport is unchanged (main grid zoom preserved)
       }
     })
   }, [])

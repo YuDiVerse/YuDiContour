@@ -789,6 +789,11 @@ function App() {
             const defaultDistance = 10
             return defaultDistance / distance
           }
+          // For maximized 2D frames, show the frame's zoom (not the effective zoom)
+          // The frame's zoom is independent of the main grid zoom
+          if (maximizedFrame) {
+            return maximizedFrame.viewport.zoom || 1
+          }
           return activeViewport.zoom || 1
         }
         

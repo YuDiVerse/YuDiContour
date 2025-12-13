@@ -14,6 +14,7 @@ interface CanvasRendererProps {
   selectedFrameId?: string | null
   onFrameSelected?: (frameId: string | null) => void
   onFrameViewportChange?: (frameId: string, viewport: ViewportState) => void
+  hideMainGrid?: boolean // If true, skip drawing the main grid and axes (for maximized frames)
 }
 
 /**
@@ -49,6 +50,7 @@ function CanvasRenderer(props: CanvasRendererProps) {
       selectedFrameId={props.selectedFrameId}
       onFrameSelected={props.onFrameSelected}
       onFrameViewportChange={props.onFrameViewportChange}
+      hideMainGrid={props.hideMainGrid}
     />
   )
 }

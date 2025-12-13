@@ -178,27 +178,30 @@ export function drawCoordinateFrame(
     ? nestedFrameToScreen([0, 0], frame, allFrames, viewport, canvasWidth, canvasHeight)
     : frameToScreen([0, 0], frame, viewport, canvasWidth, canvasHeight)
 
-  // Draw frame background with semi-transparent color
-  ctx.fillStyle = getBackgroundColorForLevel(nestingLevel)
-  ctx.beginPath()
-  ctx.moveTo(Math.round(cornersScreen[0][0]) + 0.5, Math.round(cornersScreen[0][1]) + 0.5)
-  for (let i = 1; i < cornersScreen.length; i++) {
-    ctx.lineTo(Math.round(cornersScreen[i][0]) + 0.5, Math.round(cornersScreen[i][1]) + 0.5)
-  }
-  ctx.closePath()
-  ctx.fill()
+  // Skip frame background and border if maximized (we want to show content only)
+  if (!frame.isMaximized) {
+    // Draw frame background with semi-transparent color
+    ctx.fillStyle = getBackgroundColorForLevel(nestingLevel)
+    ctx.beginPath()
+    ctx.moveTo(Math.round(cornersScreen[0][0]) + 0.5, Math.round(cornersScreen[0][1]) + 0.5)
+    for (let i = 1; i < cornersScreen.length; i++) {
+      ctx.lineTo(Math.round(cornersScreen[i][0]) + 0.5, Math.round(cornersScreen[i][1]) + 0.5)
+    }
+    ctx.closePath()
+    ctx.fill()
 
-  // Draw frame border with different style if selected
-  ctx.strokeStyle = isSelected ? '#3b82f6' : '#60a5fa'
-  ctx.lineWidth = isSelected ? 3 : 2
-  ctx.setLineDash([])
-  ctx.beginPath()
-  ctx.moveTo(Math.round(cornersScreen[0][0]) + 0.5, Math.round(cornersScreen[0][1]) + 0.5)
-  for (let i = 1; i < cornersScreen.length; i++) {
-    ctx.lineTo(Math.round(cornersScreen[i][0]) + 0.5, Math.round(cornersScreen[i][1]) + 0.5)
+    // Draw frame border with different style if selected
+    ctx.strokeStyle = isSelected ? '#3b82f6' : '#60a5fa'
+    ctx.lineWidth = isSelected ? 3 : 2
+    ctx.setLineDash([])
+    ctx.beginPath()
+    ctx.moveTo(Math.round(cornersScreen[0][0]) + 0.5, Math.round(cornersScreen[0][1]) + 0.5)
+    for (let i = 1; i < cornersScreen.length; i++) {
+      ctx.lineTo(Math.round(cornersScreen[i][0]) + 0.5, Math.round(cornersScreen[i][1]) + 0.5)
+    }
+    ctx.closePath()
+    ctx.stroke()
   }
-  ctx.closePath()
-  ctx.stroke()
 
   // Draw frame grid, axes, and base vectors - all clipped to frame bounds
   ctx.save()
@@ -262,13 +265,16 @@ export function drawCoordinateFrame(
   }
   
   // Clip drawing to frame bounds (parallelogram for nested frames with non-standard base vectors)
-  ctx.beginPath()
-  ctx.moveTo(Math.round(cornersScreen[0][0]) + 0.5, Math.round(cornersScreen[0][1]) + 0.5)
-  for (let i = 1; i < cornersScreen.length; i++) {
-    ctx.lineTo(Math.round(cornersScreen[i][0]) + 0.5, Math.round(cornersScreen[i][1]) + 0.5)
+  // Skip clipping if maximized (we want to show content across the full canvas)
+  if (!frame.isMaximized) {
+    ctx.beginPath()
+    ctx.moveTo(Math.round(cornersScreen[0][0]) + 0.5, Math.round(cornersScreen[0][1]) + 0.5)
+    for (let i = 1; i < cornersScreen.length; i++) {
+      ctx.lineTo(Math.round(cornersScreen[i][0]) + 0.5, Math.round(cornersScreen[i][1]) + 0.5)
+    }
+    ctx.closePath()
+    ctx.clip()
   }
-  ctx.closePath()
-  ctx.clip()
   
   // For 3D viewport frames, skip 2D content drawing (Canvas3D will handle 3D rendering)
   // 3D frames (child frames) are already skipped above
