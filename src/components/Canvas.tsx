@@ -1,13 +1,13 @@
 import { useEffect, useRef, useCallback, memo, useMemo } from 'react'
 import type { ViewportState, CoordinateFrame, Point2D } from '../types'
 import { worldToScreen, screenToWorld, isPointInPolygon } from '../utils/coordinates'
-import { drawCoordinateFrame, parentToFrame, nestedFrameToScreen } from './CoordinateFrame'
+import { parentToFrame, nestedFrameToScreen } from './CoordinateFrame'
 import { frameToScreen, screenToFrame, screenToNestedFrame } from '../utils/frameTransforms'
-import { drawGrid, drawAxes } from '../utils/canvasDrawing'
 import { useCanvasZoom } from '../hooks/useCanvasZoom'
 import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
+import { useCanvasPanning } from '../hooks/useCanvasPanning'
+import { useCanvasRendering } from '../hooks/useCanvasRendering'
 import { MIN_ZOOM, MAX_ZOOM, FRAME_MIN_ZOOM, FRAME_MAX_ZOOM } from '../utils/constants'
-import { setFormulaRedrawCallback } from '../utils/formulaDrawing'
 import Canvas3D from './Canvas3D'
 
 interface CanvasProps {
@@ -42,12 +42,16 @@ function Canvas({
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   
-  // Pan state
-  const isPanningRef = useRef(false)
-  const lastPanPointRef = useRef<{ x: number; y: number } | null>(null)
-  const panningFrameRef = useRef<string | null>(null)
-  const startWorldPointRef = useRef<Point2D | null>(null)  // World point under cursor when panning started
-  const startFramePointRef = useRef<Point2D | null>(null)  // Frame point under cursor when panning started
+  // Use panning hook
+  const { startPanning, updatePanning, stopPanning } = useCanvasPanning({
+    viewport,
+    frames,
+    width,
+    height,
+    onViewportChange,
+    onFrameViewportChange,
+    containerRef,
+  })
 
   // Use hooks for zoom and drawing
   useCanvasZoom({
@@ -67,8 +71,6 @@ function Canvas({
     isDrawing,
     viewport,
     frames,
-    width,
-    height,
     onFrameCreated,
   })
 
@@ -150,201 +152,19 @@ function Canvas({
       .filter(({ position }) => position.width > 0 && position.height > 0)
   }, [topLevelFrames, viewport, width, height])
 
-  const draw = useCallback(() => {
-    const canvas = canvasRef.current
-    const container = containerRef.current
-    if (!canvas || !container) {
-      return
-    }
-
-    const ctx = canvas.getContext('2d')
-    if (!ctx) {
-      return
-    }
-
-    // Get actual container dimensions
-    const rect = container.getBoundingClientRect()
-    const canvasWidth = width || rect.width || 800
-    const canvasHeight = height || rect.height || 600
-
-
-    // Skip if dimensions are invalid
-    if (canvasWidth <= 0 || canvasHeight <= 0) {
-      return
-    }
-
-    // Set canvas internal size (for high DPI displays)
-    const dpr = window.devicePixelRatio || 1
-    canvas.width = canvasWidth * dpr
-    canvas.height = canvasHeight * dpr
-    ctx.scale(dpr, dpr)
-    
-    // Enable crisp rendering by aligning to pixel boundaries
-    ctx.imageSmoothingEnabled = false
-    
-
-    // Clear canvas
-    ctx.clearRect(0, 0, canvasWidth, canvasHeight)
-
-    // Draw grid first (so axes appear on top) - skip if hideMainGrid is true
-    if (!hideMainGrid) {
-      drawGrid(ctx, viewport, canvasWidth, canvasHeight)
-
-      // Draw axes on top
-      drawAxes(ctx, viewport, canvasWidth, canvasHeight)
-    }
-
-    // Draw existing frames (only top-level frames, children are drawn recursively)
-    topLevelFrames.forEach((frame) => {
-      drawCoordinateFrame(ctx, frame, viewport, canvasWidth, canvasHeight, frames, selectedFrameId, 0)
-    })
-
-    // Draw rectangle being created
-    if (drawingRect && drawingRect.start && drawingRect.end) {
-      const [x1, y1] = drawingRect.start
-      const [x2, y2] = drawingRect.end
-
-      // Calculate bounds
-      const minX = Math.min(x1, x2)
-      const maxX = Math.max(x1, x2)
-      const minY = Math.min(y1, y2)
-      const maxY = Math.max(y1, y2)
-
-      // Convert corners to screen coordinates
-      let topLeft: Point2D
-      let bottomRight: Point2D
-      
-      // Look up parent frame from current frames array to get latest base vectors
-      const parentFrame = drawingRect && drawingRect.parentFrame 
-        ? frames.find(f => f.id === drawingRect.parentFrame!.id) || drawingRect.parentFrame
-        : null
-      
-      if (parentFrame) {
-        // For nested frames, start and end are in parent world coordinates
-        // But they represent a rectangle in parent frame coordinates
-        // So we need to:
-        // 1. Convert start and end to frame coordinates
-        // 2. Create rectangle in frame coordinates
-        // 3. Convert all 4 corners to world coordinates
-        // 4. Transform to screen
-        
-        const startFrame = drawingRect ? parentToFrame(drawingRect.start, parentFrame) : null
-        const endFrame = drawingRect ? parentToFrame(drawingRect.end, parentFrame) : null
-        
-        if (!startFrame || !endFrame) return
-        
-        // Create rectangle in frame coordinates
-        const [u1, v1] = startFrame
-        const [u2, v2] = endFrame
-        const minU = Math.min(u1, u2)
-        const maxU = Math.max(u1, u2)
-        const minV = Math.min(v1, v2)
-        const maxV = Math.max(v1, v2)
-        
-        // Transform each corner: frame coordinates -> apply viewport -> screen
-        const cornersScreen: Point2D[] = [
-          frameToScreen([minU, maxV], parentFrame, viewport, canvasWidth, canvasHeight), // top-left
-          frameToScreen([maxU, maxV], parentFrame, viewport, canvasWidth, canvasHeight), // top-right
-          frameToScreen([maxU, minV], parentFrame, viewport, canvasWidth, canvasHeight), // bottom-right
-          frameToScreen([minU, minV], parentFrame, viewport, canvasWidth, canvasHeight), // bottom-left
-        ]
-        
-        // Draw parallelogram outline using all 4 corners
-        ctx.strokeStyle = '#3b82f6' // primary color
-        ctx.lineWidth = 2
-        ctx.setLineDash([5, 5]) // Dashed line for drawing state
-        ctx.beginPath()
-        ctx.moveTo(Math.round(cornersScreen[0][0]) + 0.5, Math.round(cornersScreen[0][1]) + 0.5)
-        for (let i = 1; i < cornersScreen.length; i++) {
-          ctx.lineTo(Math.round(cornersScreen[i][0]) + 0.5, Math.round(cornersScreen[i][1]) + 0.5)
-        }
-        ctx.closePath()
-        ctx.stroke()
-        ctx.setLineDash([]) // Reset line dash
-      } else {
-        topLeft = worldToScreen(minX, maxY, viewport, canvasWidth, canvasHeight)
-        bottomRight = worldToScreen(maxX, minY, viewport, canvasWidth, canvasHeight)
-        
-        const screenWidth = bottomRight[0] - topLeft[0]
-        const screenHeight = bottomRight[1] - topLeft[1]
-
-        // Draw rectangle outline
-        ctx.strokeStyle = '#3b82f6' // primary color
-        ctx.lineWidth = 2
-        ctx.setLineDash([5, 5]) // Dashed line for drawing state
-        ctx.beginPath()
-        ctx.rect(
-          Math.round(topLeft[0]) + 0.5,
-          Math.round(topLeft[1]) + 0.5,
-          screenWidth,
-          screenHeight
-        )
-        ctx.stroke()
-        ctx.setLineDash([]) // Reset line dash
-      }
-    }
-
-  }, [viewport, width, height, topLevelFrames, frames, selectedFrameId, drawingRect])
-
-  // Throttle redraws to once per frame for smoother performance
-  const pendingRedrawRef = useRef<number | null>(null)
-  const scheduleRedraw = useCallback(() => {
-    if (pendingRedrawRef.current === null) {
-      pendingRedrawRef.current = requestAnimationFrame(() => {
-        draw()
-        pendingRedrawRef.current = null
-      })
-    }
-  }, [draw])
-
-  useEffect(() => {
-    // Schedule redraw when dependencies change
-    scheduleRedraw()
-    return () => {
-      if (pendingRedrawRef.current !== null) {
-        cancelAnimationFrame(pendingRedrawRef.current)
-        pendingRedrawRef.current = null
-      }
-    }
-  }, [scheduleRedraw, viewport, width, height, topLevelFrames, frames, selectedFrameId, drawingRect])
-
-  // Set up formula redraw callback
-  useEffect(() => {
-    setFormulaRedrawCallback(() => {
-      scheduleRedraw()
-    })
-    return () => {
-      setFormulaRedrawCallback(null)
-    }
-  }, [scheduleRedraw])
-
-  // Also redraw on window resize
-  useEffect(() => {
-    const handleResize = () => {
-      draw()
-    }
-    window.addEventListener('resize', handleResize)
-    return () => window.removeEventListener('resize', handleResize)
-  }, [draw])
-
-  // Handle canvas resize
-  useEffect(() => {
-    const container = containerRef.current
-    if (!container) return
-
-    const resizeObserver = new ResizeObserver(() => {
-      // Force re-render by updating viewport (triggers drawing effect)
-      // This is a workaround to trigger the drawing effect when container resizes
-      const canvas = canvasRef.current
-      if (canvas) {
-        // Trigger a re-render by dispatching a resize event
-        window.dispatchEvent(new Event('resize'))
-      }
-    })
-
-    resizeObserver.observe(container)
-    return () => resizeObserver.disconnect()
-  }, [])
+  // Use rendering hook
+  useCanvasRendering({
+    canvasRef,
+    containerRef,
+    viewport,
+    width,
+    height,
+    topLevelFrames,
+    frames,
+    selectedFrameId,
+    drawingRect,
+    hideMainGrid,
+  })
 
 
   // Pan and drawing handlers
@@ -478,32 +298,8 @@ function Canvas({
         onFrameSelected(null)
       }
       
-      // Start panning - check if inside a frame for frame-level panning
-      // BUT: if frame is maximized, treat it as root panning (frame IS the root in maximized view)
-      // Nested frames inside maximized frame should still pan normally
-      if (clickedFrame && onFrameViewportChange && !clickedFrame.isMaximized) {
-        // Panning inside a frame - will update frame viewport
-        panningFrameRef.current = clickedFrame.id
-      } else {
-        // Panning background (or maximized frame, which IS the root)
-        panningFrameRef.current = null
-      }
-      isPanningRef.current = true
-      lastPanPointRef.current = { x: screenX, y: screenY }
-      
-      // Store the world/frame point under cursor when panning starts (before viewport changes)
-      // BUT: if frame is maximized, treat it as root panning (frame IS the root in maximized view)
-      if (clickedFrame && onFrameViewportChange && !clickedFrame.isMaximized) {
-        // Store frame point (only for non-maximized frames)
-        startFramePointRef.current = clickedFrame.parentFrameId
-          ? screenToNestedFrame([screenX, screenY], clickedFrame, frames, viewport, canvasWidth, canvasHeight)
-          : screenToFrame([screenX, screenY], clickedFrame, viewport, canvasWidth, canvasHeight)
-        startWorldPointRef.current = null
-      } else {
-        // Store world point (for background or maximized frames)
-        startWorldPointRef.current = screenToWorld(screenX, screenY, viewport, canvasWidth, canvasHeight)
-        startFramePointRef.current = null
-      }
+      // Start panning
+      startPanning(screenX, screenY, clickedFrame, canvasWidth, canvasHeight)
     }
     e.preventDefault()
   }, [isDrawing, viewport, width, height, frames, onFrameSelected, onFrameViewportChange])
@@ -544,61 +340,8 @@ function Canvas({
       return
     }
 
-    if (isPanningRef.current && lastPanPointRef.current) {
-      // Panning - make the point under the cursor follow the cursor
-      const currentPoint = { x: screenX, y: screenY }
-      
-      if (panningFrameRef.current && onFrameViewportChange && startFramePointRef.current) {
-        // Panning inside a frame - update frame viewport
-        const frame = frames.find(f => f.id === panningFrameRef.current)
-        if (frame) {
-          // Use the stored frame point from when panning started (before any viewport changes)
-          const startFramePoint = startFramePointRef.current
-          
-          // Get the frame point that is currently under the cursor (with current viewport)
-          const currentFramePoint = frame.parentFrameId
-            ? screenToNestedFrame([currentPoint.x, currentPoint.y], frame, frames, viewport, canvasWidth, canvasHeight)
-            : screenToFrame([currentPoint.x, currentPoint.y], frame, viewport, canvasWidth, canvasHeight)
-          
-          // To make startFramePoint appear at the current cursor position, adjust viewport
-          const deltaX = startFramePoint[0] - currentFramePoint[0]
-          const deltaY = startFramePoint[1] - currentFramePoint[1]
-          
-          // Update frame viewport to keep the point under the cursor
-          onFrameViewportChange(frame.id, {
-            ...frame.viewport,
-            x: frame.viewport.x + deltaX,
-            y: frame.viewport.y + deltaY,
-          })
-        }
-      } else if (onViewportChange && startWorldPointRef.current) {
-        // Panning background - make the world point under the cursor follow the cursor
-        // Use the stored world point from when panning started (before any viewport changes)
-        const startWorld = startWorldPointRef.current
-        
-        // Get the world point that is currently under the cursor (with current viewport)
-        const currentWorld = screenToWorld(
-          currentPoint.x,
-          currentPoint.y,
-          viewport,
-          canvasWidth,
-          canvasHeight
-        )
-        
-        // To make startWorld appear at the current cursor position, adjust viewport
-        const deltaX = startWorld[0] - currentWorld[0]
-        const deltaY = startWorld[1] - currentWorld[1]
-
-        // Update viewport to keep the point under the cursor
-        onViewportChange({
-          ...viewport,
-          x: viewport.x + deltaX,
-          y: viewport.y + deltaY,
-        })
-      }
-
-      lastPanPointRef.current = currentPoint
-    }
+    // Update panning
+    updatePanning(screenX, screenY, canvasWidth, canvasHeight)
     e.preventDefault()
   }, [isDrawing, drawingRect, viewport, onViewportChange, onFrameViewportChange, frames, width, height])
 
@@ -619,11 +362,7 @@ function Canvas({
       }
     }
     
-    isPanningRef.current = false
-    lastPanPointRef.current = null
-    panningFrameRef.current = null
-    startWorldPointRef.current = null
-    startFramePointRef.current = null
+    stopPanning()
   }, [isDrawing, onDrawingModeChange, width, height, handleDrawingMouseUp])
 
   const handleMouseLeave = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -645,11 +384,7 @@ function Canvas({
       }
     }
     
-    isPanningRef.current = false
-    lastPanPointRef.current = null
-    panningFrameRef.current = null
-    startWorldPointRef.current = null
-    startFramePointRef.current = null
+    stopPanning()
   }, [isDrawing, drawingRect, width, height, handleDrawingMouseUp, onDrawingModeChange])
 
 
@@ -750,27 +485,8 @@ function Canvas({
         onFrameSelected(null)
       }
       
-      // Start panning - check if inside a frame for frame-level panning
-      // BUT: if frame is maximized, treat it as root panning (frame IS the root in maximized view)
-      if (clickedFrame && onFrameViewportChange && !clickedFrame.isMaximized) {
-        panningFrameRef.current = clickedFrame.id
-        // Store frame point when panning starts (only for non-maximized frames)
-        startFramePointRef.current = clickedFrame.parentFrameId
-          ? screenToNestedFrame([screenX, screenY], clickedFrame, frames, viewport, canvasWidth, canvasHeight)
-          : screenToFrame([screenX, screenY], clickedFrame, viewport, canvasWidth, canvasHeight)
-        startWorldPointRef.current = null
-      } else {
-        panningFrameRef.current = null
-        // Store world point when panning starts (for background or maximized frames)
-        startWorldPointRef.current = screenToWorld(screenX, screenY, viewport, canvasWidth, canvasHeight)
-        startFramePointRef.current = null
-      }
-      
-      isPanningRef.current = true
-      lastPanPointRef.current = {
-        x: screenX,
-        y: screenY,
-      }
+      // Start panning
+      startPanning(screenX, screenY, clickedFrame, canvasWidth, canvasHeight)
     } else if (e.touches.length === 2) {
       // Two touches - prepare for pinch zoom
       const touch1 = e.touches[0]
@@ -783,7 +499,7 @@ function Canvas({
       const centerX = ((touch1.clientX + touch2.clientX) / 2) - rect.left
       const centerY = ((touch1.clientY + touch2.clientY) / 2) - rect.top
       touchStartRef.current = { x: centerX, y: centerY, distance }
-      isPanningRef.current = false
+      stopPanning()
     }
     e.preventDefault()
   }, [isDrawing, width, height, handleDrawingMouseDown, frames, viewport, onFrameSelected, onFrameViewportChange])
@@ -809,62 +525,12 @@ function Canvas({
 
     if (!onViewportChange) return
 
-    if (e.touches.length === 1 && isPanningRef.current && lastPanPointRef.current) {
-      // Single touch - panning (check if frame panning or background panning)
+    if (e.touches.length === 1) {
+      // Single touch - panning
       const touch = e.touches[0]
-      const currentPoint = {
-        x: touch.clientX - rect.left,
-        y: touch.clientY - rect.top,
-      }
-
-      if (panningFrameRef.current && onFrameViewportChange && startFramePointRef.current) {
-        // Panning inside a frame - update frame viewport
-        const frame = frames.find(f => f.id === panningFrameRef.current)
-        if (frame) {
-          // Use the stored frame point from when panning started
-          const startFramePoint = startFramePointRef.current
-          
-          // Get the frame point that is currently under the touch (with current viewport)
-          const currentFramePoint = frame.parentFrameId
-            ? screenToNestedFrame([currentPoint.x, currentPoint.y], frame, frames, viewport, canvasWidth, canvasHeight)
-            : screenToFrame([currentPoint.x, currentPoint.y], frame, viewport, canvasWidth, canvasHeight)
-          
-          // To make startFramePoint appear at the current touch position, adjust viewport
-          const deltaX = startFramePoint[0] - currentFramePoint[0]
-          const deltaY = startFramePoint[1] - currentFramePoint[1]
-          
-          // Update frame viewport to keep the point under the touch
-          onFrameViewportChange(frame.id, {
-            ...frame.viewport,
-            x: frame.viewport.x + deltaX,
-            y: frame.viewport.y + deltaY,
-          })
-        }
-      } else if (onViewportChange && startWorldPointRef.current) {
-        // Panning background - use the stored world point from when panning started
-        const startWorld = startWorldPointRef.current
-        
-        // Get the world point that is currently under the touch (with current viewport)
-        const currentWorld = screenToWorld(
-          currentPoint.x,
-          currentPoint.y,
-          viewport,
-          canvasWidth,
-          canvasHeight
-        )
-        
-        // To make startWorld appear at the current touch position, adjust viewport
-        const deltaX = startWorld[0] - currentWorld[0]
-        const deltaY = startWorld[1] - currentWorld[1]
-
-        onViewportChange({
-          ...viewport,
-          x: viewport.x + deltaX,
-          y: viewport.y + deltaY,
-        })
-      }
-
-      lastPanPointRef.current = currentPoint
+      const screenX = touch.clientX - rect.left
+      const screenY = touch.clientY - rect.top
+      updatePanning(screenX, screenY, canvasWidth, canvasHeight)
     } else if (e.touches.length === 2 && touchStartRef.current) {
       // Two touches - pinch zoom (check if zooming inside a frame)
       const touch1 = e.touches[0]
@@ -961,11 +627,7 @@ function Canvas({
       }
     }
     
-    isPanningRef.current = false
-    lastPanPointRef.current = null
-    panningFrameRef.current = null
-    startWorldPointRef.current = null
-    startFramePointRef.current = null
+    stopPanning()
     touchStartRef.current = null
   }, [isDrawing, width, height, handleDrawingMouseUp, onDrawingModeChange])
 

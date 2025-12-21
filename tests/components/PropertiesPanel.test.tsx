@@ -184,7 +184,7 @@ describe('PropertiesPanel', () => {
     fireEvent.change(originXInput, { target: { value: 'invalid' } })
     
     await waitFor(() => {
-      expect(screen.getByText('Origin values must be valid numbers')).toBeInTheDocument()
+      expect(screen.getByText(/Origin.*values must be valid numbers/i)).toBeInTheDocument()
     })
     
     expect(mockOnFrameUpdate).not.toHaveBeenCalled()
@@ -432,14 +432,14 @@ describe('PropertiesPanel', () => {
     fireEvent.change(originXInput, { target: { value: 'invalid' } })
     
     await waitFor(() => {
-      expect(screen.getByText('Origin values must be valid numbers')).toBeInTheDocument()
+      expect(screen.getByText(/Origin.*values must be valid numbers/i)).toBeInTheDocument()
     })
     
     // Enter valid input
     fireEvent.change(originXInput, { target: { value: '5' } })
     
     await waitFor(() => {
-      expect(screen.queryByText('Origin values must be valid numbers')).not.toBeInTheDocument()
+      expect(screen.queryByText(/Origin.*values must be valid numbers/i)).not.toBeInTheDocument()
     })
   })
 })
