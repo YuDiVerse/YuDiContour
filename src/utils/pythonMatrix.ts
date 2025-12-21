@@ -45,9 +45,10 @@ function matrixToLatex(matrix: number[][]): string {
  * @param _storeFunction - Callback to store a function plot (unused)
  * @param _storeParametricPlot - Callback to store a parametric plot (unused)
  * @param _storeImplicitPlot - Callback to store an implicit plot (unused)
+ * @param _storeSurfacePlot - Callback to store a surface plot (unused)
+ * @param _storeImplicitSurface3D - Callback to store an implicit 3D surface (unused)
  * @param _storeDeterminantFill - Callback to store a determinant fill (unused)
  * @param storeFormula - Callback to store a formula label (passed to show_formula)
- * @param _storeMatrix - Callback to store a matrix visualization (unused)
  * 
  * Examples:
  *   draw_matrix(np.array([[1, 2], [3, 4]]), [0, 0])
@@ -61,6 +62,8 @@ export const drawMatrixImplementation: FunctionImplementation = (
   _storeFunction,
   _storeParametricPlot,
   _storeImplicitPlot,
+  _storeSurfacePlot,
+  _storeImplicitSurface3D,
   _storeDeterminantFill,
   storeFormula
 ) => {
@@ -256,6 +259,8 @@ export const drawMatrixImplementation: FunctionImplementation = (
     _storeFunction,
     _storeParametricPlot,
     _storeImplicitPlot,
+    _storeSurfacePlot,
+    _storeImplicitSurface3D,
     _storeDeterminantFill,
     storeFormula
   )
