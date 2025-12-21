@@ -115,13 +115,29 @@ This directory contains the complete development instructions for the YuDiMath p
 **File**: [phase-21-2d-3d-mode-switching.md](phase-21-2d-3d-mode-switching.md)  
 **Steps**: 5 steps (21.1 - 21.5)
 
+### ⏳ Phase 22: 3D Frame Adaptation
+**Status**: ⏳ **NOT STARTED** - 3D frame adaptation and rendering  
+**File**: [phase-22-3d-frame-adaptation.md](phase-22-3d-frame-adaptation.md)  
+**Steps**: See phase file for details
+
+### ⏳ Phase 23: Two-Step Frame Drawing in 3D
+**Status**: ⏳ **NOT STARTED** - Two-step frame drawing process  
+**File**: [phase-23-two-step-frame-drawing.md](phase-23-two-step-frame-drawing.md)  
+**Steps**: See phase file for details
+
+### 📋 Phase 24: Codebase Refactoring - File Size Optimization
+**Status**: 📋 **PLANNED** - Refactoring large files into smaller modules  
+**File**: [phase-24-codebase-refactoring.md](phase-24-codebase-refactoring.md)  
+**Steps**: 13 steps (24.1 - 24.13)
+
 ## Summary
 
-- **Total Phases**: 21
+- **Total Phases**: 24
 - **Completed Phases**: 13 ✅
 - **Partial Phases**: 4 ⚠️
 - **Deferred Phases**: 1 ⏸️
-- **Not Started Phases**: 3 ⏳
+- **Not Started Phases**: 5 ⏳
+- **Planned Phases**: 1 📋
 
 ## How to Use This Documentation
 
@@ -159,7 +175,10 @@ docs/instructions/
 ├── phase-18-3d-frame-system.md # Phase 18 instructions - 3D frames
 ├── phase-19-3d-camera-controls.md # Phase 19 instructions - 3D camera
 ├── phase-20-3d-visualization-functions.md # Phase 20 instructions - 3D functions
-└── phase-21-2d-3d-mode-switching.md # Phase 21 instructions - Mode switching
+├── phase-21-2d-3d-mode-switching.md # Phase 21 instructions - Mode switching
+├── phase-22-3d-frame-adaptation.md # Phase 22 instructions - 3D frame adaptation
+├── phase-23-two-step-frame-drawing.md # Phase 23 instructions - Two-step frame drawing
+└── phase-24-codebase-refactoring.md # Phase 24 instructions - Codebase refactoring
 ```
 
 Each phase file is self-sufficient and includes:
