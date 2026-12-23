@@ -6,7 +6,7 @@ See difficult 2D and 3D mathematics. Place coordinate frames on an infinite boar
 
 ## Start
 
-You need Node.js 20 or newer.
+You need Node.js 24.15 or newer. Version 26 is the current long-term version, and `.nvmrc` names it.
 
 ```bash
 npm install
