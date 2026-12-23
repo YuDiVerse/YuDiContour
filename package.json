@@ -19,6 +19,7 @@
     "test:coverage": "node scripts/vitest.mjs run --coverage",
     "test:e2e": "playwright test",
     "verify": "node scripts/verify.mjs",
+    "bench": "npm run --silent build:app && node bench/run.ts",
     "prepare": "node scripts/install-hooks.mjs"
   },
   "dependencies": {
