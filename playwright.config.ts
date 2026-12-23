@@ -1,9 +1,17 @@
 import { defineConfig, devices } from '@playwright/test'
 
 const port = Number(process.env.E2E_PORT ?? 4317)
+const devPort = port + 1
 
-// Tests run against the production build, so run `npm run build` first
-// (`npm run verify` does). The development server behaves differently.
+// Software WebGL, so 3D can be tested without a GPU. It also repaints the whole page on the
+// CPU and makes Pyodide start several times slower, so only the *.3d.spec.ts files use it.
+const webgl = {
+  testMatch: '**/*.3d.spec.ts',
+  use: { launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] } },
+}
+
+// Tests run against the production build, so run `npm run build` first (`npm run verify` does).
+// The 3D tests also run against the development server, where React runs every effect twice.
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -20,18 +28,11 @@ export default defineConfig({
   },
   projects: [
     { name: '2d', testIgnore: '**/*.3d.spec.ts' },
-    {
-      // Software WebGL, so 3D can be tested without a GPU. It also repaints the whole page on the
-      // CPU and makes Pyodide start several times slower, so only the *.3d.spec.ts files use it.
-      name: '3d',
-      testMatch: '**/*.3d.spec.ts',
-      use: { launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] } },
-    },
+    { name: '3d', ...webgl },
+    { name: '3d-dev', ...webgl, use: { ...webgl.use, baseURL: `http://localhost:${devPort}` } },
   ],
-  webServer: {
-    command: `npx vite preview --port ${port} --strictPort`,
-    url: `http://localhost:${port}`,
-    reuseExistingServer: false,
-    timeout: 30_000,
-  },
+  webServer: [
+    { command: `npx vite preview --port ${port} --strictPort`, url: `http://localhost:${port}`, reuseExistingServer: false, timeout: 30_000 },
+    { command: `npx vite --port ${devPort} --strictPort`, url: `http://localhost:${devPort}`, reuseExistingServer: false, timeout: 30_000 },
+  ],
 })

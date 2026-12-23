@@ -52,7 +52,7 @@ export const test = base.extend<{ board: Board }, { profile: BrowserContext }>({
 
   page: async ({ profile, baseURL }, use) => {
     const page = await profile.newPage()
-    await page.goto(`${baseURL}/favicon.ico`)
+    await page.goto(`${baseURL}/favicon.svg`)
     await page.evaluate(() => localStorage.clear())
     await use(page)
     await page.close()
