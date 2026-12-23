@@ -1,64 +1,39 @@
 # YuDiMath
 
-A modern, interactive web application for visualizing linear algebra and calculus concepts using an infinite Cartesian coordinate system.
+See difficult 2D and 3D mathematics. Place coordinate frames on an infinite board, give each its own base vectors, and draw in them with Python. Everything runs in your browser.
 
-## Development
+> This is a proof of concept that is being rebuilt. Do not open board files from people you do not know yet. See the [plan](docs/README.md) and the [known problems](docs/review.md).
 
-### Prerequisites
+## Start
 
-- Node.js 18+ 
-- npm or yarn
-- Docker (for containerized development)
+You need Node.js 20 or newer.
 
-### Setup
-
-1. Install dependencies:
 ```bash
 npm install
-```
-
-2. Start development server:
-```bash
+npx playwright install chromium   # once, for the browser tests
 npm run dev
 ```
 
-3. Run tests:
+Open http://localhost:3000, press **Draw Frame**, drag on the board, open **Code Editor** and run:
+
+```python
+import numpy as np
+
+draw([2, 1], color='#ff0000')
+plot(lambda x: np.sin(x), -5, 5)
+plot_implicit('x**2 + y**2 - 4', -5, 5, -5, 5)
+```
+
+Functions: `draw`, `plot`, `plot_parametric`, `plot_implicit`, `plot_surface`, `plot_implicit_3d`, `fill_determinant`, `show_formula`, `draw_matrix`. Details: [implicit curves](docs/IMPLICIT_PLOT_API.md), [parametric curves](docs/PARAMETRIC_PLOT_API.md).
+
+## Checks
+
 ```bash
-npm test
+npm run verify
 ```
 
-### Docker
+This runs the types, lint, unit tests, build and browser tests. `npm install` also sets up a git hook that runs the same checks on the commits you push. Nothing is tested in GitHub Actions.
 
-See `docker/` directory for Docker configuration (to be set up in Step 1.3).
+## Built with
 
-## Project Structure
-
-```
-yudimath/
-├── public/
-│   └── index.html
-├── src/
-│   ├── components/
-│   ├── hooks/
-│   ├── utils/
-│   ├── types/
-│   ├── styles/
-│   └── main.tsx
-├── tests/
-│   ├── unit/
-│   └── setup.ts
-├── docker/
-│   ├── Dockerfile
-│   └── docker-compose.yml
-└── package.json
-```
-
-## Tech Stack
-
-- React 18
-- TypeScript
-- Vite
-- Tailwind CSS
-- Vitest
-- PyScript (to be configured)
-
+React, TypeScript, Vite, Tailwind CSS, Three.js, KaTeX and Pyodide.

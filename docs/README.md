@@ -1,0 +1,43 @@
+# YuDiMath plan
+
+The plan takes the proof of concept to a public product in 15 phases. Each phase is one Claude Code session with Opus 5.6, and ends with committed, tested work.
+
+## Phases
+
+| # | Phase | What you get | Needs | Status |
+|---|---|---|---|---|
+| 1 | [Clean base](phases/phase-01-clean-base.md) | Current tools, 3D visible in development | – | |
+| 2 | [Maths core](phases/phase-02-maths-core.md) | Correct transforms, curves and surfaces | 1 | |
+| 3 | [Board model](phases/phase-03-board-model.md) | Undo, reliable saving, safe import | 2 | |
+| 4 | [Python runtime](phases/phase-04-python-runtime.md) | Isolated Python that can be stopped | 3 | |
+| 5 | [2D renderer](phases/phase-05-renderer-2d.md) | Sharp and fast 2D | 4 | |
+| 6 | [3D renderer](phases/phase-06-renderer-3d.md) | Working 3D with z up | 5 | |
+| 7 | [Interface](phases/phase-07-interface.md) | New layout, builders, phone and keyboard use | 6 | |
+| 8 | [Linear algebra, calculus, geometry](phases/phase-08-maths-library.md) | Teaching functions and 12 lessons | 7 | |
+| 9 | [Cloud and sign-in](phases/phase-09-cloud-and-sign-in.md) | Cloudflare, Firebase sign-in, local deploy | 4 | |
+| 10 | [Dashboard](phases/phase-10-dashboard.md) | Boards on every device | 7, 9 | |
+| 11 | [Sharing](phases/phase-11-sharing.md) | Private, by link or public | 10 | |
+| 12 | [AI assistant](phases/phase-12-ai-assistant.md) | Own key: Claude, OpenAI, Gemini, compatible | 8 | |
+| 13 | [MCP server](phases/phase-13-mcp-server.md) | Boards from Claude and other clients | 10, 12 | |
+| 14 | [Statistics and data science](phases/phase-14-statistics-and-data.md) | Data import and 8 lessons | 8 | |
+| 15 | [Launch](phases/phase-15-launch.md) | Public site | all | |
+
+Run them in this order. If you want people to try it early, phase 14 can wait until after the launch.
+
+Do not share the app with anyone before phase 4. Until then a board file from a stranger can run code in your browser.
+
+## How to run a phase
+
+1. Start a new Claude Code session in this folder with Opus 5.6.
+2. Paste the prompt from [prompts.md](prompts.md).
+3. Answer the questions that reach your phone.
+4. Read the report, try the app, and push when you are satisfied. The pre-push hook then checks the commits, which takes about 40 seconds.
+
+## Documents
+
+- [review.md](review.md): what is wrong today, with evidence
+- [architecture.md](architecture.md): the target and the decisions
+- [security-model.md](security-model.md): threats and controls
+- [costs.md](costs.md): prices, limits and the cost at each size
+- [backlog.md](backlog.md): ideas without a phase
+- [prompts.md](prompts.md): one prompt per phase

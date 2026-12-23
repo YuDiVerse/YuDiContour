@@ -1,0 +1,35 @@
+# Phase 6: 3D renderer
+
+**Goal:** 3D that works, with z up, correct surfaces and good speed.
+
+**Depends on:** 5. **Skills:** graphics, analytic-geometry, linear-algebra, math.
+**Fixes from the review:** G1, G3, G4, G5, S4.
+
+## Build
+
+1. `src/render3d` with one shared WebGL renderer for all 3D frames. Each frame is a rectangle inside it.
+2. A 3D frame draws its **own** code as well as the frames nested in it.
+3. z up by default. Setting: "Up axis: z or y". It changes the view and labels, not the data.
+4. Camera: orbit, pan and zoom to the pointer. Views from the top, front and side, a fit button, and perspective or orthographic projection.
+5. Vectors, curves, surfaces, implicit surfaces, points, planes, parallelepipeds and frame grids, all from the scene.
+6. Surfaces with height colours, optional grid lines and correct transparency.
+7. Labels in 3D move without React.
+8. Selection by a ray against the real shape.
+9. Drawing a nested 3D frame by choosing a plane, an origin and base vectors.
+10. A message when WebGL is missing or lost, and recovery after a loss.
+11. Moving the camera does not rebuild geometry. Everything is freed when a frame is deleted.
+12. Delete the old 3D files and hooks.
+
+## Not in this phase
+
+Animation over time, VR and export of models.
+
+## Done when
+
+- [ ] `plot_surface`, `plot_implicit_3d`, `draw`, `plot_parametric` and `show_formula` are visible in a root 3D frame, in development and in production. You looked at the pictures.
+- [ ] With the default camera, z points up on the screen.
+- [ ] An idle 3D board draws 0 frames in 3 seconds.
+- [ ] Orbiting a surface with 100,000 triangles stays under 16 ms on a real graphics card.
+- [ ] Creating and deleting 50 frames returns Three.js `info.memory` to its starting values.
+- [ ] 20 3D frames on one board all show their contents.
+- [ ] A click beside a skewed frame, but inside its bounding box, does not select it.
