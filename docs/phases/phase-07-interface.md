@@ -3,7 +3,7 @@
 **Goal:** an adult who has never seen the app can make and understand a picture without help, on a laptop or a phone, with a mouse, a finger or a keyboard.
 
 **Depends on:** 6. **Skills:** ux-accessibility, qa, graphics.
-**Fixes from the review:** U1, U2, U4, U5, A6 and the rest of A3.
+**Fixes from the review:** U2, U4, U5, A6 and the rest of A3.
 
 ## Build
 

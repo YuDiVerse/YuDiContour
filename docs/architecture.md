@@ -28,6 +28,8 @@ Each layer may use only the ones above it in this list.
 | `src/core/math` | Transforms, cameras, sampling, contours, surfaces | React, DOM, Three.js |
 | `src/core/board` | Board schema, limits, commands, undo | React, DOM, Three.js |
 | `src/runtime` | Talks to the sandbox: run, stop, results | React |
+| `src/storage` | Boards in IndexedDB and in files | React |
+| `src/store` | The state of the app, the actions that change it, running frames, saving | React, except the hook that Zustand makes |
 | `src/render2d`, `src/render3d` | Draw a scene | React, except one thin component each |
 | `src/features/*` | Interface: board, panel, dashboard, sharing, assistant | Other features' internals |
 | `sandbox/` | Sandbox page, worker and the Python package `yudimath` | Anything in `src` except shared types |
@@ -64,11 +66,14 @@ A scene is one list of objects with a `type` field. A new drawing function adds 
 | 15 | The assistant and the MCP server share one tool set | Less code and one place for the rules | Both change together |
 | 16 | No tests or deploys in GitHub Actions | Saves the free minutes | Discipline rests on the local hook |
 | 17 | TypeScript stays at 6.0 for now | typescript-eslint 8.77 does not accept TypeScript 6.1 or newer, so 7.1 would leave us without lint | Upgrade when typescript-eslint supports it |
-| 18 | Large libraries load when they are first shown, through `lazyPart` | The first page load has 126 kB of our own compressed JavaScript instead of 343 kB. A browser test keeps it under 200 kB. Pyodide's own scripts add 223 kB until phase 4 changes how Python starts | A part can fail to download, so it shows a message in its place |
+| 18 | Large libraries load when they are first shown, through `lazyPart` | The first page load has 130 kB of our own compressed JavaScript instead of 343 kB. A browser test keeps it under 200 kB. Pyodide's own scripts add 223 kB until phase 4 changes how Python starts | A part can fail to download, so it shows a message in its place |
 | 19 | Base vectors count as lying on one line when the condition number is above 1e10, after each vector is scaled to length 1 | The old limit on the determinant refused very small frames that are fine, and accepted large ones that are not | A frame can have one extremely short base vector, so every loop over units needs a limit |
 | 20 | The sampling code from `src/core/math` runs in the sandbox worker, next to Python | Finding breaks takes many calls of the user's function. Beside Python each one is a direct call. As a message between pages each one would wait | The sandbox contains a copy of that code, so both are built together |
-
-Open for phase 3: the origin of a nested frame is stored in the same space as the origin of its parent, but its border is stored in the parent's coordinates (M10 in the review). The board schema needs one rule for both. The parent's coordinates are the simpler one, because nested frames are then plain matrix products.
+| 21 | The origin, the base vectors and the border of a frame are in the coordinates of its parent | A nested frame is a plain product of matrices, and moves with its parent | A strongly skewed parent also distorts what is inside |
+| 22 | Panning, zooming and turning the camera are saved, but are not steps of undo | Undo gives back work. It must not move the picture under the user's hand | A view cannot be undone, only reset |
+| 23 | Code runs again by itself only if exactly this code has finished before. Code from a file first needs the user to press Run | A loop without an end would lock the page at every visit, and a file can come from a stranger | After phase 4 can stop a run, the first rule can become softer |
+| 24 | One tab saves a board and holds a browser lock for it. Other tabs say that they do not save | Two tabs that save overwrite each other | A browser without the Web Locks API gets no protection |
+| 25 | Zod runs without generated code (`jitless`), and the smaller `zod/mini` is used | The security rules and a strict content policy forbid `new Function` | Checking is a little slower, which does not matter for 512 KB |
 
 Decision 12 reads "Firebase as one provider" as sign-in only, because Cloudflare was chosen for hosting and storage. If Firestore or Firebase Storage was meant too, say so before phase 9.
 
@@ -83,8 +88,11 @@ Decision 12 reads "Firebase as one provider" as sign-in only, because Cloudflare
 | Objects per run | 2,000 |
 | Points per run | 500,000 |
 | Boards per account | 200 |
+| Frames inside each other | 10 |
+| Parameters per frame | 50 |
+| Largest coordinate | 1e12 |
 
-These are starting values. They live in one file in `src/core/board`.
+These are starting values. They live in `src/core/board/limits.ts`.
 
 ## Needed from you
 

@@ -40,6 +40,9 @@ Browser tests need Chromium once per machine: `npx playwright install chromium`.
 
 - `src/components`, `src/hooks`: React interface
 - `src/core/math`: transforms, cameras, picking, curves and surfaces. Look here first. `src/utils/frameSpace.ts` connects it to the stored frames
+- `src/core/board`: what a board contains, its limits, the commands that change it, undo and the file format
+- `src/store`: the state of the app, its actions, running code and saving. Every change that undo covers is a command
+- `src/storage`: boards in IndexedDB and in files. `src/runtime`: Python, in the page until phase 4
 - `src/utils`: older maths, drawing and the Python bridge, mixed together. The phases separate them
 - `tests`: unit tests (Vitest). `tests/core` and `tests/utils` run without a DOM. `e2e`: browser tests (Playwright)
 - `.claude/agents`: `principal-architect` for design and review, `principal-web-developer` for building

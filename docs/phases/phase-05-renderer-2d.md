@@ -3,7 +3,7 @@
 **Goal:** sharp, correct and fast 2D drawing from the scene.
 
 **Depends on:** 4. **Skills:** graphics, math, linear-algebra, calculus.
-**Fixes from the review:** G6, P3 for drawing, A1 for 2D.
+**Fixes from the review:** G6, P3 for drawing.
 
 ## Build
 

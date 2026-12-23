@@ -8,7 +8,7 @@ The plan takes the proof of concept to a public product in 15 phases. Each phase
 |---|---|---|---|---|
 | 1 | [Clean base](phases/phase-01-clean-base.md) | Current tools, 3D visible in development | – | Done |
 | 2 | [Maths core](phases/phase-02-maths-core.md) | Correct transforms, curves and surfaces | 1 | Done |
-| 3 | [Board model](phases/phase-03-board-model.md) | Undo, reliable saving, safe import | 2 | |
+| 3 | [Board model](phases/phase-03-board-model.md) | Undo, reliable saving, safe import | 2 | Done |
 | 4 | [Python runtime](phases/phase-04-python-runtime.md) | Isolated Python that can be stopped | 3 | |
 | 5 | [2D renderer](phases/phase-05-renderer-2d.md) | Sharp and fast 2D | 4 | |
 | 6 | [3D renderer](phases/phase-06-renderer-3d.md) | Working 3D with z up | 5 | |
@@ -24,7 +24,7 @@ The plan takes the proof of concept to a public product in 15 phases. Each phase
 
 Run them in this order. If you want people to try it early, phase 14 can wait until after the launch.
 
-Do not share the app with anyone before phase 4. Until then a board file from a stranger can run code in your browser.
+Do not share the app with anyone before phase 4. Until then the code in a stranger's board file can do everything the page can, as soon as you press Run.
 
 ## How to run a phase
 

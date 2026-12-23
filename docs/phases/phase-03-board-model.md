@@ -25,8 +25,8 @@ Accounts, cloud, and a new look. Undo gets a button and Ctrl+Z only.
 
 ## Done when
 
-- [ ] A property test runs random commands, undoes them all and gets the starting board back.
-- [ ] 20 damaged or hostile files give a clear message and do not change the current board. Include huge numbers, `__proto__`, deep nesting, cycles and a file that is too large.
-- [ ] A board with ten plots is smaller than 50 KB when saved.
-- [ ] Moving one frame does not render the panels of other frames. The React profiler or a render counter shows it.
-- [ ] Browser test: draw, undo, redo, reload, export, import.
+- [x] A property test runs random commands, undoes them all and gets the starting board back.
+- [x] 20 damaged or hostile files give a clear message and do not change the current board. Include huge numbers, `__proto__`, deep nesting, cycles and a file that is too large.
+- [x] A board with ten plots is smaller than 50 KB when saved.
+- [x] Moving one frame does not render the panels of other frames. The React profiler or a render counter shows it.
+- [x] Browser test: draw, undo, redo, reload, export, import.
