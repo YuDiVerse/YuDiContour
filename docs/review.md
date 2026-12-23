@@ -24,7 +24,6 @@ The maths, the Python bridge and the drawing are mixed together, so the plan reb
 | S3 | **High.** An imported file is barely checked: no size limits, optional lists not validated. A damaged file can crash the app | Read |
 | S4 | Medium. Formula output goes into the page as HTML (`Canvas3D.tsx`, KaTeX) without a limit on size or expansion | Read |
 | S5 | Medium. Pyodide comes from a public CDN without an integrity check, and there is no content security policy | Read |
-| S6 | Medium. `npm audit` lists 33 problems, 5 of them critical. Nearly all are in development tools: Vite, Vitest and what they bring in | Tested |
 
 ## Mathematics
 
@@ -47,7 +46,6 @@ Correct when tested: 2D transforms for a single frame, with any base vectors.
 | # | Problem | Evidence |
 |---|---|---|
 | G1 | **Critical.** Code written in a 3D viewport frame is never drawn. Only frames nested inside it reach the renderer. The app still says "Code executed successfully" | Tested in the production build |
-| G2 | **High.** 3D is blank with `npm run dev`. The cleanup in `Canvas3D.tsx` removes the canvas but keeps its reference, and React runs effects twice in development | Tested, both builds compared |
 | G3 | **High.** The 3D loop never stops, and it sets React state on every frame | Read |
 | G4 | **High.** Moving the camera rebuilds the geometry of every frame | Read |
 | G5 | Medium. y is up in 3D, but z is up in textbooks and in the drawing functions | Tested, seen on screen |
@@ -73,9 +71,7 @@ Correct when tested: 2D transforms for a single frame, with any base vectors.
 | A1 | **High.** Each type of drawing has its own callback, passed through every layer by position. A new drawing function touches about ten files | Read |
 | A2 | **High.** Calculated points are saved with the board. One curve takes 200 KB. The storage limit is about 5 MB, and a failed save is silent | Tested for the size |
 | A3 | Medium. The same 3D transform exists in at least four files and the evaluator in three. The code for running Python exists twice | Read |
-| A4 | Medium. Six files are not used: `AppHeader.tsx`, `useKeyboardShortcuts.ts`, `useWorkspaceImportExport.ts`, `drawingBaseVectors.ts`, `matrix3D.ts`, and `frameDrawing3D.ts`, which only its test uses | Tested |
-| A5 | Medium. Everything is one JavaScript file of 1,246 kB, 343 kB compressed | Tested |
-| A6 | Low. 76 debug messages and 90 uses of `any` | Tested |
+| A6 | Low. 80 uses of `any`, and exported code that nothing uses. `npx knip --include exports` lists it. Remove it together with the layer that a phase replaces | Tested |
 
 ## Interface
 
@@ -83,10 +79,8 @@ Correct when tested: 2D transforms for a single frame, with any base vectors.
 |---|---|---|
 | U1 | **High.** No undo. Switching between 2D and 3D deletes the code after one confirmation | Read |
 | U2 | **High.** The board cannot be used with a keyboard or a screen reader | Read |
-| U3 | Medium. Page zoom is blocked, and a timer resets it every 50 ms | Read |
 | U4 | Medium. A maximised frame lies under the panel and the toolbar | Tested, seen on screen |
 | U5 | Medium. The loading bar shows invented progress | Read |
-| U6 | Low. The favicon is missing | Read |
 
 ## Tests and tools
 
@@ -96,4 +90,4 @@ The unit tests hid real defects because many of them only check that something e
 
 ## Not checked
 
-Touch use, phones, Firefox and Safari, more than one frame in 3D, importing and exporting in the browser, and the Docker files.
+Touch use, phones, Firefox and Safari, more than one frame in 3D, and importing and exporting in the browser.

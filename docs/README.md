@@ -6,7 +6,7 @@ The plan takes the proof of concept to a public product in 15 phases. Each phase
 
 | # | Phase | What you get | Needs | Status |
 |---|---|---|---|---|
-| 1 | [Clean base](phases/phase-01-clean-base.md) | Current tools, 3D visible in development | – | |
+| 1 | [Clean base](phases/phase-01-clean-base.md) | Current tools, 3D visible in development | – | Done |
 | 2 | [Maths core](phases/phase-02-maths-core.md) | Correct transforms, curves and surfaces | 1 | |
 | 3 | [Board model](phases/phase-03-board-model.md) | Undo, reliable saving, safe import | 2 | |
 | 4 | [Python runtime](phases/phase-04-python-runtime.md) | Isolated Python that can be stopped | 3 | |

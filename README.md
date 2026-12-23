@@ -32,7 +32,7 @@ Functions: `draw`, `plot`, `plot_parametric`, `plot_implicit`, `plot_surface`, `
 npm run verify
 ```
 
-This runs the types, lint, unit tests, build and browser tests. `npm install` also sets up a git hook that runs the same checks on the commits you push. Nothing is tested in GitHub Actions.
+This runs the types, lint, a search for unused files, unit tests, build and browser tests. `npm install` also sets up a git hook that runs the same checks on the commits you push. Nothing is tested in GitHub Actions.
 
 ## Built with
 

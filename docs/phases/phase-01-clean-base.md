@@ -30,9 +30,9 @@ Changes to maths, Python or the interface.
 
 ## Done when
 
-- [ ] `npm audit` shows no critical or high problem, or each one left has a written reason.
-- [ ] `npm run verify` passes in under two minutes.
-- [ ] A frame switched to 3D shows its axes in `npm run dev` and in the production build. You looked at both screenshots.
-- [ ] The first page load needs less than 200 kB of compressed JavaScript.
-- [ ] The lint cap is lower than 216 and contains only `any` warnings.
-- [ ] No file in `src` is unused. A tool such as `knip` confirms it.
+- [x] `npm audit` shows no critical or high problem, or each one left has a written reason.
+- [x] `npm run verify` passes in under two minutes.
+- [x] A frame switched to 3D shows its axes in `npm run dev` and in the production build. You looked at both screenshots.
+- [x] The first page load needs less than 200 kB of compressed JavaScript.
+- [x] The lint cap is lower than 216 and contains only `any` warnings.
+- [x] No file in `src` is unused. A tool such as `knip` confirms it.

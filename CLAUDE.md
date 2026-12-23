@@ -9,7 +9,7 @@ It is a proof of concept being rebuilt in 15 phases. Start at [docs/README.md](d
 | Command | What it does |
 |---|---|
 | `npm run dev` | Development server on port 3000 |
-| `npm run verify` | Every check: types, lint, unit tests, build, browser tests. About 40 seconds |
+| `npm run verify` | Every check: types, lint, unused files, unit tests, build, browser tests. About 40 seconds |
 | `npm run test:unit -- tests/utils/grid3D.test.ts` | One unit test file |
 | `npm run build:app && npm run test:e2e` | Browser tests. They need a fresh build |
 
