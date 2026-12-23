@@ -319,7 +319,7 @@ export function FramePropertiesEditor({
               step="any"
               value={originX}
               onChange={(e) => handleOriginXChange(e.target.value)}
-              className="w-full px-2 py-1 bg-bg-primary border border-border rounded text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full px-2 py-1 bg-bg-primary border border-border rounded-sm text-text-primary text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
             />
           </div>
           <div>
@@ -329,7 +329,7 @@ export function FramePropertiesEditor({
               step="any"
               value={originY}
               onChange={(e) => handleOriginYChange(e.target.value)}
-              className="w-full px-2 py-1 bg-bg-primary border border-border rounded text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full px-2 py-1 bg-bg-primary border border-border rounded-sm text-text-primary text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
             />
           </div>
           {is3D && (
@@ -340,7 +340,7 @@ export function FramePropertiesEditor({
                 step="any"
                 value={originZ}
                 onChange={(e) => handleOriginZChange(e.target.value)}
-                className="w-full px-2 py-1 bg-bg-primary border border-border rounded text-text-primary text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full px-2 py-1 bg-bg-primary border border-border rounded-sm text-text-primary text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
               />
             </div>
           )}
@@ -522,7 +522,7 @@ export function FramePropertiesEditor({
             type="checkbox"
             checked={normalizeEnabled}
             onChange={(e) => handleNormalizeToggle(e.target.checked)}
-            className="w-4 h-4 text-primary bg-bg-primary border-border rounded focus:ring-primary focus:ring-2"
+            className="w-4 h-4 text-primary bg-bg-primary border-border rounded-sm focus:ring-primary focus:ring-2"
           />
           <span className="text-sm text-text-secondary">
             Normalize base vectors

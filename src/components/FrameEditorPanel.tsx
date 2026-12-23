@@ -158,7 +158,7 @@ function FrameEditorPanel({
   // Use separate transitions: width transitions separately from opacity/transform
   // This prevents the jump when transitioning between extended and normal mode
   const widthTransitionClass = 'transition-[width] duration-300 ease-out'
-  const otherTransitionClasses = 'transition-[opacity,transform] duration-300 ease-out'
+  const otherTransitionClasses = 'transition-[opacity,translate] duration-300 ease-out'
 
   if (!selectedFrame) {
     return (
@@ -182,7 +182,7 @@ function FrameEditorPanel({
       }}
     >
       {/* Tab Navigation */}
-      <div className="flex border-b border-border flex-shrink-0">
+      <div className="flex border-b border-border shrink-0">
         <button
           onClick={() => setActiveTab('properties')}
           className={`flex-1 px-4 py-3 text-sm font-medium transition-colors duration-75 ${
@@ -204,7 +204,7 @@ function FrameEditorPanel({
           <span className="flex items-center justify-center gap-2">
             Code Editor
             {hasError && (
-              <span className="px-1.5 py-0.5 text-xs font-normal rounded bg-error text-white">
+              <span className="px-1.5 py-0.5 text-xs font-normal rounded-sm bg-error text-white">
                 (1)
               </span>
             )}

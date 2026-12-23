@@ -103,7 +103,7 @@ export default function LoadingOverlay() {
 
   return (
     <div 
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-gradient-to-br from-bg-primary via-bg-primary/95 to-bg-primary/90 backdrop-blur-md transition-opacity duration-500 ${
+      className={`fixed inset-0 z-50 flex items-center justify-center bg-linear-to-br/srgb from-bg-primary via-bg-primary/95 to-bg-primary/90 backdrop-blur-md transition-opacity duration-500 ${
         fadeOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
@@ -123,7 +123,7 @@ export default function LoadingOverlay() {
         </div>
         
         {/* Loading text */}
-        <h2 className="text-4xl font-bold mb-2 bg-gradient-to-r from-primary to-blue-400 bg-clip-text text-transparent">
+        <h2 className="text-4xl font-bold mb-2 bg-linear-to-r/srgb from-primary to-blue-400 bg-clip-text text-transparent">
           YuDiMath
         </h2>
         <p className="text-lg font-medium text-text-primary mb-6">
@@ -140,7 +140,7 @@ export default function LoadingOverlay() {
               willChange: 'width'
             }}
           >
-            <div className="h-full w-full bg-gradient-to-r from-transparent via-white/20 to-transparent animate-shimmer"></div>
+            <div className="h-full w-full bg-linear-to-r/srgb from-transparent via-white/20 to-transparent animate-shimmer"></div>
           </div>
         </div>
         

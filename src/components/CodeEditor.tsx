@@ -194,13 +194,13 @@ export function CodeEditor({ code, onCodeChange, placeholder = DEFAULT_CODE }: C
   return (
     <div 
       ref={editorRef}
-      className="flex-1 relative border border-border rounded bg-bg-primary flex" 
+      className="flex-1 relative border border-border rounded-sm bg-bg-primary flex" 
       style={{ minHeight: 0, overflow: 'hidden' }}
     >
       {/* Line numbers */}
       <div 
         ref={lineNumbersRef}
-        className="code-editor-line-numbers flex-shrink-0"
+        className="code-editor-line-numbers shrink-0"
         style={{ overflow: 'hidden' }}
       >
         <div className="code-editor-line-numbers-content">

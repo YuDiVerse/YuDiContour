@@ -1,6 +1,31 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+
+@theme {
+  /* Dark theme */
+  --color-bg-primary: #0f172a;
+  --color-grid-line: #334155;
+  --color-axis: #64748b;
+  --color-primary: #3b82f6;
+  --color-secondary: #8b5cf6;
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-error: #ef4444;
+  --color-text-primary: #f1f5f9;
+  --color-text-secondary: #cbd5e1;
+  --color-panel-bg: #1e293b;
+  --color-border: #334155;
+  --color-hover: #475569;
+
+  /* Stock colours with their Tailwind 3 values, so that the app keeps its look */
+  --color-blue-400: #60a5fa;
+  --color-blue-600: #2563eb;
+  --color-gray-700: #374151;
+  --color-gray-900: #111827;
+  --color-orange-500: #f97316;
+  --color-red-500: #ef4444;
+  --color-red-600: #dc2626;
+  --color-red-700: #b91c1c;
+}
 
 @keyframes shimmer {
   0% {
@@ -246,37 +271,19 @@
     overflow: hidden;
   }
 
-  /* Dark theme base styles */
-  * {
-    @apply border-border;
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-border);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
   }
 }
 
 @layer components {
-  /* Panel component styles */
-  .panel {
-    @apply bg-panel-bg border border-border rounded-lg shadow-lg;
-  }
-
-  /* Button base styles */
-  .btn {
-    @apply px-4 py-2 rounded-lg font-medium transition-colors duration-200;
-  }
-
-  .btn-primary {
-    @apply bg-primary text-white hover:bg-blue-600;
-  }
-
-  .btn-secondary {
-    @apply bg-secondary text-white hover:bg-purple-600;
-  }
-
-  /* Input base styles */
-  .input {
-    @apply bg-panel-bg border border-border text-text-primary rounded-lg px-3 py-2 
-           focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent;
-  }
-
   /* Fix for touch devices - prevent active state from persisting */
   button,
   [role="button"] {

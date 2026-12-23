@@ -175,13 +175,13 @@ function CodePanel({
   return (
     <div className="h-full p-4 flex flex-col min-h-0 overflow-hidden">
       {!isReady && (
-        <div className="mb-4 p-2 bg-warning/20 border border-warning/50 rounded text-sm text-warning">
+        <div className="mb-4 p-2 bg-warning/20 border border-warning/50 rounded-sm text-sm text-warning">
           Pyodide is loading... (this may take a few seconds)
         </div>
       )}
 
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-        <label className="block text-sm font-medium text-text-secondary mb-2 flex-shrink-0">
+        <label className="block text-sm font-medium text-text-secondary mb-2 shrink-0">
           Python Code
         </label>
         <CodeEditor

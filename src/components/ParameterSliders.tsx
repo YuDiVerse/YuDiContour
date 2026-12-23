@@ -99,7 +99,7 @@ function ParameterSliders({
         <h3 className="text-sm font-semibold text-text-primary">Parameter Sliders</h3>
         <button
           onClick={handleAddSlider}
-          className="px-3 py-1.5 bg-primary hover:bg-primary/90 text-white rounded text-xs font-medium transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-bg-primary"
+          className="px-3 py-1.5 bg-primary hover:bg-primary/90 text-white rounded-sm text-xs font-medium transition-colors focus:outline-hidden focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-bg-primary"
         >
           + Add
         </button>
@@ -132,7 +132,7 @@ function ParameterSliders({
               </div>
               <button
                 onClick={() => handleRemoveSlider(paramName)}
-                className="px-2 py-1 text-xs text-text-secondary hover:text-error hover:bg-error/10 border border-border hover:border-error/50 rounded transition-colors focus:outline-none focus:ring-2 focus:ring-error focus:ring-offset-2 focus:ring-offset-bg-primary"
+                className="px-2 py-1 text-xs text-text-secondary hover:text-error hover:bg-error/10 border border-border hover:border-error/50 rounded-sm transition-colors focus:outline-hidden focus:ring-2 focus:ring-error focus:ring-offset-2 focus:ring-offset-bg-primary"
                 title={`Remove ${paramName}`}
               >
                 ×

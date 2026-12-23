@@ -102,7 +102,7 @@ function MaximizedFrameView({
     <div className="fixed inset-0 z-50 flex items-center justify-center">
       {/* Backdrop overlay */}
       <div 
-        className="absolute inset-0 bg-black/50 backdrop-blur-sm transition-opacity duration-300"
+        className="absolute inset-0 bg-black/50 backdrop-blur-xs transition-opacity duration-300"
         onClick={onMinimize}
       />
       
@@ -128,13 +128,13 @@ function MaximizedFrameView({
             <span className="text-sm font-medium text-text-primary">
               {frameTypeLabel} Frame
             </span>
-            <span className="text-xs px-2 py-0.5 rounded bg-primary/20 text-primary">
+            <span className="text-xs px-2 py-0.5 rounded-sm bg-primary/20 text-primary">
               {frameType}
             </span>
           </div>
           <button
             onClick={onMinimize}
-            className="px-3 py-1 text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-bg-secondary rounded transition-colors"
+            className="px-3 py-1 text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-bg-secondary rounded-sm transition-colors"
             title="Minimize (F11 or Esc)"
           >
             Minimize

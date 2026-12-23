@@ -15,7 +15,7 @@ export function FrameViewportControls({
   // 3D Viewport Controls - Only for 3D viewport frames
   if (frameType === '3d-viewport' && selectedFrame.viewport.camera3D && onFrameViewportChange) {
     return (
-      <div className="mb-4 flex-shrink-0">
+      <div className="mb-4 shrink-0">
         <label className="block text-sm font-medium text-text-secondary mb-2">
           Viewport Controls
         </label>
@@ -29,7 +29,7 @@ export function FrameViewportControls({
                 camera3D: updatedCamera,
               })
             }}
-            className="flex-1 px-3 py-2 text-sm font-medium bg-bg-primary text-text-primary hover:bg-bg-secondary border border-border rounded transition-colors"
+            className="flex-1 px-3 py-2 text-sm font-medium bg-bg-primary text-text-primary hover:bg-bg-secondary border border-border rounded-sm transition-colors"
             title="Move camera to frame origin"
           >
             Move to Origin
@@ -39,7 +39,7 @@ export function FrameViewportControls({
               const updatedViewport = resetViewportZoom(selectedFrame, selectedFrame.viewport)
               onFrameViewportChange(selectedFrame.id, updatedViewport)
             }}
-            className="flex-1 px-3 py-2 text-sm font-medium bg-bg-primary text-text-primary hover:bg-bg-secondary border border-border rounded transition-colors"
+            className="flex-1 px-3 py-2 text-sm font-medium bg-bg-primary text-text-primary hover:bg-bg-secondary border border-border rounded-sm transition-colors"
             title="Reset zoom to default (1.0)"
           >
             Reset Zoom

@@ -58,7 +58,7 @@ export default class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBo
               An unexpected error occurred. Please try refreshing the page.
             </p>
             {this.state.error && (
-              <div className="mb-4 p-3 bg-error/10 border border-error/30 rounded text-sm">
+              <div className="mb-4 p-3 bg-error/10 border border-error/30 rounded-sm text-sm">
                 <div className="font-medium text-error mb-1">Error:</div>
                 <div className="text-xs text-text-secondary font-mono break-all">
                   {this.state.error.toString()}

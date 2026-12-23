@@ -44,7 +44,7 @@ export function ExecutionResult({
               </svg>
               Execution Error
             </div>
-            <div className="text-xs mt-1 font-mono bg-error/10 p-2 rounded border border-error/20 break-all whitespace-pre-wrap max-h-32 overflow-y-auto code-editor-error-message">
+            <div className="text-xs mt-1 font-mono bg-error/10 p-2 rounded-sm border border-error/20 break-all whitespace-pre-wrap max-h-32 overflow-y-auto code-editor-error-message">
               {(() => {
                 const err = localExecutionResult.error
                 if (typeof err === 'string') {

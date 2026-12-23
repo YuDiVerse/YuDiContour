@@ -88,7 +88,7 @@ function PropertiesPanel({
 
   return (
     <div className="h-full px-4 pt-4 pb-0 flex flex-col min-h-0">
-      <div className="flex items-center justify-between mb-4 flex-shrink-0">
+      <div className="flex items-center justify-between mb-4 shrink-0">
         <h2 className="text-lg font-semibold text-text-primary">Frame Properties</h2>
         {onFrameDelete && selectedFrame && (
           <button
@@ -115,14 +115,14 @@ function PropertiesPanel({
 
       {/* Frame Type Indicator */}
       {selectedFrame && (
-        <div className="mb-4 flex items-center gap-2 flex-shrink-0">
-          <span className="text-xs px-2 py-1 rounded bg-primary/20 text-primary font-medium">
+        <div className="mb-4 flex items-center gap-2 shrink-0">
+          <span className="text-xs px-2 py-1 rounded-sm bg-primary/20 text-primary font-medium">
             {frameTypeLabel}
           </span>
           {isMaximized ? (
             <button
               onClick={handleMinimizeClick}
-              className="px-2 py-1 text-xs font-medium text-text-secondary hover:text-text-primary hover:bg-bg-secondary rounded transition-colors"
+              className="px-2 py-1 text-xs font-medium text-text-secondary hover:text-text-primary hover:bg-bg-secondary rounded-sm transition-colors"
               title="Minimize (F11 or Esc)"
             >
               Minimize
@@ -131,7 +131,7 @@ function PropertiesPanel({
             onMaximizeFrame && (
               <button
                 onClick={handleMaximizeClick}
-                className="px-2 py-1 text-xs font-medium text-text-secondary hover:text-text-primary hover:bg-bg-secondary rounded transition-colors"
+                className="px-2 py-1 text-xs font-medium text-text-secondary hover:text-text-primary hover:bg-bg-secondary rounded-sm transition-colors"
                 title="Maximize (F11)"
               >
                 Maximize
@@ -143,14 +143,14 @@ function PropertiesPanel({
 
       {/* Mode Toggle */}
       {selectedFrame && onSwitchFrameMode && (
-        <div className="mb-4 flex-shrink-0">
+        <div className="mb-4 shrink-0">
           <label className="block text-sm font-medium text-text-secondary mb-2">
             Mode
           </label>
           <div className="flex gap-2">
             <button
               onClick={() => selectedFrame.mode !== '2d' && handleModeSwitchClick('2d')}
-              className={`flex-1 px-3 py-2 text-sm font-medium rounded transition-colors ${
+              className={`flex-1 px-3 py-2 text-sm font-medium rounded-sm transition-colors ${
                 selectedFrame.mode === '2d'
                   ? 'bg-primary text-white'
                   : 'bg-bg-primary text-text-secondary hover:bg-bg-secondary'
@@ -160,7 +160,7 @@ function PropertiesPanel({
             </button>
             <button
               onClick={() => selectedFrame.mode !== '3d' && handleModeSwitchClick('3d')}
-              className={`flex-1 px-3 py-2 text-sm font-medium rounded transition-colors ${
+              className={`flex-1 px-3 py-2 text-sm font-medium rounded-sm transition-colors ${
                 selectedFrame.mode === '3d'
                   ? 'bg-primary text-white'
                   : 'bg-bg-primary text-text-secondary hover:bg-bg-secondary'
@@ -186,13 +186,13 @@ function PropertiesPanel({
       />
 
       {degenerateStatus && (
-        <div className={`mb-4 p-3 bg-warning/20 border border-warning/50 rounded text-sm font-medium ${degenerateColor} flex-shrink-0`}>
+        <div className={`mb-4 p-3 bg-warning/20 border border-warning/50 rounded-sm text-sm font-medium ${degenerateColor} shrink-0`}>
           {degenerateStatus}
         </div>
       )}
       
       {error && !isDegenerate && (
-        <div className="mb-4 p-2 bg-error/20 border border-error/50 rounded text-sm text-error flex-shrink-0">
+        <div className="mb-4 p-2 bg-error/20 border border-error/50 rounded-sm text-sm text-error shrink-0">
           {error}
         </div>
       )}
