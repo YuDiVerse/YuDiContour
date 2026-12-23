@@ -3,14 +3,41 @@ import { flushSync } from 'react-dom'
 import { generateCode } from '../utils/codeGenerator'
 import { clearQueuedExecutionsForFrame } from './usePyScript'
 import { debounce } from '../utils/debounce'
-import type { CoordinateFrame, Vector, FunctionPlot, ParametricPlot, ImplicitPlot, SurfacePlot, ImplicitSurface3D, DeterminantFill, FormulaLabel } from '../types'
+import type { CoordinateFrame } from '../types'
+
+type DrawingList =
+  | 'vectors'
+  | 'functions'
+  | 'parametricPlots'
+  | 'implicitPlots'
+  | 'surfacePlots'
+  | 'implicitSurfaces3D'
+  | 'determinantFills'
+  | 'formulas'
+
+type UpdateFrame = (frameId: string, updates: Partial<CoordinateFrame>) => void
 
 interface UseFrameUpdatesProps {
   frames: CoordinateFrame[]
-  updateFrame: (frameId: string, updates: Partial<CoordinateFrame>) => void
+  updateFrame: UpdateFrame
   setAutoExecuteCode: (code: string | null) => void
   setAutoExecuteFrameId: (frameId: string | null) => void
   isSliderTriggeredRef: React.RefObject<boolean>
+}
+
+function useUpdateHandler<K extends DrawingList>(list: K, frames: CoordinateFrame[], updateFrame: UpdateFrame) {
+  return useCallback((frameId: string, items: CoordinateFrame[K], replace: boolean = false) => {
+    const frame = frames.find(f => f.id === frameId)
+    if (frame) {
+      updateFrame(frameId, { [list]: replace ? items : [...frame[list], ...items] })
+    }
+  }, [list, frames, updateFrame])
+}
+
+function useClearHandler(list: DrawingList, updateFrame: UpdateFrame) {
+  return useCallback((frameId: string) => {
+    updateFrame(frameId, { [list]: [] })
+  }, [list, updateFrame])
 }
 
 export function useFrameUpdates({
@@ -85,43 +112,23 @@ export function useFrameUpdates({
     handleFrameUpdate(frameId, { code })
   }, [handleFrameUpdate])
 
-  const createUpdateHandler = <T,>(
-    property: keyof CoordinateFrame,
-    getValue: (frame: CoordinateFrame) => T[] | undefined
-  ) => {
-    return useCallback((frameId: string, items: T[], replace: boolean = false) => {
-      const frame = frames.find(f => f.id === frameId)
-      if (frame) {
-        updateFrame(frameId, {
-          [property]: replace ? items : [...(getValue(frame) || []), ...items],
-        } as Partial<CoordinateFrame>)
-      }
-    }, [frames, updateFrame])
-  }
+  const handleVectorsUpdate = useUpdateHandler('vectors', frames, updateFrame)
+  const handleFunctionsUpdate = useUpdateHandler('functions', frames, updateFrame)
+  const handleParametricPlotsUpdate = useUpdateHandler('parametricPlots', frames, updateFrame)
+  const handleImplicitPlotsUpdate = useUpdateHandler('implicitPlots', frames, updateFrame)
+  const handleSurfacePlotsUpdate = useUpdateHandler('surfacePlots', frames, updateFrame)
+  const handleImplicitSurfaces3DUpdate = useUpdateHandler('implicitSurfaces3D', frames, updateFrame)
+  const handleDeterminantFillsUpdate = useUpdateHandler('determinantFills', frames, updateFrame)
+  const handleFormulasUpdate = useUpdateHandler('formulas', frames, updateFrame)
 
-  const createClearHandler = (property: keyof CoordinateFrame) => {
-    return useCallback((frameId: string) => {
-      updateFrame(frameId, { [property]: [] } as Partial<CoordinateFrame>)
-    }, [updateFrame])
-  }
-
-  const handleVectorsUpdate = createUpdateHandler<Vector>('vectors', (f) => f.vectors)
-  const handleFunctionsUpdate = createUpdateHandler<FunctionPlot>('functions', (f) => f.functions)
-  const handleParametricPlotsUpdate = createUpdateHandler<ParametricPlot>('parametricPlots', (f) => f.parametricPlots)
-  const handleImplicitPlotsUpdate = createUpdateHandler<ImplicitPlot>('implicitPlots', (f) => f.implicitPlots)
-  const handleSurfacePlotsUpdate = createUpdateHandler<SurfacePlot>('surfacePlots', (f) => f.surfacePlots)
-  const handleImplicitSurfaces3DUpdate = createUpdateHandler<ImplicitSurface3D>('implicitSurfaces3D', (f) => f.implicitSurfaces3D)
-  const handleDeterminantFillsUpdate = createUpdateHandler<DeterminantFill>('determinantFills', (f) => f.determinantFills)
-  const handleFormulasUpdate = createUpdateHandler<FormulaLabel>('formulas', (f) => f.formulas)
-
-  const handleVectorsClear = createClearHandler('vectors')
-  const handleFunctionsClear = createClearHandler('functions')
-  const handleParametricPlotsClear = createClearHandler('parametricPlots')
-  const handleImplicitPlotsClear = createClearHandler('implicitPlots')
-  const handleSurfacePlotsClear = createClearHandler('surfacePlots')
-  const handleImplicitSurfaces3DClear = createClearHandler('implicitSurfaces3D')
-  const handleDeterminantFillsClear = createClearHandler('determinantFills')
-  const handleFormulasClear = createClearHandler('formulas')
+  const handleVectorsClear = useClearHandler('vectors', updateFrame)
+  const handleFunctionsClear = useClearHandler('functions', updateFrame)
+  const handleParametricPlotsClear = useClearHandler('parametricPlots', updateFrame)
+  const handleImplicitPlotsClear = useClearHandler('implicitPlots', updateFrame)
+  const handleSurfacePlotsClear = useClearHandler('surfacePlots', updateFrame)
+  const handleImplicitSurfaces3DClear = useClearHandler('implicitSurfaces3D', updateFrame)
+  const handleDeterminantFillsClear = useClearHandler('determinantFills', updateFrame)
+  const handleFormulasClear = useClearHandler('formulas', updateFrame)
 
   return {
     handleFrameUpdate,

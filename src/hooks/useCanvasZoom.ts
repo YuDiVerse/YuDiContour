@@ -106,6 +106,6 @@ export function useCanvasZoom({
     return () => {
       canvas.removeEventListener('wheel', wheelHandler, { capture: true } as EventListenerOptions)
     }
-  }, [viewport, onViewportChange, onFrameViewportChange, frames, selectedFrameId, width, height])
+  }, [canvasRef, containerRef, viewport, onViewportChange, onFrameViewportChange, frames, selectedFrameId, width, height])
 }
 

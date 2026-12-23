@@ -146,12 +146,6 @@ function MaximizedFrameView({
           ref={canvasAreaRef} 
           className="flex-1 relative overflow-hidden" 
           style={{ pointerEvents: 'auto' }}
-          onMouseDown={(e) => {
-            console.log('[MaximizedFrameView] Canvas area mousedown', {
-              target: e.target,
-              currentTarget: e.currentTarget,
-            })
-          }}
         >
           {frameType === '3d-viewport' ? (
             // For 3D viewport frames, render using Canvas3D directly
@@ -159,7 +153,6 @@ function MaximizedFrameView({
               viewport={frameViewport}
               onViewportChange={(newViewport: ViewportState) => {
                 // Update frame viewport when maximized
-                console.log('[MaximizedFrameView] onViewportChange called', { frameId: frame.id, newViewport, hasCallback: !!onFrameViewportChange })
                 if (onFrameViewportChange) {
                   onFrameViewportChange(frame.id, newViewport)
                 }

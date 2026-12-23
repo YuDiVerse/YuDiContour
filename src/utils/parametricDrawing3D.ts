@@ -55,7 +55,7 @@ export function drawFrameParametricCurves3D(
 
     // Get points - use pre-computed points if available, otherwise evaluate expressions
     // We'll track discontinuities by inserting null markers
-    let points: (Point3D | null)[] = []
+    const points: (Point3D | null)[] = []
     
     if (plot.points && plot.points.length > 0) {
       // Use pre-computed points - check for discontinuities
@@ -108,7 +108,6 @@ export function drawFrameParametricCurves3D(
                 (hasSignChange && distance > 1)
               ) {
                 points.push(null) // Mark discontinuity
-                lastValidPoint = null
               }
             }
             

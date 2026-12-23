@@ -232,14 +232,10 @@ function drawImplicitFromExpression(
       // Use cached points - convert flat array back to contours
       // For simplicity, treat all cached points as a single contour
       contours = [cached]
-      console.log('[drawImplicitFromExpression] Using cached points:', cached.length, 'points')
     } else {
       // Find contours using marching squares
-      console.log('[drawImplicitFromExpression] Finding contours for equation:', equation, 'range:', xMin, xMax, yMin, yMax, 'resolution:', gridResolution)
       try {
         contours = findContourPoints(equation, xMin, xMax, yMin, yMax, gridResolution, 3)
-        const totalPoints = contours.reduce((sum, c) => sum + c.length, 0)
-        console.log('[drawImplicitFromExpression] Found', contours.length, 'contour segments with', totalPoints, 'total points')
         
         // Cache the flattened points
         const flatPoints: Array<[number, number]> = []
@@ -254,10 +250,8 @@ function drawImplicitFromExpression(
     }
   } else {
     // No cache key - find contours normally
-    console.log('[drawImplicitFromExpression] Finding contours for equation:', equation, 'range:', xMin, xMax, yMin, yMax, 'resolution:', gridResolution)
     try {
       contours = findContourPoints(equation, xMin, xMax, yMin, yMax, gridResolution, 3)
-      console.log('[drawImplicitFromExpression] Found', contours.length, 'contour segments with', contours.reduce((sum, c) => sum + c.length, 0), 'total points')
     } catch (error) {
       console.error('[drawImplicitFromExpression] Error finding contours:', error)
       return

@@ -343,7 +343,7 @@ export function extractImplicitSurface(
         
         // Generate triangles using triangle table
         // First, try the standard triangle table lookup
-        let triangles = TRIANGLE_TABLE[cubeIndex]
+        const triangles = TRIANGLE_TABLE[cubeIndex]
         let usedTable = false
         
         if (triangles && triangles.length > 0) {

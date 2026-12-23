@@ -208,10 +208,8 @@ export function createPythonFunctionWrapper(name: string): PythonFunctionCallbac
         storeDeterminantFillFn || undefined,
         storeFormulaFn || undefined
       )
-      if (name === 'show_formula') {
-      }
     } catch (error: any) {
-      throw new Error(`Error in ${name}(): ${error.message}`)
+      throw new Error(`Error in ${name}(): ${error.message}`, { cause: error })
     }
   }
 }

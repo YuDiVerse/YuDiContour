@@ -71,7 +71,6 @@ export const drawImplementation: FunctionImplementation = (args, _frameId, store
   
   try {
     // Debug: log what we're receiving
-    console.log('[drawImplementation] Received args:', args.length, 'vectorArg type:', typeof vectorArg, 'isArray:', Array.isArray(vectorArg), 'has toJs:', vectorArg && typeof (vectorArg as any).toJs === 'function')
     
     // Detect vector dimension (2D or 3D)
     const dimension = detectVectorDimension(vectorArg)
@@ -100,7 +99,7 @@ export const drawImplementation: FunctionImplementation = (args, _frameId, store
     storeVector(vector)
   } catch (error: any) {
     console.error('[drawImplementation] Error:', error)
-    throw new Error(`draw() error: ${error.message}`)
+    throw new Error(`draw() error: ${error.message}`, { cause: error })
   }
 }
 

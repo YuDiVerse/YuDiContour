@@ -26,7 +26,7 @@ export function evaluateExpression(expression: string, x: number): number {
     }
     throw new Error('Invalid result')
   } catch (e) {
-    throw new Error(`Failed to evaluate expression: ${expression}`)
+    throw new Error(`Failed to evaluate expression: ${expression}`, { cause: e })
   }
 }
 
@@ -57,7 +57,7 @@ export function evaluateParametricExpression(expression: string, t: number): num
     }
     throw new Error('Invalid result')
   } catch (e) {
-    throw new Error(`Failed to evaluate parametric expression: ${expression}`)
+    throw new Error(`Failed to evaluate parametric expression: ${expression}`, { cause: e })
   }
 }
 
@@ -89,6 +89,6 @@ export function evaluateImplicitExpression(expression: string, x: number, y: num
     }
     throw new Error('Invalid result')
   } catch (e) {
-    throw new Error(`Failed to evaluate implicit expression: ${expression}`)
+    throw new Error(`Failed to evaluate implicit expression: ${expression}`, { cause: e })
   }
 }

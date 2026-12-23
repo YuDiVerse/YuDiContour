@@ -55,9 +55,10 @@ export const plotParametricImplementation: FunctionImplementation = (
             'plot_parametric() callable functions must be converted to string expressions by the Python wrapper. Please use a string expression like "cos(t)" instead of lambda t: np.cos(t)'
           )
         }
-      } catch (e: any) {
+      } catch (e) {
         throw new Error(
-          'plot_parametric() x_func callable functions cannot be automatically converted. Please use a string expression like "cos(t)" instead of lambda t: np.cos(t)'
+          'plot_parametric() x_func callable functions cannot be automatically converted. Please use a string expression like "cos(t)" instead of lambda t: np.cos(t)',
+          { cause: e }
         )
       }
     } else {
@@ -85,9 +86,10 @@ export const plotParametricImplementation: FunctionImplementation = (
             'plot_parametric() callable functions must be converted to string expressions by the Python wrapper. Please use a string expression like "sin(t)" instead of lambda t: np.sin(t)'
           )
         }
-      } catch (e: any) {
+      } catch (e) {
         throw new Error(
-          'plot_parametric() y_func callable functions cannot be automatically converted. Please use a string expression like "sin(t)" instead of lambda t: np.sin(t)'
+          'plot_parametric() y_func callable functions cannot be automatically converted. Please use a string expression like "sin(t)" instead of lambda t: np.sin(t)',
+          { cause: e }
         )
       }
     } else {

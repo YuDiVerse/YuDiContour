@@ -66,9 +66,10 @@ export const plotImplicitImplementation: FunctionImplementation = (
             'plot_implicit() callable functions must be converted to string expressions by the Python wrapper. Please use a string expression like "x**2 + y**2 - 16" instead of lambda x, y: x**2 + y**2 - 16'
           )
         }
-      } catch (e: any) {
+      } catch (e) {
         throw new Error(
-          'plot_implicit() equation callable functions cannot be automatically converted. Please use a string expression like "x**2 + y**2 - 16" instead of lambda x, y: x**2 + y**2 - 16'
+          'plot_implicit() equation callable functions cannot be automatically converted. Please use a string expression like "x**2 + y**2 - 16" instead of lambda x, y: x**2 + y**2 - 16',
+          { cause: e }
         )
       }
     } else {
@@ -119,16 +120,6 @@ export const plotImplicitImplementation: FunctionImplementation = (
     cacheKey,
   }
 
-  console.log('[plotImplicitImplementation] Storing implicit plot:', {
-    equation: equationString,
-    xMin,
-    xMax,
-    yMin,
-    yMax,
-    color,
-    numPoints: optimalPoints,
-    cacheKey,
-  })
 
   storeImplicitPlot(implicitPlot)
 }

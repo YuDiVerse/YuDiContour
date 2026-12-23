@@ -250,10 +250,10 @@ function drawParametricFromExpressions(
     let y2: number
     let xMid: number
     let yMid: number
-    let xQ1: number | null = null
-    let yQ1: number | null = null
-    let xQ3: number | null = null
-    let yQ3: number | null = null
+    let xQ1: number
+    let yQ1: number
+    let xQ3: number
+    let yQ3: number
 
     try {
       if (x1_val === null || y1_val === null) {
@@ -296,8 +296,8 @@ function drawParametricFromExpressions(
       isFinite(x1_val) && isFinite(y1_val) &&
       isFinite(x2) && isFinite(y2) &&
       isFinite(xMid) && isFinite(yMid) &&
-      (xQ1 === null || (isFinite(xQ1) && isFinite(yQ1))) &&
-      (xQ3 === null || (isFinite(xQ3) && isFinite(yQ3)))
+      isFinite(xQ1) && isFinite(yQ1) &&
+      isFinite(xQ3) && isFinite(yQ3)
 
     if (!allFinite) {
       // Subdivide to find valid regions
@@ -358,12 +358,12 @@ function drawParametricFromExpressions(
         const pointScreen = transformToScreen(point)
         validPoints.push({ point, screen: pointScreen })
       }
-      if (xQ1 !== null && yQ1 !== null && isFinite(xQ1) && isFinite(yQ1)) {
+      if (isFinite(xQ1) && isFinite(yQ1)) {
         const point: Point2D = [xQ1, yQ1]
         const pointScreen = transformToScreen(point)
         validPoints.push({ point, screen: pointScreen })
       }
-      if (xQ3 !== null && yQ3 !== null && isFinite(xQ3) && isFinite(yQ3)) {
+      if (isFinite(xQ3) && isFinite(yQ3)) {
         const point: Point2D = [xQ3, yQ3]
         const pointScreen = transformToScreen(point)
         validPoints.push({ point, screen: pointScreen })

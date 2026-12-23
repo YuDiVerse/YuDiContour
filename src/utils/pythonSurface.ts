@@ -51,9 +51,10 @@ export const plotSurfaceImplementation: FunctionImplementation = (
             'plot_surface() callable functions must be converted to string expressions by the Python wrapper. Please use a string expression like "x**2 + y**2" instead of lambda x, y: x**2 + y**2'
           )
         }
-      } catch (e: any) {
+      } catch (e) {
         throw new Error(
-          'plot_surface() formula callable functions cannot be automatically converted. Please use a string expression like "x**2 + y**2" instead of lambda x, y: x**2 + y**2'
+          'plot_surface() formula callable functions cannot be automatically converted. Please use a string expression like "x**2 + y**2" instead of lambda x, y: x**2 + y**2',
+          { cause: e }
         )
       }
     } else {

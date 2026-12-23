@@ -38,8 +38,6 @@ export function drawCoordinateFrame(
   // When parent has non-standard base vectors, we need to transform all 4 corners
   // because the coordinate space is distorted (parallelogram, not rectangle)
   let cornersScreen: Point2D[]
-  let topLeft: Point2D
-  let bottomRight: Point2D
   
   // Skip 3D frames entirely - they're rendered in the 3D scene, not on the 2D canvas
   // Also skip 3D viewport frames - they're rendered as Canvas3D components
@@ -57,14 +55,8 @@ export function drawCoordinateFrame(
     // Need to account for parent's viewport (pan/zoom) and base vectors
     const parentFrame = allFrames.find(f => f.id === frame.parentFrameId)
     if (parentFrame) {
-      // DEBUG: Log parent frame info (only for 2D nested frames)
-      console.log('[drawCoordinateFrame] Nested 2D frame:', frame.id)
-      console.log('  Parent frame baseI:', parentFrame.baseI, 'baseJ:', parentFrame.baseJ)
-      console.log('  Parent frame viewport:', parentFrame.viewport)
-      console.log('  Bounds (parent world):', bounds)
-      
       // If frameCoords are stored, use them directly (this is the rectangle in frame space)
-      // Otherwise, fall back to converting world bounds (for backwards compatibility)
+      // Otherwise, convert the world bounds
       let cornersFrame: Point2D[]
       
       if (bounds.frameCoords) {
@@ -76,7 +68,6 @@ export function drawCoordinateFrame(
           [maxU, minV], // bottom-right
           [minU, minV], // bottom-left
         ]
-        console.log('  Using stored frame coordinates:', bounds.frameCoords)
       } else {
         // Fallback: Convert world bounds to frame coordinates (may not form perfect rectangle)
         const topLeftWorld: Point2D = [bounds.x, bounds.y + bounds.height]
@@ -90,70 +81,14 @@ export function drawCoordinateFrame(
         const bottomLeftFrame = parentToFrame(bottomLeftWorld, parentFrame)
         
         cornersFrame = [topLeftFrame, topRightFrame, bottomRightFrame, bottomLeftFrame]
-        console.log('  Frame corners (converted from world, may not be perfect rectangle):')
-        console.log('    topLeftFrame:', topLeftFrame)
-        console.log('    topRightFrame:', topRightFrame)
-        console.log('    bottomRightFrame:', bottomRightFrame)
-        console.log('    bottomLeftFrame:', bottomLeftFrame)
       }
       
-      // Transform each corner: parent frame -> apply viewport -> screen
-      // Use frameToScreen which correctly applies viewport and transforms to screen
-      cornersScreen = cornersFrame.map((cornerFrame, idx) => {
-        
-        const cornerNames = ['top-left', 'top-right', 'bottom-right', 'bottom-left']
-        console.log(`  Corner ${idx} (${cornerNames[idx]}):`)
-        console.log('    Frame (raw):', cornerFrame)
-        
-        // Step 2: Use frameToScreen which applies viewport and transforms to screen
-        // This correctly handles: frame coords -> apply viewport -> parent world -> screen
-        const screen = frameToScreen(cornerFrame, parentFrame, viewport, canvasWidth, canvasHeight)
-        
-        // Debug: manually trace the transformation
-        const [u, v] = cornerFrame
-        const frameU = u - parentFrame.viewport.x
-        const frameV = v - parentFrame.viewport.y
-        const scaledU = frameU * parentFrame.viewport.zoom
-        const scaledV = frameV * parentFrame.viewport.zoom
-        const [originX, originY] = parentFrame.origin
-        const [iX, iY] = parentFrame.baseI
-        const [jX, jY] = parentFrame.baseJ
-        const parentX = originX + scaledU * iX + scaledV * jX
-        const parentY = originY + scaledU * iY + scaledV * jY
-        const centerX = canvasWidth / 2
-        const centerY = canvasHeight / 2
-        const screenX = centerX + (parentX - viewport.x) * viewport.zoom
-        const screenY = centerY - (parentY - viewport.y) * viewport.zoom
-        console.log('    After pan:', [frameU, frameV])
-        console.log('    After zoom:', [scaledU, scaledV])
-        console.log('    Parent world:', [parentX, parentY])
-        console.log('    Screen (manual):', [screenX, screenY])
-        console.log('    Screen (frameToScreen):', screen)
-        
-        return screen
-      })
-      
-      console.log('  All corners screen:', cornersScreen)
-      
-      // Calculate bounding box of transformed corners for clipping
-      let minScreenX = Infinity
-      let maxScreenX = -Infinity
-      let minScreenY = Infinity
-      let maxScreenY = -Infinity
-      
-      for (const corner of cornersScreen) {
-        minScreenX = Math.min(minScreenX, corner[0])
-        maxScreenX = Math.max(maxScreenX, corner[0])
-        minScreenY = Math.min(minScreenY, corner[1])
-        maxScreenY = Math.max(maxScreenY, corner[1])
-      }
-      
-      topLeft = [minScreenX, minScreenY]
-      bottomRight = [maxScreenX, maxScreenY]
+      // Transform each corner: parent frame -> apply viewport -> parent world -> screen
+      cornersScreen = cornersFrame.map(corner => frameToScreen(corner, parentFrame, viewport, canvasWidth, canvasHeight))
     } else {
       // Parent not found, fall back to direct transformation
-      topLeft = worldToScreen(bounds.x, bounds.y + bounds.height, viewport, canvasWidth, canvasHeight)
-      bottomRight = worldToScreen(bounds.x + bounds.width, bounds.y, viewport, canvasWidth, canvasHeight)
+      const topLeft = worldToScreen(bounds.x, bounds.y + bounds.height, viewport, canvasWidth, canvasHeight)
+      const bottomRight = worldToScreen(bounds.x + bounds.width, bounds.y, viewport, canvasWidth, canvasHeight)
       cornersScreen = [
         topLeft,
         [bottomRight[0], topLeft[1]],
@@ -163,8 +98,8 @@ export function drawCoordinateFrame(
     }
   } else {
     // Top-level frame: use direct world-to-screen transformation
-    topLeft = worldToScreen(bounds.x, bounds.y + bounds.height, viewport, canvasWidth, canvasHeight)
-    bottomRight = worldToScreen(bounds.x + bounds.width, bounds.y, viewport, canvasWidth, canvasHeight)
+    const topLeft = worldToScreen(bounds.x, bounds.y + bounds.height, viewport, canvasWidth, canvasHeight)
+    const bottomRight = worldToScreen(bounds.x + bounds.width, bounds.y, viewport, canvasWidth, canvasHeight)
     cornersScreen = [
       topLeft,
       [bottomRight[0], topLeft[1]],

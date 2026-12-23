@@ -302,7 +302,7 @@ function Canvas({
       startPanning(screenX, screenY, clickedFrame, canvasWidth, canvasHeight)
     }
     e.preventDefault()
-  }, [isDrawing, viewport, width, height, frames, onFrameSelected, onFrameViewportChange])
+  }, [isDrawing, viewport, width, height, frames, onFrameSelected, handleDrawingMouseDown, startPanning])
 
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current
@@ -343,7 +343,7 @@ function Canvas({
     // Update panning
     updatePanning(screenX, screenY, canvasWidth, canvasHeight)
     e.preventDefault()
-  }, [isDrawing, drawingRect, viewport, onViewportChange, onFrameViewportChange, frames, width, height])
+  }, [isDrawing, viewport, frames, width, height, handleDrawingMouseMove, updatePanning])
 
   const handleMouseUp = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current
@@ -363,7 +363,7 @@ function Canvas({
     }
     
     stopPanning()
-  }, [isDrawing, onDrawingModeChange, width, height, handleDrawingMouseUp])
+  }, [isDrawing, onDrawingModeChange, width, height, handleDrawingMouseUp, stopPanning])
 
   const handleMouseLeave = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     // If drawing, complete the drawing when mouse leaves
@@ -385,7 +385,7 @@ function Canvas({
     }
     
     stopPanning()
-  }, [isDrawing, drawingRect, width, height, handleDrawingMouseUp, onDrawingModeChange])
+  }, [isDrawing, drawingRect, width, height, handleDrawingMouseUp, onDrawingModeChange, stopPanning])
 
 
   // Touch handlers for mobile support
@@ -502,7 +502,7 @@ function Canvas({
       stopPanning()
     }
     e.preventDefault()
-  }, [isDrawing, width, height, handleDrawingMouseDown, frames, viewport, onFrameSelected, onFrameViewportChange])
+  }, [isDrawing, width, height, handleDrawingMouseDown, frames, viewport, onFrameSelected, startPanning, stopPanning])
 
   const handleTouchMove = useCallback((e: React.TouchEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current
@@ -604,7 +604,7 @@ function Canvas({
     }
 
     e.preventDefault()
-  }, [isDrawing, viewport, onViewportChange, onFrameViewportChange, frames, selectedFrameId, width, height, MIN_ZOOM, MAX_ZOOM, FRAME_MIN_ZOOM, FRAME_MAX_ZOOM, handleDrawingMouseMove])
+  }, [isDrawing, viewport, onViewportChange, onFrameViewportChange, frames, selectedFrameId, width, height, handleDrawingMouseMove, updatePanning])
 
   const handleTouchEnd = useCallback((e: React.TouchEvent<HTMLCanvasElement>) => {
     const container = containerRef.current
@@ -629,7 +629,7 @@ function Canvas({
     
     stopPanning()
     touchStartRef.current = null
-  }, [isDrawing, width, height, handleDrawingMouseUp, onDrawingModeChange])
+  }, [isDrawing, width, height, handleDrawingMouseUp, onDrawingModeChange, stopPanning])
 
   return (
     <div

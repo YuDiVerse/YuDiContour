@@ -124,15 +124,6 @@ function Canvas3D({
       canvas.style.touchAction = 'none'
       containerRef.current.appendChild(canvas)
       canvasRef.current = canvas
-      console.log('[Canvas3D] Canvas element created and appended', {
-        canvas: canvas,
-        parent: containerRef.current,
-        pointerEvents: canvas.style.pointerEvents,
-        width: canvas.style.width,
-        height: canvas.style.height,
-      })
-      
-      // Event listeners are now handled by useCanvas3DEvents hook
     }
 
     const canvas = canvasRef.current
@@ -219,10 +210,14 @@ function Canvas3D({
       }
       // Cleanup frame objects (handled by rendering hook)
       renderer.dispose()
-      if (canvas.parentNode) {
-        canvas.parentNode.removeChild(canvas)
-      }
+      canvas.remove()
+      // React runs effects twice in development. Without this the second run would draw on the
+      // canvas that was just removed from the page.
+      canvasRef.current = null
     }
+    // Runs once per mount. useCanvas3DRendering follows later changes of the frames, the size and the
+    // camera. Phase 6 replaces this component.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Use rendering hook

@@ -82,9 +82,10 @@ export const plotImplicit3DImplementation: FunctionImplementation = (
             'plot_implicit_3d() callable functions must be converted to string expressions by the Python wrapper. Please use a string expression like "x**2 + y**2 + z**2 - 1" instead of lambda x, y, z: x**2 + y**2 + z**2 - 1'
           )
         }
-      } catch (e: any) {
+      } catch (e) {
         throw new Error(
-          'plot_implicit_3d() formula callable functions cannot be automatically converted. Please use a string expression like "x**2 + y**2 + z**2 - 1" instead of lambda x, y, z: x**2 + y**2 + z**2 - 1'
+          'plot_implicit_3d() formula callable functions cannot be automatically converted. Please use a string expression like "x**2 + y**2 + z**2 - 1" instead of lambda x, y, z: x**2 + y**2 + z**2 - 1',
+          { cause: e }
         )
       }
     } else {

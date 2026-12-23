@@ -45,8 +45,6 @@ function App() {
   }
 
   const handleFrameCreated = (frame: CoordinateFrame, parentFrameId: string | null) => {
-    console.log('[App] Frame created:', frame)
-    console.log('[App] Parent frame ID:', parentFrameId)
     workspace.addFrame(frame, parentFrameId)
     setIsDrawing(false)
   }

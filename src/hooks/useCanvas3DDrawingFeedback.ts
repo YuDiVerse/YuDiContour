@@ -30,11 +30,12 @@ export function useCanvas3DDrawingFeedback({
   const drawingFeedbackRef = useRef<THREE.Group | null>(null)
 
   useEffect(() => {
-    if (!sceneRef.current || !viewport.camera3D) return
+    const scene = sceneRef.current
+    if (!scene || !viewport.camera3D) return
     
     // Remove old drawing feedback
     if (drawingFeedbackRef.current) {
-      sceneRef.current.remove(drawingFeedbackRef.current)
+      scene.remove(drawingFeedbackRef.current)
       drawingFeedbackRef.current.traverse((child) => {
         if (child instanceof THREE.Mesh || child instanceof THREE.Line || child instanceof THREE.Group) {
           if (child instanceof THREE.Mesh || child instanceof THREE.Line) {
@@ -89,13 +90,13 @@ export function useCanvas3DDrawingFeedback({
         group.add(vectorPreview)
       }
       
-      sceneRef.current.add(group)
+      scene.add(group)
       drawingFeedbackRef.current = group
     }
     
     return () => {
-      if (drawingFeedbackRef.current && sceneRef.current) {
-        sceneRef.current.remove(drawingFeedbackRef.current)
+      if (drawingFeedbackRef.current) {
+        scene.remove(drawingFeedbackRef.current)
         drawingFeedbackRef.current.traverse((child) => {
           if (child instanceof THREE.Mesh || child instanceof THREE.Line || child instanceof THREE.Group) {
             if (child instanceof THREE.Mesh || child instanceof THREE.Line) {

@@ -9,12 +9,10 @@ import { generateAllWrappersCode } from './pythonInjection/templates/allWrappers
  * 
  * @param pyodide - The Pyodide instance
  * @param jsFunctions - The JavaScript functions to inject
- * @param functionNames - Names of the functions being injected
  */
 function injectViaModule(
   pyodide: any,
-  jsFunctions: Record<string, PythonFunctionCallback>,
-  functionNames: string[]
+  jsFunctions: Record<string, PythonFunctionCallback>
 ): void {
   pyodide.registerJsModule('__yudimath_functions', jsFunctions)
   
@@ -26,8 +24,6 @@ function injectViaModule(
   // For plot(), we also handle callables by extracting their expression
   const pythonCode = generateAllWrappersCode('module')
   pyodide.runPython(pythonCode)
-  
-  console.log('[pythonFunctions] Functions injected via registerJsModule with keyword argument support:', functionNames)
 }
 
 /**
@@ -51,8 +47,6 @@ function injectViaGlobals(
   // Generate and execute Python wrapper code that handles keyword arguments
   const pythonCode = generateAllWrappersCode('global')
   pyodide.runPython(pythonCode)
-  
-  console.log('[pythonFunctions] Functions injected via globals.set with keyword argument support:', functionNames)
 }
 
 /**
@@ -86,7 +80,7 @@ export function injectFunctionsIntoPyodide(pyodide: any): void {
   try {
     // Primary injection method: use registerJsModule if available
     if (typeof pyodide.registerJsModule === 'function') {
-      injectViaModule(pyodide, jsFunctions, functionNames)
+      injectViaModule(pyodide, jsFunctions)
     } else {
       // Fallback: use globals.set if registerJsModule is not available
       injectViaGlobals(pyodide, jsFunctions, functionNames)
@@ -94,7 +88,6 @@ export function injectFunctionsIntoPyodide(pyodide: any): void {
   } catch (error: any) {
     // If primary injection fails, try fallback method
     console.error('[pythonFunctions] Error injecting functions into Python:', error)
-    console.log('[pythonFunctions] Attempting fallback: direct global assignment')
     
     try {
       injectViaGlobals(pyodide, jsFunctions, functionNames)

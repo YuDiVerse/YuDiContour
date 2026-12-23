@@ -166,7 +166,7 @@ export function useCanvasDrawing2D({
     if (!isDrawing) return
     if (!drawingRectStartRef.current || !onFrameCreated) return
 
-    let startPoint: Point2D = drawingRectStartRef.current
+    const startPoint: Point2D = drawingRectStartRef.current
     const parentFrameRef = drawingRectParentFrameRef.current
     const parentFrame = parentFrameRef 
       ? frames.find(f => f.id === parentFrameRef.id) || parentFrameRef

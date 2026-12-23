@@ -209,7 +209,7 @@ export function useCanvas3DRendering({
       const elements = getFrameFormulas3D(frames, viewport.camera3D, canvasWidth, canvasHeight, viewport, threeCamera)
       setFormulaElements(elements)
     }
-  }, [viewport.camera3D, frames, width, height, viewport.zoom, containerRef, cameraRef, setFormulaElements])
+  }, [viewport, frames, width, height, containerRef, cameraRef, setFormulaElements])
 
   // Update camera from viewport camera state
   useEffect(() => {

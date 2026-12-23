@@ -207,7 +207,7 @@ export const drawMatrixImplementation: FunctionImplementation = (
           throw new Error('draw_matrix() matrix must be a 2D array')
         }
       } catch (error: any) {
-        throw new Error(`draw_matrix() matrix conversion failed: ${error.message}`)
+        throw new Error(`draw_matrix() matrix conversion failed: ${error.message}`, { cause: error })
       }
     } else {
       throw new Error(`draw_matrix() matrix must be a 2D array, got ${typeof matrixArg}`)

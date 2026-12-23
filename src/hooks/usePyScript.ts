@@ -66,12 +66,7 @@ const EXECUTION_DELAY_MS = 0 // No delay - execute immediately for better respon
 // Function to clear queued executions for a specific frame (used for slider changes)
 export function clearQueuedExecutionsForFrame(frameId: string): void {
   // Remove all queued executions for this frame
-  const beforeLength = executionQueue.length
   executionQueue = executionQueue.filter(item => item.frameId !== frameId)
-  const removed = beforeLength - executionQueue.length
-  if (removed > 0) {
-    console.log(`[usePyScript] Cleared ${removed} queued executions for frame ${frameId}`)
-  }
 }
 
 // Export reset function for testing
@@ -116,28 +111,23 @@ export function usePyScript(): UsePyScriptReturn {
 
     const loadPyodide = async () => {
       try {
-        console.log('[usePyScript] Starting Pyodide load...')
         
         // Check if loadPyodide is available
         if (typeof window !== 'undefined' && (window as any).loadPyodide) {
-          console.log('[usePyScript] loadPyodide function found, initializing...')
           
           // Load Pyodide with NumPy and SciPy
           const pyodide = await (window as any).loadPyodide({
             indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.25.1/full/',
           })
           
-          console.log('[usePyScript] Pyodide loaded, installing packages...')
           
           // Install NumPy and SciPy
           await pyodide.loadPackage(['numpy', 'scipy'])
           
-          console.log('[usePyScript] Packages installed, injecting predefined functions...')
           
           // Inject predefined functions into Python context
           injectFunctionsIntoPyodide(pyodide)
           
-          console.log('[usePyScript] Pyodide ready!')
           
           // Store globally
           globalPyodideInstance = pyodide
@@ -152,7 +142,6 @@ export function usePyScript(): UsePyScriptReturn {
           // Fallback: check if Pyodide is already loaded
           const win = window as any
           if (win.pyodide && typeof win.pyodide.runPythonAsync === 'function') {
-            console.log('[usePyScript] Pyodide already loaded')
             globalPyodideInstance = win.pyodide
             globalIsReady = true
             globalLoadingPromise = null
@@ -284,18 +273,10 @@ export function usePyScript(): UsePyScriptReturn {
         }
 
         // Execute the code
-        // Skip logging for slider changes to reduce overhead
-        if (!item.isSliderChange) {
-          console.log('[usePyScript] Executing Python code for frame:', item.frameId)
-        }
         const result = await pyodide.runPythonAsync(item.code)
         
         // Get captured function calls
         const functionCalls = getCapturedCalls()
-        if (!item.isSliderChange) {
-          console.log('[usePyScript] Code executed successfully')
-          console.log('[usePyScript] Captured function calls:', functionCalls)
-        }
 
         clearFunctionContext()
         

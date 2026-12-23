@@ -8,7 +8,6 @@ import { validateColor, isCallable } from './pythonValidation'
  * For callables, we store a special marker and the callable will be evaluated in Python
  */
 export const plotImplementation: FunctionImplementation = (args, _frameId, _storeVector, storeFunction, _storeParametricPlot, _storeImplicitPlot, _storeDeterminantFill) => {
-  console.log('[plotImplementation] Received args:', args.length, args)
   
   if (args.length < 3) {
     throw new Error('plot() requires at least 3 arguments: formula, x_min, x_max')
@@ -19,13 +18,11 @@ export const plotImplementation: FunctionImplementation = (args, _frameId, _stor
   const xMaxArg = args[2]
   const colorArg = args.length > 3 ? args[3] : undefined
   
-  console.log('[plotImplementation] formulaArg:', formulaArg, 'type:', typeof formulaArg, 'isCallable:', isCallable(formulaArg))
   
   // Validate formula - should be a string (Python wrapper should have converted callables)
   let formulaString: string
   if (typeof formulaArg === 'string') {
     formulaString = formulaArg
-    console.log('[plotImplementation] Using string formula:', formulaString)
   } else if (isCallable(formulaArg)) {
     // If we still receive a callable, the Python wrapper didn't convert it
     // This shouldn't happen, but handle it gracefully
@@ -34,13 +31,12 @@ export const plotImplementation: FunctionImplementation = (args, _frameId, _stor
     if (obj.toString && typeof obj.toString === 'function') {
       try {
         formulaString = obj.toString()
-        console.log('[plotImplementation] Callable toString():', formulaString)
         // If it's just a generic function representation, we can't use it
         if (formulaString.includes('<function') || formulaString.includes('<lambda')) {
           throw new Error('plot() callable functions must be converted to string expressions by the Python wrapper. Please use a string expression like "x**2" instead of lambda x: x**2')
         }
-      } catch (e: any) {
-        throw new Error('plot() callable functions cannot be automatically converted. Please use a string expression like "x**2" instead of lambda x: x**2')
+      } catch (e) {
+        throw new Error('plot() callable functions cannot be automatically converted. Please use a string expression like "x**2" instead of lambda x: x**2', { cause: e })
       }
     } else {
       throw new Error('plot() callable functions cannot be automatically converted. Please use a string expression instead.')
@@ -53,7 +49,6 @@ export const plotImplementation: FunctionImplementation = (args, _frameId, _stor
   const xMin = typeof xMinArg === 'number' ? xMinArg : parseFloat(String(xMinArg))
   const xMax = typeof xMaxArg === 'number' ? xMaxArg : parseFloat(String(xMaxArg))
   
-  console.log('[plotImplementation] xMin:', xMin, 'xMax:', xMax, 'color:', colorArg)
   
   if (isNaN(xMin) || isNaN(xMax)) {
     throw new Error('plot() x_min and x_max must be numbers')
@@ -78,7 +73,6 @@ export const plotImplementation: FunctionImplementation = (args, _frameId, _stor
     numPoints: optimalPoints,
   }
   
-  console.log('[plotImplementation] Storing function plot:', functionPlot)
   storeFunction(functionPlot)
 }
 
@@ -190,7 +184,6 @@ export const plotPointsImplementation: FunctionImplementation = (args, _frameId,
     numPoints: points.length, // Use actual number of points
   }
   
-  console.log('[plotPointsImplementation] Storing function plot with', points.length, 'points')
   storeFunction(functionPlot)
 }
 
