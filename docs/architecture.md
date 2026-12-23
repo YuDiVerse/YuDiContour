@@ -65,6 +65,9 @@ A scene is one list of objects with a `type` field. A new drawing function adds 
 | 16 | No tests or deploys in GitHub Actions | Saves the free minutes | Discipline rests on the local hook |
 | 17 | TypeScript stays at 6.0 for now | typescript-eslint 8.77 does not accept TypeScript 6.1 or newer, so 7.1 would leave us without lint | Upgrade when typescript-eslint supports it |
 | 18 | Large libraries load when they are first shown, through `lazyPart` | The first page load has 126 kB of our own compressed JavaScript instead of 343 kB. A browser test keeps it under 200 kB. Pyodide's own scripts add 223 kB until phase 4 changes how Python starts | A part can fail to download, so it shows a message in its place |
+| 19 | Base vectors count as lying on one line when the condition number is above 1e10, after each vector is scaled to length 1 | The old limit on the determinant refused very small frames that are fine, and accepted large ones that are not | A frame can have one extremely short base vector, so every loop over units needs a limit |
+
+Open for phase 3: the origin of a nested frame is stored in the same space as the origin of its parent, but its border is stored in the parent's coordinates (M10 in the review). The board schema needs one rule for both. The parent's coordinates are the simpler one, because nested frames are then plain matrix products.
 
 Decision 12 reads "Firebase as one provider" as sign-in only, because Cloudflare was chosen for hosting and storage. If Firestore or Firebase Storage was meant too, say so before phase 9.
 

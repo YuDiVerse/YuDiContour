@@ -30,9 +30,9 @@ Drawing, formulas as text, and changes the user sees, apart from corrected posit
 
 ## Done when
 
-- [ ] Round trips are accurate to a relative 1e-9 for skewed, scaled and nested frames, with zoom and pan.
-- [ ] Projection agrees with Three.js to 1e-6 pixels for 100 random cameras.
-- [ ] A circle at grid step h has a radial error below h²/r, and halving h reduces it about four times.
-- [ ] A sphere at resolution 40 is within 1% of the true area and volume, and every edge belongs to exactly two triangles.
-- [ ] `1/x = 0` gives no points, and `x*y = 0` gives two crossing lines.
-- [ ] Each shared transform exists once. A search confirms it.
+- [x] Round trips are accurate to a relative 1e-9 for skewed, scaled and nested frames, with zoom and pan.
+- [x] Projection agrees with Three.js to 1e-6 pixels for 100 random cameras.
+- [x] A circle at grid step h has a radial error below h²/r, and halving h reduces it about four times.
+- [x] A sphere at resolution 40 is within 1% of the true area and volume, and every edge belongs to exactly two triangles.
+- [x] `1/x = 0` gives no points, and `x*y = 0` gives two crossing lines.
+- [x] Each shared transform exists once. A search confirms it.

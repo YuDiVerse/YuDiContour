@@ -3,7 +3,7 @@
 **Goal:** Python runs in isolation, can be stopped, starts clean each time and is fast. All text formulas are evaluated there.
 
 **Depends on:** 3. **Skills:** python-runtime, security, math, calculus.
-**Fixes from the review:** S1, S2, S5, M1, P1 to P8, U5.
+**Fixes from the review:** S1, S2, S5, M1, M4, M5, M6, M8, P1 to P8, U5.
 
 ## Verify first
 
@@ -19,7 +19,7 @@
 4. **Protocol.** Run, stop, sample more points, progress, result, error. Messages are checked on both sides. Large arrays are transferred, not copied.
 5. **New namespace for each run**, containing only the API, NumPy as `np`, `math` and the parameters.
 6. **Stop and time limit** by ending the worker. A spare worker is ready.
-7. **Curves and surfaces** use phase 2, with Python evaluating whole arrays.
+7. **Curves and surfaces** use phase 2, with Python evaluating whole arrays. Delete `marchingCubes.ts`, `contourFinding.ts` and the calculations in `implicitDrawing.ts` and `surfaceDrawing3D.ts`.
 8. **Sliders.** Only the newest value counts. Fewer points while dragging, full quality after.
 9. **Errors** with the user's line number, details on request, and a warning when nothing is visible. Show `print` output.
 10. Delete `expressionEvaluator.ts`, every `new Function`, `pythonInjection*`, `pythonWrappers` and the old hooks. Remove the lint exceptions.

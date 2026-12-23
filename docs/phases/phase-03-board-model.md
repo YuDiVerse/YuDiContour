@@ -3,7 +3,7 @@
 **Goal:** one checked format for boards, and one way to change them, with undo.
 
 **Depends on:** 2. **Skills:** security, qa, test-automation.
-**Fixes from the review:** S3, A1, A2, U1, M9.
+**Fixes from the review:** S3, A1, A2, A7, U1, M9, M10.
 
 ## Build
 

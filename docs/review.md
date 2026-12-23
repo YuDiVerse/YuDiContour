@@ -27,19 +27,19 @@ The maths, the Python bridge and the drawing are mixed together, so the plan reb
 
 ## Mathematics
 
+M4, M5, M6 and M8 are solved in `src/core/math`, but the app still draws with the old code: `marchingCubes.ts`, `contourFinding.ts`, `implicitDrawing.ts` and `surfaceDrawing3D.ts`. Phase 4 connects the new code and deletes the old files. Then these four items go.
+
 | # | Problem | Evidence |
 |---|---|---|
 | M1 | **High.** Text formulas fail for `exp(x)`, `-x**2`, `asin(x)`, `sinh(x)`, `np.sin(x)` and `pi*x`. The code replaces every letter `x`, also inside names | Tested |
-| M2 | **High.** `parentToFrame3D` is right only for perpendicular base vectors. With a skewed basis `[2,3,4]` comes back as `[5,4,4]` | Tested |
-| M3 | **High.** In a nested frame, screen to frame is not the reverse of frame to screen once the parent is zoomed or panned. `[1,2]` comes back as `[1,8]` | Tested |
 | M4 | **High.** The marching cubes table has 103 of 256 rows and 12 of those are wrong. A unit sphere gets area 11.82 (correct 12.57) and volume 3.91 (correct 4.19), and 603 of 2,517 edges are open or shared wrongly | Tested |
 | M5 | **High.** The refinement step for implicit curves uses the wrong corner values. A circle becomes about 76 times less accurate than without it: error 0.0475 instead of 0.00062 | Tested |
 | M6 | Medium. `1/x = 0` gives 2,100 false points along the pole. Crossing curves (saddle cells) are not handled | Tested |
-| M7 | Medium. `invertMatrix4x4` always returns the identity and `determinant4x4` always returns 1. `worldToScreen3D` ignores what the camera looks at | Tested |
 | M8 | Medium. Surface breaks are detected with fixed thresholds, so the result depends on the scale | Read |
 | M9 | Low. `'#ff000080'` is accepted by the documentation and turned into blue without a message | Tested |
+| M10 | Medium. When the base vectors of a frame change, the border of a nested frame moves with them and its origin does not. The border is stored in the parent's coordinates and the origin is not, so the content leaves the middle of its frame | Tested |
 
-Correct when tested: 2D transforms for a single frame, with any base vectors.
+Correct when tested: 2D and 3D transforms, also for nested, skewed, zoomed and panned frames.
 
 ## Graphics
 
@@ -70,8 +70,9 @@ Correct when tested: 2D transforms for a single frame, with any base vectors.
 |---|---|---|
 | A1 | **High.** Each type of drawing has its own callback, passed through every layer by position. A new drawing function touches about ten files | Read |
 | A2 | **High.** Calculated points are saved with the board. One curve takes 200 KB. The storage limit is about 5 MB, and a failed save is silent | Tested for the size |
-| A3 | Medium. The same 3D transform exists in at least four files and the evaluator in three. The code for running Python exists twice | Read |
-| A6 | Low. 80 uses of `any`, and exported code that nothing uses. `npx knip --include exports` lists it. Remove it together with the layer that a phase replaces | Tested |
+| A3 | Medium. The evaluator exists in three files. The code for running Python exists twice | Read |
+| A6 | Low. 76 uses of `any`, and exported code that nothing uses. `npx knip --include exports` lists it. Remove it together with the layer that a phase replaces | Tested |
+| A7 | Low. When a frame with nested 2D frames is switched to 3D, they stay on the board inside a 3D view. The code that removes them looks at a list of children that is already empty | Tested |
 
 ## Interface
 

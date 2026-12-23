@@ -9,7 +9,7 @@ Everything runs on the developer's machine. `npm run verify` is the gate, and th
 
 ## Which level
 
-- **Unit** (`tests/`, Vitest): maths, parsing, schemas, state changes, Worker handlers. Most tests belong here. `tests/utils` runs without a DOM. A file there that needs one starts with `// @vitest-environment jsdom`.
+- **Unit** (`tests/`, Vitest): maths, parsing, schemas, state changes, Worker handlers. Most tests belong here. `tests/core` and `tests/utils` run without a DOM. A file there that needs one starts with `// @vitest-environment jsdom`.
 - **Browser** (`e2e/`, Playwright): what jsdom cannot show, such as Pyodide, canvas, WebGL, storage and sign-in. Keep one test per user journey.
 
 ## Rules
