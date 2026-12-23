@@ -1,0 +1,56 @@
+import { create } from 'zustand'
+import { newBoard, newId } from '../core/board/create'
+import { startHistory, type History } from '../core/board/history'
+import type { Frame, SceneObject, View } from '../core/board/schema'
+
+/** What the last run of a frame did. Only a run that the user started shows that it is working. */
+export type Run = { status: 'working' | 'done' } | { status: 'failed'; error: string }
+
+/** A message for the user that stays until it is closed or its cause is gone. One message for each `key`. */
+export interface Notice {
+  key: 'change' | 'file' | 'saving' | 'tab' | 'foreign'
+  kind: 'error' | 'info'
+  text: string
+  action?: { label: string; run: () => void }
+}
+
+/**
+ * Everything the interface shows. The board is what the user made and what is saved. The scenes are
+ * what the code drew, and can be calculated again. The rest belongs to this visit only.
+ */
+export interface AppState {
+  history: History
+  /** By the id of the frame */
+  scenes: Readonly<Record<string, readonly SceneObject[]>>
+  runs: Readonly<Record<string, Run>>
+  selectedId: string | null
+  /** The zoom is in pixels per unit. The zoom of the frame on the board stays in proportion to it */
+  maximized: { id: string; view: View; zoomRatio: number } | null
+  /** Frames from a file. Their code can be anybody's, so it only runs when the user presses Run */
+  foreignIds: ReadonlySet<string>
+  notices: readonly Notice[]
+  /** The boards in this browser, last changed first */
+  boards: readonly { id: string; name: string }[]
+  /** `off`: another tab saves this board */
+  saving: 'saved' | 'pending' | 'failed' | 'off'
+}
+
+export const emptyState = (): AppState => ({
+  history: startHistory(newBoard(newId())),
+  scenes: {},
+  runs: {},
+  selectedId: null,
+  maximized: null,
+  foreignIds: new Set(),
+  notices: [],
+  boards: [],
+  saving: 'saved',
+})
+
+/** Read with a selector, so that a component renders only when its part changes. Change it with `actions`. */
+export const useApp = create<AppState>(emptyState)
+
+export const currentBoard = () => useApp.getState().history.board
+
+export const findFrame = (state: AppState, id: string | null): Frame | undefined =>
+  id === null ? undefined : state.history.board.frames.find(frame => frame.id === id)

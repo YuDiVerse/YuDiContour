@@ -1,5 +1,4 @@
-import type { ParametricPlot } from '../types'
-import type { FunctionImplementation } from './pythonFunctionRegistry'
+import type { FunctionImplementation, NewObjectOf } from './pythonFunctionRegistry'
 import { validateColor } from './pythonValidation'
 
 /**
@@ -7,19 +6,7 @@ import { validateColor } from './pythonValidation'
  * Used for callable functions that are evaluated in Python
  * Points are already evaluated as [[x1, y1], [x2, y2], ...]
  */
-export const plotParametricPointsImplementation: FunctionImplementation = (
-  args,
-  _frameId,
-  _storeVector,
-  _storeFunction,
-  storeParametricPlot,
-  _storeImplicitPlot,
-  _storeDeterminantFill
-) => {
-  if (!storeParametricPlot) {
-    throw new Error('plot_parametric_points() requires parametric plot storage callback')
-  }
-
+export const plotParametricPointsImplementation: FunctionImplementation = (args, emit) => {
   if (args.length < 3) {
     throw new Error('plot_parametric_points() requires at least 3 arguments: points, t_min, t_max')
   }
@@ -115,7 +102,8 @@ export const plotParametricPointsImplementation: FunctionImplementation = (
 
   const color = validateColor(colorArg)
 
-  const parametricPlot: Omit<ParametricPlot, 'id'> = {
+  const parametricPlot: NewObjectOf<'parametric'> = {
+    type: 'parametric',
     xFunc: '', // Empty for pre-evaluated points
     yFunc: '', // Empty for pre-evaluated points
     tMin,
@@ -125,6 +113,6 @@ export const plotParametricPointsImplementation: FunctionImplementation = (
     numPoints: points.length, // Use actual number of points
   }
 
-  storeParametricPlot(parametricPlot)
+  emit(parametricPlot)
 }
 

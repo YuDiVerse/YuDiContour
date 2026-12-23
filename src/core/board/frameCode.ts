@@ -71,3 +71,9 @@ export function updateFrameCode(frame: Frame): string {
   const marker = code.indexOf(MARKER)
   return header(frame) + (marker < 0 ? `\n${code}` : code.slice(marker + MARKER.length))
 }
+
+/** The part that belongs to the user. Two codes with the same part differ only in what the app wrote. */
+export function userPart(code: string): string {
+  const marker = code.indexOf(MARKER)
+  return marker < 0 ? code : code.slice(marker + MARKER.length)
+}

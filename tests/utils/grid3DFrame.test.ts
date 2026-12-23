@@ -24,7 +24,6 @@ describe('3D Frame Grid Utilities', () => {
     formulas: [],
     code: '',
     parentFrameId: null,
-    childFrameIds: [],
   })
 
   describe('createFrameGrid3D', () => {

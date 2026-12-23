@@ -1,5 +1,6 @@
 import { applyCommand, type Command } from './commands'
-import type { Board, Frame } from './schema'
+import { LIMITS } from './limits'
+import { cameraSchema, type Board, type Camera, type Frame, type View } from './schema'
 
 /** The board and the way back. The boards share all parts that did not change, so a step takes little memory. */
 export interface History {
@@ -48,12 +49,40 @@ export function execute(history: History, command: Command, time: number): Execu
   }
 }
 
+const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
+
+/** The nearest view that a board may have, or null when a number is not finite. */
+export function allowedView({ x, y, zoom }: View, [min, max]: readonly [number, number]): View | null {
+  if (![x, y, zoom].every(Number.isFinite)) return null
+  const limit = LIMITS.coordinate
+  return { x: clamp(x, -limit, limit), y: clamp(y, -limit, limit), zoom: clamp(zoom, min, max) }
+}
+
 /**
  * Looking around is not a change: panning, zooming and turning the camera are saved with the board,
- * but they are no steps, and undo does not move the picture under the user's hand.
+ * but they are no steps, and undo does not move the picture under the user's hand. A view that is not
+ * possible changes nothing.
  */
-export function look(history: History, change: (board: Board) => Board): History {
-  return { ...history, board: change(history.board) }
+export function lookAtBoard(history: History, view: View): History {
+  const allowed = allowedView(view, LIMITS.boardZoom)
+  return allowed ? { ...history, board: { ...history.board, view: allowed } } : history
+}
+
+export function lookIntoFrame(history: History, id: string, look: { view?: View; camera?: Camera }): History {
+  const { board } = history
+  const frame = board.frames.find(one => one.id === id)
+  if (!frame) return history
+  const view = look.view ? allowedView(look.view, LIMITS.frameZoom) : frame.view
+  const camera = look.camera ? cameraSchema.safeParse(look.camera) : { success: true as const, data: frame.camera }
+  if (!view || !camera.success) return history
+  const next = { ...frame, view, camera: camera.data }
+  return { ...history, board: { ...board, frames: board.frames.map(one => (one === frame ? next : one)) } }
+}
+
+/** The same steps for a copy of the board. */
+export function withBoardId({ board, past, future }: History, id: string): History {
+  const renamed = (one: Board): Board => ({ ...one, id })
+  return { board: renamed(board), past: past.map(renamed), future: future.map(renamed), last: null }
 }
 
 const withViewsOf = (target: Board, { view, frames }: Board): Board => {

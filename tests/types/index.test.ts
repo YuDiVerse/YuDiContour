@@ -5,7 +5,6 @@ import type {
   Vector,
   FunctionPlot,
   CoordinateFrame,
-  WorkspaceState,
   FrameBounds,
   Point2D,
 } from '../../src/types/index'
@@ -111,7 +110,6 @@ describe('Type Definitions', () => {
         code: '',
         viewport: { x: 0, y: 0, zoom: 1, gridStep: 1 },
         parentFrameId: null,
-        childFrameIds: [],
       }
       expect(frame.id).toBe('frame-1')
       expect(frame.mode).toBe('2d')
@@ -151,41 +149,9 @@ describe('Type Definitions', () => {
         code: 'import numpy as np',
         viewport: { x: 0, y: 0, zoom: 1, gridStep: 1 },
         parentFrameId: null,
-        childFrameIds: [],
       }
       expect(frame.vectors).toHaveLength(1)
       expect(frame.functions).toHaveLength(1)
-    })
-  })
-
-  describe('WorkspaceState', () => {
-    it('can be created with all required properties', () => {
-      const workspace: WorkspaceState = {
-        viewport: {
-          x: 0,
-          y: 0,
-          zoom: 1.0,
-          gridStep: 1,
-        },
-        frames: [],
-        selectedFrameId: null,
-      }
-      expect(workspace.frames).toEqual([])
-      expect(workspace.selectedFrameId).toBeNull()
-    })
-
-    it('can have selected frame', () => {
-      const workspace: WorkspaceState = {
-        viewport: {
-          x: 0,
-          y: 0,
-          zoom: 1.0,
-          gridStep: 1,
-        },
-        frames: [],
-        selectedFrameId: 'frame-1',
-      }
-      expect(workspace.selectedFrameId).toBe('frame-1')
     })
   })
 

@@ -61,7 +61,6 @@ describe('CoordinateFrame', () => {
       functions: [],
       code: '',
       parentFrameId: null,
-      childFrameIds: [],
     }
   })
 
@@ -125,12 +124,10 @@ describe('CoordinateFrame', () => {
       functions: [],
       code: '',
       parentFrameId: 'test-frame-1',
-      childFrameIds: [],
     }
 
     const parentFrame: CoordinateFrame = {
       ...defaultFrame,
-      childFrameIds: ['child-frame-1'],
     }
 
     drawCoordinateFrame(mockContext, parentFrame, defaultViewport, 800, 600, [parentFrame, childFrame])
@@ -283,12 +280,10 @@ describe('CoordinateFrame', () => {
       functions: [],
       code: '',
       parentFrameId: 'test-frame-1',
-      childFrameIds: [],
     }
 
     const parentFrame: CoordinateFrame = {
       ...defaultFrame,
-      childFrameIds: ['child-frame-1'],
     }
 
     drawCoordinateFrame(mockContext, parentFrame, defaultViewport, 800, 600, [parentFrame, childFrame])

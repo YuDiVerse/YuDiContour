@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import type { Frame } from '../core/board/schema'
 import type { ViewportState, CoordinateFrame } from '../types'
 import Canvas from './Canvas'
 
@@ -10,7 +11,7 @@ interface CanvasRendererProps {
   frames?: CoordinateFrame[]
   isDrawing?: boolean
   onDrawingModeChange?: (isDrawing: boolean) => void
-  onFrameCreated?: (frame: CoordinateFrame, parentFrameId: string | null) => void
+  onFrameCreated?: (frame: Frame) => void
   selectedFrameId?: string | null
   onFrameSelected?: (frameId: string | null) => void
   onFrameViewportChange?: (frameId: string, viewport: ViewportState) => void

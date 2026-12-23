@@ -1,5 +1,4 @@
-import type { DeterminantFill } from '../types'
-import type { FunctionImplementation } from './pythonFunctionRegistry'
+import type { FunctionImplementation, NewObjectOf } from './pythonFunctionRegistry'
 import { 
   toMatrix2D, 
   toMatrix3D, 
@@ -32,21 +31,7 @@ import {
  *   fill_determinant(np.array([[3, 0], [0, 2]]), color='#ff000080')  # 2x2 rectangle
  *   fill_determinant(np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1]]))  # 3x3 unit cube
  */
-export const fillDeterminantImplementation: FunctionImplementation = (
-  args,
-  _frameId,
-  _storeVector,
-  _storeFunction,
-  _storeParametricPlot,
-  _storeImplicitPlot,
-  _storeSurfacePlot,
-  _storeImplicitSurface3D,
-  storeDeterminantFill
-) => {
-  if (!storeDeterminantFill) {
-    throw new Error('fill_determinant() requires determinant fill storage callback')
-  }
-
+export const fillDeterminantImplementation: FunctionImplementation = (args, emit) => {
   if (args.length < 1) {
     throw new Error('fill_determinant() requires at least 1 argument: matrix')
   }
@@ -64,7 +49,8 @@ export const fillDeterminantImplementation: FunctionImplementation = (
     const { matrix, vector1, vector2 } = toMatrix2D(matrixArg)
     const determinant = calculateDeterminant2D(matrix)
     
-    const determinantFill: Omit<DeterminantFill, 'id'> = {
+    const determinantFill: NewObjectOf<'determinant'> = {
+      type: 'determinant',
       vector1,
       vector2,
       dimension: 2,
@@ -72,7 +58,7 @@ export const fillDeterminantImplementation: FunctionImplementation = (
       determinant,
     }
     
-    storeDeterminantFill(determinantFill)
+    emit(determinantFill)
     return
   } catch (e) {
     // Not a 2x2 matrix, try 3x3
@@ -83,7 +69,8 @@ export const fillDeterminantImplementation: FunctionImplementation = (
     const { matrix, vector1, vector2, vector3 } = toMatrix3D(matrixArg)
     const determinant = calculateDeterminant3D(matrix)
     
-    const determinantFill: Omit<DeterminantFill, 'id'> = {
+    const determinantFill: NewObjectOf<'determinant'> = {
+      type: 'determinant',
       vector1,
       vector2,
       vector3,
@@ -92,7 +79,7 @@ export const fillDeterminantImplementation: FunctionImplementation = (
       determinant,
     }
     
-    storeDeterminantFill(determinantFill)
+    emit(determinantFill)
     return
   } catch (e) {
     // Not a 3x3 matrix either

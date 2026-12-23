@@ -342,53 +342,6 @@ export interface CoordinateFrame {
   formulas: FormulaLabel[]
   /** Python code for this frame */
   code: string
-  /** Parameter slider values (t1, t2, t3, etc.) */
-  parameters?: Record<string, number>
   /** ID of parent frame (null for top-level frames) */
   parentFrameId: string | null
-  /** IDs of child frames (nested frames) */
-  childFrameIds: string[]
 }
-
-/**
- * Complete workspace state - represents the entire application state
- */
-export interface WorkspaceState {
-  /** Current viewport state */
-  viewport: ViewportState
-  /** Array of all coordinate frames */
-  frames: CoordinateFrame[]
-  /** ID of currently selected frame (null if none selected) */
-  selectedFrameId: string | null
-  /** ID of currently maximized frame (null if none maximized) */
-  maximizedFrameId?: string | null
-  /** Default coordinate mode for new frames (2D or 3D) */
-  defaultMode?: CoordinateMode
-}
-
-/**
- * Predefined function call - represents a call to a predefined Python function
- */
-export interface PredefinedFunctionCall {
-  /** Name of the function (e.g., 'draw', 'plot') */
-  name: string
-  /** Arguments passed to the function */
-  args: unknown[]
-  /** Frame ID where this function was called */
-  frameId: string
-}
-
-/**
- * Python execution result
- */
-export interface PythonExecutionResult {
-  /** Whether execution was successful */
-  success: boolean
-  /** Output from execution (if any) */
-  output?: string
-  /** Error message (if execution failed) */
-  error?: string
-  /** Function calls captured during execution */
-  functionCalls: PredefinedFunctionCall[]
-}
-

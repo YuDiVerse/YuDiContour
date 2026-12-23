@@ -1,5 +1,4 @@
-import type { ImplicitPlot } from '../types'
-import type { FunctionImplementation } from './pythonFunctionRegistry'
+import type { FunctionImplementation, NewObjectOf } from './pythonFunctionRegistry'
 import { validateColor, isCallable } from './pythonValidation'
 
 /**
@@ -24,19 +23,7 @@ import { validateColor, isCallable } from './pythonValidation'
  * For callables, the Python wrapper will attempt to extract the expression or evaluate
  * the function on a grid to find zero-crossings.
  */
-export const plotImplicitImplementation: FunctionImplementation = (
-  args,
-  _frameId,
-  _storeVector,
-  _storeFunction,
-  _storeParametricPlot,
-  storeImplicitPlot,
-  _storeDeterminantFill
-) => {
-  if (!storeImplicitPlot) {
-    throw new Error('plot_implicit() requires implicit plot storage callback')
-  }
-
+export const plotImplicitImplementation: FunctionImplementation = (args, emit) => {
   if (args.length < 5) {
     throw new Error('plot_implicit() requires at least 5 arguments: equation, x_min, x_max, y_min, y_max')
   }
@@ -109,7 +96,8 @@ export const plotImplicitImplementation: FunctionImplementation = (
   // Generate cache key from equation, range, and resolution
   const cacheKey = `implicit_${equationString}_${xMin}_${xMax}_${yMin}_${yMax}_${optimalPoints}`
 
-  const implicitPlot: Omit<ImplicitPlot, 'id'> = {
+  const implicitPlot: NewObjectOf<'implicit'> = {
+    type: 'implicit',
     equation: equationString,
     xMin,
     xMax,
@@ -121,6 +109,6 @@ export const plotImplicitImplementation: FunctionImplementation = (
   }
 
 
-  storeImplicitPlot(implicitPlot)
+  emit(implicitPlot)
 }
 

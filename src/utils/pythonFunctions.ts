@@ -2,7 +2,7 @@
 export type PythonFunctionCallback = (...args: unknown[]) => void
 
 // Re-export types
-export type { FunctionImplementation } from './pythonFunctionRegistry'
+export type { Emit, FunctionImplementation } from './pythonFunctionRegistry'
 
 // Re-export from function registry
 export {
@@ -14,11 +14,10 @@ export {
 
 // Re-export from context management
 export {
-  setupFunctionContext,
-  clearFunctionContext,
-  getCapturedCalls,
+  startDrawing,
+  stopDrawing,
   createPythonFunctionWrapper,
-  updateCanvasInfoInPyodide,
+  setResolution,
 } from './pythonContext'
 
 // Re-export validation utilities

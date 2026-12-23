@@ -1,246 +1,79 @@
-import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CodePanel from '../../src/components/CodePanel'
-import type { CoordinateFrame } from '../../src/types'
-import * as usePyScriptModule from '../../src/hooks/usePyScript'
-import { FRAME_DEFAULTS } from '../utils/frameDefaults'
+import { usePythonReady } from '../../src/hooks/usePythonReady'
+import { runPython, type PythonResult } from '../../src/runtime/python'
+import { markForeign } from '../../src/store/actions'
+import { findFrame, useApp } from '../../src/store/state'
+import { frameNow, frameOf, startWith } from '../store/helpers'
 
-// Mock usePyScript hook
-vi.mock('../../src/hooks/usePyScript')
+vi.mock('../../src/hooks/usePythonReady', () => ({ usePythonReady: vi.fn() }))
+vi.mock('../../src/runtime/python', () => ({ isPythonReady: () => true, runPython: vi.fn() }))
+
+function Panel() {
+  const frame = useApp(state => findFrame(state, 'a'))
+  return frame ? <CodePanel frame={frame} /> : null
+}
+
+let finish: (result: PythonResult) => void
+beforeEach(() => {
+  vi.mocked(usePythonReady).mockReturnValue(true)
+  vi.mocked(runPython).mockReset().mockImplementation(() => new Promise(resolve => { finish = resolve }))
+  startWith(frameOf('a', { code: 'print("Hello")' }))
+})
+const runButton = () => screen.getByRole('button', { name: /^Run/ })
+
+/** Presses Run, and gives the result when Python has the code. */
+async function run(result: PythonResult) {
+  vi.mocked(runPython).mockClear()
+  fireEvent.click(runButton())
+  await waitFor(() => expect(runPython).toHaveBeenCalled())
+  await act(async () => finish(result))
+}
 
 describe('CodePanel', () => {
-  let mockOnCodeChange: Mock<(frameId: string, code: string) => void>
-  let mockOnCodeRun: Mock<(frameId: string, code: string) => void>
-  let testFrame: CoordinateFrame
-
-  beforeEach(() => {
-    mockOnCodeChange = vi.fn()
-    mockOnCodeRun = vi.fn()
-    
-    testFrame = {
-      ...FRAME_DEFAULTS,
-      id: 'test-frame-1',
-      origin: [0, 0],
-      baseI: [1, 0],
-      baseJ: [0, 1],
-      bounds: { x: 0, y: 0, width: 10, height: 10 },
-      viewport: { x: 0, y: 0, zoom: 1, gridStep: 1 },
-      mode: '2d',
-      vectors: [],
-      functions: [],
-      code: 'print("Hello")',
-      parentFrameId: null,
-      childFrameIds: [],
-    }
-
-    // Mock usePyScript to return ready state by default
-    vi.spyOn(usePyScriptModule, 'usePyScript').mockReturnValue({
-      isReady: true,
-      executeCode: vi.fn().mockResolvedValue({ success: true, result: undefined, functionCalls: [] }),
-      isExecuting: false,
-    })
+  it('shows the code and changes it, without running it', async () => {
+    render(<Panel />)
+    const editor = await screen.findByRole('textbox')
+    expect(editor).toHaveValue('print("Hello")')
+    fireEvent.change(editor, { target: { value: 'new code' } })
+    expect(frameNow('a')!.code).toBe('new code')
+    expect(editor).toHaveValue('new code')
+    expect(runPython).not.toHaveBeenCalled()
   })
 
-  afterEach(() => {
-    vi.clearAllMocks()
+  it('cannot run before Python is ready', () => {
+    vi.mocked(usePythonReady).mockReturnValue(false)
+    render(<Panel />)
+    expect(screen.getByRole('status')).toHaveTextContent('Python is loading')
+    expect(runButton()).toBeDisabled()
   })
 
-  it('displays nothing when no frame is selected', () => {
-    const { container } = render(
-      <CodePanel
-        selectedFrame={null}
-        onCodeChange={mockOnCodeChange}
-        onCodeRun={mockOnCodeRun}
-      />
-    )
-
-    // CodePanel returns null when no frame is selected
-    expect(container.firstChild).toBeNull()
+  it('runs the code and shows that it works, and then the result', async () => {
+    render(<Panel />)
+    fireEvent.click(runButton())
+    expect(runButton()).toBeDisabled()
+    expect(runButton()).toHaveTextContent('Running...')
+    await waitFor(() => expect(runPython).toHaveBeenCalledWith('print("Hello")', expect.any(Function)))
+    await act(async () => finish({ ok: true }))
+    expect(screen.getByText('Code executed successfully')).toBeInTheDocument()
+    expect(runButton()).toBeEnabled()
   })
 
-  it('displays selected frame code', async () => {
-    render(
-      <CodePanel
-        selectedFrame={testFrame}
-        onCodeChange={mockOnCodeChange}
-        onCodeRun={mockOnCodeRun}
-      />
-    )
-
-    const textarea = await screen.findByRole('textbox') as HTMLTextAreaElement
-    expect(textarea.value).toBe('print("Hello")')
+  it('shows an error until the next run succeeds', async () => {
+    render(<Panel />)
+    await run({ ok: false, error: 'SyntaxError: invalid syntax' })
+    expect(screen.getByText('Execution Error')).toBeInTheDocument()
+    expect(screen.getByText('SyntaxError: invalid syntax')).toBeInTheDocument()
+    await run({ ok: true })
+    expect(screen.queryByText('Execution Error')).not.toBeInTheDocument()
   })
 
-  it('displays default code when frame has no code', async () => {
-    const frameWithoutCode: CoordinateFrame = {
-      ...testFrame,
-      code: '',
-    }
-
-    render(
-      <CodePanel
-        selectedFrame={frameWithoutCode}
-        onCodeChange={mockOnCodeChange}
-        onCodeRun={mockOnCodeRun}
-      />
-    )
-
-    const textarea = await screen.findByRole('textbox') as HTMLTextAreaElement
-    expect(textarea.value).toContain('import numpy as np')
-    expect(textarea.value).toContain('from scipy import linalg')
-  })
-
-  it('updates code on frame selection change', async () => {
-    const { rerender } = render(
-      <CodePanel
-        selectedFrame={testFrame}
-        onCodeChange={mockOnCodeChange}
-        onCodeRun={mockOnCodeRun}
-      />
-    )
-
-    const newFrame: CoordinateFrame = {
-      ...testFrame,
-      id: 'test-frame-2',
-      code: 'print("New code")',
-    }
-
-    rerender(
-      <CodePanel
-        selectedFrame={newFrame}
-        onCodeChange={mockOnCodeChange}
-        onCodeRun={mockOnCodeRun}
-      />
-    )
-
-    const textarea = await screen.findByRole('textbox') as HTMLTextAreaElement
-    expect(textarea.value).toBe('print("New code")')
-  })
-
-  it('calls onCodeChange when code is edited', async () => {
-    render(
-      <CodePanel
-        selectedFrame={testFrame}
-        onCodeChange={mockOnCodeChange}
-        onCodeRun={mockOnCodeRun}
-      />
-    )
-
-    const textarea = await screen.findByRole('textbox')
-    fireEvent.change(textarea, { target: { value: 'new code' } })
-
-    await waitFor(() => {
-      expect(mockOnCodeChange).toHaveBeenCalledWith('test-frame-1', 'new code')
-    })
-  })
-
-  it('shows loading message when PyScript is not ready', () => {
-    vi.spyOn(usePyScriptModule, 'usePyScript').mockReturnValue({
-      isReady: false,
-      executeCode: vi.fn(),
-      isExecuting: false,
-    })
-
-    render(
-      <CodePanel
-        selectedFrame={testFrame}
-        onCodeChange={mockOnCodeChange}
-        onCodeRun={mockOnCodeRun}
-      />
-    )
-
-    expect(screen.getByText(/Pyodide is loading/)).toBeInTheDocument()
-    const runButton = screen.getByRole('button', { name: /run/i })
-    expect(runButton).toBeDisabled()
-  })
-
-  it('executes code when Run button is clicked', async () => {
-    const mockExecuteCode = vi.fn().mockResolvedValue({ 
-      success: true, 
-      result: undefined,
-      functionCalls: []
-    })
-    vi.spyOn(usePyScriptModule, 'usePyScript').mockReturnValue({
-      isReady: true,
-      executeCode: mockExecuteCode,
-      isExecuting: false,
-    })
-
-    render(
-      <CodePanel
-        selectedFrame={testFrame}
-        onCodeChange={mockOnCodeChange}
-        onCodeRun={mockOnCodeRun}
-      />
-    )
-
-    const runButton = screen.getByRole('button', { name: /run/i })
-    fireEvent.click(runButton)
-
-    await waitFor(() => {
-      expect(mockExecuteCode).toHaveBeenCalled()
-      const call = mockExecuteCode.mock.calls[0]
-      expect(call[0]).toBe('print("Hello")')
-      expect(call[1]).toBe('test-frame-1')
-      expect(typeof call[2]).toBe('function') // onVectorCreated
-      expect(typeof call[3]).toBe('function') // onFunctionCreated
-    })
-
-    await waitFor(() => {
-      expect(screen.getByText(/Code executed successfully/i)).toBeInTheDocument()
-    })
-
-    expect(mockOnCodeRun).toHaveBeenCalledWith('test-frame-1', 'print("Hello")')
-  })
-
-  it('displays error message when code execution fails', async () => {
-    const mockExecuteCode = vi.fn().mockResolvedValue({
-      success: false,
-      error: { message: 'Syntax error', type: 'SyntaxError' },
-      functionCalls: [],
-    })
-    vi.spyOn(usePyScriptModule, 'usePyScript').mockReturnValue({
-      isReady: true,
-      executeCode: mockExecuteCode,
-      isExecuting: false,
-    })
-
-    render(
-      <CodePanel
-        selectedFrame={testFrame}
-        onCodeChange={mockOnCodeChange}
-        onCodeRun={mockOnCodeRun}
-      />
-    )
-
-    const runButton = screen.getByRole('button', { name: /run/i })
-    fireEvent.click(runButton)
-
-    await waitFor(() => {
-      expect(screen.getByText(/Execution Error/i)).toBeInTheDocument()
-      expect(screen.getByText('Syntax error')).toBeInTheDocument()
-    })
-
-    expect(mockOnCodeRun).not.toHaveBeenCalled()
-  })
-
-  it('disables Run button while executing', () => {
-    vi.spyOn(usePyScriptModule, 'usePyScript').mockReturnValue({
-      isReady: true,
-      executeCode: vi.fn().mockResolvedValue({ success: true, result: undefined, functionCalls: [] }),
-      isExecuting: true,
-    })
-
-    render(
-      <CodePanel
-        selectedFrame={testFrame}
-        onCodeChange={mockOnCodeChange}
-        onCodeRun={mockOnCodeRun}
-      />
-    )
-
-    const runButton = screen.getByRole('button', { name: /running/i })
-    expect(runButton).toBeDisabled()
+  it('says that code from a file has not run', async () => {
+    markForeign(['a'])
+    render(<Panel />)
+    expect(screen.getByText(/This code comes from a file/)).toBeInTheDocument()
+    await run({ ok: true })
+    expect(screen.queryByText(/This code comes from a file/)).not.toBeInTheDocument()
   })
 })
-

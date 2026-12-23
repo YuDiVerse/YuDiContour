@@ -108,10 +108,9 @@ export function drawCoordinateFrame(
   
   // Recursively draw child frames
   // Skip 3D frames - they're rendered in the 3D scene, not on the 2D canvas
-  frame.childFrameIds.forEach(childId => {
-    const childFrame = allFrames.find(f => f.id === childId)
-    if (childFrame && childFrame.frameType !== '3d') {
-      drawCoordinateFrame(ctx, childFrame, viewport, canvasWidth, canvasHeight, allFrames, selectedFrameId, nestingLevel + 1)
+  allFrames.forEach(child => {
+    if (child.parentFrameId === frame.id && child.frameType !== '3d') {
+      drawCoordinateFrame(ctx, child, viewport, canvasWidth, canvasHeight, allFrames, selectedFrameId, nestingLevel + 1)
     }
   })
   

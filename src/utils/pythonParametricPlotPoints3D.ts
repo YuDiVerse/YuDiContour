@@ -1,5 +1,4 @@
-import type { ParametricPlot } from '../types'
-import type { FunctionImplementation } from './pythonFunctionRegistry'
+import type { FunctionImplementation, NewObjectOf } from './pythonFunctionRegistry'
 import { validateColor } from './pythonValidation'
 import type { Point3D } from '../types'
 
@@ -8,19 +7,7 @@ import type { Point3D } from '../types'
  * Used for callable functions that are evaluated in Python for 3D curves
  * Points are already evaluated as [[x1, y1, z1], [x2, y2, z2], ...]
  */
-export const plotParametricPoints3DImplementation: FunctionImplementation = (
-  args,
-  _frameId,
-  _storeVector,
-  _storeFunction,
-  storeParametricPlot,
-  _storeImplicitPlot,
-  _storeDeterminantFill
-) => {
-  if (!storeParametricPlot) {
-    throw new Error('plot_parametric_points_3d() requires parametric plot storage callback')
-  }
-
+export const plotParametricPoints3DImplementation: FunctionImplementation = (args, emit) => {
   if (args.length < 3) {
     throw new Error('plot_parametric_points_3d() requires at least 3 arguments: points, t_min, t_max')
   }
@@ -117,7 +104,8 @@ export const plotParametricPoints3DImplementation: FunctionImplementation = (
 
   const color = validateColor(colorArg)
 
-  const parametricPlot: Omit<ParametricPlot, 'id'> = {
+  const parametricPlot: NewObjectOf<'parametric'> = {
+    type: 'parametric',
     xFunc: '', // Empty for pre-evaluated points
     yFunc: '', // Empty for pre-evaluated points
     is3D: true, // Mark as 3D
@@ -128,6 +116,6 @@ export const plotParametricPoints3DImplementation: FunctionImplementation = (
     numPoints: points.length, // Use actual number of points
   }
 
-  storeParametricPlot(parametricPlot)
+  emit(parametricPlot)
 }
 

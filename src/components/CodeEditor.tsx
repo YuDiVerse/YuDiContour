@@ -6,22 +6,13 @@ import 'prismjs/components/prism-python'
 // The package is CommonJS. Vite gives its whole module object, Vitest gives the default export.
 const Editor = (editorModule as unknown as { default?: typeof editorModule }).default ?? editorModule
 
-const DEFAULT_CODE = `import math
-import numpy as np
-from scipy import linalg
-
-# Predefined functions available:
-# - draw(vector, color?) - Draw a vector from origin
-# - plot(formula, x_min, x_max, color?, num_points?) - Plot a function
-`
-
 interface CodeEditorProps {
   code: string
   onCodeChange: (code: string) => void
   placeholder?: string
 }
 
-export default function CodeEditor({ code, onCodeChange, placeholder = DEFAULT_CODE }: CodeEditorProps) {
+export default function CodeEditor({ code, onCodeChange, placeholder = 'draw([2, 3])' }: CodeEditorProps) {
   const editorRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const preRef = useRef<HTMLPreElement | null>(null)

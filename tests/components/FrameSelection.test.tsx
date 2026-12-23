@@ -42,7 +42,6 @@ describe('Frame Selection', () => {
       functions: [],
       code: '',
       parentFrameId: null,
-      childFrameIds: [],
     }
     
     const { container } = render(
@@ -97,7 +96,6 @@ describe('Frame Selection', () => {
       functions: [],
       code: '',
       parentFrameId: null,
-      childFrameIds: [],
     }
     
     const { container } = render(
@@ -153,7 +151,6 @@ describe('Frame Selection', () => {
       functions: [],
       code: '',
       parentFrameId: null,
-      childFrameIds: ['child-frame'],
     }
     
     const childFrame: CoordinateFrame = {
@@ -179,7 +176,6 @@ describe('Frame Selection', () => {
       functions: [],
       code: '',
       parentFrameId: 'parent-frame',
-      childFrameIds: [],
     }
     
     const { container } = render(
@@ -235,7 +231,6 @@ describe('Frame Selection', () => {
       functions: [],
       code: '',
       parentFrameId: null,
-      childFrameIds: [],
     }
     
     const frame2: CoordinateFrame = {
@@ -261,7 +256,6 @@ describe('Frame Selection', () => {
       functions: [],
       code: '',
       parentFrameId: null,
-      childFrameIds: [],
     }
     
     const { container, rerender } = render(

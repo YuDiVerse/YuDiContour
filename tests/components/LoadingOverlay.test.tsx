@@ -1,26 +1,19 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import LoadingOverlay from '../../src/components/LoadingOverlay'
-import * as usePyScriptModule from '../../src/hooks/usePyScript'
+import { usePythonReady } from '../../src/hooks/usePythonReady'
 
-// Mock the usePyScript hook
-vi.mock('../../src/hooks/usePyScript', () => ({
-  usePyScript: vi.fn(),
-}))
+vi.mock('../../src/hooks/usePythonReady', () => ({ usePythonReady: vi.fn() }))
 
 describe('LoadingOverlay', () => {
-  const mockUsePyScript = vi.mocked(usePyScriptModule.usePyScript)
+  const mockReady = vi.mocked(usePythonReady)
 
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
   it('should render loading overlay when not ready', () => {
-    mockUsePyScript.mockReturnValue({
-      isReady: false,
-      executeCode: vi.fn(),
-      isExecuting: false,
-    })
+    mockReady.mockReturnValue(false)
 
     render(<LoadingOverlay />)
 
@@ -29,11 +22,7 @@ describe('LoadingOverlay', () => {
   })
 
   it('should display progress percentage', () => {
-    mockUsePyScript.mockReturnValue({
-      isReady: false,
-      executeCode: vi.fn(),
-      isExecuting: false,
-    })
+    mockReady.mockReturnValue(false)
 
     render(<LoadingOverlay />)
 
@@ -43,11 +32,7 @@ describe('LoadingOverlay', () => {
   })
 
   it('should display progress bar', () => {
-    mockUsePyScript.mockReturnValue({
-      isReady: false,
-      executeCode: vi.fn(),
-      isExecuting: false,
-    })
+    mockReady.mockReturnValue(false)
 
     const { container } = render(<LoadingOverlay />)
     const progressBar = container.querySelector('.bg-bg-secondary')
@@ -55,11 +40,7 @@ describe('LoadingOverlay', () => {
   })
 
   it('should show "Downloading Python runtime..." initially', () => {
-    mockUsePyScript.mockReturnValue({
-      isReady: false,
-      executeCode: vi.fn(),
-      isExecuting: false,
-    })
+    mockReady.mockReturnValue(false)
 
     render(<LoadingOverlay />)
 
@@ -68,11 +49,7 @@ describe('LoadingOverlay', () => {
   })
 
   it('should display spinner animation', () => {
-    mockUsePyScript.mockReturnValue({
-      isReady: false,
-      executeCode: vi.fn(),
-      isExecuting: false,
-    })
+    mockReady.mockReturnValue(false)
 
     const { container } = render(<LoadingOverlay />)
     const spinner = container.querySelector('.animate-spin')
@@ -80,11 +57,7 @@ describe('LoadingOverlay', () => {
   })
 
   it('should display pulsing center dot', () => {
-    mockUsePyScript.mockReturnValue({
-      isReady: false,
-      executeCode: vi.fn(),
-      isExecuting: false,
-    })
+    mockReady.mockReturnValue(false)
 
     const { container } = render(<LoadingOverlay />)
     const dot = container.querySelector('.animate-pulse')
@@ -92,11 +65,7 @@ describe('LoadingOverlay', () => {
   })
 
   it('should render progress bar with correct structure', () => {
-    mockUsePyScript.mockReturnValue({
-      isReady: false,
-      executeCode: vi.fn(),
-      isExecuting: false,
-    })
+    mockReady.mockReturnValue(false)
 
     const { container } = render(<LoadingOverlay />)
     // Find progress fill - it has bg-primary and rounded-full classes
@@ -110,11 +79,7 @@ describe('LoadingOverlay', () => {
   })
 
   it('should render when isReady is true', () => {
-    mockUsePyScript.mockReturnValue({
-      isReady: true,
-      executeCode: vi.fn(),
-      isExecuting: false,
-    })
+    mockReady.mockReturnValue(true)
 
     render(<LoadingOverlay />)
 
@@ -122,11 +87,7 @@ describe('LoadingOverlay', () => {
   })
 
   it('should have correct CSS classes for overlay', () => {
-    mockUsePyScript.mockReturnValue({
-      isReady: false,
-      executeCode: vi.fn(),
-      isExecuting: false,
-    })
+    mockReady.mockReturnValue(false)
 
     const { container } = render(<LoadingOverlay />)
     const overlay = container.querySelector('.fixed.inset-0')

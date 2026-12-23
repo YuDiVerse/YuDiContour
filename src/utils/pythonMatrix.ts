@@ -40,37 +40,13 @@ function matrixToLatex(matrix: number[][]): string {
  * Uses the same rendering pipeline as show_formula with the same defaults.
  * 
  * @param args - Arguments passed to the function: matrix (2D array), location ([x, y] or [x, y, z]), color (string, optional), size (number, optional)
- * @param frameId - The ID of the current frame
- * @param _storeVector - Callback to store a vector (unused)
- * @param _storeFunction - Callback to store a function plot (unused)
- * @param _storeParametricPlot - Callback to store a parametric plot (unused)
- * @param _storeImplicitPlot - Callback to store an implicit plot (unused)
- * @param _storeSurfacePlot - Callback to store a surface plot (unused)
- * @param _storeImplicitSurface3D - Callback to store an implicit 3D surface (unused)
- * @param _storeDeterminantFill - Callback to store a determinant fill (unused)
- * @param storeFormula - Callback to store a formula label (passed to show_formula)
  * 
  * Examples:
  *   draw_matrix(np.array([[1, 2], [3, 4]]), [0, 0])
  *   draw_matrix([[1, 0, 0], [0, 1, 0], [0, 0, 1]], [2, 2], color='#ff0000')
  *   draw_matrix(np.eye(3), [0, 0, 1], size=20)
  */
-export const drawMatrixImplementation: FunctionImplementation = (
-  args,
-  frameId,
-  _storeVector,
-  _storeFunction,
-  _storeParametricPlot,
-  _storeImplicitPlot,
-  _storeSurfacePlot,
-  _storeImplicitSurface3D,
-  _storeDeterminantFill,
-  storeFormula
-) => {
-  if (!storeFormula) {
-    throw new Error('draw_matrix() requires formula storage callback')
-  }
-
+export const drawMatrixImplementation: FunctionImplementation = (args, emit) => {
   if (args.length < 2) {
     throw new Error('draw_matrix() requires at least 2 arguments: matrix, location')
   }
@@ -254,15 +230,7 @@ export const drawMatrixImplementation: FunctionImplementation = (
   // Call show_formula implementation with the LaTeX string
   showFormulaImplementation(
     showFormulaArgs,
-    frameId,
-    _storeVector,
-    _storeFunction,
-    _storeParametricPlot,
-    _storeImplicitPlot,
-    _storeSurfacePlot,
-    _storeImplicitSurface3D,
-    _storeDeterminantFill,
-    storeFormula
+    emit
   )
 }
 

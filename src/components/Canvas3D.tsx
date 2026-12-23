@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
+import type { Frame } from '../core/board/schema'
 import type { ViewportState, CoordinateFrame } from '../types'
 import {
   createRenderer3D,
@@ -31,7 +32,7 @@ interface Canvas3DProps {
   onFrameViewportChange?: (frameId: string, viewport: ViewportState) => void
   isDrawing?: boolean
   onDrawingModeChange?: (isDrawing: boolean) => void
-  onFrameCreated?: (frame: CoordinateFrame, parentFrameId: string | null) => void
+  onFrameCreated?: (frame: Frame) => void
   defaultParentFrameId?: string | null  // Default parent frame when drawing (e.g., 3D viewport frame)
   allFrames?: CoordinateFrame[]  // All frames including the default parent (for finding defaultParentFrameId)
 }

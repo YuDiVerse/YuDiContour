@@ -1,449 +1,147 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
+import { beforeEach, describe, expect, it } from 'vitest'
 import PropertiesPanel from '../../src/components/PropertiesPanel'
-import type { CoordinateFrame } from '../../src/types'
-import { FRAME_DEFAULTS } from '../utils/frameDefaults'
+import { undoChange } from '../../src/store/actions'
+import { currentBoard, findFrame, useApp } from '../../src/store/state'
+import type { Frame } from '../../src/core/board/schema'
+import { frameNow, frameOf, startWith } from '../store/helpers'
 
-describe('PropertiesPanel', () => {
-  let mockOnFrameUpdate: Mock<(frameId: string, updates: Partial<CoordinateFrame>) => void>
-  let testFrame: CoordinateFrame
+function Panel({ id }: { id: string }) {
+  const frame = useApp(state => findFrame(state, id))
+  return frame ? <PropertiesPanel frame={frame} /> : null
+}
+const show = (...frames: Frame[]) => {
+  startWith(...frames)
+  render(<Panel id="a" />)
+}
+const set = (name: string, value: string) => fireEvent.change(screen.getByLabelText(name), { target: { value } })
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+const basis = () => frameNow('a')!.basis
 
-  beforeEach(() => {
-    mockOnFrameUpdate = vi.fn()
-    testFrame = {
-      ...FRAME_DEFAULTS,
-      id: 'test-frame-1',
-      origin: [0, 0],
-      baseI: [1, 0],
-      baseJ: [0, 1],
-      bounds: {
-        x: 0,
-        y: 0,
-        width: 10,
-        height: 10,
-      },
-      viewport: {
-        x: 0,
-        y: 0,
-        zoom: 1.0,
-        gridStep: 1,
-      },
-      mode: '2d',
-      vectors: [],
-      functions: [],
-      code: '',
-      parentFrameId: null,
-      childFrameIds: [],
-    }
+describe('origin and base vectors', () => {
+  beforeEach(() => show(frameOf('a')))
+
+  it('changes them, and the code with them', () => {
+    set('Origin X', '5')
+    set('Base J Y', '1.5')
+    expect(frameNow('a')).toMatchObject({ origin: [5, 0, 0], basis: [[1, 0, 0], [0, 1.5, 0], [0, 0, 1]] })
+    expect(frameNow('a')!.code).toContain('origin = np.array([5, 0])')
+    expect(frameNow('a')!.code).toContain('base_j = np.array([0, 1.5])')
   })
 
-  it('displays "No frame selected" when no frame is selected', () => {
-    const { container } = render(<PropertiesPanel selectedFrame={null} onFrameUpdate={mockOnFrameUpdate} />)
-    
-    // Component returns null when no frame is selected
-    expect(container.firstChild).toBeNull()
+  it('says when an origin is not a number, and shows the old one when the user leaves', () => {
+    set('Origin X', '')
+    expect(screen.getByText('Enter a number')).toBeInTheDocument()
+    expect(frameNow('a')!.origin).toEqual([0, 0, 0])
+    fireEvent.blur(screen.getByLabelText('Origin X'))
+    expect(screen.queryByText('Enter a number')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Origin X')).toHaveValue(0)
   })
 
-  it('displays selected frame properties', () => {
-    render(<PropertiesPanel selectedFrame={testFrame} onFrameUpdate={mockOnFrameUpdate} />)
-    
-    // Check that all expected values are present (using getAllByDisplayValue since there are multiple values)
-    const zeroInputs = screen.getAllByDisplayValue('0')
-    expect(zeroInputs.length).toBeGreaterThan(0)
-    const oneInputs = screen.getAllByDisplayValue('1')
-    expect(oneInputs.length).toBeGreaterThan(0)
-    expect(screen.getByText('Frame Properties')).toBeInTheDocument()
+  it('follows undo', () => {
+    set('Origin X', '5')
+    expect(screen.getByLabelText('Origin X')).toHaveValue(5)
+    fireEvent.click(document.body)
+    undoChange()
+    expect(frameNow('a')!.origin).toEqual([0, 0, 0])
   })
 
-  it('updates frame origin on input change', async () => {
-    render(<PropertiesPanel selectedFrame={testFrame} onFrameUpdate={mockOnFrameUpdate} />)
-    
-    const originXInput = screen.getAllByDisplayValue('0')[0] // First 0 is origin X
-    fireEvent.change(originXInput, { target: { value: '5' } })
-    
-    await waitFor(() => {
-      expect(mockOnFrameUpdate).toHaveBeenCalledWith('test-frame-1', {
-        origin: [5, 0],
-        baseI: [1, 0],
-        baseJ: [0, 1],
-      })
-    })
-  })
-
-  it('updates base I vector on input change', async () => {
-    render(<PropertiesPanel selectedFrame={testFrame} onFrameUpdate={mockOnFrameUpdate} />)
-    
-    const baseIXInput = screen.getAllByDisplayValue('1')[0] // baseI X
-    fireEvent.change(baseIXInput, { target: { value: '2' } })
-    
-    await waitFor(() => {
-      expect(mockOnFrameUpdate).toHaveBeenCalledWith('test-frame-1', {
-        origin: [0, 0],
-        baseI: [2, 0],
-        baseJ: [0, 1],
-      })
-    })
-  })
-
-  it('updates base J vector on input change', async () => {
-    render(<PropertiesPanel selectedFrame={testFrame} onFrameUpdate={mockOnFrameUpdate} />)
-    
-    // Find the base J Y slider (range input)
-    const baseJYSlider = screen.getByText('Base J Vector').closest('div')?.querySelectorAll('input[type="range"]')[1]
-    expect(baseJYSlider).toBeInTheDocument()
-    fireEvent.change(baseJYSlider!, { target: { value: '1.5' } })
-    
-    await waitFor(() => {
-      expect(mockOnFrameUpdate).toHaveBeenCalledWith('test-frame-1', {
-        origin: [0, 0],
-        baseI: [1, 0],
-        baseJ: [0, 1.5],
-      })
-    })
-  })
-
-  it('shows error when base vectors are collinear', async () => {
-    const { rerender } = render(<PropertiesPanel selectedFrame={testFrame} onFrameUpdate={mockOnFrameUpdate} />)
-    
-    // Make baseI and baseJ collinear by making baseJ parallel to baseI
-    // baseI is [1, 0], so baseJ should be [2, 0] to be collinear
-    const baseJLabel = screen.getByText('Base J Vector')
-    const baseJContainer = baseJLabel.closest('div')?.parentElement
-    const baseJSliders = baseJContainer?.querySelectorAll('input[type="range"]')
-    
-    expect(baseJSliders).toBeDefined()
-    expect(baseJSliders!.length).toBeGreaterThanOrEqual(2)
-    
-    const baseJXSlider = baseJSliders![0] as HTMLInputElement
-    const baseJYSlider = baseJSliders![1] as HTMLInputElement
-    
-    fireEvent.change(baseJXSlider, { target: { value: '2' } })
-    fireEvent.change(baseJYSlider, { target: { value: '0' } })
-    
-    // Wait for the frame update to be called
-    await waitFor(() => {
-      expect(mockOnFrameUpdate).toHaveBeenCalled()
-    })
-    
-    // Now update the selectedFrame prop to reflect the collinear vectors
-    const updatedFrame: CoordinateFrame = {
-      ...testFrame,
-      baseJ: [2, 0],
-    }
-    rerender(<PropertiesPanel selectedFrame={updatedFrame} onFrameUpdate={mockOnFrameUpdate} />)
-    
-    // Now the warning should appear
-    await waitFor(() => {
-      expect(screen.getByText(/Degenerate: Collinear base vectors/i)).toBeInTheDocument()
-    })
-  })
-
-  it('normalizes base vectors when toggle is enabled', async () => {
-    const frameWithNonUnitVectors: CoordinateFrame = {
-      ...testFrame,
-      baseI: [2, 0],
-      baseJ: [0, 3],
-    }
-    
-    render(<PropertiesPanel selectedFrame={frameWithNonUnitVectors} onFrameUpdate={mockOnFrameUpdate} />)
-    
-    const normalizeCheckbox = screen.getByLabelText(/normalize base vectors/i)
-    fireEvent.click(normalizeCheckbox)
-    
-    await waitFor(() => {
-      expect(mockOnFrameUpdate).toHaveBeenCalledWith('test-frame-1', {
-        origin: [0, 0],
-        baseI: [1, 0], // normalized
-        baseJ: [0, 1], // normalized
-      })
-    })
-  })
-
-  it('shows error when trying to normalize zero vectors', async () => {
-    const frameWithZeroVectors: CoordinateFrame = {
-      ...testFrame,
-      baseI: [0, 0],
-      baseJ: [0, 0],
-    }
-    
-    render(<PropertiesPanel selectedFrame={frameWithZeroVectors} onFrameUpdate={mockOnFrameUpdate} />)
-    
-    const normalizeCheckbox = screen.getByLabelText(/normalize base vectors/i)
-    fireEvent.click(normalizeCheckbox)
-    
-    await waitFor(() => {
-      // The component now shows a warning status instead of an error
-      expect(screen.getByText(/Degenerate: Zero base vectors/i)).toBeInTheDocument()
-    })
-    
-    expect(mockOnFrameUpdate).not.toHaveBeenCalled()
-  })
-
-  it('shows error for invalid number input', async () => {
-    render(<PropertiesPanel selectedFrame={testFrame} onFrameUpdate={mockOnFrameUpdate} />)
-    
-    const originXInput = screen.getAllByDisplayValue('0')[0]
-    fireEvent.change(originXInput, { target: { value: 'invalid' } })
-    
-    await waitFor(() => {
-      expect(screen.getByText(/Origin.*values must be valid numbers/i)).toBeInTheDocument()
-    })
-    
-    expect(mockOnFrameUpdate).not.toHaveBeenCalled()
-  })
-
-  it('updates form when selected frame changes', () => {
-    const { rerender } = render(
-      <PropertiesPanel selectedFrame={testFrame} onFrameUpdate={mockOnFrameUpdate} />
-    )
-    
-    const newFrame: CoordinateFrame = {
-      ...testFrame,
-      ...FRAME_DEFAULTS,
-      id: 'test-frame-2',
-      origin: [10, 20],
-      baseI: [2, 3],
-      baseJ: [4, 5],
-    }
-    
-    rerender(<PropertiesPanel selectedFrame={newFrame} onFrameUpdate={mockOnFrameUpdate} />)
-    
-    // Check origin inputs - they don't have explicit labels, so query by type
-    const originInputs = screen.getByText('Origin').closest('div')?.querySelectorAll('input[type="number"]')
-    expect(originInputs?.[0]).toHaveValue(10)
-    expect(originInputs?.[1]).toHaveValue(20)
-    
-    // Check base vectors - they're range sliders, check the displayed span values
-    // Find the Base I Vector label, then get its parent container
-    const baseILabel = screen.getByText('Base I Vector')
-    const baseIContainer = baseILabel.closest('div')?.parentElement
-    // Get all spans that contain numeric values (X and Y labels)
-    const baseISpans = Array.from(baseIContainer?.querySelectorAll('span') || [])
-    const baseISpanTexts = baseISpans
-      .map(span => span.textContent?.trim())
-      .filter(text => text && /^\d+\.\d+$/.test(text))
-    expect(baseISpanTexts).toContain('2.00')
-    expect(baseISpanTexts).toContain('3.00')
-    
-    // Check base J vector
-    const baseJLabel = screen.getByText('Base J Vector')
-    const baseJContainer = baseJLabel.closest('div')?.parentElement
-    const baseJSpans = Array.from(baseJContainer?.querySelectorAll('span') || [])
-    const baseJSpanTexts = baseJSpans
-      .map(span => span.textContent?.trim())
-      .filter(text => text && /^\d+\.\d+$/.test(text))
-    expect(baseJSpanTexts).toContain('4.00')
-    expect(baseJSpanTexts).toContain('5.00')
-  })
-
-  it('should call onFrameDelete when delete button is clicked', () => {
-    const mockOnFrameDelete = vi.fn()
-    
-    render(
-      <PropertiesPanel
-        selectedFrame={testFrame}
-        onFrameUpdate={mockOnFrameUpdate}
-        onFrameDelete={mockOnFrameDelete}
-      />
-    )
-    
-    const deleteButton = screen.getByTitle('Delete Frame (Delete key)')
-    fireEvent.click(deleteButton)
-    
-    expect(mockOnFrameDelete).toHaveBeenCalledWith('test-frame-1')
-  })
-
-  it('should not show delete button when onFrameDelete is not provided', () => {
-    render(
-      <PropertiesPanel
-        selectedFrame={testFrame}
-        onFrameUpdate={mockOnFrameUpdate}
-      />
-    )
-    
-    expect(screen.queryByTitle('Delete Frame (Delete key)')).not.toBeInTheDocument()
-  })
-
-  it('should call onFrameViewportChange when viewport controls are used', async () => {
-    const mockOnFrameViewportChange = vi.fn()
-    
-    render(
-      <PropertiesPanel
-        selectedFrame={testFrame}
-        onFrameUpdate={mockOnFrameUpdate}
-        onFrameViewportChange={mockOnFrameViewportChange}
-      />
-    )
-    
-    // Find and click "Move to Origin" button
-    const moveToOriginButton = screen.getByText(/Move to Origin/i)
-    fireEvent.click(moveToOriginButton)
-    
-    await waitFor(() => {
-      expect(mockOnFrameViewportChange).toHaveBeenCalledWith('test-frame-1', expect.objectContaining({
-        x: 0,
-        y: 0,
-      }))
-    })
-  })
-
-  it('should call onFrameViewportChange when reset zoom is clicked', async () => {
-    const mockOnFrameViewportChange = vi.fn()
-    const frameWithZoom: CoordinateFrame = {
-      ...testFrame,
-      viewport: {
-        x: 5,
-        y: 5,
-        zoom: 2.0,
-        gridStep: 1,
-      },
-    }
-    
-    render(
-      <PropertiesPanel
-        selectedFrame={frameWithZoom}
-        onFrameUpdate={mockOnFrameUpdate}
-        onFrameViewportChange={mockOnFrameViewportChange}
-      />
-    )
-    
-    // Find and click "Reset Zoom" button
-    const resetZoomButton = screen.getByText(/Reset Zoom/i)
-    fireEvent.click(resetZoomButton)
-    
-    await waitFor(() => {
-      expect(mockOnFrameViewportChange).toHaveBeenCalledWith('test-frame-1', expect.objectContaining({
-        zoom: 1.0,
-      }))
-    })
-  })
-
-  it('should handle orthogonal base vector adjustment when baseI changes with normalization', async () => {
-    const frameWithNormalize: CoordinateFrame = {
-      ...testFrame,
-      baseI: [2, 0],
-      baseJ: [0, 1],
-    }
-    
-    render(
-      <PropertiesPanel
-        selectedFrame={frameWithNormalize}
-        onFrameUpdate={mockOnFrameUpdate}
-      />
-    )
-    
-    // Enable normalization
-    const normalizeCheckbox = screen.getByLabelText(/normalize base vectors/i)
-    fireEvent.click(normalizeCheckbox)
-    
-    await waitFor(() => {
-      expect(mockOnFrameUpdate).toHaveBeenCalled()
-    })
-    
-    // Change baseI X slider
-    const baseILabel = screen.getByText('Base I Vector')
-    const baseIContainer = baseILabel.closest('div')?.parentElement
-    const baseISliders = baseIContainer?.querySelectorAll('input[type="range"]')
-    const baseIXSlider = baseISliders![0] as HTMLInputElement
-    
-    fireEvent.change(baseIXSlider, { target: { value: '3' } })
-    
-    await waitFor(() => {
-      // Should normalize and adjust baseJ to be orthogonal
-      const calls = mockOnFrameUpdate.mock.calls
-      const lastCall = calls[calls.length - 1]
-      expect(lastCall[1].baseI).toBeDefined()
-      expect(lastCall[1].baseJ).toBeDefined()
-    })
-  })
-
-  it('should handle orthogonal base vector adjustment when baseJ changes with normalization', async () => {
-    const frameWithNormalize: CoordinateFrame = {
-      ...testFrame,
-      baseI: [1, 0],
-      baseJ: [0, 2],
-    }
-    
-    render(
-      <PropertiesPanel
-        selectedFrame={frameWithNormalize}
-        onFrameUpdate={mockOnFrameUpdate}
-      />
-    )
-    
-    // Enable normalization
-    const normalizeCheckbox = screen.getByLabelText(/normalize base vectors/i)
-    fireEvent.click(normalizeCheckbox)
-    
-    await waitFor(() => {
-      expect(mockOnFrameUpdate).toHaveBeenCalled()
-    })
-    
-    // Change baseJ Y slider
-    const baseJLabel = screen.getByText('Base J Vector')
-    const baseJContainer = baseJLabel.closest('div')?.parentElement
-    const baseJSliders = baseJContainer?.querySelectorAll('input[type="range"]')
-    const baseJYSlider = baseJSliders![1] as HTMLInputElement
-    
-    fireEvent.change(baseJYSlider, { target: { value: '3' } })
-    
-    await waitFor(() => {
-      // Should normalize and adjust baseI to be orthogonal
-      const calls = mockOnFrameUpdate.mock.calls
-      const lastCall = calls[calls.length - 1]
-      expect(lastCall[1].baseI).toBeDefined()
-      expect(lastCall[1].baseJ).toBeDefined()
-    })
-  })
-
-  it('should display ParameterSliders component', () => {
-    render(
-      <PropertiesPanel
-        selectedFrame={testFrame}
-        onFrameUpdate={mockOnFrameUpdate}
-      />
-    )
-    
-    // ParameterSliders should be rendered (it shows "No parameters" message if none exist)
-    expect(screen.getByText(/No parameters/i)).toBeInTheDocument()
-  })
-
-  it('should handle parameter changes through ParameterSliders', async () => {
-    const frameWithParams: CoordinateFrame = {
-      ...testFrame,
-      parameters: { t1: 5.0, t2: 10.0 },
-    }
-    
-    render(
-      <PropertiesPanel
-        selectedFrame={frameWithParams}
-        onFrameUpdate={mockOnFrameUpdate}
-      />
-    )
-    
-    // ParameterSliders should display the parameters
-    expect(screen.getByDisplayValue('5')).toBeInTheDocument()
-    expect(screen.getByDisplayValue('10')).toBeInTheDocument()
-  })
-
-  it('should clear error when valid input is entered after invalid input', async () => {
-    render(<PropertiesPanel selectedFrame={testFrame} onFrameUpdate={mockOnFrameUpdate} />)
-    
-    const originXInput = screen.getAllByDisplayValue('0')[0]
-    
-    // Enter invalid input
-    fireEvent.change(originXInput, { target: { value: 'invalid' } })
-    
-    await waitFor(() => {
-      expect(screen.getByText(/Origin.*values must be valid numbers/i)).toBeInTheDocument()
-    })
-    
-    // Enter valid input
-    fireEvent.change(originXInput, { target: { value: '5' } })
-    
-    await waitFor(() => {
-      expect(screen.queryByText(/Origin.*values must be valid numbers/i)).not.toBeInTheDocument()
-    })
+  it('warns when nothing or only a line is left of a frame', () => {
+    set('Base J X', '2')
+    set('Base J Y', '0')
+    expect(screen.getByRole('status')).toHaveTextContent('on one line')
+    set('Base J X', '0')
+    set('Base I X', '0')
+    expect(screen.getByRole('status')).toHaveTextContent('only a point')
   })
 })
 
+describe('normalized base vectors', () => {
+  it('have the length 1 and stay at right angles', () => {
+    show(frameOf('a', { basis: [[2, 0, 0.5], [0, 1.5, 0], [0, 0, 1]] }))
+    fireEvent.click(screen.getByLabelText('Normalize base vectors'))
+    // The third component belongs to the 3D form of the frame and stays
+    expect(basis()).toEqual([[1, 0, 0.5], [0, 1, 0], [0, 0, 1]])
+    set('Base I Y', '1')
+    const half = Math.SQRT1_2
+    basis().slice(0, 2).forEach((vector, row) => [[half, half], [-half, half]][row].forEach((value, i) => expect(vector[i]).toBeCloseTo(value, 12)))
+  })
+
+  it('cannot come from a zero vector', () => {
+    show(frameOf('a', { basis: [[0, 0, 0], [0, 1, 0], [0, 0, 1]] }))
+    fireEvent.click(screen.getByLabelText('Normalize base vectors'))
+    expect(screen.getByLabelText('Normalize base vectors')).not.toBeChecked()
+    expect(screen.getByRole('status')).toHaveTextContent('A zero vector cannot get the length 1')
+  })
+})
+
+describe('3D', () => {
+  it('has three components, and refuses base vectors in one plane', () => {
+    show(frameOf('a', { mode: '3d' }))
+    set('Origin Z', '4')
+    set('Base K X', '0.5')
+    expect(frameNow('a')).toMatchObject({ origin: [0, 0, 4], basis: [[1, 0, 0], [0, 1, 0], [0.5, 0, 1]] })
+    set('Base K Z', '0')
+    expect(basis()[2]).toEqual([0.5, 0, 1])
+    expect(screen.getByRole('status')).toHaveTextContent('must not be zero or lie in one plane')
+  })
+
+  it('looks at the origin from the same direction and distance', () => {
+    show(frameOf('a', { mode: '3d', camera: { position: [4, 5, 6], target: [1, 1, 1] } }))
+    click('Move to Origin')
+    expect(frameNow('a')!.camera).toEqual({ position: [3, 4, 5], target: [0, 0, 0] })
+    click('Reset Zoom')
+    expect(frameNow('a')!.camera).toEqual({ position: [5, 5, 5], target: [0, 0, 0] })
+  })
+
+  it('has no 2D form and no maximized view inside another 3D frame', () => {
+    show(frameOf('outer', { mode: '3d' }), frameOf('a', { mode: '3d', parentId: 'outer' }))
+    expect(screen.getByRole('button', { name: '2D' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Maximize' })).not.toBeInTheDocument()
+  })
+})
+
+describe('the frame', () => {
+  beforeEach(() => show(frameOf('a', { view: { x: 3, y: 4, zoom: 2 } })))
+
+  it('changes its mode without a question, because that can be undone', () => {
+    const { code } = frameNow('a')!
+    click('3D')
+    expect(frameNow('a')!.mode).toBe('3d')
+    undoChange()
+    expect(frameNow('a')).toMatchObject({ mode: '2d', code })
+  })
+
+  it('moves its view back', () => {
+    click('Move to Origin')
+    expect(frameNow('a')!.view).toEqual({ x: 0, y: 0, zoom: 2 })
+    click('Reset Zoom')
+    expect(frameNow('a')!.view.zoom).toBe(1)
+  })
+
+  it('can be copied, maximized and deleted', () => {
+    click('Maximize')
+    expect(useApp.getState().maximized?.id).toBe('a')
+    click('Minimize')
+    click('Duplicate')
+    expect(currentBoard().frames).toHaveLength(2)
+    click('Delete')
+    expect(frameNow('a')).toBeUndefined()
+  })
+})
+
+describe('parameters', () => {
+  beforeEach(() => show(frameOf('a')))
+
+  it('get the names t1, t2 and so on', () => {
+    expect(screen.getByText(/No parameters/)).toBeInTheDocument()
+    click('+ Add')
+    click('+ Add')
+    set('t2', '3.5')
+    expect(frameNow('a')!.parameters).toEqual([{ name: 't1', value: 0 }, { name: 't2', value: 3.5 }])
+    expect(frameNow('a')!.code).toContain('t2 = 3.5')
+    fireEvent.click(screen.getByTitle('Remove t1'))
+    click('+ Add')
+    expect(frameNow('a')!.parameters.map(({ name }) => name)).toEqual(['t2', 't3'])
+  })
+})

@@ -1,5 +1,5 @@
-import type { FormulaLabel, Point2D, Point3D } from '../types'
-import type { FunctionImplementation } from './pythonFunctionRegistry'
+import type { Point2D, Point3D } from '../types'
+import type { FunctionImplementation, NewObjectOf } from './pythonFunctionRegistry'
 import { toPoint2D, toPoint3D, validateColor } from './pythonValidation'
 
 /**
@@ -20,22 +20,7 @@ import { toPoint2D, toPoint3D, validateColor } from './pythonValidation'
  *   show_formula(r'\alpha + \beta = \gamma', [0, 0, 1], size=20)
  *   show_formula(r'\int_{0}^{1} x^2 dx = \frac{1}{3}', [0, -2], color='#00ff00', size=18)
  */
-export const showFormulaImplementation: FunctionImplementation = (
-  args,
-  _frameId,
-  _storeVector,
-  _storeFunction,
-  _storeParametricPlot,
-  _storeImplicitPlot,
-  _storeSurfacePlot,
-  _storeImplicitSurface3D,
-  _storeDeterminantFill,
-  storeFormula
-) => {
-  if (!storeFormula) {
-    throw new Error('show_formula() requires formula storage callback')
-  }
-
+export const showFormulaImplementation: FunctionImplementation = (args, emit) => {
   if (args.length < 2) {
     throw new Error('show_formula() requires at least 2 arguments: formula, location')
   }
@@ -88,13 +73,14 @@ export const showFormulaImplementation: FunctionImplementation = (
     }
   }
 
-  const formulaLabel: Omit<FormulaLabel, 'id'> = {
+  const formulaLabel: NewObjectOf<'formula'> = {
+    type: 'formula',
     formula: formulaArg,
     position,
     color,
     size,
   }
 
-  storeFormula(formulaLabel)
+  emit(formulaLabel)
 }
 

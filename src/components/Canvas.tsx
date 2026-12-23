@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useCallback, useState, useSyncExternalStore, memo, useMemo } from 'react'
+import type { Frame } from '../core/board/schema'
 import type { ViewportState, CoordinateFrame } from '../types'
 import { worldToScreen } from '../utils/coordinates'
 import { frameAt } from '../utils/frameSpace'
@@ -18,7 +19,7 @@ interface CanvasProps {
   frames?: CoordinateFrame[]
   isDrawing?: boolean
   onDrawingModeChange?: (isDrawing: boolean) => void
-  onFrameCreated?: (frame: CoordinateFrame, parentFrameId: string | null) => void
+  onFrameCreated?: (frame: Frame) => void
   selectedFrameId?: string | null
   onFrameSelected?: (frameId: string | null) => void
   onFrameViewportChange?: (frameId: string, viewport: ViewportState) => void
@@ -498,13 +499,7 @@ function Canvas({
                 return selectedChildFrame ? selectedChildFrame.id : frame.id
               })()}
               allFrames={frames}
-              onFrameCreated={(newFrame, parentFrameId) => {
-                // When creating a frame inside 3D viewport, ensure parentFrameId is set correctly
-                if (onFrameCreated) {
-                  // If parentFrameId is null, it should be the 3D viewport frame
-                  onFrameCreated(newFrame, parentFrameId || frame.id)
-                }
-              }}
+              onFrameCreated={onFrameCreated}
             />
           </div>
         )

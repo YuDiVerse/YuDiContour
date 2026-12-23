@@ -2,6 +2,11 @@ import { test as base, chromium, expect, type BrowserContext, type Page } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+interface StoredBoard {
+  updatedAt: number
+  board: { settings: { name: string }; frames: { mode: string; code: string }[] }
+}
+
 export class Board {
   constructor(readonly page: Page) {}
 
@@ -16,10 +21,10 @@ export class Board {
 
   async drawFrame() {
     await this.page.getByTitle('Draw Frame').click()
-    await this.page.mouse.move(150, 180)
+    await this.page.mouse.move(300, 180)
     await this.page.mouse.down()
-    await this.page.mouse.move(350, 350)
-    await this.page.mouse.move(600, 560)
+    await this.page.mouse.move(500, 350)
+    await this.page.mouse.move(750, 560)
     await this.page.mouse.up()
     await expect(this.page.getByRole('heading', { name: 'Frame Properties' })).toBeVisible()
   }
@@ -30,9 +35,43 @@ export class Board {
     await this.page.getByRole('button', { name: 'Run', exact: true }).click()
   }
 
-  /** The first frame as saved in local storage. */
-  frame() {
-    return this.page.evaluate(() => JSON.parse(localStorage.getItem('yudimath-workspace') ?? '{}').frames?.[0])
+  /** The boards in the database, last changed first. */
+  stored() {
+    return this.page.evaluate(() => new Promise<StoredBoard[]>((resolve, reject) => {
+      const opening = indexedDB.open('yudimath')
+      opening.onerror = () => reject(opening.error)
+      opening.onsuccess = () => {
+        const reading = opening.result.transaction('boards').objectStore('boards').getAll()
+        reading.onerror = () => reject(reading.error)
+        reading.onsuccess = () => {
+          opening.result.close()
+          resolve((reading.result as StoredBoard[]).sort((a, b) => b.updatedAt - a.updatedAt))
+        }
+      }
+    }))
+  }
+
+  /** The first frame of the board that was saved last. */
+  async frame() {
+    return (await this.stored())[0]?.board.frames[0]
+  }
+
+  async saved() {
+    await expect(this.page.getByText('Saved in this browser')).toBeVisible()
+  }
+
+  /** The smallest rectangle around all pixels of the 2D board that are nearly pure red, green or blue. */
+  drawnIn(channel: 'red' | 'green' | 'blue') {
+    return this.page.locator('canvas').first().evaluate((canvas: HTMLCanvasElement, index) => {
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+      let [left, top, right, bottom, count] = [Infinity, Infinity, -Infinity, -Infinity, 0]
+      for (let i = 0; i < data.length; i += 4) {
+        if (![0, 1, 2].every(one => (one === index ? data[i + one] > 220 : data[i + one] < 40))) continue
+        const [x, y] = [(i / 4) % canvas.width, Math.floor(i / 4 / canvas.width)]
+        ;[left, top, right, bottom, count] = [Math.min(left, x), Math.min(top, y), Math.max(right, x), Math.max(bottom, y), count + 1]
+      }
+      return { count, width: count && right - left, height: count && bottom - top }
+    }, ['red', 'green', 'blue'].indexOf(channel))
   }
 }
 
@@ -53,7 +92,11 @@ export const test = base.extend<{ board: Board }, { profile: BrowserContext }>({
   page: async ({ profile, baseURL }, use) => {
     const page = await profile.newPage()
     await page.goto(`${baseURL}/favicon.svg`)
-    await page.evaluate(() => localStorage.clear())
+    await page.evaluate(() => new Promise<void>((resolve, reject) => {
+      const deleting = indexedDB.deleteDatabase('yudimath')
+      deleting.onsuccess = () => resolve()
+      deleting.onerror = deleting.onblocked = () => reject(new Error('The old boards are still there'))
+    }))
     await use(page)
     await page.close()
   },

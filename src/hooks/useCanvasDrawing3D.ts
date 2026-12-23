@@ -1,18 +1,17 @@
 import { useState, useCallback, useEffect } from 'react'
+import { newFrame, newId } from '../core/board/create'
+import type { Frame } from '../core/board/schema'
 import type { ViewportState, CoordinateFrame, Point2D, Point3D } from '../types'
 import { reverse } from '../core/math/affine'
 import { projectToLine, projectToPlane } from '../utils/drawingProjection'
 import { childrenToWorld } from '../utils/frameSpace'
-import { point3DTo2D } from '../utils/modeCompatibility'
 import { selectFrame3D } from '../utils/frameSelection3D'
-import { determineFrameTypeForCreation } from '../utils/frameTypeUtils'
-import { generateCode } from '../utils/codeGenerator'
 
 interface UseCanvasDrawing3DProps {
   isDrawing: boolean
   viewport: ViewportState
   frames: CoordinateFrame[]
-  onFrameCreated?: (frame: CoordinateFrame, parentFrameId: string | null) => void
+  onFrameCreated?: (frame: Frame) => void
   defaultParentFrameId?: string | null
   allFrames?: CoordinateFrame[]
 }
@@ -181,9 +180,8 @@ export function useCanvasDrawing3D({
         currentPointScreen: [screenX, screenY],
       }))
     } else if (drawingState.state === 'definingBaseVector') {
-      if (drawingState.origin && drawingState.currentPoint && onFrameCreated) {
-        createFrameFromDrawing(drawingState, viewport, allFrames, onFrameCreated, defaultParentFrameId)
-      }
+      const frame = frameFromDrawing(drawingState, allFrames, defaultParentFrameId)
+      if (frame) onFrameCreated?.(frame)
       
       setDrawingState({
         state: 'idle',
@@ -194,7 +192,7 @@ export function useCanvasDrawing3D({
         parentFrame: null,
       })
     }
-  }, [isDrawing, drawingState, viewport, onFrameCreated, allFrames, defaultParentFrameId])
+  }, [isDrawing, drawingState, onFrameCreated, allFrames, defaultParentFrameId])
 
   const handleCancel = useCallback(() => {
     setDrawingState({
@@ -216,84 +214,20 @@ export function useCanvasDrawing3D({
   }
 }
 
-/**
- * Create frame from 3D two-step drawing state
- */
-function createFrameFromDrawing(
-  drawingState: DrawingStateData,
-  viewport: ViewportState,
+/** The frame that the two clicks describe, or null when they give no place for it. */
+function frameFromDrawing(
+  { origin, currentPoint, parentFrame }: DrawingStateData,
   allFrames: CoordinateFrame[],
-  onFrameCreated: (frame: CoordinateFrame, parentFrameId: string | null) => void,
-  defaultParentFrameId: string | null = null
-) {
-  if (!drawingState.origin || !drawingState.currentPoint) return
-  
-  const effectiveParentFrameId = drawingState.parentFrame?.id || defaultParentFrameId
-
+  defaultParentId: string | null
+): Frame | null {
+  if (!origin || !currentPoint) return null
   // The drawing is in the space of the 3D view, and the frame lies in the coordinates of its parent
-  const toParentSpace = reverse(childrenToWorld(drawingState.parentFrame, allFrames))
-  if (!toParentSpace) return
-  const finalOrigin = toParentSpace.point(drawingState.currentPoint)
-
-  let origin2D: Point2D
-  let origin3D: Point3D | undefined
-  
-  if (viewport.camera3D) {
-    origin3D = finalOrigin
-    origin2D = point3DTo2D(origin3D)
-  } else {
-    origin2D = point3DTo2D(finalOrigin)
-    origin3D = undefined
-  }
-
-  const bounds = { x: finalOrigin[0] - 5, y: finalOrigin[1] - 5, width: 10, height: 10 }
-
-  const frameId = `frame-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
-  const parentFrameId = effectiveParentFrameId
-  
-  const parentFrame = parentFrameId ? allFrames.find(f => f.id === parentFrameId) : null
-  const parentType = parentFrame?.frameType ?? null
-  
-  const is3DMode = viewport.camera3D !== undefined || parentType === '3d-viewport' || parentType === '3d'
-  
-  let frameType = determineFrameTypeForCreation(is3DMode, parentFrameId, allFrames)
-  if (parentType === '3d-viewport' || parentType === '3d') {
-    frameType = '3d'
-  }
-
-  const newFrame: CoordinateFrame = {
-    id: frameId,
-    frameType,
-    isMaximized: false,
-    origin: origin2D,
-    origin3D,
-    baseI: [1, 0],
-    baseJ: [0, 1],
-    baseI3D: [1, 0, 0],
-    baseJ3D: [0, 1, 0],
-    baseK: [0, 0, 1],
-    parametricPlots: [],
-    implicitPlots: [],
-    surfacePlots: [],
-    implicitSurfaces3D: [],
-    determinantFills: [],
-    formulas: [],
-    bounds,
-    viewport: {
-      x: 0,
-      y: 0,
-      zoom: 1,
-      gridStep: 1,
-    },
+  const place = reverse(childrenToWorld(parentFrame, allFrames))?.point(currentPoint)
+  return place ? newFrame({
+    id: newId(),
+    parentId: parentFrame?.id ?? defaultParentId,
     mode: '3d',
-    vectors: [],
-    functions: [],
-    code: '',
-    parentFrameId: parentFrameId,
-    childFrameIds: [],
-  }
-  
-  newFrame.code = generateCode(newFrame)
-  onFrameCreated(newFrame, parentFrameId)
+    origin: place,
+    bounds: { x: place[0] - 5, y: place[1] - 5, width: 10, height: 10 },
+  }) : null
 }
-

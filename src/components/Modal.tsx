@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 
 export interface ModalProps {
   isOpen: boolean
@@ -73,9 +74,10 @@ export default function Modal({
 
   const isDanger = variant === 'danger'
 
-  return (
+  // Outside of its parent, because a parent with a blur or a z-index would keep it inside
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-[80] flex items-center justify-center p-4"
       onClick={onClose}
     >
       {/* Backdrop */}
@@ -83,6 +85,9 @@ export default function Modal({
       
       {/* Modal */}
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
         className="relative bg-panel-bg border border-border rounded-xl shadow-2xl max-w-md w-full p-6 z-10"
         onClick={(e) => e.stopPropagation()}
       >
@@ -126,7 +131,8 @@ export default function Modal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }
 

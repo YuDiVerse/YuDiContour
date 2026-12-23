@@ -1,5 +1,4 @@
-import type { FunctionPlot } from '../types'
-import type { FunctionImplementation } from './pythonFunctionRegistry'
+import type { FunctionImplementation, NewObjectOf } from './pythonFunctionRegistry'
 import { validateColor, isCallable } from './pythonValidation'
 
 /**
@@ -7,7 +6,7 @@ import { validateColor, isCallable } from './pythonValidation'
  * Supports both string expressions and callable functions (lambdas)
  * For callables, we store a special marker and the callable will be evaluated in Python
  */
-export const plotImplementation: FunctionImplementation = (args, _frameId, _storeVector, storeFunction, _storeParametricPlot, _storeImplicitPlot, _storeDeterminantFill) => {
+export const plotImplementation: FunctionImplementation = (args, emit) => {
   
   if (args.length < 3) {
     throw new Error('plot() requires at least 3 arguments: formula, x_min, x_max')
@@ -65,7 +64,8 @@ export const plotImplementation: FunctionImplementation = (args, _frameId, _stor
   const range = xMax - xMin
   const optimalPoints = Math.max(200, Math.min(2000, Math.round(range * 75)))
 
-  const functionPlot: Omit<FunctionPlot, 'id'> = {
+  const functionPlot: NewObjectOf<'function'> = {
+    type: 'function',
     expression: formulaString,
     xMin,
     xMax,
@@ -73,14 +73,14 @@ export const plotImplementation: FunctionImplementation = (args, _frameId, _stor
     numPoints: optimalPoints,
   }
   
-  storeFunction(functionPlot)
+  emit(functionPlot)
 }
 
 /**
  * Implementation of plot_points(points, x_min, x_max, color?, num_points?) function
  * Used for callable functions that are evaluated in Python
  */
-export const plotPointsImplementation: FunctionImplementation = (args, _frameId, _storeVector, storeFunction, _storeParametricPlot, _storeImplicitPlot, _storeDeterminantFill) => {
+export const plotPointsImplementation: FunctionImplementation = (args, emit) => {
   if (args.length < 3) {
     throw new Error('plot_points() requires at least 3 arguments: points, x_min, x_max')
   }
@@ -176,7 +176,8 @@ export const plotPointsImplementation: FunctionImplementation = (args, _frameId,
   
   const color = validateColor(colorArg)
 
-  const functionPlot: Omit<FunctionPlot, 'id'> = {
+  const functionPlot: NewObjectOf<'function'> = {
+    type: 'function',
     points, // Store points directly
     xMin,
     xMax,
@@ -184,6 +185,6 @@ export const plotPointsImplementation: FunctionImplementation = (args, _frameId,
     numPoints: points.length, // Use actual number of points
   }
   
-  storeFunction(functionPlot)
+  emit(functionPlot)
 }
 

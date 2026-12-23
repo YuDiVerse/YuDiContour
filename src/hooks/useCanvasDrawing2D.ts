@@ -1,16 +1,16 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
-import type { ViewportState, CoordinateFrame, Point2D, FrameBounds } from '../types'
+import { newFrame, newId } from '../core/board/create'
+import type { Frame } from '../core/board/schema'
+import type { ViewportState, CoordinateFrame, Point2D } from '../types'
 import { reverse } from '../core/math/affine'
 import { screenToWorld, snapPointToGrid } from '../utils/coordinates'
 import { frameAt, frameToScreen, parentOf } from '../utils/frameSpace'
-import { generateCode } from '../utils/codeGenerator'
-import { determineFrameTypeForCreation } from '../utils/frameTypeUtils'
 
 interface UseCanvasDrawing2DProps {
   isDrawing: boolean
   viewport: ViewportState
   frames: CoordinateFrame[]
-  onFrameCreated?: (frame: CoordinateFrame, parentFrameId: string | null) => void
+  onFrameCreated?: (frame: Frame) => void
 }
 
 export function useCanvasDrawing2D({
@@ -138,47 +138,13 @@ export function useCanvasDrawing2D({
     const maxV = Math.max(startPoint[1], endPoint[1])
 
     if (maxU - minU > 0.1 && maxV - minV > 0.1) {
-      const frameId = `frame-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
-      const parentFrameId = parentFrame?.id || null
-
-      const newBounds: FrameBounds = { x: minU, y: minV, width: maxU - minU, height: maxV - minV }
-
-      const frameType = determineFrameTypeForCreation(false, parentFrameId, frames)
-
-      const newFrame: CoordinateFrame = {
-        id: frameId,
-        frameType,
-        isMaximized: false,
-        origin: [(minU + maxU) / 2, (minV + maxV) / 2],
-        origin3D: undefined,
-        baseI: [1, 0],
-        baseJ: [0, 1],
-        baseI3D: undefined,
-        baseJ3D: undefined,
-        baseK: undefined,
-        parametricPlots: [],
-        implicitPlots: [],
-        surfacePlots: [],
-        implicitSurfaces3D: [],
-        determinantFills: [],
-        formulas: [],
-        bounds: newBounds,
-        viewport: {
-          x: 0,
-          y: 0,
-          zoom: 1,
-          gridStep: 1,
-        },
+      onFrameCreated(newFrame({
+        id: newId(),
+        parentId: parentFrame?.id ?? null,
         mode: '2d',
-        vectors: [],
-        functions: [],
-        code: '',
-        parentFrameId: parentFrameId,
-        childFrameIds: [],
-      }
-      
-      newFrame.code = generateCode(newFrame)
-      onFrameCreated(newFrame, parentFrameId)
+        origin: [(minU + maxU) / 2, (minV + maxV) / 2, 0],
+        bounds: { x: minU, y: minV, width: maxU - minU, height: maxV - minV },
+      }))
     }
 
     setDrawingRect({ start: null, end: null, parentFrame: null })

@@ -1,20 +1,12 @@
-import type { Vector, FunctionPlot, ParametricPlot, ImplicitPlot, SurfacePlot, ImplicitSurface3D, DeterminantFill, FormulaLabel } from '../types'
+import type { NewSceneObject } from '../core/board/schema'
 
-/**
- * Function implementation that processes arguments and stores results
- */
-export type FunctionImplementation = (
-  args: unknown[],
-  frameId: string,
-  storeVector: (vector: Omit<Vector, 'id'>) => void,
-  storeFunction: (func: Omit<FunctionPlot, 'id'>) => void,
-  storeParametricPlot?: (plot: Omit<ParametricPlot, 'id'>) => void,
-  storeImplicitPlot?: (plot: Omit<ImplicitPlot, 'id'>) => void,
-  storeSurfacePlot?: (plot: Omit<SurfacePlot, 'id'>) => void,
-  storeImplicitSurface3D?: (surface: Omit<ImplicitSurface3D, 'id'>) => void,
-  storeDeterminantFill?: (fill: Omit<DeterminantFill, 'id'>) => void,
-  storeFormula?: (formula: Omit<FormulaLabel, 'id'>) => void
-) => void
+export type NewObjectOf<T extends NewSceneObject['type']> = Extract<NewSceneObject, { type: T }>
+
+/** Takes each object that a run draws. */
+export type Emit = (object: NewSceneObject) => void
+
+/** Checks the arguments of a Python call and draws the object that they describe. */
+export type FunctionImplementation = (args: unknown[], emit: Emit) => void
 
 /**
  * Function registry - maps function names to their implementations

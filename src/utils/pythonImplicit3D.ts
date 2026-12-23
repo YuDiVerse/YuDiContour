@@ -6,21 +6,7 @@ import { validateColor, isCallable } from './pythonValidation'
  * Supports both string expressions and callable functions (lambdas) for formula
  * For callables, we store a special marker and the callable will be evaluated in Python
  */
-export const plotImplicit3DImplementation: FunctionImplementation = (
-  args,
-  _frameId,
-  _storeVector,
-  _storeFunction,
-  _storeParametricPlot,
-  _storeImplicitPlot,
-  _storeSurfacePlot,
-  storeImplicitSurface3D,
-  _storeDeterminantFill
-) => {
-  if (!storeImplicitSurface3D) {
-    throw new Error('plot_implicit_3d() requires implicit surface 3D storage callback')
-  }
-
+export const plotImplicit3DImplementation: FunctionImplementation = (args, emit) => {
   if (args.length < 7) {
     throw new Error('plot_implicit_3d() requires at least 7 arguments: formula, x_min, x_max, y_min, y_max, z_min, z_max')
   }
@@ -139,7 +125,8 @@ export const plotImplicit3DImplementation: FunctionImplementation = (
   const color = validateColor(colorArg)
 
   // Store implicit surface 3D
-  storeImplicitSurface3D({
+  emit({
+    type: 'implicitSurface',
     formula: formulaString,
     xMin: xMinArg,
     xMax: xMaxArg,

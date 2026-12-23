@@ -55,7 +55,6 @@ describe('drawFrameParametricPlots', () => {
       implicitPlots: [],
       code: '',
       parentFrameId: null,
-      childFrameIds: [],
     }
   })
 

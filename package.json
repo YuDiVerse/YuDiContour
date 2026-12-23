@@ -12,7 +12,7 @@
     "build:app": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint . --max-warnings 76",
+    "lint": "eslint . --max-warnings 40",
     "unused": "knip",
     "test": "node scripts/vitest.mjs",
     "test:unit": "node scripts/vitest.mjs run",
@@ -29,7 +29,8 @@
     "react-dom": "^19.3.1",
     "react-simple-code-editor": "^0.14.1",
     "three": "^0.188.0",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -48,6 +49,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^10.17.0",
     "eslint-plugin-react-hooks": "^7.1.1",
+    "fake-indexeddb": "^6.2.9",
     "globals": "^17.15.1",
     "jsdom": "^31.3.0",
     "knip": "^6.57.0",

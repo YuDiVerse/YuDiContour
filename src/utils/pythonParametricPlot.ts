@@ -1,5 +1,4 @@
-import type { ParametricPlot } from '../types'
-import type { FunctionImplementation } from './pythonFunctionRegistry'
+import type { FunctionImplementation, NewObjectOf } from './pythonFunctionRegistry'
 import { validateColor, isCallable } from './pythonValidation'
 
 /**
@@ -7,19 +6,7 @@ import { validateColor, isCallable } from './pythonValidation'
  * Supports both string expressions and callable functions (lambdas) for x_func and y_func
  * For callables, we store a special marker and the callable will be evaluated in Python
  */
-export const plotParametricImplementation: FunctionImplementation = (
-  args,
-  _frameId,
-  _storeVector,
-  _storeFunction,
-  storeParametricPlot,
-  _storeImplicitPlot,
-  _storeDeterminantFill
-) => {
-  if (!storeParametricPlot) {
-    throw new Error('plot_parametric() requires parametric plot storage callback')
-  }
-
+export const plotParametricImplementation: FunctionImplementation = (args, emit) => {
   // Support both 2D and 3D modes:
   // 2D: plot_parametric(x_func, y_func, t_min, t_max, color?)
   // 3D: plot_parametric(x_func, y_func, z_func, t_min, t_max, color?)
@@ -118,7 +105,8 @@ export const plotParametricImplementation: FunctionImplementation = (
   const range = tMax - tMin
   const optimalPoints = Math.max(200, Math.min(2000, Math.round(range * 75)))
 
-  const parametricPlot: Omit<ParametricPlot, 'id'> = {
+  const parametricPlot: NewObjectOf<'parametric'> = {
+    type: 'parametric',
     xFunc: xFuncString,
     yFunc: yFuncString,
     tMin,
@@ -127,6 +115,6 @@ export const plotParametricImplementation: FunctionImplementation = (
     numPoints: optimalPoints,
   }
 
-  storeParametricPlot(parametricPlot)
+  emit(parametricPlot)
 }
 

@@ -1,24 +1,11 @@
-import type { ImplicitPlot } from '../types'
-import type { FunctionImplementation } from './pythonFunctionRegistry'
+import type { FunctionImplementation, NewObjectOf } from './pythonFunctionRegistry'
 import { validateColor } from './pythonValidation'
 
 /**
  * Implementation of plot_implicit_points(points, x_min, x_max, y_min, y_max, color?) function
  * Used when Python has pre-evaluated the implicit contour points (e.g., from a callable function)
  */
-export const plotImplicitPointsImplementation: FunctionImplementation = (
-  args,
-  _frameId,
-  _storeVector,
-  _storeFunction,
-  _storeParametricPlot,
-  storeImplicitPlot,
-  _storeDeterminantFill
-) => {
-  if (!storeImplicitPlot) {
-    throw new Error('plot_implicit_points() requires implicit plot storage callback')
-  }
-
+export const plotImplicitPointsImplementation: FunctionImplementation = (args, emit) => {
   if (args.length < 5) {
     throw new Error('plot_implicit_points() requires at least 5 arguments: points, x_min, x_max, y_min, y_max')
   }
@@ -122,7 +109,8 @@ export const plotImplicitPointsImplementation: FunctionImplementation = (
 
   const color = validateColor(colorArg)
 
-  const implicitPlot: Omit<ImplicitPlot, 'id'> = {
+  const implicitPlot: NewObjectOf<'implicit'> = {
+    type: 'implicit',
     equation: '', // Empty equation since we have pre-computed points
     xMin,
     xMax,
@@ -135,6 +123,6 @@ export const plotImplicitPointsImplementation: FunctionImplementation = (
     cacheKey: `implicit_points_${xMin}_${xMax}_${yMin}_${yMax}_${points.length}`,
   }
 
-  storeImplicitPlot(implicitPlot)
+  emit(implicitPlot)
 }
 

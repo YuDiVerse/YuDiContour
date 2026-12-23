@@ -29,11 +29,10 @@ test('switches a frame to 3D and shows its axes', async ({ board, page }) => {
   await board.open()
   await board.drawFrame()
   await page.getByRole('button', { name: '3D', exact: true }).click()
-  await page.getByRole('button', { name: 'Switch Mode' }).click()
 
   await expect(page.locator('canvas')).toHaveCount(2)
   await expect(page.locator('canvas').nth(1)).toBeVisible()
-  await expect.poll(async () => (await board.frame())?.frameType).toBe('3d-viewport')
+  await expect.poll(async () => (await board.frame())?.mode).toBe('3d')
   await expect.poll(async () => Math.min(...await axisPixels(page.locator('canvas').nth(1))), { timeout: 15_000 }).toBeGreaterThan(50)
 
   // The 3D view follows its frame when the size of the board changes

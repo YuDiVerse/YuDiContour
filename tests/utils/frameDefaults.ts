@@ -36,6 +36,5 @@ export const makeFrame = (id: string, parts: Partial<CoordinateFrame> = {}): Coo
   mode: '2d',
   code: '',
   parentFrameId: null,
-  childFrameIds: [],
   ...parts,
 })

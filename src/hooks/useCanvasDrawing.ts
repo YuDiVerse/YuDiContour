@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import type { Frame } from '../core/board/schema'
 import type { ViewportState, CoordinateFrame, Point2D, Point3D } from '../types'
 import { useCanvasDrawing2D } from './useCanvasDrawing2D'
 import { useCanvasDrawing3D } from './useCanvasDrawing3D'
@@ -7,7 +8,7 @@ interface UseCanvasDrawingProps {
   isDrawing: boolean
   viewport: ViewportState
   frames: CoordinateFrame[]
-  onFrameCreated?: (frame: CoordinateFrame, parentFrameId: string | null) => void
+  onFrameCreated?: (frame: Frame) => void
   defaultParentFrameId?: string | null
   allFrames?: CoordinateFrame[]
 }

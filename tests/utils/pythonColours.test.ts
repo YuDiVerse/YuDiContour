@@ -13,10 +13,9 @@ describe('colours in the Python functions', () => {
 
   it.each([[undefined, '#3b82f680'], ['#f00', '#ff000080'], ['#ff000020', '#ff000020'], ['#ff0000ff', '#ff0000'], ['#f00f', '#ff0000']])(
     'fills a determinant with %j as %s', (given, expected) => {
-      const store = vi.fn()
-      const none = () => undefined
-      fillDeterminantImplementation([[[1, 0], [0, 1]], given], 'frame', none, none, none, none, none, none, store)
-      expect(store).toHaveBeenCalledWith(expect.objectContaining({ color: expected }))
+      const emit = vi.fn()
+      fillDeterminantImplementation([[[1, 0], [0, 1]], given], emit)
+      expect(emit).toHaveBeenCalledWith(expect.objectContaining({ color: expected }))
     })
 })
 

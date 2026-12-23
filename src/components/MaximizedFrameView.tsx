@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { Frame } from '../core/board/schema'
 import type { CoordinateFrame, ViewportState } from '../types'
 import CanvasRenderer from './CanvasRenderer'
 import LazyCanvas3D from './LazyCanvas3D'
@@ -13,7 +14,7 @@ interface MaximizedFrameViewProps {
   selectedFrameId?: string | null
   isDrawing?: boolean
   onDrawingModeChange?: (isDrawing: boolean) => void
-  onFrameCreated?: (frame: CoordinateFrame, parentFrameId: string | null) => void
+  onFrameCreated?: (frame: Frame) => void
 }
 
 /** A 2D frame lies in the middle of a board with one pixel per unit, and only its own view pans and zooms. */

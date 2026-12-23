@@ -1,8 +1,8 @@
-import { usePyScript } from '../hooks/usePyScript'
+import { usePythonReady } from '../hooks/usePythonReady'
 import { useState, useEffect, useRef } from 'react'
 
 export default function LoadingOverlay() {
-  const { isReady } = usePyScript()
+  const isReady = usePythonReady()
   const [progress, setProgress] = useState(0)
   const [fadeOut, setFadeOut] = useState(false)
   const animationFrameRef = useRef<number | null>(null)

@@ -1,9 +1,11 @@
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import type { Frame } from '../../src/core/board/schema'
 import { apply } from '../../src/core/math/affine'
 import { useCanvasDrawing2D } from '../../src/hooks/useCanvasDrawing2D'
 import { useCanvasDrawing3D } from '../../src/hooks/useCanvasDrawing3D'
 import { useCanvasPanning } from '../../src/hooks/useCanvasPanning'
+import { toCoordinateFrame } from '../../src/store/coordinateFrames'
 import type { CameraState, CoordinateFrame, Point2D, ViewportState } from '../../src/types'
 import { frameCorners, frameToScreen, frameToWorld } from '../../src/utils/frameSpace'
 import { zoomBoard, zoomFrame } from '../../src/utils/viewZoom'
@@ -81,7 +83,9 @@ describe('drawing a new frame', () => {
     act(() => result.current.handleMouseDown(...from, ...SIZE))
     act(() => result.current.handleMouseMove(...to, ...SIZE))
     act(() => result.current.handleMouseUp(...to, ...SIZE))
-    return onFrameCreated.mock.calls[0] as [CoordinateFrame, string | null] | undefined
+    const created = onFrameCreated.mock.calls[0]?.[0] as Frame | undefined
+    // The way back to the form that the drawing code reads
+    return created && ([toCoordinateFrame(created), created.parentId] as const)
   }
 
   it('puts it where it was drawn, inside two zoomed, panned and skewed frames', () => {
@@ -129,11 +133,12 @@ describe('drawing a new frame', () => {
     act(() => result.current.handleMouseUp(460, 300, ...SIZE))
     act(() => result.current.handleMouseMove(460, 210, ...SIZE))
     act(() => result.current.handleMouseUp(460, 210, ...SIZE))
-    const [frame, parentId] = onFrameCreated.mock.calls[0]
+    const created = onFrameCreated.mock.calls[0][0] as Frame
+    const [frame, parentId] = [toCoordinateFrame(created, '3d'), created.parentId]
     expect(parentId).toBe('parent')
     // By hand: [2, 3, 0] is twice [1, 1.5, 0], and the pan is [1, 0, 0]
     const expected = [2, 1.5, 0]
-    frame.origin3D.forEach((value: number, index: number) => expect(value).toBeCloseTo(expected[index], 10))
+    frame.origin3D!.forEach((value: number, index: number) => expect(value).toBeCloseTo(expected[index], 10))
     const shown = frameToWorld(frame, [parent, frame]).origin
     shown.forEach((value, index) => expect(value).toBeCloseTo([2, 3, 0][index], 10))
   })

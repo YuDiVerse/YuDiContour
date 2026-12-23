@@ -3,9 +3,8 @@ import {
   registerFunction,
   getRegisteredFunctionNames,
   initializeFunctions,
-  setupFunctionContext,
-  clearFunctionContext,
-  getCapturedCalls,
+  startDrawing,
+  stopDrawing,
   createPythonFunctionWrapper,
   injectFunctionsIntoPyodide,
 } from '../../src/utils/pythonFunctions'
@@ -13,7 +12,7 @@ import {
 describe('pythonFunctions', () => {
   beforeEach(() => {
     // Clear function context before each test
-    clearFunctionContext()
+    stopDrawing()
   })
 
   describe('Function Registry', () => {
@@ -50,16 +49,16 @@ describe('pythonFunctions', () => {
     })
 
     it('should create a vector from numpy array', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      startDrawing(emit)
       
       const drawWrapper = createPythonFunctionWrapper('draw')
       
       // Test with regular array
       drawWrapper([1, 2])
-      expect(mockStoreVector).toHaveBeenCalledWith({
+      expect(emit).toHaveBeenCalledWith({
+        type: 'vector',
         start: [0, 0],
         end: [1, 2],
         color: '#3b82f6', // Default color
@@ -71,9 +70,10 @@ describe('pythonFunctions', () => {
         tolist: vi.fn().mockReturnValue([3, 4]),
         length: 2,
       }
-      mockStoreVector.mockClear()
+      emit.mockClear()
       drawWrapper(mockNumpyArray)
-      expect(mockStoreVector).toHaveBeenCalledWith({
+      expect(emit).toHaveBeenCalledWith({
+        type: 'vector',
         start: [0, 0],
         end: [3, 4],
         color: '#3b82f6',
@@ -84,9 +84,10 @@ describe('pythonFunctions', () => {
         tolist: vi.fn().mockReturnValue([5, 6]),
         length: 2,
       }
-      mockStoreVector.mockClear()
+      emit.mockClear()
       drawWrapper(mockNumpyArray2)
-      expect(mockStoreVector).toHaveBeenCalledWith({
+      expect(emit).toHaveBeenCalledWith({
+        type: 'vector',
         start: [0, 0],
         end: [5, 6],
         color: '#3b82f6',
@@ -94,10 +95,9 @@ describe('pythonFunctions', () => {
     })
 
     it('should handle numpy array with keyword arguments', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      startDrawing(emit)
       
       const drawWrapper = createPythonFunctionWrapper('draw')
       
@@ -112,7 +112,8 @@ describe('pythonFunctions', () => {
       // The wrapper should parse this correctly
       drawWrapper(mockNumpyArray, { color: '#ff0000' })
       
-      expect(mockStoreVector).toHaveBeenCalledWith({
+      expect(emit).toHaveBeenCalledWith({
+        type: 'vector',
         start: [0, 0],
         end: [1, -2],
         color: '#ff0000',
@@ -120,15 +121,15 @@ describe('pythonFunctions', () => {
     })
 
     it('should accept optional color parameter', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      startDrawing(emit)
       
       const drawWrapper = createPythonFunctionWrapper('draw')
       drawWrapper([3, 4], '#ff0000')
       
-      expect(mockStoreVector).toHaveBeenCalledWith({
+      expect(emit).toHaveBeenCalledWith({
+        type: 'vector',
         start: [0, 0],
         end: [3, 4],
         color: '#ff0000',
@@ -136,16 +137,16 @@ describe('pythonFunctions', () => {
     })
 
     it('should create a 3D vector from numpy array', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      startDrawing(emit)
       
       const drawWrapper = createPythonFunctionWrapper('draw')
       
       // Test with regular 3D array
       drawWrapper([1, 2, 3])
-      expect(mockStoreVector).toHaveBeenCalledWith({
+      expect(emit).toHaveBeenCalledWith({
+        type: 'vector',
         start: [0, 0, 0],
         end: [1, 2, 3],
         color: '#3b82f6', // Default color
@@ -157,9 +158,10 @@ describe('pythonFunctions', () => {
         tolist: vi.fn().mockReturnValue([3, 4, 5]),
         length: 3,
       }
-      mockStoreVector.mockClear()
+      emit.mockClear()
       drawWrapper(mockNumpyArray3D)
-      expect(mockStoreVector).toHaveBeenCalledWith({
+      expect(emit).toHaveBeenCalledWith({
+        type: 'vector',
         start: [0, 0, 0],
         end: [3, 4, 5],
         color: '#3b82f6',
@@ -170,9 +172,10 @@ describe('pythonFunctions', () => {
         tolist: vi.fn().mockReturnValue([5, 6, 7]),
         length: 3,
       }
-      mockStoreVector.mockClear()
+      emit.mockClear()
       drawWrapper(mockNumpyArray3D2)
-      expect(mockStoreVector).toHaveBeenCalledWith({
+      expect(emit).toHaveBeenCalledWith({
+        type: 'vector',
         start: [0, 0, 0],
         end: [5, 6, 7],
         color: '#3b82f6',
@@ -180,15 +183,15 @@ describe('pythonFunctions', () => {
     })
 
     it('should handle 3D vector with color parameter', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      startDrawing(emit)
       
       const drawWrapper = createPythonFunctionWrapper('draw')
       drawWrapper([1, 2, 3], '#ff0000')
       
-      expect(mockStoreVector).toHaveBeenCalledWith({
+      expect(emit).toHaveBeenCalledWith({
+        type: 'vector',
         start: [0, 0, 0],
         end: [1, 2, 3],
         color: '#ff0000',
@@ -196,10 +199,9 @@ describe('pythonFunctions', () => {
     })
 
     it('should validate vector is 2D or 3D', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      startDrawing(emit)
       
       const drawWrapper = createPythonFunctionWrapper('draw')
       
@@ -212,23 +214,6 @@ describe('pythonFunctions', () => {
       expect(() => drawWrapper([1, 2, 3])).not.toThrow()
     })
 
-    it('should capture function call', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
-      
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
-      
-      const drawWrapper = createPythonFunctionWrapper('draw')
-      drawWrapper([1, 2], '#ff0000')
-      
-      const calls = getCapturedCalls()
-      expect(calls).toHaveLength(1)
-      expect(calls[0]).toEqual({
-        name: 'draw',
-        args: [[1, 2], '#ff0000'],
-        frameId: 'test-frame-1',
-      })
-    })
   })
 
   describe('plot function', () => {
@@ -237,15 +222,15 @@ describe('pythonFunctions', () => {
     })
 
     it('should create a function plot from string formula', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      startDrawing(emit)
       
       const plotWrapper = createPythonFunctionWrapper('plot')
       plotWrapper('x**2', -5, 5)
       
-      expect(mockStoreFunction).toHaveBeenCalledWith({
+      expect(emit).toHaveBeenCalledWith({
+        type: 'function',
         expression: 'x**2',
         xMin: -5,
         xMax: 5,
@@ -255,15 +240,15 @@ describe('pythonFunctions', () => {
     })
 
     it('should accept optional color parameter', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      startDrawing(emit)
       
       const plotWrapper = createPythonFunctionWrapper('plot')
       plotWrapper('2*x + 1', -10, 10, '#00ff00')
       
-      expect(mockStoreFunction).toHaveBeenCalledWith({
+      expect(emit).toHaveBeenCalledWith({
+        type: 'function',
         expression: '2*x + 1',
         xMin: -10,
         xMax: 10,
@@ -273,10 +258,9 @@ describe('pythonFunctions', () => {
     })
 
     it('should validate x_min < x_max', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      startDrawing(emit)
       
       const plotWrapper = createPythonFunctionWrapper('plot')
       
@@ -284,10 +268,9 @@ describe('pythonFunctions', () => {
     })
 
     it('should validate formula is string or callable', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      startDrawing(emit)
       
       const plotWrapper = createPythonFunctionWrapper('plot')
       
@@ -295,29 +278,10 @@ describe('pythonFunctions', () => {
       expect(() => plotWrapper(123, -5, 5)).toThrow('formula must be a string expression or callable function')
     })
 
-    it('should capture function call', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
-      
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
-      
-      const plotWrapper = createPythonFunctionWrapper('plot')
-      plotWrapper('np.sin(x)', -10, 10, '#ff00ff')
-      
-      const calls = getCapturedCalls()
-      expect(calls).toHaveLength(1)
-      expect(calls[0]).toEqual({
-        name: 'plot',
-        args: ['np.sin(x)', -10, 10, '#ff00ff'],
-        frameId: 'test-frame-1',
-      })
-    })
-
     it('should accept lambda/callable functions and convert to string', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      startDrawing(emit)
       
       const plotWrapper = createPythonFunctionWrapper('plot')
       
@@ -327,7 +291,8 @@ describe('pythonFunctions', () => {
       
       plotWrapper(mockLambda, -5, 5, '#00ff00')
       
-      expect(mockStoreFunction).toHaveBeenCalledWith({
+      expect(emit).toHaveBeenCalledWith({
+        type: 'function',
         expression: 'lambda x: x**2',
         xMin: -5,
         xMax: 5,
@@ -337,10 +302,9 @@ describe('pythonFunctions', () => {
     })
 
     it('should accept string expression with keyword arguments', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      startDrawing(emit)
       
       const plotWrapper = createPythonFunctionWrapper('plot')
       
@@ -349,7 +313,8 @@ describe('pythonFunctions', () => {
       // the wrapper handles this by treating the object as keyword arguments)
       plotWrapper('2*x + 1', -5, 5, '#ff00ff')
       
-      expect(mockStoreFunction).toHaveBeenCalledWith({
+      expect(emit).toHaveBeenCalledWith({
+        type: 'function',
         expression: '2*x + 1',
         xMin: -5,
         xMax: 5,
@@ -361,10 +326,9 @@ describe('pythonFunctions', () => {
 
   describe('Function Context', () => {
     it('should setup function context correctly', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      startDrawing(emit)
       
       // Context should be set up, functions should work
       const drawWrapper = createPythonFunctionWrapper('draw')
@@ -372,32 +336,16 @@ describe('pythonFunctions', () => {
     })
 
     it('should clear function context', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
-      clearFunctionContext()
+      startDrawing(emit)
+      stopDrawing()
       
       // Functions should fail without context
       const drawWrapper = createPythonFunctionWrapper('draw')
       expect(() => drawWrapper([1, 2])).toThrow('called outside of execution context')
     })
 
-    it('should clear captured calls when context is cleared', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
-      
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
-      
-      const drawWrapper = createPythonFunctionWrapper('draw')
-      drawWrapper([1, 2])
-      
-      expect(getCapturedCalls()).toHaveLength(1)
-      
-      clearFunctionContext()
-      
-      expect(getCapturedCalls()).toHaveLength(0)
-    })
   })
 
   describe('Multiple Function Calls', () => {
@@ -406,40 +354,35 @@ describe('pythonFunctions', () => {
     })
 
     it('should handle multiple draw calls', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      startDrawing(emit)
       
       const drawWrapper = createPythonFunctionWrapper('draw')
       drawWrapper([1, 2])
       drawWrapper([3, 4], '#ff0000')
       drawWrapper([5, 6], '#00ff00')
       
-      expect(mockStoreVector).toHaveBeenCalledTimes(3)
-      expect(getCapturedCalls()).toHaveLength(3)
+      expect(emit).toHaveBeenCalledTimes(3)
     })
 
     it('should handle multiple plot calls', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      startDrawing(emit)
       
       const plotWrapper = createPythonFunctionWrapper('plot')
       plotWrapper('x**2', -5, 5)
       plotWrapper('2*x + 1', -10, 10, '#ff0000')
       plotWrapper('np.sin(x)', 0, 10, '#00ff00')
       
-      expect(mockStoreFunction).toHaveBeenCalledTimes(3)
-      expect(getCapturedCalls()).toHaveLength(3)
+      expect(emit).toHaveBeenCalledTimes(3)
     })
 
     it('should handle mixed draw and plot calls', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      startDrawing(emit)
       
       const drawWrapper = createPythonFunctionWrapper('draw')
       const plotWrapper = createPythonFunctionWrapper('plot')
@@ -448,9 +391,7 @@ describe('pythonFunctions', () => {
       plotWrapper('x**2', -5, 5)
       drawWrapper([3, 4], '#ff0000')
       
-      expect(mockStoreVector).toHaveBeenCalledTimes(2)
-      expect(mockStoreFunction).toHaveBeenCalledTimes(1)
-      expect(getCapturedCalls()).toHaveLength(3)
+      expect(emit.mock.calls.map(([object]) => object.type)).toEqual(['vector', 'function', 'vector'])
     })
   })
 
@@ -529,22 +470,15 @@ describe('pythonFunctions', () => {
       
       expect(getRegisteredFunctionNames()).toContain('customFunction')
       
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction)
+      startDrawing(emit)
       
       const customWrapper = createPythonFunctionWrapper('customFunction')
       customWrapper('arg1', 'arg2')
       
       expect(customImplementation).toHaveBeenCalledTimes(1)
-      // The remaining arguments are the optional store callbacks, unset here
-      const [args, frameId, storeVector, storeFunction, ...optionalStores] = customImplementation.mock.calls[0]
-      expect(args).toEqual(['arg1', 'arg2'])
-      expect(frameId).toBe('test-frame-1')
-      expect(storeVector).toBe(mockStoreVector)
-      expect(storeFunction).toBe(mockStoreFunction)
-      expect(optionalStores.every((store: unknown) => store === undefined)).toBe(true)
+      expect(customImplementation).toHaveBeenCalledWith(['arg1', 'arg2'], emit)
     })
   })
 
@@ -559,17 +493,16 @@ describe('pythonFunctions', () => {
     })
 
     it('should create implicit plot from string equation', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
-      const mockStoreImplicitPlot = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction, undefined, mockStoreImplicitPlot, undefined)
+      startDrawing(emit)
       
       const plotImplicitWrapper = createPythonFunctionWrapper('plot_implicit')
       plotImplicitWrapper('x**2 + y**2 - 16', -10, 10, -10, 10)
       
-      expect(mockStoreImplicitPlot).toHaveBeenCalledTimes(1)
-      expect(mockStoreImplicitPlot).toHaveBeenCalledWith({
+      expect(emit).toHaveBeenCalledTimes(1)
+      expect(emit).toHaveBeenCalledWith({
+        type: 'implicit',
         equation: 'x**2 + y**2 - 16',
         xMin: -10,
         xMax: 10,
@@ -582,11 +515,9 @@ describe('pythonFunctions', () => {
     })
 
     it('should validate required parameters', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
-      const mockStoreImplicitPlot = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction, undefined, mockStoreImplicitPlot, undefined)
+      startDrawing(emit)
       
       const plotImplicitWrapper = createPythonFunctionWrapper('plot_implicit')
       
@@ -597,11 +528,9 @@ describe('pythonFunctions', () => {
     })
 
     it('should validate x_min < x_max and y_min < y_max', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
-      const mockStoreImplicitPlot = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction, undefined, mockStoreImplicitPlot, undefined)
+      startDrawing(emit)
       
       const plotImplicitWrapper = createPythonFunctionWrapper('plot_implicit')
       
@@ -610,16 +539,14 @@ describe('pythonFunctions', () => {
     })
 
     it('should accept color parameter', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
-      const mockStoreImplicitPlot = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction, undefined, mockStoreImplicitPlot, undefined)
+      startDrawing(emit)
       
       const plotImplicitWrapper = createPythonFunctionWrapper('plot_implicit')
       plotImplicitWrapper('x**2 + y**2 - 16', -10, 10, -10, 10, '#ff0000')
       
-      expect(mockStoreImplicitPlot).toHaveBeenCalledWith(
+      expect(emit).toHaveBeenCalledWith(
         expect.objectContaining({
           color: '#ff0000',
         })
@@ -627,11 +554,9 @@ describe('pythonFunctions', () => {
     })
 
     it('should validate equation is string or callable', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
-      const mockStoreImplicitPlot = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction, undefined, mockStoreImplicitPlot, undefined)
+      startDrawing(emit)
       
       const plotImplicitWrapper = createPythonFunctionWrapper('plot_implicit')
       
@@ -639,11 +564,9 @@ describe('pythonFunctions', () => {
     })
 
     it('should handle lambda x, y functions', () => {
-      const mockStoreVector = vi.fn()
-      const mockStoreFunction = vi.fn()
-      const mockStoreImplicitPlot = vi.fn()
+      const emit = vi.fn()
       
-      setupFunctionContext('test-frame-1', mockStoreVector, mockStoreFunction, undefined, mockStoreImplicitPlot, undefined)
+      startDrawing(emit)
       
       const plotImplicitWrapper = createPythonFunctionWrapper('plot_implicit')
       

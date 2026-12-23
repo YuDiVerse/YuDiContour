@@ -8,20 +8,7 @@ import type { Point3D } from '../types'
  * Used for callable functions that are evaluated in Python
  * vertices is a 2D array: [[[x, y, z], ...], ...] representing a grid of points
  */
-export const plotSurfacePointsImplementation: FunctionImplementation = (
-  args,
-  _frameId,
-  _storeVector,
-  _storeFunction,
-  _storeParametricPlot,
-  _storeImplicitPlot,
-  storeSurfacePlot,
-  _storeDeterminantFill
-) => {
-  if (!storeSurfacePlot) {
-    throw new Error('plot_surface_points() requires surface plot storage callback')
-  }
-
+export const plotSurfacePointsImplementation: FunctionImplementation = (args, emit) => {
   if (args.length < 5) {
     throw new Error('plot_surface_points() requires at least 5 arguments: vertices, x_min, x_max, y_min, y_max')
   }
@@ -151,7 +138,8 @@ export const plotSurfacePointsImplementation: FunctionImplementation = (
   const color = validateColor(colorArg)
 
   // Store surface plot with pre-computed vertices
-  storeSurfacePlot({
+  emit({
+    type: 'surface',
     formula: '', // Empty for pre-evaluated vertices
     xMin,
     xMax,

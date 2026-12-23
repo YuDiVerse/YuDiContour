@@ -7,20 +7,7 @@ import { validateColor, isCallable } from './pythonValidation'
  * Supports both string expressions and callable functions (lambdas) for formula
  * For callables, we store a special marker and the callable will be evaluated in Python
  */
-export const plotSurfaceImplementation: FunctionImplementation = (
-  args,
-  _frameId,
-  _storeVector,
-  _storeFunction,
-  _storeParametricPlot,
-  _storeImplicitPlot,
-  storeSurfacePlot,
-  _storeDeterminantFill
-) => {
-  if (!storeSurfacePlot) {
-    throw new Error('plot_surface() requires surface plot storage callback')
-  }
-
+export const plotSurfaceImplementation: FunctionImplementation = (args, emit) => {
   if (args.length < 5) {
     throw new Error('plot_surface() requires at least 5 arguments: formula, x_min, x_max, y_min, y_max')
   }
@@ -98,7 +85,8 @@ export const plotSurfaceImplementation: FunctionImplementation = (
   const color = validateColor(colorArg)
 
   // Store surface plot
-  storeSurfacePlot({
+  emit({
+    type: 'surface',
     formula: formulaString,
     xMin: xMinArg,
     xMax: xMaxArg,

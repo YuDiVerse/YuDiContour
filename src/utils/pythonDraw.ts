@@ -1,5 +1,5 @@
-import type { Vector, Point2D, Point3D } from '../types'
-import type { FunctionImplementation } from './pythonFunctionRegistry'
+import type { Point2D, Point3D } from '../types'
+import type { FunctionImplementation, NewObjectOf } from './pythonFunctionRegistry'
 import { toPoint2D, toPoint3D, validateColor } from './pythonValidation'
 
 /**
@@ -61,7 +61,7 @@ function detectVectorDimension(value: unknown): 2 | 3 {
  * Implementation of draw(vector, color?) function
  * Supports both 2D and 3D vectors based on input dimension
  */
-export const drawImplementation: FunctionImplementation = (args, _frameId, storeVector, _storeFunction, _storeParametricPlot, _storeImplicitPlot, _storeDeterminantFill) => {
+export const drawImplementation: FunctionImplementation = (args, emit) => {
   if (args.length < 1) {
     throw new Error('draw() requires at least 1 argument: vector')
   }
@@ -76,12 +76,13 @@ export const drawImplementation: FunctionImplementation = (args, _frameId, store
     const dimension = detectVectorDimension(vectorArg)
     const color = validateColor(colorArg)
     
-    let vector: Omit<Vector, 'id'>
+    let vector: NewObjectOf<'vector'>
     
     if (dimension === 3) {
       // 3D vector
       const endPoint = toPoint3D(vectorArg)
       vector = {
+        type: 'vector',
         start: [0, 0, 0] as Point3D,
         end: endPoint,
         color,
@@ -90,13 +91,14 @@ export const drawImplementation: FunctionImplementation = (args, _frameId, store
       // 2D vector
       const endPoint = toPoint2D(vectorArg)
       vector = {
+        type: 'vector',
         start: [0, 0] as Point2D,
         end: endPoint,
         color,
       }
     }
     
-    storeVector(vector)
+    emit(vector)
   } catch (error: any) {
     console.error('[drawImplementation] Error:', error)
     throw new Error(`draw() error: ${error.message}`, { cause: error })

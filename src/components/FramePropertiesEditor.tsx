@@ -1,538 +1,108 @@
-import { useState, useEffect } from 'react'
-import type { CoordinateFrame, Point2D, Point3D } from '../types'
-import { is3DMode } from '../types'
-import { normalizeVector, vectorMagnitude, orthogonalVector } from '../utils/vectorUtils'
+import { useState } from 'react'
+import type { Frame } from '../core/board/schema'
 import { isDegenerate } from '../core/math/affine'
-import { point2DTo3D } from '../utils/modeCompatibility'
+import { orthonormalBasis, unitBasis, type Basis } from '../core/math/basis'
+import { length, type Vec2, type Vec3 } from '../core/math/vec'
+import { dispatch } from '../store/actions'
+import { NumberField, Slider } from './fields'
 
-interface FramePropertiesEditorProps {
-  selectedFrame: CoordinateFrame
-  onFrameUpdate: (frameId: string, updates: Partial<CoordinateFrame>) => void
-  onErrorChange: (error: string | null) => void
+const AXES = ['X', 'Y', 'Z'] as const
+const VECTORS = [
+  { name: 'Base I', colour: '#f97316' },
+  { name: 'Base J', colour: '#10b981' },
+  { name: 'Base K', colour: '#3b82f6' },
+] as const
+
+const replaced = <T extends readonly unknown[]>(list: T, index: number, value: T[number]) =>
+  list.map((old, at) => (at === index ? value : old)) as unknown as T
+
+/** A 2D frame uses only two components of two vectors. The others wait for the change to 3D. */
+const flat = ([i, j]: Basis): Basis => [[i[0], i[1], 0], [j[0], j[1], 0], [0, 0, 1]]
+const withFlat = ([i, j, k]: Basis, [a, b]: Basis): Basis => [[a[0], a[1], i[2]], [b[0], b[1], j[2]], k]
+
+function warningFor({ mode, basis: [i, j] }: Frame): string | null {
+  if (mode === '3d') return null
+  const plane = [i, j].map(([x, y]): Vec2 => [x, y])
+  if (plane.every(vector => length(vector) === 0)) return 'Both base vectors are zero, so the frame is only a point.'
+  return isDegenerate({ origin: [0, 0], basis: plane }) ? 'The base vectors are on one line, so the frame is only a line.' : null
 }
 
-export function FramePropertiesEditor({
-  selectedFrame,
-  onFrameUpdate,
-  onErrorChange,
-}: FramePropertiesEditorProps) {
-  const [originX, setOriginX] = useState<string>('0')
-  const [originY, setOriginY] = useState<string>('0')
-  const [originZ, setOriginZ] = useState<string>('0')
-  const [baseIX, setBaseIX] = useState<number>(1)
-  const [baseIY, setBaseIY] = useState<number>(0)
-  const [baseIZ, setBaseIZ] = useState<number>(0)
-  const [baseJX, setBaseJX] = useState<number>(0)
-  const [baseJY, setBaseJY] = useState<number>(1)
-  const [baseJZ, setBaseJZ] = useState<number>(0)
-  const [baseKX, setBaseKX] = useState<number>(0)
-  const [baseKY, setBaseKY] = useState<number>(0)
-  const [baseKZ, setBaseKZ] = useState<number>(1)
-  const [normalizeEnabled, setNormalizeEnabled] = useState<boolean>(false)
+/** The origin and the base vectors of a frame. */
+export function FramePropertiesEditor({ frame }: { frame: Frame }) {
+  const [isNormalized, setIsNormalized] = useState(false)
+  const [refused, setRefused] = useState<string | null>(null)
+  const { id, mode, origin, basis } = frame
+  const size = mode === '3d' ? 3 : 2
 
-  // Update form when selected frame changes
-  useEffect(() => {
-    setOriginX(selectedFrame.origin[0].toString())
-    setOriginY(selectedFrame.origin[1].toString())
-    const origin3D = selectedFrame.origin3D || point2DTo3D(selectedFrame.origin, 0)
-    setOriginZ(origin3D[2].toString())
-    setBaseIX(selectedFrame.baseI[0])
-    setBaseIY(selectedFrame.baseI[1])
-    const baseI3D = selectedFrame.baseI3D
-    const baseJ3D = selectedFrame.baseJ3D
-    setBaseIZ(baseI3D ? baseI3D[2] : 0)
-    setBaseJX(selectedFrame.baseJ[0])
-    setBaseJY(selectedFrame.baseJ[1])
-    setBaseJZ(baseJ3D ? baseJ3D[2] : 0)
-    const baseK = selectedFrame.baseK || [0, 0, 1]
-    setBaseKX(baseK[0])
-    setBaseKY(baseK[1])
-    setBaseKZ(baseK[2])
-    onErrorChange(null)
-  }, [selectedFrame, onErrorChange])
-
-  const parseNumber = (value: string): number | null => {
-    const parsed = parseFloat(value)
-    return isNaN(parsed) ? null : parsed
+  /** `calculate` gets the vectors as the frame uses them, and gives null when there is no answer. */
+  const changeBasis = (wanted: Basis, calculate: (basis: Basis) => Basis | null = same => same) => {
+    const result = calculate(size === 3 ? wanted : flat(wanted))
+    if (!result || (size === 3 && isDegenerate<Vec3>({ origin: [0, 0, 0], basis: result }))) {
+      setRefused(size === 3 ? 'The three base vectors must not be zero or lie in one plane.' : 'A zero vector cannot get the length 1.')
+      return false
+    }
+    setRefused(null)
+    return dispatch({ type: 'changeFrame', id, changes: { basis: size === 3 ? result : withFlat(wanted, result) } })
   }
 
-  const updateFrame = (
-    newOriginX: string,
-    newOriginY: string,
-    newBaseIX: number,
-    newBaseIY: number,
-    newBaseJX: number,
-    newBaseJY: number,
-    normalize: boolean,
-    changedVector: 'baseI' | 'baseJ' | 'none' = 'none',
-    newOriginZ?: string,
-    newBaseIZ?: number,
-    newBaseJZ?: number,
-    newBaseKX?: number,
-    newBaseKY?: number,
-    newBaseKZ?: number
-  ) => {
-    const originXNum = parseNumber(newOriginX)
-    const originYNum = parseNumber(newOriginY)
-    const originZNum = newOriginZ !== undefined ? parseNumber(newOriginZ) : null
-
-    if (originXNum === null || originYNum === null) {
-      onErrorChange('Origin X and Y values must be valid numbers')
-      return
-    }
-
-    const is3D = is3DMode(selectedFrame.mode)
-    
-    if (is3D && newOriginZ !== undefined && originZNum === null) {
-      onErrorChange('Origin Z value must be a valid number')
-      return
-    }
-
-    const baseIZValue = newBaseIZ !== undefined ? newBaseIZ : (is3D ? baseIZ : 0)
-    const baseJZValue = newBaseJZ !== undefined ? newBaseJZ : (is3D ? baseJZ : 0)
-    
-    let baseI: Point2D = [newBaseIX, newBaseIY]
-    let baseJ: Point2D = [newBaseJX, newBaseJY]
-    let baseK: Point3D | undefined = undefined
-    
-    if (is3D) {
-      const baseI3D: Point3D = [newBaseIX, newBaseIY, baseIZValue]
-      const baseJ3D: Point3D = [newBaseJX, newBaseJY, baseJZValue]
-      
-      if (newBaseKX !== undefined && newBaseKY !== undefined && newBaseKZ !== undefined) {
-        baseK = [newBaseKX, newBaseKY, newBaseKZ]
-        
-        if (isDegenerate({ origin: [0, 0, 0], basis: [baseI3D, baseJ3D, baseK] })) {
-          onErrorChange('Base vectors must form a valid 3D basis (not coplanar, non-zero)')
-          return
-        }
-      }
-    }
-
-    if (normalize) {
-      if (changedVector === 'baseI') {
-        const normalizedI = normalizeVector(baseI)
-        
-        if (vectorMagnitude(normalizedI) < 1e-10) {
-          onErrorChange('Base I vector cannot be zero')
-          return
-        }
-        
-        baseI = normalizedI
-        baseJ = orthogonalVector(baseI)
-        
-        setBaseIX(baseI[0])
-        setBaseIY(baseI[1])
-        setBaseJX(baseJ[0])
-        setBaseJY(baseJ[1])
-      } else if (changedVector === 'baseJ') {
-        const normalizedJ = normalizeVector(baseJ)
-        
-        if (vectorMagnitude(normalizedJ) < 1e-10) {
-          onErrorChange('Base J vector cannot be zero')
-          return
-        }
-        
-        baseJ = normalizedJ
-        baseI = orthogonalVector(baseJ)
-        
-        setBaseIX(baseI[0])
-        setBaseIY(baseI[1])
-        setBaseJX(baseJ[0])
-        setBaseJY(baseJ[1])
-      } else {
-        const normalizedI = normalizeVector(baseI)
-        const normalizedJ = normalizeVector(baseJ)
-        
-        if (vectorMagnitude(normalizedI) < 1e-10 || vectorMagnitude(normalizedJ) < 1e-10) {
-          onErrorChange('Base vectors cannot be zero')
-          return
-        }
-        
-        baseI = normalizedI
-        baseJ = normalizedJ
-        
-        setBaseIX(baseI[0])
-        setBaseIY(baseI[1])
-        setBaseJX(baseJ[0])
-        setBaseJY(baseJ[1])
-      }
-    }
-
-    const baseIMagnitude = Math.sqrt(baseI[0] ** 2 + baseI[1] ** 2)
-    const baseJMagnitude = Math.sqrt(baseJ[0] ** 2 + baseJ[1] ** 2)
-    const areZero = baseIMagnitude < 1e-10 && baseJMagnitude < 1e-10
-    const areCollinear = !areZero && isDegenerate({ origin: [0, 0], basis: [baseI, baseJ] })
-    
-    if (areZero) {
-      onErrorChange('Warning: Base vectors are zero - grid will collapse to a point')
-    } else if (areCollinear) {
-      onErrorChange('Warning: Base vectors are collinear - grid will collapse to a line')
-    } else {
-      onErrorChange(null)
-    }
-
-    const updates: Partial<CoordinateFrame> = {
-      origin: [originXNum, originYNum],
-      baseI,
-      baseJ,
-    }
-    
-    if (is3D) {
-      if (originZNum !== null) {
-        updates.origin3D = [originXNum, originYNum, originZNum]
-      }
-      if (baseK) {
-        updates.baseK = baseK
-      }
-      updates.baseI3D = [newBaseIX, newBaseIY, baseIZValue]
-      updates.baseJ3D = [newBaseJX, newBaseJY, baseJZValue]
-    }
-    
-    onFrameUpdate(selectedFrame.id, updates)
-  }
-
-  const handleOriginXChange = (value: string) => {
-    setOriginX(value)
-    updateFrame(value, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'none')
-  }
-
-  const handleOriginYChange = (value: string) => {
-    setOriginY(value)
-    updateFrame(originX, value, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'none')
-  }
-
-  const handleBaseIXChange = (value: number) => {
-    setBaseIX(value)
-    const is3D = is3DMode(selectedFrame.mode)
-    if (is3D) {
-      updateFrame(originX, originY, value, baseIY, baseJX, baseJY, normalizeEnabled, 'baseI', originZ, baseIZ, baseJZ, baseKX, baseKY, baseKZ)
-    } else {
-      updateFrame(originX, originY, value, baseIY, baseJX, baseJY, normalizeEnabled, 'baseI')
-    }
-  }
-
-  const handleBaseIYChange = (value: number) => {
-    setBaseIY(value)
-    const is3D = is3DMode(selectedFrame.mode)
-    if (is3D) {
-      updateFrame(originX, originY, baseIX, value, baseJX, baseJY, normalizeEnabled, 'baseI', originZ, baseIZ, baseJZ, baseKX, baseKY, baseKZ)
-    } else {
-      updateFrame(originX, originY, baseIX, value, baseJX, baseJY, normalizeEnabled, 'baseI')
-    }
-  }
-
-  const handleBaseIZChange = (value: number) => {
-    setBaseIZ(value)
-    const is3D = is3DMode(selectedFrame.mode)
-    if (is3D) {
-      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'baseI', originZ, value, baseJZ, baseKX, baseKY, baseKZ)
-    }
-  }
-
-  const handleBaseJXChange = (value: number) => {
-    setBaseJX(value)
-    const is3D = is3DMode(selectedFrame.mode)
-    if (is3D) {
-      updateFrame(originX, originY, baseIX, baseIY, value, baseJY, normalizeEnabled, 'baseJ', originZ, baseIZ, baseJZ, baseKX, baseKY, baseKZ)
-    } else {
-      updateFrame(originX, originY, baseIX, baseIY, value, baseJY, normalizeEnabled, 'baseJ')
-    }
-  }
-
-  const handleBaseJYChange = (value: number) => {
-    setBaseJY(value)
-    const is3D = is3DMode(selectedFrame.mode)
-    if (is3D) {
-      updateFrame(originX, originY, baseIX, baseIY, baseJX, value, normalizeEnabled, 'baseJ', originZ, baseIZ, baseJZ, baseKX, baseKY, baseKZ)
-    } else {
-      updateFrame(originX, originY, baseIX, baseIY, baseJX, value, normalizeEnabled, 'baseJ')
-    }
-  }
-
-  const handleBaseJZChange = (value: number) => {
-    setBaseJZ(value)
-    const is3D = is3DMode(selectedFrame.mode)
-    if (is3D) {
-      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'baseJ', originZ, baseIZ, value, baseKX, baseKY, baseKZ)
-    }
-  }
-
-  const handleOriginZChange = (value: string) => {
-    setOriginZ(value)
-    const is3D = is3DMode(selectedFrame.mode)
-    if (is3D) {
-      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'none', value, baseIZ, baseJZ, baseKX, baseKY, baseKZ)
-    }
-  }
-
-  const handleBaseKXChange = (value: number) => {
-    setBaseKX(value)
-    const is3D = is3DMode(selectedFrame.mode)
-    if (is3D) {
-      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'none', originZ, baseIZ, baseJZ, value, baseKY, baseKZ)
-    }
-  }
-
-  const handleBaseKYChange = (value: number) => {
-    setBaseKY(value)
-    const is3D = is3DMode(selectedFrame.mode)
-    if (is3D) {
-      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'none', originZ, baseIZ, baseJZ, baseKX, value, baseKZ)
-    }
-  }
-
-  const handleBaseKZChange = (value: number) => {
-    setBaseKZ(value)
-    const is3D = is3DMode(selectedFrame.mode)
-    if (is3D) {
-      updateFrame(originX, originY, baseIX, baseIY, baseJX, baseJY, normalizeEnabled, 'none', originZ, baseIZ, baseJZ, baseKX, baseKY, value)
-    }
-  }
-
-  const handleNormalizeToggle = (enabled: boolean) => {
-    setNormalizeEnabled(enabled)
-    if (enabled && selectedFrame) {
-      const is3D = is3DMode(selectedFrame.mode)
-      if (is3D) {
-        updateFrame(originX, originY, selectedFrame.baseI[0], selectedFrame.baseI[1], selectedFrame.baseJ[0], selectedFrame.baseJ[1], true, 'none', originZ, baseIZ, baseJZ, baseKX, baseKY, baseKZ)
-      } else {
-        updateFrame(originX, originY, selectedFrame.baseI[0], selectedFrame.baseI[1], selectedFrame.baseJ[0], selectedFrame.baseJ[1], true, 'none')
-      }
-    }
-  }
-
-  const is3D = is3DMode(selectedFrame.mode)
-
+  const warning = refused ?? warningFor(frame)
   return (
     <div className="space-y-4">
-      {/* Origin */}
-      <div>
-        <label className="block text-sm font-medium text-text-secondary mb-2">
-          Origin
-        </label>
-        <div className={`grid gap-2 ${is3D ? 'grid-cols-3' : 'grid-cols-2'}`}>
-          <div>
-            <label className="block text-xs text-text-secondary mb-1">X</label>
-            <input
-              type="number"
-              step="any"
-              value={originX}
-              onChange={(e) => handleOriginXChange(e.target.value)}
-              className="w-full px-2 py-1 bg-bg-primary border border-border rounded-sm text-text-primary text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-text-secondary mb-1">Y</label>
-            <input
-              type="number"
-              step="any"
-              value={originY}
-              onChange={(e) => handleOriginYChange(e.target.value)}
-              className="w-full px-2 py-1 bg-bg-primary border border-border rounded-sm text-text-primary text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
-            />
-          </div>
-          {is3D && (
-            <div>
-              <label className="block text-xs text-text-secondary mb-1">Z</label>
-              <input
-                type="number"
-                step="any"
-                value={originZ}
-                onChange={(e) => handleOriginZChange(e.target.value)}
-                className="w-full px-2 py-1 bg-bg-primary border border-border rounded-sm text-text-primary text-sm focus:outline-hidden focus:ring-2 focus:ring-primary"
-              />
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Base I Vector */}
-      <div>
-        <label className="block text-sm font-medium mb-2" style={{ color: '#f97316' }}>
-          Base I Vector
-        </label>
-        <div className="space-y-2">
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="block text-xs text-text-secondary">X</label>
-              <span className="text-xs text-text-secondary">{baseIX.toFixed(2)}</span>
-            </div>
-            <input
-              type="range"
-              min="-2"
-              max="2"
-              step="0.1"
-              value={baseIX}
-              onChange={(e) => handleBaseIXChange(parseFloat(e.target.value))}
-              className="w-full h-2 bg-bg-primary rounded-lg appearance-none cursor-pointer accent-primary"
-            />
-          </div>
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="block text-xs text-text-secondary">Y</label>
-              <span className="text-xs text-text-secondary">{baseIY.toFixed(2)}</span>
-            </div>
-            <input
-              type="range"
-              min="-2"
-              max="2"
-              step="0.1"
-              value={baseIY}
-              onChange={(e) => handleBaseIYChange(parseFloat(e.target.value))}
-              className="w-full h-2 bg-bg-primary rounded-lg appearance-none cursor-pointer accent-primary"
-            />
-          </div>
-          {is3D && (
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs text-text-secondary">Z</label>
-                <span className="text-xs text-text-secondary">{baseIZ.toFixed(2)}</span>
-              </div>
-              <input
-                type="range"
-                min="-2"
-                max="2"
-                step="0.1"
-                value={baseIZ}
-                onChange={(e) => handleBaseIZChange(parseFloat(e.target.value))}
-                className="w-full h-2 bg-bg-primary rounded-lg appearance-none cursor-pointer accent-primary"
-              />
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Base J Vector */}
-      <div>
-        <label className="block text-sm font-medium mb-2" style={{ color: '#10b981' }}>
-          Base J Vector
-        </label>
-        <div className="space-y-2">
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="block text-xs text-text-secondary">X</label>
-              <span className="text-xs text-text-secondary">{baseJX.toFixed(2)}</span>
-            </div>
-            <input
-              type="range"
-              min="-2"
-              max="2"
-              step="0.1"
-              value={baseJX}
-              onChange={(e) => handleBaseJXChange(parseFloat(e.target.value))}
-              className="w-full h-2 bg-bg-primary rounded-lg appearance-none cursor-pointer accent-primary"
-            />
-          </div>
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="block text-xs text-text-secondary">Y</label>
-              <span className="text-xs text-text-secondary">{baseJY.toFixed(2)}</span>
-            </div>
-            <input
-              type="range"
-              min="-2"
-              max="2"
-              step="0.1"
-              value={baseJY}
-              onChange={(e) => handleBaseJYChange(parseFloat(e.target.value))}
-              className="w-full h-2 bg-bg-primary rounded-lg appearance-none cursor-pointer accent-primary"
-            />
-          </div>
-          {is3D && (
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs text-text-secondary">Z</label>
-                <span className="text-xs text-text-secondary">{baseJZ.toFixed(2)}</span>
-              </div>
-              <input
-                type="range"
-                min="-2"
-                max="2"
-                step="0.1"
-                value={baseJZ}
-                onChange={(e) => handleBaseJZChange(parseFloat(e.target.value))}
-                className="w-full h-2 bg-bg-primary rounded-lg appearance-none cursor-pointer accent-primary"
-              />
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Base K Vector (3D only) */}
-      {is3D && (
-        <div>
-          <label className="block text-sm font-medium mb-2" style={{ color: '#3b82f6' }}>
-            Base K Vector
-          </label>
-          <div className="space-y-2">
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs text-text-secondary">X</label>
-                <span className="text-xs text-text-secondary">{baseKX.toFixed(2)}</span>
-              </div>
-              <input
-                type="range"
-                min="-2"
-                max="2"
-                step="0.1"
-                value={baseKX}
-                onChange={(e) => handleBaseKXChange(parseFloat(e.target.value))}
-                className="w-full h-2 bg-bg-primary rounded-lg appearance-none cursor-pointer accent-primary"
-              />
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs text-text-secondary">Y</label>
-                <span className="text-xs text-text-secondary">{baseKY.toFixed(2)}</span>
-              </div>
-              <input
-                type="range"
-                min="-2"
-                max="2"
-                step="0.1"
-                value={baseKY}
-                onChange={(e) => handleBaseKYChange(parseFloat(e.target.value))}
-                className="w-full h-2 bg-bg-primary rounded-lg appearance-none cursor-pointer accent-primary"
-              />
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs text-text-secondary">Z</label>
-                <span className="text-xs text-text-secondary">{baseKZ.toFixed(2)}</span>
-              </div>
-              <input
-                type="range"
-                min="-2"
-                max="2"
-                step="0.1"
-                value={baseKZ}
-                onChange={(e) => handleBaseKZChange(parseFloat(e.target.value))}
-                className="w-full h-2 bg-bg-primary rounded-lg appearance-none cursor-pointer accent-primary"
-              />
-            </div>
-          </div>
-        </div>
+      {warning && (
+        <div role="status" className="p-3 bg-warning/20 border border-warning/50 rounded-sm text-sm text-warning">{warning}</div>
       )}
 
-      {/* Normalization Toggle */}
+      <div>
+        <h3 className="text-sm font-medium text-text-secondary mb-2">Origin</h3>
+        <div className={`grid gap-2 ${size === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+          {AXES.slice(0, size).map((axis, index) => (
+            <NumberField
+              key={axis}
+              label={axis}
+              name={`Origin ${axis}`}
+              value={origin[index]}
+              onChange={value => dispatch({ type: 'changeFrame', id, changes: { origin: replaced(origin, index, value) } })}
+            />
+          ))}
+        </div>
+      </div>
+
+      {VECTORS.slice(0, size).map(({ name, colour }, row) => (
+        <div key={name}>
+          <h3 className="text-sm font-medium mb-2" style={{ color: colour }}>{name} Vector</h3>
+          <div className="space-y-2">
+            {AXES.slice(0, size).map((axis, index) => (
+              <Slider
+                key={axis}
+                label={axis}
+                name={`${name} ${axis}`}
+                value={basis[row][index]}
+                min={-2}
+                max={2}
+                onChange={value => {
+                  const wanted = replaced(basis, row, replaced(basis[row], index, value))
+                  changeBasis(wanted, isNormalized ? vectors => orthonormalBasis(vectors, row as 0 | 1 | 2) : undefined)
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      ))}
+
       <div>
         <label className="flex items-center gap-2 cursor-pointer">
           <input
             type="checkbox"
-            checked={normalizeEnabled}
-            onChange={(e) => handleNormalizeToggle(e.target.checked)}
+            checked={isNormalized}
+            onChange={({ target }) => setIsNormalized(target.checked && changeBasis(basis, unitBasis))}
             className="w-4 h-4 text-primary bg-bg-primary border-border rounded-sm focus:ring-primary focus:ring-2"
           />
-          <span className="text-sm text-text-secondary">
-            Normalize base vectors
-          </span>
+          <span className="text-sm text-text-secondary">Normalize base vectors</span>
         </label>
         <p className="text-xs text-text-secondary mt-1 ml-6">
-          When enabled, base vectors will be normalized to unit length. Changing one vector adjusts the other to be orthogonal.
+          Base vectors get the length 1. When you change one, the others turn with it and stay at right angles.
         </p>
       </div>
     </div>
   )
 }
-

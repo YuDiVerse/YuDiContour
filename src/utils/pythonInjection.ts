@@ -1,6 +1,6 @@
 ﻿import type { PythonFunctionCallback } from './pythonFunctions'
 import { getRegisteredFunctionNames } from './pythonFunctionRegistry'
-import { createPythonFunctionWrapper, updateCanvasInfoInPyodide } from './pythonContext'
+import { createPythonFunctionWrapper, setResolution } from './pythonContext'
 import { generateAllWrappersCode } from './pythonInjection/templates/allWrappers'
 
 /**
@@ -17,7 +17,7 @@ function injectViaModule(
   pyodide.registerJsModule('__yudimath_functions', jsFunctions)
   
   // Initialize canvas info with defaults
-  updateCanvasInfoInPyodide(pyodide)
+  setResolution(pyodide)
   
   // Generate and execute Python wrapper code that handles keyword arguments
   // These wrappers convert keyword arguments to positional arguments for the JS functions

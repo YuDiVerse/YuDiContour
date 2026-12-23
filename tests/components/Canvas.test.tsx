@@ -400,7 +400,6 @@ describe('Canvas', () => {
       functions: [],
       code: '',
       parentFrameId: null,
-      childFrameIds: [],
     }
     
     const viewport = {
@@ -456,9 +455,8 @@ describe('Canvas', () => {
     expect(onFrameCreated).toHaveBeenCalled()
     if (onFrameCreated.mock.calls.length > 0) {
       const createdFrame = onFrameCreated.mock.calls[0][0]
-      expect(createdFrame.parentFrameId).toBe('parent-frame')
-      expect(createdFrame.baseI).toEqual([1, 0])
-      expect(createdFrame.baseJ).toEqual([0, 1])
+      expect(createdFrame.parentId).toBe('parent-frame')
+      expect(createdFrame.basis).toEqual([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
     }
   })
 
@@ -518,9 +516,8 @@ describe('Canvas', () => {
     expect(onFrameCreated).toHaveBeenCalled()
     if (onFrameCreated.mock.calls.length > 0) {
       const createdFrame = onFrameCreated.mock.calls[0][0]
-      expect(createdFrame.parentFrameId).toBeNull()
-      expect(createdFrame.baseI).toEqual([1, 0])
-      expect(createdFrame.baseJ).toEqual([0, 1])
+      expect(createdFrame.parentId).toBeNull()
+      expect(createdFrame.basis).toEqual([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
     }
   })
 

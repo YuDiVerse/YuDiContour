@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { copyFrame, type Command } from '../../../src/core/board/commands'
 import { newBoard, newFrame } from '../../../src/core/board/create'
 import { checkBoard } from '../../../src/core/board/file'
-import { execute, look, redo, startHistory, undo, type History } from '../../../src/core/board/history'
+import { execute, lookAtBoard, lookIntoFrame, redo, startHistory, undo, type History } from '../../../src/core/board/history'
 import type { Board, Mode } from '../../../src/core/board/schema'
 import { between, randomVec, seededRandom } from '../math/helpers'
 import type { Vec3 } from '../../../src/core/math/vec'
@@ -132,10 +132,8 @@ describe('joining rapid changes', () => {
 })
 
 describe('looking around', () => {
-  const zoom = (history: History, id: string, value: number) => look(history, board => ({
-    ...board, view: { ...board.view, zoom: 80 },
-    frames: board.frames.map(one => (one.id === id ? { ...one, view: { ...one.view, zoom: value } } : one)),
-  }))
+  const zoom = (history: History, id: string, value: number) =>
+    lookIntoFrame(lookAtBoard(history, { x: 1, y: 2, zoom: 80 }), id, { view: { x: 0, y: 0, zoom: value } })
 
   it('is no step, and undo and redo keep the current views', () => {
     let history = run(startHistory(boardOf(frame('a'))), { type: 'setCode', id: 'a', code: 'x' })
@@ -146,6 +144,20 @@ describe('looking around', () => {
     expect(history.board.frames[0].view.zoom).toBe(3)
     history = redo(zoom(history, 'a', 4))
     expect(history.board.frames[0]).toMatchObject({ code: 'x', view: { zoom: 4 } })
+  })
+
+  it('never makes a board that cannot be saved', () => {
+    const start = startHistory(boardOf(frame('a')))
+    const { position, target } = start.board.frames[0].camera
+    const bad = [NaN, Infinity, -Infinity]
+    for (const value of bad) {
+      expect(lookAtBoard(start, { x: value, y: 0, zoom: 50 }).board).toBe(start.board)
+      expect(lookIntoFrame(start, 'a', { view: { x: 0, y: 0, zoom: value } }).board).toBe(start.board)
+      expect(lookIntoFrame(start, 'a', { camera: { position: [value, 0, 0], target } }).board).toBe(start.board)
+    }
+    expect(lookIntoFrame(start, 'a', { camera: { position, target: position } }).board).toBe(start.board)
+    expect(lookAtBoard(start, { x: 1e300, y: -1e300, zoom: 0 }).board.view).toEqual({ x: 1e12, y: -1e12, zoom: 5 })
+    expect(lookIntoFrame(start, 'a', { view: { x: 0, y: 0, zoom: 99 } }).board.frames[0].view.zoom).toBe(10)
   })
 
   it('brings a deleted frame back with the view that it had', () => {

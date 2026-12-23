@@ -30,7 +30,6 @@ describe('3D Frame Axes Utilities', () => {
     formulas: [],
     code: '',
     parentFrameId: null,
-    childFrameIds: [],
   })
 
   describe('drawFrameAxes3D', () => {

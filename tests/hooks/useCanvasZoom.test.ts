@@ -189,7 +189,6 @@ describe('useCanvasZoom', () => {
       functions: [],
       code: '',
       parentFrameId: null,
-      childFrameIds: [],
     }
 
     renderHook(() =>
@@ -236,7 +235,6 @@ describe('useCanvasZoom', () => {
       functions: [],
       code: '',
       parentFrameId: null,
-      childFrameIds: [],
     }
 
     renderHook(() =>
@@ -283,7 +281,6 @@ describe('useCanvasZoom', () => {
       functions: [],
       code: '',
       parentFrameId: null,
-      childFrameIds: [],
     }
 
     renderHook(() =>
@@ -400,7 +397,6 @@ describe('useCanvasZoom', () => {
       functions: [],
       code: '',
       parentFrameId: null,
-      childFrameIds: [],
     }
 
     renderHook(() =>

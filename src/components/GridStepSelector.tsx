@@ -71,7 +71,7 @@ export default function GridStepSelector({
         step="0.25"
         value={sliderValue}
         onChange={handleSliderChange}
-        className="w-64 h-2 bg-grid-line rounded-lg appearance-none cursor-pointer accent-primary"
+        className="w-28 h-2 bg-grid-line rounded-lg appearance-none cursor-pointer accent-primary"
       />
     </div>
   )
