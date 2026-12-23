@@ -132,6 +132,16 @@ describe('exportImport', () => {
       expect(validateWorkspaceState(workspace)).toBe(false)
     })
 
+    it('should reject frames that are inside themselves', () => {
+      const withFrames = (...frames: CoordinateFrame[]) => ({ ...createMockWorkspace(), frames })
+      const [a, b, c] = [createMockFrame('a', 'c'), createMockFrame('b', 'a'), createMockFrame('c', 'b')]
+      expect(validateWorkspaceState(withFrames(a, b, c))).toBe(false)
+      expect(validateWorkspaceState(withFrames(createMockFrame('a', 'a')))).toBe(false)
+      expect(validateWorkspaceState(withFrames({ ...a, parentFrameId: null }, b, c))).toBe(true)
+      // A parent that is missing is not a circle
+      expect(validateWorkspaceState(withFrames(b, c))).toBe(true)
+    })
+
     it('should reject workspace with invalid selectedFrameId', () => {
       const workspace = createMockWorkspace()
       workspace.selectedFrameId = 123 as any

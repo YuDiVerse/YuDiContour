@@ -147,6 +147,20 @@ describe('graphs of functions', () => {
     expect((await graph(() => 1e6)).parts).toEqual([])
   })
 
+  it('finds a curve that is out of view at every first sample', async () => {
+    // At whole x it is 20, which is above the view. It comes down to 0 between them
+    const wave = (x: number) => 10 + 10 * Math.cos(2 * Math.PI * x)
+    const [wide, narrow] = [await graph(wave, { range: [-1000, 1000] }), await graph(wave, { range: [-12, 12] })]
+    expect(wide).toEqual(narrow)
+    // One valley for each of the 24 units that are visible with the margin
+    expect(wide.parts).toHaveLength(24)
+    expect(worstError(wide.parts, wave)).toBeLessThan(0.6)
+    // Also when the steps cannot be put in the visible part
+    const coarse = await graph(wave, { range: [-8, 8], start: 16 })
+    expect(coarse.parts).toHaveLength(16)
+    expect((await graph(wave, { range: [500, 600] })).parts).toEqual([])
+  })
+
   it('stops at the limit and says so', async () => {
     let evaluated = 0
     const result = await sampleGraph(x => {
@@ -186,6 +200,18 @@ describe('parametric curves', () => {
     const inside = parts.flat()
     expect(inside.every(([x, y]) => Math.abs(x) <= 12 + 1e-9 && Math.abs(y) <= 9 + 1e-9)).toBe(true)
     expect(inside.every(p => Math.abs(Math.hypot(...p) - 11) * 50 < 0.5)).toBe(true)
+  })
+
+  it('finds the few turns of a long spiral that cross the view', async () => {
+    const centre = -300
+    const { parts, complete } = await sampleCurve<Vec2>(t => [t.map(v => v * Math.cos(v)), t.map(v => v * Math.sin(v))],
+      { ...view, toScreen: boardToScreen({ x: 0, y: centre, zoom: 50 }, SIZE), range: [0, 200 * Math.PI] })
+    expect(complete).toBe(true)
+    // At the bottom t is 3π/2 + 2πn. The view with its margin goes from -309 to -291
+    const turns = Array.from({ length: 100 }, (_, n) => 1.5 * Math.PI + 2 * Math.PI * n).filter(t => t > 291 && t < 309)
+    expect(turns.length).toBeGreaterThan(1)
+    for (const t of turns) expect(Math.min(...parts.map(part => distanceToPolyline([0, -t], part)))).toBeLessThan(0.02)
+    expect(parts.flat().every(p => Math.abs(p[0]) <= 12 + 1e-9 && Math.abs(p[1] - centre) <= 9 + 1e-9)).toBe(true)
   })
 
   it('works in 3D', async () => {

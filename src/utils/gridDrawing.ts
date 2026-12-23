@@ -1,6 +1,6 @@
 import type { CoordinateFrame, ViewportState, Point2D } from '../types'
 import { apply, isDegenerate } from '../core/math/affine'
-import { drawnRange, frameToScreen } from './frameSpace'
+import { drawnRange, frameToScreen, gridPositions } from './frameSpace'
 import { getGridColorForLevel } from './frameUtils'
 
 /**
@@ -61,12 +61,9 @@ export function drawFrameGrid(
     // Collinear vectors: draw grid as lines along the direction of the vectors
     // All grid lines are parallel (the grid collapses to 1D)
     // Draw lines at integer intervals along u (they'll all be parallel in screen space)
-    const startU = Math.floor(expandedMinU / gridStep) * gridStep
-    const endU = Math.ceil(expandedMaxU / gridStep) * gridStep
-    
     // Draw lines along the direction of the vectors
     // Each line is at a different u value, all parallel
-    for (let u = startU; u <= endU; u += gridStep) {
+    for (const u of gridPositions(expandedMinU, expandedMaxU, gridStep)) {
       // Draw a long line in the direction of the vectors
       // Use a large range for v to ensure the line extends far
       const startScreen = transformToScreen([u, expandedMinV])
@@ -81,9 +78,7 @@ export function drawFrameGrid(
     // Normal case: draw full grid
     // Draw grid lines parallel to baseI (constant u, varying v)
     // These lines follow the direction of baseJ
-    const startU = Math.floor(expandedMinU / gridStep) * gridStep
-    const endU = Math.ceil(expandedMaxU / gridStep) * gridStep
-    for (let u = startU; u <= endU; u += gridStep) {
+    for (const u of gridPositions(expandedMinU, expandedMaxU, gridStep)) {
       const startScreen = transformToScreen([u, expandedMinV])
       const endScreen = transformToScreen([u, expandedMaxV])
       
@@ -95,9 +90,7 @@ export function drawFrameGrid(
 
     // Draw grid lines parallel to baseJ (constant v, varying u)
     // These lines follow the direction of baseI
-    const startV = Math.floor(expandedMinV / gridStep) * gridStep
-    const endV = Math.ceil(expandedMaxV / gridStep) * gridStep
-    for (let v = startV; v <= endV; v += gridStep) {
+    for (const v of gridPositions(expandedMinV, expandedMaxV, gridStep)) {
       const startScreen = transformToScreen([expandedMinU, v])
       const endScreen = transformToScreen([expandedMaxU, v])
       

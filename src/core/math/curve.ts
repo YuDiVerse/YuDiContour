@@ -1,6 +1,6 @@
-import { apply, type Affine } from './affine'
+import { apply, reverse, type Affine } from './affine'
 import { gridLines, valuesOf, type Function1, type Range, type Values } from './evaluate'
-import { distance, isFiniteVec, mix, type Vec, type Vec2 } from './vec'
+import { add, distance, isFiniteVec, mix, scale, type Vec, type Vec2 } from './vec'
 
 /** A box on the screen. */
 export interface Box<V extends Vec> {
@@ -108,17 +108,22 @@ export async function sampleCurve<V extends Vec>(curve: CurveFunction, options: 
   const smallest = Math.max((range[1] - range[0]) * SMALLEST_INTERVAL, 4 * Number.EPSILON * Math.max(...range.map(Math.abs)))
   let complete = true
 
-  /** True when the interval needs another point inside. */
-  const isOpen = ([from, to]: Interval<V>, isStart: boolean): boolean => {
-    if (!from.valid && !to.valid) return isStart
+  /**
+   * True when the interval needs another point inside. `bulge` is how far the curve went away from the
+   * straight line in the interval that was split. The curve can go that far again, into the visible part.
+   */
+  const isOpen = ([from, to]: Interval<V>, bulge: V | null): boolean => {
+    if (!from.valid && !to.valid) return false
     const seen = [from, to].filter(sample => sample.valid).map(sample => sample.screen)
-    if (box && beyondOneSide(seen, box)) return false
+    const reached = bulge ? [...seen, ...seen.map(p => add(p, bulge))] : seen
+    if (box && beyondOneSide(reached, box)) return false
     if (to.t - from.t > smallest) return true
     if (from.valid && to.valid && distance(from.screen, to.screen) > Math.max(1, tolerance)) from.breakAfter = true
     return false
   }
 
-  let open = samples.slice(1).map((to, index): Interval<V> => [samples[index], to]).filter(interval => isOpen(interval, true))
+  // Every interval gets a point inside, because two points say nothing about the curve between them
+  let open = samples.slice(1).map((to, index): Interval<V> => [samples[index], to])
   for (let round = 0; open.length > 0; round++) {
     if (samples.length + open.length > maxPoints) {
       complete = false
@@ -130,12 +135,15 @@ export async function sampleCurve<V extends Vec>(curve: CurveFunction, options: 
     samples.push(...inside)
     open = open.flatMap(([from, to], index) => {
       const middle = inside[index]
+      let bulge: V | null = null
       if (from.valid && middle.valid && to.valid) {
+        const expected = mix(from.screen, to.screen, SPLIT)
+        bulge = add(middle.screen, scale(expected, -1))
         const offLine = distanceFromLine(middle.screen, from.screen, to.screen)
-        const offPlace = distance(middle.screen, mix(from.screen, to.screen, SPLIT))
+        const offPlace = distance(middle.screen, expected)
         if (offLine <= tolerance && offPlace <= Math.max(tolerance, UNEVEN * distance(from.screen, to.screen))) return []
       }
-      return ([[from, middle], [middle, to]] as Interval<V>[]).filter(interval => isOpen(interval, false))
+      return ([[from, middle], [middle, to]] as Interval<V>[]).filter(interval => isOpen(interval, bulge))
     })
   }
 
@@ -182,9 +190,23 @@ function clip<V extends Vec>(line: Sample<V>[], { min, max }: Box<V>): V[][] {
 }
 
 /** Samples the graph of `y = f(x)`. */
-export function sampleGraph(f: Function1, options: CurveOptions<Vec2>): Promise<SampledCurve<Vec2>> {
-  const { range, toScreen } = options
+export async function sampleGraph(f: Function1, options: CurveOptions<Vec2>): Promise<SampledCurve<Vec2>> {
+  const { toScreen } = options
+  const range = visibleRange(options)
+  if (!range) return { parts: [], complete: true }
   const pixels = distance(apply(toScreen, [range[0], 0]), apply(toScreen, [range[1], 0]))
   const start = options.start ?? Math.min(2000, Math.max(64, Math.ceil(pixels / 2)))
-  return sampleCurve(async x => [x, await f(x)], { ...options, start })
+  return sampleCurve(async x => [x, await f(x)], { ...options, range, start })
+}
+
+/** The part of the range whose points can be visible, so that all steps are used there. Null when there is none. */
+function visibleRange({ range, toScreen, visible }: CurveOptions<Vec2>): Range | null {
+  const toGraph = visible && reverse(toScreen)
+  if (!toGraph) return range
+  const { min: [left, top], max: [right, bottom] } = grow(visible)
+  const corners: Vec2[] = [[left, top], [right, top], [right, bottom], [left, bottom]]
+  const xs = corners.map(corner => toGraph.point(corner)[0])
+  const [min, max] = [Math.min(...xs), Math.max(...xs)]
+  if (range[1] <= min || range[0] >= max) return null
+  return [Math.max(range[0], min), Math.min(range[1], max)]
 }

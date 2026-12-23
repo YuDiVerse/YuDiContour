@@ -1,6 +1,6 @@
 import type { CoordinateFrame, ViewportState, Point2D } from '../types'
 import { apply } from '../core/math/affine'
-import { drawnRange, frameToScreen, pixelsPerUnit } from './frameSpace'
+import { drawnRange, frameToScreen, gridPositions, pixelsPerUnit } from './frameSpace'
 
 /**
  * Draw axes for a frame with labels
@@ -281,9 +281,7 @@ export function drawFrameAxes(
   if (!baseIIsZero) {
     ctx.fillStyle = '#f97316' // Orange-500 for X-axis labels (more contrasting than blue)
     ctx.textAlign = 'center'
-    const startXLabel = Math.floor(expandedMinU / labelSpacing) * labelSpacing
-    const endXLabel = Math.ceil(expandedMaxU / labelSpacing) * labelSpacing
-    for (let x = startXLabel; x <= endXLabel; x += labelSpacing) {
+    for (const x of gridPositions(expandedMinU, expandedMaxU, labelSpacing)) {
       if (Math.abs(x) < 0.001) continue
       
       const labelScreen = transformToScreen([x, 0])
@@ -298,9 +296,7 @@ export function drawFrameAxes(
   if (!baseJIsZero) {
     ctx.fillStyle = '#10b981' // Emerald-500 for Y-axis labels
     ctx.textAlign = 'right'
-    const startYLabel = Math.floor(expandedMinV / labelSpacing) * labelSpacing
-    const endYLabel = Math.ceil(expandedMaxV / labelSpacing) * labelSpacing
-    for (let y = startYLabel; y <= endYLabel; y += labelSpacing) {
+    for (const y of gridPositions(expandedMinV, expandedMaxV, labelSpacing)) {
       if (Math.abs(y) < 0.001) continue
       
       const labelScreen = transformToScreen([0, y])

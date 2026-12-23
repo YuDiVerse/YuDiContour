@@ -134,6 +134,28 @@ describe('implicit surfaces', () => {
     }
   })
 
+  it('draws a plane on each side of the range, and the normal points to positive values', async () => {
+    const box = { x: [0, 2], y: [0, 3], z: [0, 4], cells: [4, 6, 8] } as const
+    for (const [axis, size] of [2, 3, 4].entries()) {
+      for (const [f, normal] of [[(p: Vec3) => p[axis], 1], [(p: Vec3) => size - p[axis], -1]] as const) {
+        const facts = meshFacts(await trace((x, y, z) => f([x, y, z]), box))
+        expect(facts.area).toBeCloseTo(24 / size, 9)
+        expect(facts.againstNormal).toBe(0)
+        expect(facts.isOriented).toBe(true)
+        expect(facts.points.every(p => p[axis] === (normal === 1 ? 0 : size))).toBe(true)
+        expect(facts.normals.every(n => Math.abs(n[axis] - normal) < 1e-9)).toBe(true)
+      }
+    }
+  })
+
+  it('draws a plane through nodes where the function is only rounding noise', async () => {
+    // It is cos(πx)·sin(πz), which is zero at z = 0 and, inside this range, at no x
+    const facts = meshFacts(await trace((x, _, z) => Math.sin(Math.PI * (x + z)) - Math.sin(Math.PI * x) * Math.cos(Math.PI * z),
+      { x: [-0.4, 0.4], y: [0, 1], z: [0.5, 1.5], cells: [8, 5, 10] }))
+    expect(facts.area).toBeCloseTo(0.8, 9)
+    expect(facts.points.every(p => Math.abs(p[2] - 1) < 1e-9)).toBe(true)
+  })
+
   it('leaves out cubes without a value', async () => {
     const facts = meshFacts(await trace((x, y, z) => (z < 0 ? NaN : sphere(x, y, z)), { cells: [60, 60, 60] }))
     expect(facts.points.every(p => p[2] >= 0)).toBe(true)

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { apply, reverse } from '../../src/core/math/affine'
 import type { CoordinateFrame, ViewportState } from '../../src/types'
+import { drawFrameAxes } from '../../src/utils/axesDrawing'
 import {
-  childrenToWorld, drawnRange, frameAt, frameCorners, frameToScreen, frameToWorld, gridRange3D, pixelsPerUnit,
+  childrenToWorld, drawnRange, frameAt, frameCorners, frameToScreen, frameToWorld, gridPositions, gridRange3D,
+  pixelsPerUnit,
 } from '../../src/utils/frameSpace'
+import { drawFrameGrid } from '../../src/utils/gridDrawing'
 import { makeFrame } from './frameDefaults'
 
 const [WIDTH, HEIGHT] = [800, 600]
@@ -86,6 +89,38 @@ describe('the range of the grid', () => {
     for (const [baseI, baseJ] of [[[1, 1], [2, 2]], [[0, 0], [0, 0]]] as [[number, number], [number, number]][]) {
       const flat = makeFrame('flat', { baseI, baseJ })
       expect(Object.values(drawnRange(flat, [flat], board, WIDTH, HEIGHT)).every(Number.isFinite)).toBe(true)
+    }
+  })
+
+  it('keeps the margin of one direction out of the other', () => {
+    const thin = makeFrame('thin', { baseI: [1, 0], baseJ: [0, 1e-11] })
+    const { minU, maxU, minV } = drawnRange(thin, [thin], board, WIDTH, HEIGHT)
+    expect(maxU - minU).toBe(70)
+    expect(minV).toBeLessThan(-1e11)
+  })
+
+  it('has a limited number of lines, also for a huge range', () => {
+    expect(gridPositions(-2.5, 1.2, 1)).toEqual([-3, -2, -1, 0, 1, 2])
+    expect(gridPositions(-7, 7, 5)).toEqual([-10, -5, 0, 5, 10])
+    const many = gridPositions(-3e12, 4e12, 1)
+    expect(many.length).toBeGreaterThan(1500)
+    expect(many.length).toBeLessThan(2010)
+    expect(many[0]).toBeLessThanOrEqual(-3e12)
+    expect(many[many.length - 1]).toBeGreaterThanOrEqual(4e12)
+    for (const [min, max] of [[1e300, 1.1e300], [1e17, 1e17 + 64], [-Infinity, Infinity], [NaN, 1]]) {
+      expect(gridPositions(min, max, 1).length).toBeLessThan(2010)
+    }
+  })
+
+  it('draws the grid and the labels of a frame with a very short base vector', () => {
+    for (const [baseI, baseJ] of [[[1, 0], [0, 1e-11]], [[1, 0], [1, 1e-9]]] as [[number, number], [number, number]][]) {
+      const thin = makeFrame('thin', { baseI, baseJ })
+      let calls = 0
+      const ctx = new Proxy({}, { get: () => () => { calls++ }, set: () => true }) as CanvasRenderingContext2D
+      drawFrameGrid(ctx, thin, board, WIDTH, HEIGHT, 0, [thin])
+      drawFrameAxes(ctx, thin, board, WIDTH, HEIGHT, [thin])
+      expect(calls).toBeGreaterThan(100)
+      expect(calls).toBeLessThan(30_000)
     }
   })
 

@@ -20,6 +20,12 @@ const POLE = 4
 /** Halving an edge this often finds a break to 12 digits. */
 const ROUNDS = 40
 
+/**
+ * The two sides came together when so little is left of the largest change on the edge. This matters
+ * when the surface is flat almost everywhere: its height is then almost zero, and so is `visible`.
+ */
+const CLOSED_GAP = 1e-6
+
 /** Not the middle, because a break often lies exactly in the middle of an edge. */
 const SPLIT = 0.4873
 
@@ -81,7 +87,7 @@ export async function meshSurface(f: Function2, { x: xRange, y: yRange, columns,
     const visible = VISIBLE_JUMP * height
 
     /** The part of an edge from `a` to `b`. `m` is a point between them that is higher or lower than both. */
-    interface Search { edge: number; a: number; b: number; fa: number; fb: number; start: number; m?: number; fm: number }
+    interface Search { edge: number; a: number; b: number; fa: number; fb: number; start: number; m?: number; fm: number; change: number }
     let searches: Search[] = []
     for (let node = 0; node < nodes.length; node++) {
       for (const [direction, stride, at, last] of [[0, 1, node % width, columns], [1, width, Math.floor(node / width), rows]]) {
@@ -96,7 +102,7 @@ export async function meshSurface(f: Function2, { x: xRange, y: yRange, columns,
           const isSuspicious = bends.some(bend => bend > visible) || (bends.every(Number.isNaN) && Math.abs(fb - fa) > visible)
           if (!isSuspicious) continue
         }
-        searches.push({ edge: 2 * node + direction, a: 0, b: 1, fa, fb, fm: NaN, start: Math.max(...[fa, fb].filter(Number.isFinite).map(Math.abs)) })
+        searches.push({ edge: 2 * node + direction, a: 0, b: 1, fa, fb, fm: NaN, start: Math.max(...[fa, fb].filter(Number.isFinite).map(Math.abs)), change: 0 })
       }
     }
 
@@ -110,9 +116,13 @@ export async function meshSurface(f: Function2, { x: xRange, y: yRange, columns,
       const values = await evaluate(searches.map(({ edge }, index) => positionOn(edge, middles[index])))
       searches = searches.filter((search, index) => {
         const [middle, value] = [middles[index], values[index]]
+        for (const end of [search.fa, search.fb]) {
+          if (Number.isFinite(value - end)) search.change = Math.max(search.change, Math.abs(value - end))
+        }
+        const closed = Math.max(visible / 4, CLOSED_GAP * search.change)
         if (search.m !== undefined || isBeyondBoth(value, search)) {
           keepPeak(search, middle, value)
-          return !(round >= 4 && Math.max(Math.abs(search.fm - search.fa), Math.abs(search.fm - search.fb)) < visible / 4)
+          return !(round >= 4 && Math.max(Math.abs(search.fm - search.fa), Math.abs(search.fm - search.fb)) < closed)
         }
         const inFirstHalf = Number.isFinite(value)
           // Between a value and no value: keep the part where that changes. Else keep the larger step
@@ -121,7 +131,7 @@ export async function meshSurface(f: Function2, { x: xRange, y: yRange, columns,
         if (inFirstHalf) [search.b, search.fb] = [middle, value]
         else [search.a, search.fa] = [middle, value]
         // The two sides came together, so there is no break. The first rounds only find the place
-        return !(round >= 4 && Math.abs(search.fa - search.fb) < visible / 4)
+        return !(round >= 4 && Math.abs(search.fa - search.fb) < closed)
       })
     }
 

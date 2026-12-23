@@ -32,6 +32,20 @@ describe('drawing in 3D', () => {
     expectNear(projectToPlane([400, 300], parent, [parent], camera, WIDTH, HEIGHT), [0, 5, 5])
   })
 
+  it('finds nothing far away on the plane of a parent frame', () => {
+    // The plane z = 5 of the parent is 5 in front of the camera. The bottom edge looks straight down,
+    // so it never meets that plane, and the rows just above it meet it very far down
+    const parent = makeFrame('parent', {
+      frameType: '3d', mode: '3d', origin3D: [0, 0, 5], baseI3D: [1, 0, 0], baseJ3D: [0, 1, 0], baseK: [0, 0, 1],
+    })
+    const at = (y: number) => projectToPlane([400, y], parent, [parent], camera, WIDTH, HEIGHT)
+    expectNear(at(300), [0, 5, 5])
+    expect(at(599)).toBeNull()
+    // At 0.9 of the way to the bottom the ray goes 1.9 down for each 0.1 forward, which is 95 in total
+    expectNear(at(570), [0, -85, 5])
+    expect(at(575)).toBeNull()
+  })
+
   it('finds the nearest point of a line', () => {
     const front: CameraState = { ...camera, position: [0, 0, 10] }
     // 10 away and 90 degrees high, so 300 pixels are 10 units. The length of the direction does not matter

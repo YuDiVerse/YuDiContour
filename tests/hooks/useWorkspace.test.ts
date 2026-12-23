@@ -300,6 +300,50 @@ describe('useWorkspace', () => {
     })
   })
 
+  describe('maximized frames', () => {
+    const setup = () => {
+      const { result } = renderHook(() => useWorkspace())
+      act(() => result.current.addFrame({
+        ...FRAME_DEFAULTS, id: 'a', origin: [0, 0], baseI: [1, 0], baseJ: [0, 1],
+        bounds: { x: -5, y: -5, width: 10, height: 10 }, viewport: { x: 0, y: 0, zoom: 2, gridStep: 1 },
+        mode: '2d', code: '', parentFrameId: null, childFrameIds: [],
+      }, null))
+      act(() => result.current.maximizeFrame('a'))
+      const frame = () => result.current.frames[0]
+      const zoomBy = (factor: number) => {
+        const shown = frame().maximizedViewport!
+        act(() => result.current.updateFrameViewport('a', { ...shown, x: 3, zoom: shown.zoom * factor }))
+      }
+      return { result, frame, zoomBy }
+    }
+
+    it('should zoom the frame on the board by the same factor', () => {
+      const { result, frame, zoomBy } = setup()
+      const before = frame().maximizedViewport!.zoom
+      zoomBy(1.5)
+      expect(frame().maximizedViewport!.zoom).toBeCloseTo(1.5 * before, 9)
+      act(() => result.current.minimizeFrame())
+      expect(frame().viewport.zoom).toBeCloseTo(3, 9)
+      expect(frame().viewport.x).toBe(3)
+    })
+
+    it('should not change the zoom on the board when it is only moved', () => {
+      const { result, frame, zoomBy } = setup()
+      zoomBy(1)
+      act(() => result.current.minimizeFrame())
+      expect(frame().viewport.zoom).toBeCloseTo(2, 12)
+    })
+
+    it('should keep the limits of a frame on the board', () => {
+      for (const [factor, expected] of [[20, 10], [0.001, 0.1]]) {
+        const { result, frame, zoomBy } = setup()
+        zoomBy(factor)
+        act(() => result.current.minimizeFrame())
+        expect(frame().viewport.zoom).toBe(expected)
+      }
+    })
+  })
+
   describe('selection management', () => {
     it('should set selected frame ID', () => {
       const { result } = renderHook(() => useWorkspace())

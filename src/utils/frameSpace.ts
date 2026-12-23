@@ -134,9 +134,27 @@ export function drawnRange(
 
   const [xs, ys] = [border.map(([x]) => x), border.map(([, y]) => y)]
   const size = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys))
-  const unit = pixelsPerUnit(toScreen)
-  const margin = Math.max(3 * Math.max(maxU - minU, maxV - minV, unit > 0 ? size / unit : 10), 20)
-  return { minU: minU - margin, maxU: maxU + margin, minV: minV - margin, maxV: maxV + margin }
+  // Each direction has its own margin, because a very short base vector needs a very large range
+  const [marginU, marginV] = [maxU - minU, maxV - minV].map((range, axis) => {
+    const unit = length(toScreen.basis[axis])
+    return Math.max(3 * Math.max(range, unit > 0 ? size / unit : 10), 20)
+  })
+  return { minU: minU - marginU, maxU: maxU + marginU, minV: minV - marginV, maxV: maxV + marginV }
+}
+
+/** More lines than this are a solid area on every screen. */
+const MAX_LINES = 2000
+
+/**
+ * The multiples of `step` that cover the range from `min` to `max`. The step becomes larger when
+ * there would be too many: with a base vector of 1e-11 a frame shows 1e12 units.
+ */
+export function gridPositions(min: number, max: number, step: number): number[] {
+  const size = step * Math.max(1, Math.ceil((max - min) / step / MAX_LINES))
+  const [first, last] = [Math.floor(min / size), Math.ceil(max / size)]
+  // Not finite, or so far away that numbers cannot tell two lines apart
+  if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last)) return []
+  return Array.from({ length: Math.max(0, last - first + 1) }, (_, index) => (first + index) * size)
 }
 
 /** How many pixels one unit of the frame takes, as the average of both directions. */

@@ -3,6 +3,7 @@ import type { ViewportState, CoordinateFrame, WorkspaceState } from '../types'
 import { validateWorkspaceState } from '../utils/exportImport'
 import { switchFrameMode } from '../utils/frameModeSwitching'
 import { worldToScreen } from '../utils/coordinates'
+import { FRAME_MAX_ZOOM, FRAME_MIN_ZOOM } from '../utils/constants'
 
 const STORAGE_KEY = 'yudimath-workspace'
 
@@ -197,12 +198,10 @@ export function useWorkspace(options: { persist?: boolean } = {}) {
       if (!frame) return prev
       
       // If frame is maximized, update both maximizedViewport and frame.viewport
-      // maximizedViewport is used for rendering (has effective zoom = rootZoom * frameZoom)
-      // frame.viewport is the actual frame zoom (independent of root zoom)
-      // When user zooms in maximized view, the viewport passed in has the new effective zoom
-      // We need to convert it back to frame zoom: frameZoom = effectiveZoom / rootZoom
+      // maximizedViewport is used for rendering, and its zoom is the number of pixels per unit
+      // frame.viewport is what the board shows. It zooms by the same factor
       if (frame.isMaximized) {
-        const newFrameZoom = viewport.zoom / prev.viewport.zoom
+        const newFrameZoom = frame.viewport.zoom * viewport.zoom / (frame.maximizedViewport ?? frame.viewport).zoom
         const newFrameViewport = {
           ...viewport,
           zoom: newFrameZoom, // Store the frame's zoom (not the effective zoom)
@@ -363,14 +362,13 @@ export function useWorkspace(options: { persist?: boolean } = {}) {
 
       const updatedFrames = prev.frames.map((f) => {
         if (f.id === prev.maximizedFrameId) {
-          // When minimizing, the frame's original viewport is already preserved in frame.viewport
-          // We just clear the maximizedViewport and unmaximize
-          // The frame.viewport was never changed, so it still has the original frame zoom
+          // The maximized view can zoom further than a frame on the board
+          const zoom = Math.max(FRAME_MIN_ZOOM, Math.min(FRAME_MAX_ZOOM, f.viewport.zoom))
           return {
             ...f,
             isMaximized: false,
             maximizedViewport: undefined,
-            // frame.viewport is unchanged (still has original frame zoom)
+            viewport: { ...f.viewport, zoom },
           }
         }
         return f

@@ -76,6 +76,10 @@ export function validateWorkspaceState(obj: any): obj is WorkspaceState {
     }
   }
 
+  if (hasParentCircle(obj.frames)) {
+    return false
+  }
+
   // Validate selectedFrameId (can be null or string)
   if (obj.selectedFrameId !== null && typeof obj.selectedFrameId !== 'string') {
     return false
@@ -87,6 +91,21 @@ export function validateWorkspaceState(obj: any): obj is WorkspaceState {
   }
 
   return true
+}
+
+/** True when a frame is inside itself. Code that goes from a frame to its parents would never end. */
+function hasParentCircle(frames: CoordinateFrame[]): boolean {
+  const parents = new Map(frames.map(frame => [frame.id, frame.parentFrameId]))
+  const isFine = new Set<string>()
+  for (const { id } of frames) {
+    const path = new Set<string>()
+    for (let next: string | null | undefined = id; next && !isFine.has(next); next = parents.get(next)) {
+      if (path.has(next)) return true
+      path.add(next)
+    }
+    path.forEach(member => isFine.add(member))
+  }
+  return false
 }
 
 /**

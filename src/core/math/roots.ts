@@ -4,6 +4,15 @@ const MAX_ROUNDS = 52
 /** A value this small, compared with the smaller value of the two ends, is zero. The larger one can lie next to a pole. */
 const ZERO = 1e-10
 
+/** A value on a grid node this small, compared with the nodes beside it, can be rounding noise. */
+const NOISE = 1e-12
+
+/** To know noise from a small value, the function is also looked at this far from the node, in cells. */
+const PROBE = 0.01
+
+/** Compared with the values there. A real value hardly changes over that distance, unless it is almost zero. */
+const NOISE_BESIDE_PROBE = 1e-6
+
 /** What may be left of the difference between the two ends when they have met, for a true zero. */
 const REMAINING_GAP = 0.01
 
@@ -83,4 +92,51 @@ export async function findZeros(
     }
   }
   return result
+}
+
+/**
+ * Sets the values on grid nodes to zero where they are only rounding noise. `sin(πx)` is 1e-16 and not
+ * 0 at x = 1. The sign of such a value means nothing, and it can change from node to node along a
+ * curve that follows a grid line.
+ *
+ * @param values one for each node. The first axis changes fastest. They are changed in place
+ * @param lines the positions of the nodes along each axis
+ * @param evaluate gets one array of positions for each axis
+ */
+export async function clearNoise(
+  values: Float64Array,
+  lines: Float64Array[],
+  evaluate: (positions: Float64Array[]) => Promise<Float64Array>,
+): Promise<void> {
+  const strides = lines.map((_, axis) => lines.slice(0, axis).reduce((product, line) => product * line.length, 1))
+  const cells = lines.map(line => line[1] - line[0])
+  const lineOf = (node: number, axis: number) => Math.floor(node / strides[axis]) % lines[axis].length
+  // The positions are rounded too, which matters far away from zero
+  const limit = lines.reduce((sum, line, axis) =>
+    sum + 8 * Number.EPSILON * Math.max(Math.abs(line[0]), Math.abs(line[line.length - 1])) / cells[axis], NOISE)
+
+  /** The steps along the axes that stay in the grid. */
+  const waysFrom = (node: number) => lines.flatMap((line, axis) => {
+    const at = lineOf(node, axis)
+    return [...(at > 0 ? [{ axis, sign: -1 }] : []), ...(at < line.length - 1 ? [{ axis, sign: 1 }] : [])]
+  })
+  const largest = (numbers: number[]) => Math.max(0, ...numbers.filter(Number.isFinite).map(Math.abs))
+
+  const probes: { node: number; axis: number; sign: number }[] = []
+  values.forEach((value, node) => {
+    if (value === 0 || !Number.isFinite(value)) return
+    const ways = waysFrom(node)
+    if (Math.abs(value) > limit * largest(ways.map(({ axis, sign }) => values[node + sign * strides[axis]]))) return
+    for (const way of ways) probes.push({ node, ...way })
+  })
+  if (probes.length === 0) return
+
+  // The nodes beside this one can lie next to a pole and be very large, so they prove nothing yet
+  const found = await evaluate(lines.map((line, axis) => Float64Array.from(probes, probe =>
+    line[lineOf(probe.node, axis)] + (probe.axis === axis ? probe.sign * PROBE * cells[axis] : 0))))
+  const near = new Map<number, number[]>()
+  probes.forEach(({ node }, index) => near.set(node, [...(near.get(node) ?? []), found[index]]))
+  for (const [node, around] of near) {
+    if (Math.abs(values[node]) <= NOISE_BESIDE_PROBE * largest(around)) values[node] = 0
+  }
 }

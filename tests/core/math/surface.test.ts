@@ -62,6 +62,20 @@ describe('surfaces z = f(x, y)', () => {
     expect(ridge.triangles).toBe(2 * 40 * 40)
   })
 
+  it('does not cut a narrow peak on a flat surface', async () => {
+    const wide = { x: [-10, 10], y: [-10, 10] } as const
+    for (const narrow of [1, 4, 10, 100]) {
+      for (const centre of [0, 0.13]) {
+        const facts = await mesh((x, y) => Math.exp(-narrow * ((x - centre) ** 2 + y ** 2)), wide)
+        expect(facts.triangles).toBe(2 * 40 * 40)
+      }
+    }
+    // A step on the same flat surface is still a step
+    const block = await mesh((x, y) => (Math.abs(x - 0.1) < 0.7 && Math.abs(y - 0.1) < 0.7 ? 1 : 0), wide)
+    expect(block.points.every(([, , z]) => z === 0 || z === 1)).toBe(true)
+    expect(block.area).toBeCloseTo(400, 0)
+  })
+
   it('stops next to a pole instead of joining both sides', async () => {
     for (const columns of [40, 41]) {
       for (const f of [(x: number) => 1 / x, (x: number) => 1 / x ** 2]) {

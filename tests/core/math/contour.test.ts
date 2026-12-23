@@ -157,6 +157,46 @@ describe('implicit curves', () => {
     expect(lines[0].points.every(([x, y]) => x >= 0 && Math.abs(Math.sqrt(x) - y) < 1e-9)).toBe(true)
   })
 
+  it('draws solutions on the border of the range, on all four sides', async () => {
+    const grid = { x: [0, 5], y: [0, 5], columns: 50, rows: 50 } as const
+    const length = async (f: (x: number, y: number) => number) =>
+      (await trace(f, grid)).lines.reduce((sum, { points }) => sum + polylineLength(points), 0)
+    for (const f of [(_: number, y: number) => y, (_: number, y: number) => 5 - y, (x: number) => x, (x: number) => 5 - x]) {
+      expect(await length(f)).toBeCloseTo(5, 12)
+      expect(await length((x, y) => -f(x, y))).toBeCloseTo(5, 12)
+    }
+    // Two sides that meet in the corner
+    const corner = await trace((x, y) => x * y, grid)
+    expect(corner.lines).toHaveLength(1)
+    expect(polylineLength(corner.lines[0].points)).toBeCloseTo(10, 12)
+    // Two branches that start in one point of the border: y = |x|, which lies between grid points
+    const vee = await trace((x, y) => (x - 0.013) ** 2 - y * y, { y: [0, 2] })
+    expect(vee.lines).toHaveLength(1)
+    expect(vee.lines[0].points.every(([x, y]) => Math.abs(Math.abs(x - 0.013) - y) < 1e-6)).toBe(true)
+    // The border of an area without a sign is not a curve
+    expect(await length((_, y) => Math.max(0, y - 2.5))).toBe(0)
+  })
+
+  it('draws curves along grid lines where the function is only rounding noise', async () => {
+    // It is cos(πx)·sin(πy): five lines across at whole y, and four lines up at x = ±0.5 and ±1.5
+    const f = (x: number, y: number) => Math.sin(Math.PI * (x + y)) - Math.sin(Math.PI * x) * Math.cos(Math.PI * y)
+    const { lines, isolated } = await trace(f)
+    expect(isolated).toEqual([])
+    const segments = lines.flatMap(({ points }) => points.slice(1).map((p, index) => [points[index], p]))
+    const lengthOn = (axis: 0 | 1, at: number) => segments
+      .filter(segment => segment.every(p => Math.abs(p[axis] - at) < 1e-9))
+      .reduce((sum, [a, b]) => sum + distance(a, b), 0)
+    for (const y of [-2, -1, 0, 1, 2]) expect(lengthOn(1, y)).toBeCloseTo(4, 9)
+    for (const x of [-1.5, -0.5, 0.5, 1.5]) expect(lengthOn(0, x)).toBeCloseTo(4, 9)
+    expect(segments.reduce((sum, [a, b]) => sum + distance(a, b), 0)).toBeCloseTo(36, 9)
+  })
+
+  it('finds nothing for 1/sin(πx), whose poles make the values between them look tiny', async () => {
+    for (const columns of [8, 40]) {
+      expect(await trace(x => 1 / Math.sin(Math.PI * x), { columns })).toEqual({ lines: [], isolated: [], touches: false })
+    }
+  })
+
   it('does not depend on the scale', async () => {
     // Moved a little, because rounding decides about grid points that lie exactly on the circle
     const moved = (x: number, y: number) => circle(x - 0.0123, y + 0.0045)

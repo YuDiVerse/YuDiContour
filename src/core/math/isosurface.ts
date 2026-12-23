@@ -1,6 +1,6 @@
 import { gridLines, valuesOf, type Function3, type Range } from './evaluate'
 import { TRIANGLES } from './marchingCubesTable'
-import { findZeros } from './roots'
+import { clearNoise, findZeros } from './roots'
 
 /** Triangles that share their corners. Three numbers for each corner and each triangle. */
 export interface Mesh {
@@ -45,6 +45,8 @@ export async function traceIsosurface(f: Function3, { x, y, z, cells }: Isosurfa
   const evaluate = (positions: Float64Array[]) => valuesOf(f(positions[0], positions[1], positions[2]), positions[0].length)
   const values = await evaluate(lines.map((line, axis) => Float64Array.from({ length: count }, (_, node) => line[lineOf(node, axis)])))
 
+  await clearNoise(values, lines, evaluate)
+
   // An edge has the number 3·node + axis, where the node is its lower end
   const edges: number[] = []
   for (let node = 0; node < count; node++) {
@@ -70,7 +72,7 @@ export async function traceIsosurface(f: Function3, { x, y, z, cells }: Isosurfa
   const vertexOf = new Int32Array(3 * count).fill(-1)
   const kept = edges.map((_, index) => index).filter(index => !Number.isNaN(zeros[index]))
   kept.forEach((index, vertex) => { vertexOf[edges[index]] = vertex })
-  const points = pointsOn(kept, Float64Array.from(kept, index => zeros[index]))
+  const crossings = pointsOn(kept, Float64Array.from(kept, index => zeros[index]))
 
   const triangles: number[] = []
   for (let node = 0; node < count; node++) {
@@ -95,7 +97,37 @@ export async function traceIsosurface(f: Function3, { x, y, z, cells }: Isosurfa
     }
   }
 
+  const borderNodes = new Map<number, number>()
+  addBorder()
+  const points = crossings.map((axisValues, axis) =>
+    Float64Array.from([...axisValues, ...Array.from(borderNodes.keys(), node => lines[axis][lineOf(node, axis)])]))
+
   return { positions: interleave(points), normals: await gradientNormals(), triangles: Uint32Array.from(triangles) }
+
+  /** Zero counts as positive, so a surface on the border has no change of sign when the inside is positive. */
+  function addBorder(): void {
+    const vertexAt = (node: number) => {
+      if (!borderNodes.has(node)) borderNodes.set(node, kept.length + borderNodes.size)
+      return borderNodes.get(node)!
+    }
+    for (let axis = 0; axis < 3; axis++) {
+      const [u, v] = [(axis + 1) % 3, (axis + 2) % 3]
+      for (const inwards of [1, -1]) {
+        const side = inwards === 1 ? 0 : cells[axis] * strides[axis]
+        for (let row = 0; row < cells[v]; row++) {
+          for (let column = 0; column < cells[u]; column++) {
+            const first = side + column * strides[u] + row * strides[v]
+            // Anticlockwise when seen from the positive side of the axis
+            const corners = [first, first + strides[u], first + strides[u] + strides[v], first + strides[v]]
+            if (corners.some(node => values[node] !== 0)) continue
+            if (!corners.some(node => values[node + inwards * strides[axis]] > 0)) continue
+            const [a, b, c, d] = (inwards === 1 ? corners : corners.reverse()).map(vertexAt)
+            triangles.push(a, b, c, a, c, d)
+          }
+        }
+      }
+    }
+  }
 
   async function gradientNormals(): Promise<Float64Array> {
     const gradient = await Promise.all(lines.map(async (line, axis) => {
