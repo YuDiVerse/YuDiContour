@@ -49,7 +49,7 @@ draw_matrix([[1, 0.5], [1e-9, 12345678]], [0, 0])
     ["draw([1, 2], color='red')", /color 'red' is not valid/],
     ['draw([1])', /two or three numbers/],
     ['draw_matrix(np.random.rand(100, 100), [0, 0])', /draw_matrix\(\) matrix is too large to show/],
-    ["show_formula('x' * 60000, [0, 0])", /show_formula\(\) formula is too large to show/],
+    ["show_formula('x' * 5001, [0, 0])", /show_formula\(\) formula is too large to show/],
     ["plot_surface('atan(y, x)', 0, 1, 0, 1)", /calls atan with 2 arguments, and it takes 1/],
     ["plot('max(x)', 0, 1)", /calls max with 1 arguments, and it takes at least 2/],
     ['draw([1, float("nan")])', /finite/],

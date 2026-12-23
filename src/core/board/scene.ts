@@ -132,7 +132,7 @@ function isSceneObject(value: unknown): value is SceneObject {
         Array.isArray(vectors) && vectors.length === dimension && vectors.every(vector => isPoint(vector, [dimension]))
     }
     case 'formula':
-      return typeof value.formula === 'string' && value.formula.length <= LIMITS.formulaCharacters && isPoint(value.position) &&
+      return typeof value.formula === 'string' && value.formula.length <= LIMITS.formulaLength && isPoint(value.position) &&
         (value.size === undefined || (isAmount(value.size) && value.size > 0))
     case 'points': return isPoints(value)
     case 'curve': return isCurve(value)

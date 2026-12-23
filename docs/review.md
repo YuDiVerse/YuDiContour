@@ -8,13 +8,11 @@ Reviewed on 23 December 2026 at commit `74a1111`, about 21,600 lines of componen
 
 The idea works: frames with their own base vectors, driven by Python, are a good way to teach linear algebra and calculus. The review found four problems that had to be solved before anyone else uses it. Phases 2 to 4 solved three: code of a board could reach the whole page, several calculations were wrong, and an endless loop froze the page. One is left: 3D does not show what the code draws (G1).
 
-The drawing is still old code, so the plan rebuilds it and keeps the concept, the function names and the look.
+The 3D drawing and the panels are still old code, so the plan rebuilds them and keeps the concept, the function names and the look.
 
 ## Security
 
-| # | Problem | Evidence |
-|---|---|---|
-| S4 | Medium. Formula output goes into the page as HTML (`Canvas3D.tsx`, KaTeX) without a limit on size or expansion | Read |
+Nothing is open.
 
 ## Mathematics
 
@@ -30,7 +28,6 @@ Correct when tested: all kinds of plots with their breaks, see [speed.md](speed.
 | G3 | **High.** The 3D loop never stops, and it sets React state on every frame | Read |
 | G4 | **High.** Moving the camera rebuilds the geometry of every frame | Read |
 | G5 | Medium. y is up in 3D, but z is up in textbooks and in the drawing functions | Tested, seen on screen |
-| G6 | Low. The labels of the board and of a frame overlap | Tested, seen on screen |
 
 ## Python
 
@@ -57,4 +54,4 @@ The unit tests hid real defects because many of them only check that something e
 
 ## Not checked
 
-Touch use, phones, and more than one frame in 3D. In Firefox and WebKit, the engine of Safari, only starting, stopping and isolating Python was checked, by hand.
+Phones, and more than one frame in 3D. Touch was only checked with simulated fingers in Chromium, not on a real device. In Firefox and WebKit, the engine of Safari, only starting, stopping and isolating Python was checked, by hand.

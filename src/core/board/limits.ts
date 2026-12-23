@@ -18,6 +18,8 @@ export const LIMITS = {
   pointsPerRun: 500_000,
   /** Of LaTeX in all formulas of a run. Showing 10,000 can take almost a second, a part of it for each picture */
   formulaCharacters: 50_000,
+  /** Of LaTeX in one formula */
+  formulaLength: 5_000,
   /** The code of a frame stops after this time. Loading packages does not count */
   runSeconds: 10,
   loadSeconds: 60,

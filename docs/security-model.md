@@ -51,6 +51,12 @@ What stays possible: code can use the processor for up to 10 seconds for each ru
 
 `e2e/sandbox.spec.ts` attacks from Python and with plain JavaScript in the worker. Add each new idea for an attack there.
 
+## Formulas
+
+A LaTeX formula can come from a stranger too. KaTeX builds page elements from it with `trust: false`, so it makes no link, picture or script, and nothing is put into the page as HTML text. The browser needs twice as long for each level of nesting, so a formula with more than 10 levels, 30,000 elements or 5,000 characters is not shown, and it cannot define commands. The slowest ones within these limits take about half a second, once.
+
+`tests/render2d/formula.test.ts` and `e2e/board.spec.ts` have the hostile formulas.
+
 ## API keys
 
 - Kept in IndexedDB on the app origin, for this device only. "Forget key" removes it. An option keeps it only until the tab closes.

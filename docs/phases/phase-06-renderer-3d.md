@@ -3,7 +3,7 @@
 **Goal:** 3D that works, with z up, correct surfaces and good speed.
 
 **Depends on:** 5. **Skills:** graphics, analytic-geometry, linear-algebra, math.
-**Fixes from the review:** G1, G3, G4, G5, S4.
+**Fixes from the review:** G1, G3, G4, G5.
 
 ## Build
 
@@ -18,7 +18,7 @@
 9. Drawing a nested 3D frame by choosing a plane, an origin and base vectors.
 10. A message when WebGL is missing or lost, and recovery after a loss.
 11. Moving the camera does not rebuild geometry. Everything is freed when a frame is deleted. Geometry goes to the graphics card as the flat arrays that phase 4 delivers, without a copy per point.
-12. Delete the old 3D files and hooks.
+12. Delete the old 3D files and hooks: all of `src/utils` and `src/hooks/useCanvas3D*`, and the 3D part of `src/components`.
 
 ## Not in this phase
 

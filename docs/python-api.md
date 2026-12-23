@@ -5,6 +5,7 @@ The code of a frame has these functions without an import. It also has NumPy as 
 | Function | Draws |
 |---|---|
 | `draw([2, 1])` | A vector from the origin, in 2D or 3D |
+| `draw_points([[1, 2], [3, 1]])` | Points. `size` is the diameter in pixels. Only in 2D for now |
 | `plot('sin(x)', -5, 5)` | The graph `y = f(x)` |
 | `plot_parametric('cos(t)', 'sin(t)', 0, 2*np.pi)` | A curve with the parameter t. A third function makes it a curve in 3D |
 | `plot_implicit('x**2 + y**2 - 4', -3, 3, -3, 3)` | The curve `f(x, y) = 0` |
@@ -14,7 +15,9 @@ The code of a frame has these functions without an import. It also has NumPy as 
 | `show_formula(r'\frac{a}{b}', [2, 2])` | A LaTeX formula at a point |
 | `draw_matrix([[1, 2], [3, 4]], [0, 0])` | A matrix at a point |
 
-Every function takes `color`, for example `'#ff0000'`, or `'#ff000080'` for a transparent one. `show_formula` and `draw_matrix` take `size`.
+Every function takes `color`, for example `'#ff0000'`, or `'#ff000080'` for a transparent one. `show_formula` and `draw_matrix` take `size`, the height of the text in pixels. Without a colour they use the one of the theme.
+
+A formula can have up to 5,000 characters and 10 levels, such as fractions in fractions. It cannot define commands with `\newcommand` or `\def`.
 
 ## Functions and formulas
 
@@ -33,7 +36,7 @@ A curve or surface needs a function or a formula as text.
 | `plot_surface` | 100 | 500 |
 | `plot_implicit_3d` | 50 | 120 |
 
-`plot` and `plot_parametric` need none. They take more points where the curve bends, and sample again after a zoom.
+`plot` and `plot_parametric` need none. They take more points where the curve bends, and sample again after a zoom. After a zoom `plot_implicit` puts its cells on the visible part, so it shows more detail too.
 
 A detail smaller than one cell can be missed. A place where the function touches zero without a change of sign, such as `(x - y)**2`, is not drawn, and the app says so when it finds one.
 

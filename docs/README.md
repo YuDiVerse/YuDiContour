@@ -10,7 +10,7 @@ The plan takes the proof of concept to a public product in 15 phases. Each phase
 | 2 | [Maths core](phases/phase-02-maths-core.md) | Correct transforms, curves and surfaces | 1 | Done |
 | 3 | [Board model](phases/phase-03-board-model.md) | Undo, reliable saving, safe import | 2 | Done |
 | 4 | [Python runtime](phases/phase-04-python-runtime.md) | Isolated Python that can be stopped | 3 | Done |
-| 5 | [2D renderer](phases/phase-05-renderer-2d.md) | Sharp and fast 2D | 4 | |
+| 5 | [2D renderer](phases/phase-05-renderer-2d.md) | Sharp and fast 2D | 4 | Done |
 | 6 | [3D renderer](phases/phase-06-renderer-3d.md) | Working 3D with z up | 5 | |
 | 7 | [Interface](phases/phase-07-interface.md) | New layout, builders, phone and keyboard use | 6 | |
 | 8 | [Linear algebra, calculus, geometry](phases/phase-08-maths-library.md) | Teaching functions and 12 lessons | 7 | |
@@ -31,7 +31,7 @@ Since phase 4 the code of a board runs apart from the app, so you can open board
 1. Start a new Claude Code session in this folder with Opus 5.6.
 2. Paste the prompt from [prompts.md](prompts.md).
 3. Answer the questions that reach your phone.
-4. Read the report, try the app, and push when you are satisfied. The pre-push hook then checks the commits, which takes about 40 seconds.
+4. Read the report, try the app, and push when you are satisfied. The pre-push hook then checks the commits, which takes about one minute.
 
 ## Documents
 

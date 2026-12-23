@@ -78,6 +78,11 @@ A scene is one list of objects with a `type` field. A new drawing function adds 
 | 27 | A formula as text may use a fixed list of functions, checked in Python before it is compiled | A typing mistake is an error with a message, and `sin`, `np.sin` and `math.sin` mean the same | A function that is not on the list needs a lambda |
 | 28 | The worker keeps a list of browser functions and deletes all others before it runs code | The content policy stops requests, but not the storage of the sandbox origin, where one board could leave something for the next | A new Pyodide version can need another name on the list. The browser tests show it |
 | 29 | Opening another board ends the worker that ran the last one | Code can change Python itself, so a new namespace is not a border between boards | The spare takes over, and another one loads |
+| 30 | Curves in 2D are drawn with WebGL on a hidden canvas and copied to the board. Without a graphics card they are canvas strokes. A browser test compares both | Strokes made a pan take 39 ms with 100 curves. Now it is 8 ms | Two ways to draw one line. A second WebGL context beside the one for 3D |
+| 31 | Formulas are elements of the page above the canvas, not pixels in it | Sharp at every zoom, readable for a screen reader, and no copy as a picture | A formula lies above all frames. It fades where another frame covers it |
+| 32 | A formula cannot define commands (`\def`, `\newcommand`) | This is the only way in which a short formula gets endless. A Python string does the same job | Copied LaTeX with its own commands must be written out |
+| 33 | `src/core/board/layout.ts` calculates once where every frame lies. Drawing, the mouse, sampling and the 3D pictures use it | Before, each had its own calculation, and they differed for nested frames | Frames inside a 3D frame are not in it, because they are a part of its picture |
+| 34 | The theme follows the system until the user chooses one with the button in the toolbar | Works without a setting | The choice stays on one device |
 
 Decision 12 reads "Firebase as one provider" as sign-in only, because Cloudflare was chosen for hosting and storage. If Firestore or Firebase Storage was meant too, say so before phase 9.
 
@@ -91,7 +96,10 @@ Decision 12 reads "Firebase as one provider" as sign-in only, because Cloudflare
 | Python run | 10 seconds, and 60 seconds to download packages |
 | Objects per run | 2,000 |
 | Points per run | 500,000 |
-| Characters in a shown formula | 50,000 |
+| Characters in one formula | 5,000 |
+| Characters in all formulas of a run | 50,000 |
+| Levels in one formula, such as fractions in fractions | 10 |
+| Zoom of the board, in pixels per unit | 0.000001 to 1,000,000 |
 | Boards per account | 200 |
 | Frames inside each other | 10 |
 | Parameters per frame | 50 |

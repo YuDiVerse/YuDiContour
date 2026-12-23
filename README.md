@@ -26,7 +26,7 @@ plot(lambda x: np.sin(x), -5, 5)
 plot_implicit('x**2 + y**2 - 4', -5, 5, -5, 5)
 ```
 
-Functions: `draw`, `plot`, `plot_parametric`, `plot_implicit`, `plot_surface`, `plot_implicit_3d`, `fill_determinant`, `show_formula`, `draw_matrix`. Details: [drawing with Python](docs/python-api.md).
+Functions: `draw`, `draw_points`, `plot`, `plot_parametric`, `plot_implicit`, `plot_surface`, `plot_implicit_3d`, `fill_determinant`, `show_formula`, `draw_matrix`. Details: [drawing with Python](docs/python-api.md).
 
 ## Checks
 

@@ -4,8 +4,8 @@ import numpy as np
 
 from . import _check, _host
 
-#: Longer formulas are not accepted by the app. See `LIMITS.formulaCharacters`
-LONGEST_FORMULA = 50_000
+#: Longer formulas are not accepted by the app. See `LIMITS.formulaLength`
+LONGEST_FORMULA = 5_000
 
 
 def draw(vector, color=None):

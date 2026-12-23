@@ -1,3 +1,5 @@
+import { LIMITS } from '../core/board/limits'
+
 /**
  * LaTeX as an element of the page. The formula can come from a stranger, so it never becomes HTML as
  * text, and it cannot stop the page: a formula with many levels, such as 100 roots in each other, makes
@@ -10,7 +12,6 @@ type Katex = typeof import('katex')['default']
 const MOST_LEVELS = 10
 /** 5,000 characters need up to about 20,000 elements. */
 const MOST_ELEMENTS = 30_000
-const MOST_CHARACTERS = 5_000
 /** Usual commands such as `\,` and `\ne` need up to about ten steps each. */
 const MOST_STEPS = 10_000
 /** Rules and spaces, in the size of the text. */
@@ -52,7 +53,7 @@ function levelsOf(element: Element): number {
 
 /** Why the formula is not shown, or null after it was written into the element. */
 function write(formula: string, element: HTMLElement): string | null {
-  if (formula.length > MOST_CHARACTERS) return `it has more than ${MOST_CHARACTERS.toLocaleString('en')} characters`
+  if (formula.length > LIMITS.formulaLength) return `it has more than ${LIMITS.formulaLength.toLocaleString('en')} characters`
   try {
     katex!.render(formula, element, {
       throwOnError: true, trust: false, strict: 'ignore', maxSize: LARGEST_SIZE, maxExpand: MOST_STEPS, macros: { ...FORBIDDEN },

@@ -42,13 +42,15 @@ No case may need more than 20 rounds.
 
 At most 16 ms per frame on the development computer, with its real graphics card for 3D:
 
-| Case | Phase |
-|---|---|
-| Panning a board with 20 frames and 100 curves | 5 |
-| Zooming on an implicit curve with 25,000 points | 5 |
-| Orbiting a surface with 100,000 triangles | 6 |
-| Orbiting four 3D frames with 100,000 triangles in total | 6 |
-| Panning and orbiting 100,000 points | 14 |
+| Case | Phase | Before | Now | Slow ones now |
+|---|---|---|---|---|
+| Panning a board with 20 frames and 100 curves | 5 | 39 ms | 7.7 ms | 9.8 ms |
+| Zooming on an implicit curve with 25,000 points | 5 | 13 ms | 6.0 ms | 7.6 ms |
+| Orbiting a surface with 100,000 triangles | 6 | | | |
+| Orbiting four 3D frames with 100,000 triangles in total | 6 | | | |
+| Panning and orbiting 100,000 points | 14 | | | |
+
+The time is from one picture to the next in the real app, at a pixel ratio of 2 and without the limit of 60 pictures a second. "Now" is the median. "Slow ones" is the 95th percentile. "Before" is the renderer of phase 4.
 
 An idle board draws 0 frames.
 
@@ -68,9 +70,11 @@ The number of parts is known for each of these, so the benchmark checks it. No l
 - **Few rounds.** Each round is a call into Python. The search for a break tries several points in each interval at once, and guesses where a zero or a pole is from the values it has. It stops as soon as a pole is clear.
 - **Flat number arrays** in place of an array for each point.
 - **Quick checks on the grid** find the few cells that need more work.
+- **Curves are drawn with WebGL.** All curves of a picture go to the graphics card at once. Grid lines are rectangles on whole pixels, because strokes are slow.
+- **Only what the screen can show is drawn.** Curves are cut to the visible part, and points nearer than a part of a pixel are left out.
 - **Shaders are kept.** The old 3D renderer removed every object for each picture, so the graphics card compiled its programs again. Objects are now removed two pictures later. Phase 6 replaces this.
 
-Nearest to their targets are `tan(50x)` (45% of the time allowed) and the slider of `tan(x*y) = t` on a grid of 400 (27 pictures a second, 20 are needed). Measure again before changing code.
+Nearest to their targets are `tan(50x)` (48% of the time allowed) and the slider of `tan(x*y) = t` on a grid of 400 (24 pictures a second, 20 are needed). Measure again before changing code.
 
 ## History
 
@@ -79,3 +83,4 @@ One row for each phase from phase 4 on: date, commit, the slowest case compared 
 | Phase | Date | Commit | Slowest case | Notes |
 |---|---|---|---|---|
 | 4 | 23 December 2026 | `74209f3` | `tan(50x)`: 36 ms of 80 ms | First row. New search for breaks, flat arrays, Python in a worker. At most 17 rounds. Drafts at most 31 ms in 2D and 59 ms in 3D |
+| 5 | 23 December 2026 | `6228d59` | `tan(50x)`: 38 ms of 80 ms | First drawing cases, both at less than half of the target. The circle (7.9 ms) and the sphere (33 ms) were over 25% slower than in phase 4. The code of phase 4, measured in turns with the new one, was as slow that day (medians 12.3 and 11.6 ms, 36.8 and 38.0 ms), so the computer was the reason |
