@@ -302,16 +302,7 @@ function createFrameFromDrawing(
   const parentFrameId = effectiveParentFrameId
   
   const parentFrame = parentFrameId ? allFrames.find(f => f.id === parentFrameId) : null
-  let parentType: '2d' | '3d' | '3d-viewport' | null = null
-  if (parentFrame) {
-    if (parentFrame.frameType) {
-      parentType = parentFrame.frameType
-    } else if (parentFrame.mode === '3d') {
-      parentType = '3d'
-    } else {
-      parentType = '2d'
-    }
-  }
+  const parentType = parentFrame?.frameType ?? null
   
   const is3DMode = viewport.camera3D !== undefined || parentType === '3d-viewport' || parentType === '3d'
   

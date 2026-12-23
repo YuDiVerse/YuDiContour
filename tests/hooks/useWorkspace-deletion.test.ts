@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useWorkspace } from '../../src/hooks/useWorkspace'
 import type { CoordinateFrame } from '../../src/types'
+import { FRAME_DEFAULTS } from '../utils/frameDefaults'
 
 // Mock localStorage
 const localStorageMock = (() => {
@@ -27,6 +28,7 @@ Object.defineProperty(window, 'localStorage', {
 
 describe('useWorkspace - Frame Deletion', () => {
   const createFrame = (id: string, parentId: string | null = null): CoordinateFrame => ({
+    ...FRAME_DEFAULTS,
     id,
     origin: [0, 0],
     baseI: [1, 0],
@@ -53,8 +55,8 @@ describe('useWorkspace - Frame Deletion', () => {
     const frame2 = createFrame('frame-2')
     
     act(() => {
-      result.current.addFrame(frame1)
-      result.current.addFrame(frame2)
+      result.current.addFrame(frame1, null)
+      result.current.addFrame(frame2, null)
     })
     
     expect(result.current.frames).toHaveLength(2)
@@ -74,8 +76,8 @@ describe('useWorkspace - Frame Deletion', () => {
     const frame2 = createFrame('frame-2')
     
     act(() => {
-      result.current.addFrame(frame1)
-      result.current.addFrame(frame2)
+      result.current.addFrame(frame1, null)
+      result.current.addFrame(frame2, null)
       result.current.setSelectedFrameId('frame-1')
     })
     
@@ -95,8 +97,8 @@ describe('useWorkspace - Frame Deletion', () => {
     const frame2 = createFrame('frame-2')
     
     act(() => {
-      result.current.addFrame(frame1)
-      result.current.addFrame(frame2)
+      result.current.addFrame(frame1, null)
+      result.current.addFrame(frame2, null)
       result.current.setSelectedFrameId('frame-2')
     })
     
@@ -118,7 +120,7 @@ describe('useWorkspace - Frame Deletion', () => {
     const grandchild = createFrame('grandchild', 'child-1')
     
     act(() => {
-      result.current.addFrame(parent)
+      result.current.addFrame(parent, null)
       result.current.addFrame(child1, 'parent')
       result.current.addFrame(child2, 'parent')
       result.current.addFrame(grandchild, 'child-1')
@@ -145,7 +147,7 @@ describe('useWorkspace - Frame Deletion', () => {
     const child2 = createFrame('child-2', 'parent')
     
     act(() => {
-      result.current.addFrame(parent)
+      result.current.addFrame(parent, null)
       result.current.addFrame(child1, 'parent')
       result.current.addFrame(child2, 'parent')
     })
@@ -172,7 +174,7 @@ describe('useWorkspace - Frame Deletion', () => {
     const frame1 = createFrame('frame-1')
     
     act(() => {
-      result.current.addFrame(frame1)
+      result.current.addFrame(frame1, null)
     })
     
     expect(result.current.frames).toHaveLength(1)

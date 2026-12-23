@@ -9,6 +9,7 @@ import type {
   FrameBounds,
   Point2D,
 } from '../../src/types/index'
+import { FRAME_DEFAULTS } from '../utils/frameDefaults'
 
 describe('Type Definitions', () => {
   describe('CoordinateMode', () => {
@@ -93,6 +94,7 @@ describe('Type Definitions', () => {
   describe('CoordinateFrame', () => {
     it('can be created with all required properties', () => {
       const frame: CoordinateFrame = {
+        ...FRAME_DEFAULTS,
         id: 'frame-1',
         origin: [0, 0],
         baseI: [1, 0],
@@ -107,6 +109,9 @@ describe('Type Definitions', () => {
         vectors: [],
         functions: [],
         code: '',
+        viewport: { x: 0, y: 0, zoom: 1, gridStep: 1 },
+        parentFrameId: null,
+        childFrameIds: [],
       }
       expect(frame.id).toBe('frame-1')
       expect(frame.mode).toBe('2d')
@@ -129,6 +134,7 @@ describe('Type Definitions', () => {
         color: '#ff00ff',
       }
       const frame: CoordinateFrame = {
+        ...FRAME_DEFAULTS,
         id: 'frame-1',
         origin: [0, 0],
         baseI: [1, 0],
@@ -143,6 +149,9 @@ describe('Type Definitions', () => {
         vectors: [vector],
         functions: [plot],
         code: 'import numpy as np',
+        viewport: { x: 0, y: 0, zoom: 1, gridStep: 1 },
+        parentFrameId: null,
+        childFrameIds: [],
       }
       expect(frame.vectors).toHaveLength(1)
       expect(frame.functions).toHaveLength(1)

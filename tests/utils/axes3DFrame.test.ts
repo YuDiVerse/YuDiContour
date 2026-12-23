@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import * as THREE from 'three'
 import { drawFrameAxes3D } from '../../src/utils/axes3DFrame'
 import type { CoordinateFrame } from '../../src/types'
+import { FRAME_DEFAULTS } from './frameDefaults'
 
 describe('3D Frame Axes Utilities', () => {
   let scene: THREE.Scene
@@ -11,6 +12,7 @@ describe('3D Frame Axes Utilities', () => {
   })
 
   const createTestFrame = (mode: '2d' | '3d' = '3d'): CoordinateFrame => ({
+    ...FRAME_DEFAULTS,
     id: 'test-frame',
     origin: [0, 0],
     origin3D: mode === '3d' ? [0, 0, 0] : undefined,

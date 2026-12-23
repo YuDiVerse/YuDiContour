@@ -306,7 +306,7 @@ export interface CoordinateFrame {
   /** Unique identifier for the frame */
   id: string
   /** Frame type: '2d' (2D frame), '3d-viewport' (3D viewport on 2D grid), '3d' (3D frame inside viewport) */
-  frameType?: FrameType
+  frameType: FrameType
   /** Whether this frame is currently maximized to full-screen */
   isMaximized?: boolean
   /** Viewport state stored when frame is minimized (restored when minimized) */

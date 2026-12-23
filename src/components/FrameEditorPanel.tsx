@@ -5,7 +5,6 @@ import type { CoordinateFrame, ViewportState, Vector, FunctionPlot, ParametricPl
 
 interface FrameEditorPanelProps {
   selectedFrame: CoordinateFrame | null
-  allFrames?: CoordinateFrame[]
   onFrameUpdate: (frameId: string, updates: Partial<CoordinateFrame>) => void
   onFrameViewportChange?: (frameId: string, viewport: ViewportState) => void
   onCodeChange: (frameId: string, code: string) => void
@@ -38,7 +37,6 @@ type TabType = 'properties' | 'code'
 
 function FrameEditorPanel({
   selectedFrame,
-  allFrames = [],
   onFrameUpdate,
   onFrameViewportChange,
   onCodeChange,
@@ -252,7 +250,6 @@ function FrameEditorPanel({
         >
           <PropertiesPanel
             selectedFrame={selectedFrame}
-            allFrames={allFrames}
             onFrameUpdate={onFrameUpdate}
             onFrameViewportChange={onFrameViewportChange}
             onCodeRun={onCodeRun}

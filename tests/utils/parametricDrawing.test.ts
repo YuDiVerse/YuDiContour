@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { drawFrameParametricPlots } from '../../src/utils/parametricDrawing'
 import type { CoordinateFrame, ViewportState, ParametricPlot } from '../../src/types'
+import { FRAME_DEFAULTS } from './frameDefaults'
 
 describe('drawFrameParametricPlots', () => {
   let mockCtx: CanvasRenderingContext2D
@@ -30,6 +31,7 @@ describe('drawFrameParametricPlots', () => {
     }
 
     mockFrame = {
+      ...FRAME_DEFAULTS,
       id: 'test-frame-1',
       origin: [0, 0],
       baseI: [1, 0],

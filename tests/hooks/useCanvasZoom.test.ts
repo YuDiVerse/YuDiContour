@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { useCanvasZoom } from '../../src/hooks/useCanvasZoom'
 import type { ViewportState, CoordinateFrame } from '../../src/types'
+import { FRAME_DEFAULTS } from '../utils/frameDefaults'
 
 // Mock the utility functions
 vi.mock('../../src/utils/coordinates', () => ({
@@ -14,14 +15,14 @@ vi.mock('../../src/utils/frameTransforms', () => ({
     const [ox, oy] = frame.origin
     return [px - ox, py - oy]
   }),
-  screenToFrame: vi.fn((point, frame, viewport, canvasWidth, canvasHeight) => {
+  screenToFrame: vi.fn((point, frame, _viewport, canvasWidth, canvasHeight) => {
     // Simple mock: convert screen to frame coordinates
     const [sx, sy] = point
     const frameX = (sx / canvasWidth - 0.5) * frame.bounds.width / frame.viewport.zoom + frame.viewport.x
     const frameY = (0.5 - sy / canvasHeight) * frame.bounds.height / frame.viewport.zoom + frame.viewport.y
     return [frameX, frameY]
   }),
-  screenToNestedFrame: vi.fn((point, frame, frames, viewport, canvasWidth, canvasHeight) => {
+  screenToNestedFrame: vi.fn((point, frame, _frames, _viewport, canvasWidth, canvasHeight) => {
     // Simple mock: convert screen to nested frame coordinates
     const [sx, sy] = point
     const frameX = (sx / canvasWidth - 0.5) * frame.bounds.width / frame.viewport.zoom + frame.viewport.x
@@ -198,6 +199,7 @@ describe('useCanvasZoom', () => {
 
   it('should zoom selected frame on wheel event', () => {
     const frame: CoordinateFrame = {
+      ...FRAME_DEFAULTS,
       id: 'frame-1',
       origin: [10, 10],
       baseI: [1, 0],
@@ -244,6 +246,7 @@ describe('useCanvasZoom', () => {
 
   it('should respect FRAME_MIN_ZOOM limit', () => {
     const frame: CoordinateFrame = {
+      ...FRAME_DEFAULTS,
       id: 'frame-1',
       origin: [10, 10],
       baseI: [1, 0],
@@ -290,6 +293,7 @@ describe('useCanvasZoom', () => {
 
   it('should respect FRAME_MAX_ZOOM limit', () => {
     const frame: CoordinateFrame = {
+      ...FRAME_DEFAULTS,
       id: 'frame-1',
       origin: [10, 10],
       baseI: [1, 0],
@@ -406,6 +410,7 @@ describe('useCanvasZoom', () => {
 
   it('should not zoom frame if selectedFrameId does not match any frame', () => {
     const frame: CoordinateFrame = {
+      ...FRAME_DEFAULTS,
       id: 'frame-1',
       origin: [10, 10],
       baseI: [1, 0],

@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 import { useWorkspace } from '../../src/hooks/useWorkspace'
 import type { CoordinateFrame, ViewportState } from '../../src/types'
+import { FRAME_DEFAULTS } from '../utils/frameDefaults'
 
 // Mock localStorage
 const localStorageMock = (() => {
@@ -70,6 +71,21 @@ describe('useWorkspace', () => {
         gridStep: 1,
       })
     })
+
+    it('starts with an empty board when a saved frame has an old format', () => {
+      const oldFrame = { id: 'old', origin: [0, 0], baseI: [1, 0], baseJ: [0, 1], bounds: {}, viewport: {}, mode: '2d', vectors: [], functions: [], code: '', parentFrameId: null, childFrameIds: [] }
+      const viewport = { x: 0, y: 0, zoom: 50, gridStep: 1 }
+      const load = (frame: object) => {
+        localStorageMock.setItem('yudimath-workspace', JSON.stringify({ viewport, frames: [frame], selectedFrameId: null }))
+        return renderHook(() => useWorkspace({ persist: true })).result.current.frames
+      }
+
+      expect(load(oldFrame)).toEqual([])
+      const { frameType, ...withoutType } = { ...oldFrame, ...FRAME_DEFAULTS }
+      expect(frameType).toBe('2d')
+      expect(load(withoutType)).toEqual([])
+      expect(load({ ...oldFrame, ...FRAME_DEFAULTS })).toHaveLength(1)
+    })
   })
 
   describe('viewport management', () => {
@@ -129,16 +145,12 @@ describe('useWorkspace', () => {
 
   describe('frame management', () => {
     const createMockFrame = (id: string, parentFrameId: string | null = null): CoordinateFrame => ({
+      ...FRAME_DEFAULTS,
       id,
       origin: [0, 0],
       baseI: [1, 0],
       baseJ: [0, 1],
-      bounds: {
-        minU: 0,
-        maxU: 100,
-        minV: 0,
-        maxV: 100,
-      },
+      bounds: { x: 0, y: 0, width: 100, height: 100 },
       viewport: { x: 0, y: 0, zoom: 1.0, gridStep: 1 },
       mode: '2d',
       vectors: [],
@@ -291,12 +303,13 @@ describe('useWorkspace', () => {
   describe('selection management', () => {
     it('should set selected frame ID', () => {
       const { result } = renderHook(() => useWorkspace())
-      const frame = {
+      const frame: CoordinateFrame = {
+        ...FRAME_DEFAULTS,
         id: 'frame1',
         origin: [0, 0],
         baseI: [1, 0],
         baseJ: [0, 1],
-        bounds: { minU: 0, maxU: 100, minV: 0, maxV: 100 },
+        bounds: { x: 0, y: 0, width: 100, height: 100 },
         viewport: { x: 0, y: 0, zoom: 1.0, gridStep: 1 },
         mode: '2d' as const,
         vectors: [],
@@ -329,12 +342,13 @@ describe('useWorkspace', () => {
   describe('workspace utilities', () => {
     it('should clear workspace', () => {
       const { result } = renderHook(() => useWorkspace())
-      const frame = {
+      const frame: CoordinateFrame = {
+        ...FRAME_DEFAULTS,
         id: 'frame1',
         origin: [0, 0],
         baseI: [1, 0],
         baseJ: [0, 1],
-        bounds: { minU: 0, maxU: 100, minV: 0, maxV: 100 },
+        bounds: { x: 0, y: 0, width: 100, height: 100 },
         viewport: { x: 0, y: 0, zoom: 1.0, gridStep: 1 },
         mode: '2d' as const,
         vectors: [],

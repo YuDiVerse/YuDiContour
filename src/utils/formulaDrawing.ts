@@ -43,7 +43,7 @@ type FormulaCacheKey = string
 interface FormulaCacheEntry {
   image: HTMLImageElement
   timestamp: number
-  baseFontSize?: number  // The font size used to render this image (optional for backward compatibility)
+  baseFontSize: number  // The font size used to render this image
 }
 
 // Base render size - we render formulas at this size and scale them when drawing
@@ -477,7 +477,7 @@ export function drawFrameFormulas(
             ctx.imageSmoothingQuality = 'high'
             
             // Calculate scale factor based on effective size vs cached base size
-            const cachedBaseSize = cached.baseFontSize || BASE_RENDER_SIZE
+            const cachedBaseSize = cached.baseFontSize
             const scaleFactor = effectiveSize / cachedBaseSize
             const scaledWidth = img.naturalWidth * scaleFactor
             const scaledHeight = img.naturalHeight * scaleFactor

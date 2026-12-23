@@ -357,7 +357,6 @@ function App() {
       <div className={`absolute top-4 right-4 ${workspace.maximizedFrameId ? 'z-[60]' : 'z-10'} ${(workspace.selectedFrame || workspace.maximizedFrameId) ? 'pointer-events-auto' : 'pointer-events-none'}`}>
         <FrameEditorPanel
           selectedFrame={workspace.selectedFrame}
-          allFrames={workspace.frames}
           onFrameUpdate={handleFrameUpdate}
           onFrameViewportChange={handleFrameViewportChange}
           onCodeChange={handleCodeChange}

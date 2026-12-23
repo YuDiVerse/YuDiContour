@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, useMemo } from 'react'
 import type { CoordinateFrame, ViewportState } from '../types'
-import { getFrameType } from '../utils/frameTypeUtils'
 import { screenToWorld } from '../utils/coordinates'
 import CanvasRenderer from './CanvasRenderer'
 import Canvas3D from './Canvas3D'
@@ -79,7 +78,7 @@ function MaximizedFrameView({
     }
   }, [onMinimize])
 
-  const frameType = getFrameType(frame, allFrames)
+  const frameType = frame.frameType
   const frameTypeLabel = frameType === '3d-viewport' ? '3D Viewport' : frameType === '3d' ? '3D' : '2D'
 
   // Get frame viewport (use maximized viewport if available, otherwise use frame viewport)

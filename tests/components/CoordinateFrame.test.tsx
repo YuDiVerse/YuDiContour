@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { CoordinateFrame, ViewportState } from '../../src/types'
 import { drawCoordinateFrame } from '../../src/components/CoordinateFrame'
+import { FRAME_DEFAULTS } from '../utils/frameDefaults'
 
 describe('CoordinateFrame', () => {
   let mockContext: CanvasRenderingContext2D
@@ -38,6 +39,7 @@ describe('CoordinateFrame', () => {
     }
 
     defaultFrame = {
+      ...FRAME_DEFAULTS,
       id: 'test-frame-1',
       origin: [0, 0],
       baseI: [1, 0],
@@ -81,7 +83,7 @@ describe('CoordinateFrame', () => {
     expect(mockContext.moveTo).toHaveBeenCalled()
     expect(mockContext.lineTo).toHaveBeenCalled()
     // Should be called at least twice (once for each vector)
-    expect(mockContext.lineTo.mock.calls.length).toBeGreaterThanOrEqual(2)
+    expect(vi.mocked(mockContext.lineTo).mock.calls.length).toBeGreaterThanOrEqual(2)
   })
 
   it('draws frame origin label', () => {
@@ -95,12 +97,13 @@ describe('CoordinateFrame', () => {
     drawCoordinateFrame(mockContext, defaultFrame, defaultViewport, 800, 600, [])
     
     // Grid drawing should call moveTo and lineTo multiple times
-    expect(mockContext.moveTo.mock.calls.length).toBeGreaterThan(2)
-    expect(mockContext.lineTo.mock.calls.length).toBeGreaterThan(2)
+    expect(vi.mocked(mockContext.moveTo).mock.calls.length).toBeGreaterThan(2)
+    expect(vi.mocked(mockContext.lineTo).mock.calls.length).toBeGreaterThan(2)
   })
 
   it('recursively draws child frames', () => {
     const childFrame: CoordinateFrame = {
+      ...FRAME_DEFAULTS,
       id: 'child-frame-1',
       origin: [2, 2],
       baseI: [1, 0],
@@ -136,7 +139,7 @@ describe('CoordinateFrame', () => {
     // Each frame uses moveTo/lineTo to draw the border (even for rectangles)
     // So we should have multiple moveTo/lineTo calls (at least 2 frames * 4 corners = 8 moveTo calls minimum)
     expect(mockContext.moveTo).toHaveBeenCalled()
-    expect(mockContext.moveTo.mock.calls.length).toBeGreaterThanOrEqual(2)
+    expect(vi.mocked(mockContext.moveTo).mock.calls.length).toBeGreaterThanOrEqual(2)
   })
 
   it('handles frames with non-standard base vectors', () => {
@@ -172,15 +175,15 @@ describe('CoordinateFrame', () => {
       ],
     }
 
-    const initialMoveToCalls = mockContext.moveTo.mock.calls.length
-    const initialLineToCalls = mockContext.lineTo.mock.calls.length
+    const initialMoveToCalls = vi.mocked(mockContext.moveTo).mock.calls.length
+    const initialLineToCalls = vi.mocked(mockContext.lineTo).mock.calls.length
 
     drawCoordinateFrame(mockContext, frameWithVectors, defaultViewport, 800, 600, [])
     
     // Should draw vectors (each vector requires moveTo and lineTo calls)
     // We expect additional calls beyond base vectors
-    expect(mockContext.moveTo.mock.calls.length).toBeGreaterThan(initialMoveToCalls)
-    expect(mockContext.lineTo.mock.calls.length).toBeGreaterThan(initialLineToCalls)
+    expect(vi.mocked(mockContext.moveTo).mock.calls.length).toBeGreaterThan(initialMoveToCalls)
+    expect(vi.mocked(mockContext.lineTo).mock.calls.length).toBeGreaterThan(initialLineToCalls)
   })
 
   it('does not draw vectors when vectors array is empty', () => {
@@ -251,6 +254,7 @@ describe('CoordinateFrame', () => {
 
   it('draws vectors in nested frames', () => {
     const childFrame: CoordinateFrame = {
+      ...FRAME_DEFAULTS,
       id: 'child-frame-1',
       origin: [2, 2],
       baseI: [1, 0],

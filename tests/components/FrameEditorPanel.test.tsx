@@ -2,10 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import FrameEditorPanel from '../../src/components/FrameEditorPanel'
 import type { CoordinateFrame } from '../../src/types'
+import { FRAME_DEFAULTS } from '../utils/frameDefaults'
 
 // Mock child components
 vi.mock('../../src/components/PropertiesPanel', () => ({
-  default: vi.fn(({ selectedFrame, onFrameUpdate, onFrameViewportChange, onCodeRun, onFrameDelete }) => (
+  default: vi.fn(({ selectedFrame }) => (
     <div data-testid="properties-panel">
       Properties Panel - Frame: {selectedFrame?.id}
     </div>
@@ -13,7 +14,7 @@ vi.mock('../../src/components/PropertiesPanel', () => ({
 }))
 
 vi.mock('../../src/components/CodePanel', () => ({
-  default: vi.fn(({ selectedFrame, onCodeChange, externalExecutionResult }) => (
+  default: vi.fn(({ selectedFrame, externalExecutionResult }) => (
     <div data-testid="code-panel">
       Code Panel - Frame: {selectedFrame?.id}
       {externalExecutionResult && (
@@ -27,6 +28,7 @@ vi.mock('../../src/components/CodePanel', () => ({
 
 describe('FrameEditorPanel', () => {
   const mockFrame: CoordinateFrame = {
+    ...FRAME_DEFAULTS,
     id: 'test-frame-1',
     origin: [5, 10],
     baseI: [1, 0],
@@ -52,14 +54,7 @@ describe('FrameEditorPanel', () => {
   }
 
   const mockOnFrameUpdate = vi.fn()
-  const mockOnFrameViewportChange = vi.fn()
   const mockOnCodeChange = vi.fn()
-  const mockOnCodeRun = vi.fn()
-  const mockOnVectorsUpdate = vi.fn()
-  const mockOnFunctionsUpdate = vi.fn()
-  const mockOnVectorsClear = vi.fn()
-  const mockOnFunctionsClear = vi.fn()
-  const mockOnFrameDelete = vi.fn()
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -93,7 +88,7 @@ describe('FrameEditorPanel', () => {
   })
 
   it('should default to properties tab', () => {
-    const { container } = render(
+    render(
       <FrameEditorPanel
         selectedFrame={mockFrame}
         onFrameUpdate={mockOnFrameUpdate}

@@ -2,9 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import ParameterSliders from '../../src/components/ParameterSliders'
 import type { CoordinateFrame } from '../../src/types'
+import { FRAME_DEFAULTS } from '../utils/frameDefaults'
 
 describe('ParameterSliders', () => {
   const mockFrame: CoordinateFrame = {
+    ...FRAME_DEFAULTS,
     id: 'test-frame-1',
     origin: [5, 10],
     baseI: [1, 0],

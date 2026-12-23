@@ -2,9 +2,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
 import PropertiesPanel from '../../src/components/PropertiesPanel'
 import type { CoordinateFrame } from '../../src/types'
+import { FRAME_DEFAULTS } from '../utils/frameDefaults'
 
 describe('Frame Deletion', () => {
   const mockFrame: CoordinateFrame = {
+    ...FRAME_DEFAULTS,
     id: 'test-frame-1',
     origin: [5, 10],
     baseI: [1, 0],

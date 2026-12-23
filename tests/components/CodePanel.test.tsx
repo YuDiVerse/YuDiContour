@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import CodePanel from '../../src/components/CodePanel'
 import type { CoordinateFrame } from '../../src/types'
 import * as usePyScriptModule from '../../src/hooks/usePyScript'
+import { FRAME_DEFAULTS } from '../utils/frameDefaults'
 
 // Mock usePyScript hook
 vi.mock('../../src/hooks/usePyScript')
@@ -17,6 +18,7 @@ describe('CodePanel', () => {
     mockOnCodeRun = vi.fn()
     
     testFrame = {
+      ...FRAME_DEFAULTS,
       id: 'test-frame-1',
       origin: [0, 0],
       baseI: [1, 0],

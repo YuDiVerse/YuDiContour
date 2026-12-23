@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
 import { findContourPoints } from '../../src/utils/contourFinding'
-import type { Point2D } from '../../src/types'
 
 describe('findContourPoints', () => {
   describe('Circle (x² + y² - 16 = 0)', () => {

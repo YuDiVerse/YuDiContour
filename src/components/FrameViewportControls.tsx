@@ -1,19 +1,16 @@
 import type { CoordinateFrame, ViewportState } from '../types'
 import { moveCameraToOrigin, resetViewportZoom } from '../utils/viewportControls3D'
-import { getFrameType } from '../utils/frameTypeUtils'
 
 interface FrameViewportControlsProps {
   selectedFrame: CoordinateFrame
-  allFrames: CoordinateFrame[]
   onFrameViewportChange?: (frameId: string, viewport: ViewportState) => void
 }
 
 export function FrameViewportControls({
   selectedFrame,
-  allFrames,
   onFrameViewportChange,
 }: FrameViewportControlsProps) {
-  const frameType = getFrameType(selectedFrame, allFrames)
+  const frameType = selectedFrame.frameType
 
   // 3D Viewport Controls - Only for 3D viewport frames
   if (frameType === '3d-viewport' && selectedFrame.viewport.camera3D && onFrameViewportChange) {

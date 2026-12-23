@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, fireEvent } from '@testing-library/react'
+import { render } from '@testing-library/react'
 import Canvas from '../../src/components/Canvas'
 import type { ViewportState, CoordinateFrame } from '../../src/types'
+import { FRAME_DEFAULTS } from '../utils/frameDefaults'
 
 describe('Frame Selection', () => {
   let defaultViewport: ViewportState
@@ -19,6 +20,7 @@ describe('Frame Selection', () => {
     const onFrameSelected = vi.fn()
     
     const frame: CoordinateFrame = {
+      ...FRAME_DEFAULTS,
       id: 'test-frame-1',
       origin: [0, 0],
       baseI: [1, 0],
@@ -73,6 +75,7 @@ describe('Frame Selection', () => {
     const onFrameSelected = vi.fn()
     
     const frame: CoordinateFrame = {
+      ...FRAME_DEFAULTS,
       id: 'test-frame-1',
       origin: [0, 0],
       baseI: [1, 0],
@@ -128,6 +131,7 @@ describe('Frame Selection', () => {
     const onFrameSelected = vi.fn()
     
     const parentFrame: CoordinateFrame = {
+      ...FRAME_DEFAULTS,
       id: 'parent-frame',
       origin: [0, 0],
       baseI: [1, 0],
@@ -153,6 +157,7 @@ describe('Frame Selection', () => {
     }
     
     const childFrame: CoordinateFrame = {
+      ...FRAME_DEFAULTS,
       id: 'child-frame',
       origin: [0, 0],
       baseI: [1, 0],
@@ -208,6 +213,7 @@ describe('Frame Selection', () => {
     const onFrameSelected = vi.fn()
     
     const frame1: CoordinateFrame = {
+      ...FRAME_DEFAULTS,
       id: 'frame-1',
       origin: [0, 0],
       baseI: [1, 0],
@@ -233,6 +239,7 @@ describe('Frame Selection', () => {
     }
     
     const frame2: CoordinateFrame = {
+      ...FRAME_DEFAULTS,
       id: 'frame-2',
       origin: [10, 10],
       baseI: [1, 0],

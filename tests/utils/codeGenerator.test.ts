@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import { generateDefaultCode, extractUserCode, generateCode, shouldRegenerateCode, extractParameters } from '../../src/utils/codeGenerator'
 import { CoordinateFrame } from '../../src/types'
+import { FRAME_DEFAULTS } from './frameDefaults'
 
 describe('codeGenerator', () => {
   const mockFrame: CoordinateFrame = {
+    ...FRAME_DEFAULTS,
     id: 'test-frame-1',
     origin: [5, 10],
     baseI: [1, 0],
@@ -43,14 +45,14 @@ describe('codeGenerator', () => {
     })
 
     it('should include correct origin values', () => {
-      const frame = { ...mockFrame, origin: [12.5, -3.7] }
+      const frame: CoordinateFrame = { ...mockFrame, origin: [12.5, -3.7] }
       const code = generateDefaultCode(frame)
       
       expect(code).toContain('origin = np.array([12.5, -3.7])')
     })
 
     it('should include correct base vector values', () => {
-      const frame = { ...mockFrame, baseI: [0.707, 0.707], baseJ: [-0.707, 0.707] }
+      const frame: CoordinateFrame = { ...mockFrame, baseI: [0.707, 0.707], baseJ: [-0.707, 0.707] }
       const code = generateDefaultCode(frame)
       
       expect(code).toContain('base_i = np.array([0.707, 0.707])')
@@ -89,8 +91,8 @@ describe('codeGenerator', () => {
         ...mockFrame,
         mode: '3d',
         origin3D: [5, 10, 15],
-        baseI: [2, 0, 0],
-        baseJ: [0, 3, 0],
+        baseI: [2, 0],
+        baseJ: [0, 3],
         baseK: [0, 0, 4],
       }
       const code = generateDefaultCode(frame3D)
@@ -188,7 +190,7 @@ plot('x**2', x_min=-5, x_max=5)
 origin = np.array([0, 0])
 draw(np.array([1, 2]))
 `
-      const frame = { ...mockFrame, origin: [10, 20] }
+      const frame: CoordinateFrame = { ...mockFrame, origin: [10, 20] }
       const code = generateCode(frame, existingCode)
       
       expect(code).toContain('origin = np.array([10, 20])')
@@ -335,24 +337,24 @@ draw(np.array([1, 2]))
 
     it('should return true if origin changed', () => {
       const code = generateDefaultCode(mockFrame)
-      const frame = { ...mockFrame, origin: [10, 20] }
+      const frame: CoordinateFrame = { ...mockFrame, origin: [10, 20] }
       expect(shouldRegenerateCode(frame, code)).toBe(true)
     })
 
     it('should return true if baseI changed', () => {
       const code = generateDefaultCode(mockFrame)
-      const frame = { ...mockFrame, baseI: [0.707, 0.707] }
+      const frame: CoordinateFrame = { ...mockFrame, baseI: [0.707, 0.707] }
       expect(shouldRegenerateCode(frame, code)).toBe(true)
     })
 
     it('should return true if baseJ changed', () => {
       const code = generateDefaultCode(mockFrame)
-      const frame = { ...mockFrame, baseJ: [-0.707, 0.707] }
+      const frame: CoordinateFrame = { ...mockFrame, baseJ: [-0.707, 0.707] }
       expect(shouldRegenerateCode(frame, code)).toBe(true)
     })
 
     it('should handle floating point precision correctly', () => {
-      const frame = { ...mockFrame, origin: [5.0000001, 10.0000001] }
+      const frame: CoordinateFrame = { ...mockFrame, origin: [5.0000001, 10.0000001] }
       const code = generateDefaultCode(mockFrame)
       // Should not regenerate for tiny differences
       expect(shouldRegenerateCode(frame, code)).toBe(false)
@@ -399,7 +401,7 @@ draw(np.array([1, 2]))
         baseK: [0, 0, 1],
       }
       const code = generateDefaultCode(frame3D)
-      const updatedFrame = { ...frame3D, origin3D: [10, 20, 30] }
+      const updatedFrame: CoordinateFrame = { ...frame3D, origin3D: [10, 20, 30] }
       expect(shouldRegenerateCode(updatedFrame, code)).toBe(true)
     })
 
@@ -411,7 +413,7 @@ draw(np.array([1, 2]))
         baseK: [0, 0, 1],
       }
       const code = generateDefaultCode(frame3D)
-      const updatedFrame = { ...frame3D, baseK: [0, 0, 2] }
+      const updatedFrame: CoordinateFrame = { ...frame3D, baseK: [0, 0, 2] }
       expect(shouldRegenerateCode(updatedFrame, code)).toBe(true)
     })
   })

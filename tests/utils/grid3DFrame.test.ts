@@ -2,9 +2,11 @@ import { describe, it, expect } from 'vitest'
 import * as THREE from 'three'
 import { createFrameGrid3D } from '../../src/utils/grid3DFrame'
 import type { CoordinateFrame } from '../../src/types'
+import { FRAME_DEFAULTS } from './frameDefaults'
 
 describe('3D Frame Grid Utilities', () => {
   const createTestFrame = (mode: '2d' | '3d' = '3d'): CoordinateFrame => ({
+    ...FRAME_DEFAULTS,
     id: 'test-frame',
     origin: [0, 0],
     origin3D: mode === '3d' ? [0, 0, 0] : undefined,
@@ -59,8 +61,8 @@ describe('3D Frame Grid Utilities', () => {
     it('creates grids aligned with base vectors', () => {
       const frame = createTestFrame('3d')
       // Use non-standard base vectors to test alignment
-      frame.baseI = [2, 0, 0]
-      frame.baseJ = [0, 2, 0]
+      frame.baseI = [2, 0]
+      frame.baseJ = [0, 2]
       frame.baseK = [0, 0, 2]
       const grids = createFrameGrid3D(frame)
       expect(grids.length).toBe(3)

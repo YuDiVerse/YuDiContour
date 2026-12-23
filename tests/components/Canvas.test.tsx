@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render } from '@testing-library/react'
 import Canvas from '../../src/components/Canvas'
-import type { ViewportState } from '../../src/types'
+import type { ViewportState, CoordinateFrame } from '../../src/types'
+import { FRAME_DEFAULTS } from '../utils/frameDefaults'
 
 // Mock ResizeObserver
 global.ResizeObserver = vi.fn().mockImplementation(() => ({
@@ -384,6 +385,7 @@ describe('Canvas', () => {
     const onFrameCreated = vi.fn()
     
     const parentFrame: CoordinateFrame = {
+      ...FRAME_DEFAULTS,
       id: 'parent-frame',
       origin: [0, 0],
       baseI: [0.707, 0.707], // 45 degree rotation

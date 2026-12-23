@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect } from 'react'
 import type { ViewportState, CoordinateFrame, WorkspaceState } from '../types'
-import { inferFrameType } from '../utils/frameTypeUtils'
+import { validateWorkspaceState } from '../utils/exportImport'
 import { switchFrameMode } from '../utils/frameModeSwitching'
 import { worldToScreen } from '../utils/coordinates'
 
@@ -24,7 +24,7 @@ const DEFAULT_WORKSPACE: WorkspaceState = {
   frames: [],
   selectedFrameId: null,
   maximizedFrameId: null,
-  defaultMode: '2d', // Default to 2D mode for backward compatibility
+  defaultMode: '2d',
 }
 
 /**
@@ -46,43 +46,11 @@ export function useWorkspace(options: { persist?: boolean } = {}) {
       try {
         const stored = localStorage.getItem(STORAGE_KEY)
         if (stored) {
-          const parsed = JSON.parse(stored) as WorkspaceState
-          // Validate structure
-          if (
-            parsed.viewport &&
-            typeof parsed.viewport.x === 'number' &&
-            typeof parsed.viewport.y === 'number' &&
-            typeof parsed.viewport.zoom === 'number' &&
-            typeof parsed.viewport.gridStep === 'number' &&
-            Array.isArray(parsed.frames) &&
-            (parsed.selectedFrameId === null || typeof parsed.selectedFrameId === 'string')
-          ) {
-            // Migration: ensure all frames have required arrays, 3D support, and frame types
-            const migratedFrames = parsed.frames.map((frame: CoordinateFrame, _index: number, frames: CoordinateFrame[]) => {
-              // Infer frame type if not present (backward compatibility)
-              const frameType = frame.frameType || inferFrameType(frame, frames)
-              
-              return {
-                ...frame,
-                frameType,
-                isMaximized: frame.isMaximized || false,
-                parametricPlots: frame.parametricPlots || [],
-                implicitPlots: frame.implicitPlots || [],
-                surfacePlots: frame.surfacePlots || [],
-                implicitSurfaces3D: frame.implicitSurfaces3D || [],
-                determinantFills: frame.determinantFills || [],
-                formulas: frame.formulas || [],
-                mode: frame.mode || '2d', // Ensure mode is set (default to 2d for old workspaces)
-                // baseK and origin3D will be added when needed in 3D mode
-              }
-            })
-            return {
-              ...parsed,
-              frames: migratedFrames,
-              defaultMode: parsed.defaultMode || '2d', // Ensure defaultMode is set
-              maximizedFrameId: parsed.maximizedFrameId || null, // Ensure maximizedFrameId is set
-            }
+          const parsed: unknown = JSON.parse(stored)
+          if (validateWorkspaceState(parsed)) {
+            return { ...DEFAULT_WORKSPACE, ...parsed }
           }
+          console.warn('[useWorkspace] The saved board has an unknown format and was not loaded')
         }
       } catch (error) {
         console.warn('[useWorkspace] Failed to load state from localStorage:', error)

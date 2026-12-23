@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import PropertiesPanel from '../../src/components/PropertiesPanel'
 import type { CoordinateFrame } from '../../src/types'
+import { FRAME_DEFAULTS } from '../utils/frameDefaults'
 
 describe('PropertiesPanel', () => {
   let mockOnFrameUpdate: ReturnType<typeof vi.fn>
@@ -10,6 +11,7 @@ describe('PropertiesPanel', () => {
   beforeEach(() => {
     mockOnFrameUpdate = vi.fn()
     testFrame = {
+      ...FRAME_DEFAULTS,
       id: 'test-frame-1',
       origin: [0, 0],
       baseI: [1, 0],
@@ -197,6 +199,7 @@ describe('PropertiesPanel', () => {
     
     const newFrame: CoordinateFrame = {
       ...testFrame,
+      ...FRAME_DEFAULTS,
       id: 'test-frame-2',
       origin: [10, 20],
       baseI: [2, 3],

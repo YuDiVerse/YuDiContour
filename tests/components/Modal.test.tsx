@@ -255,7 +255,7 @@ describe('Modal', () => {
   })
 
   it('should restore body scroll when closed', () => {
-    const { rerender, unmount } = render(
+    const { unmount } = render(
       <Modal
         isOpen={true}
         onClose={mockOnClose}

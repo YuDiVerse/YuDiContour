@@ -1,7 +1,6 @@
 import { useState, memo } from 'react'
 import type { CoordinateFrame, ViewportState } from '../types'
 import { areVectorsCollinear } from '../utils/vectorUtils'
-import { getFrameType } from '../utils/frameTypeUtils'
 import ParameterSliders from './ParameterSliders'
 import Modal from './Modal'
 import { FramePropertiesEditor } from './FramePropertiesEditor'
@@ -9,7 +8,6 @@ import { FrameViewportControls } from './FrameViewportControls'
 
 interface PropertiesPanelProps {
   selectedFrame: CoordinateFrame | null
-  allFrames?: CoordinateFrame[]
   onFrameUpdate: (frameId: string, updates: Partial<CoordinateFrame>) => void
   onFrameViewportChange?: (frameId: string, viewport: ViewportState) => void
   onCodeRun?: (frameId: string, code: string) => void
@@ -22,7 +20,6 @@ interface PropertiesPanelProps {
 
 function PropertiesPanel({
   selectedFrame,
-  allFrames = [],
   onFrameUpdate,
   onFrameViewportChange,
   onCodeRun,
@@ -65,7 +62,7 @@ function PropertiesPanel({
     }
   }
 
-  const frameType = selectedFrame ? getFrameType(selectedFrame, allFrames) : null
+  const frameType = selectedFrame ? selectedFrame.frameType : null
   const frameTypeLabel = frameType === '3d-viewport' ? '3D Viewport' : frameType === '3d' ? '3D' : '2D'
 
   const handleModeSwitchClick = (newMode: '2d' | '3d') => {
@@ -213,7 +210,6 @@ function PropertiesPanel({
         {/* Viewport Controls */}
         <FrameViewportControls
           selectedFrame={selectedFrame}
-          allFrames={allFrames}
           onFrameViewportChange={onFrameViewportChange}
         />
 

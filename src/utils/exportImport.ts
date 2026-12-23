@@ -1,4 +1,17 @@
-import type { WorkspaceState, CoordinateFrame } from '../types'
+import type { WorkspaceState, CoordinateFrame, FrameType } from '../types'
+
+const FRAME_TYPES: FrameType[] = ['2d', '3d-viewport', '3d']
+
+const DRAWING_LISTS = [
+  'vectors',
+  'functions',
+  'parametricPlots',
+  'implicitPlots',
+  'surfacePlots',
+  'implicitSurfaces3D',
+  'determinantFills',
+  'formulas',
+] as const satisfies readonly (keyof CoordinateFrame)[]
 
 /**
  * Serializes workspace state to JSON string
@@ -118,11 +131,11 @@ function validateFrame(obj: any): obj is CoordinateFrame {
     return false
   }
 
-  if (!Array.isArray(obj.vectors)) {
+  if (!FRAME_TYPES.includes(obj.frameType)) {
     return false
   }
 
-  if (!Array.isArray(obj.functions)) {
+  if (!DRAWING_LISTS.every(key => Array.isArray(obj[key]))) {
     return false
   }
 

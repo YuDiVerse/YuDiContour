@@ -1,9 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import { selectFrame3D } from '../../src/utils/frameSelection3D'
 import type { CoordinateFrame, CameraState } from '../../src/types'
+import { FRAME_DEFAULTS } from './frameDefaults'
 
 describe('3D Frame Selection Utilities', () => {
   const createTestFrame = (id: string, mode: '2d' | '3d' = '3d'): CoordinateFrame => ({
+    ...FRAME_DEFAULTS,
     id,
     origin: [0, 0],
     origin3D: mode === '3d' ? [0, 0, 0] : undefined,

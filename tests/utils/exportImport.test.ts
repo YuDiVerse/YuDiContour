@@ -7,19 +7,16 @@ import {
   importWorkspaceFromFile,
 } from '../../src/utils/exportImport'
 import type { WorkspaceState, CoordinateFrame } from '../../src/types'
+import { FRAME_DEFAULTS } from './frameDefaults'
 
 describe('exportImport', () => {
   const createMockFrame = (id: string, parentFrameId: string | null = null): CoordinateFrame => ({
+    ...FRAME_DEFAULTS,
     id,
     origin: [0, 0],
     baseI: [1, 0],
     baseJ: [0, 1],
-    bounds: {
-      minU: 0,
-      maxU: 100,
-      minV: 0,
-      maxV: 100,
-    },
+    bounds: { x: 0, y: 0, width: 100, height: 100 },
     viewport: { x: 0, y: 0, zoom: 1.0, gridStep: 1 },
     mode: '2d',
     vectors: [],
@@ -197,14 +194,14 @@ describe('exportImport', () => {
       // Mock FileReader to simulate error
       const originalFileReader = global.FileReader
       global.FileReader = class {
-        onerror: ((this: FileReader, ev: ProgressEvent<FileReader>) => any) | null = null
+        onerror: ((event: ProgressEvent) => void) | null = null
         result: string | ArrayBuffer | null = null
 
         readAsText() {
           // Simulate error
           setTimeout(() => {
             if (this.onerror) {
-              this.onerror(new ProgressEvent('error') as any)
+              this.onerror(new ProgressEvent('error'))
             }
           }, 0)
         }
