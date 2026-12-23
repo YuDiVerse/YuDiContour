@@ -22,7 +22,7 @@ function run(name) {
 
 // Tracks do not depend on each other and run at the same time. Steps in one track run in order,
 // and the first one that fails ends its track.
-const tracks = [['typecheck'], ['lint'], ['test:unit'], ['build:app', 'test:e2e']]
+const tracks = [['typecheck'], ['lint'], ['unused'], ['test:unit'], ['build:app', 'test:e2e']]
 
 const results = await Promise.all(tracks.map(async steps => {
   for (const step of steps) {

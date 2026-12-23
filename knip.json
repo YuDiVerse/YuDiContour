@@ -1,0 +1,5 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["scripts/pre-push.mjs"],
+  "include": ["files", "dependencies", "unlisted", "unresolved"]
+}
