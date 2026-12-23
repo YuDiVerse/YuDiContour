@@ -17,7 +17,7 @@
 8. Selection by a ray against the real shape.
 9. Drawing a nested 3D frame by choosing a plane, an origin and base vectors.
 10. A message when WebGL is missing or lost, and recovery after a loss.
-11. Moving the camera does not rebuild geometry. Everything is freed when a frame is deleted.
+11. Moving the camera does not rebuild geometry. Everything is freed when a frame is deleted. Geometry goes to the graphics card as the flat arrays that phase 4 delivers, without a copy per point.
 12. Delete the old 3D files and hooks.
 
 ## Not in this phase
@@ -29,7 +29,8 @@ Animation over time, VR and export of models.
 - [ ] `plot_surface`, `plot_implicit_3d`, `draw`, `plot_parametric` and `show_formula` are visible in a root 3D frame, in development and in production. You looked at the pictures.
 - [ ] With the default camera, z points up on the screen.
 - [ ] An idle 3D board draws 0 frames in 3 seconds.
-- [ ] Orbiting a surface with 100,000 triangles stays under 16 ms on a real graphics card.
+- [ ] The 3D drawing targets in `docs/speed.md` are met on a real graphics card, and `npm run bench` measures them from now on.
+- [ ] `tan(x+y)`, `tan(x)*cot(y)` and the implicit surface `z = tan(x)` have no walls at their poles. You looked at the pictures.
 - [ ] Creating and deleting 50 frames returns Three.js `info.memory` to its starting values.
 - [ ] 20 3D frames on one board all show their contents.
 - [ ] A click beside a skewed frame, but inside its bounding box, does not select it.

@@ -24,6 +24,7 @@ Browser tests need Chromium once per machine: `npx playwright install chromium`.
 - **AI provider keys stay in the user's browser.** They never reach our server, logs, error reports or saved boards.
 - **Board content is untrusted.** Boards can come from strangers. Never run a string from a board as JavaScript, and never put it in the page as HTML. See [docs/security-model.md](docs/security-model.md).
 - **Users are 18 or older.** Do not build features for children.
+- **Plots must be fast and their breaks correct.** The targets in [docs/speed.md](docs/speed.md) may only become stricter. Ask the user before loosening one.
 - **z is up in 3D** by default. A user setting can change it.
 - Ask the user with the AskUserQuestion tool, so that they get a notification on their phone.
 

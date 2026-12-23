@@ -36,7 +36,7 @@ Ask me with the question tool if a decision is mine, so that I get a notificatio
 ```text
 /run-phase 4
 
-Run phase 4 of the plan in docs/phases/phase-04-python-runtime.md from start to finish. This phase removes the critical security hole. Try to break out of the sandbox yourself before you call it done.
+Run phase 4 of the plan in docs/phases/phase-04-python-runtime.md from start to finish. This phase removes the critical security hole. Try to break out of the sandbox yourself before you call it done. Speed is extremely important: meet every calculation target in docs/speed.md, with correct breaks for tan, cot and similar functions in every kind of plot.
 Ask me with the question tool if a decision is mine, so that I get a notification. Commit as you go. Do not push.
 ```
 
@@ -45,7 +45,7 @@ Ask me with the question tool if a decision is mine, so that I get a notificatio
 ```text
 /run-phase 5
 
-Run phase 5 of the plan in docs/phases/phase-05-renderer-2d.md from start to finish. Look at the screenshots yourself at several zoom levels. Do not rely on tests alone for how it looks.
+Run phase 5 of the plan in docs/phases/phase-05-renderer-2d.md from start to finish. Look at the screenshots yourself at several zoom levels. Do not rely on tests alone for how it looks. Speed is extremely important: meet the drawing targets in docs/speed.md.
 Ask me with the question tool if a decision is mine, so that I get a notification. Commit as you go. Do not push.
 ```
 
@@ -54,7 +54,7 @@ Ask me with the question tool if a decision is mine, so that I get a notificatio
 ```text
 /run-phase 6
 
-Run phase 6 of the plan in docs/phases/phase-06-renderer-3d.md from start to finish. Look at the 3D pictures yourself, in development and in the production build.
+Run phase 6 of the plan in docs/phases/phase-06-renderer-3d.md from start to finish. Look at the 3D pictures yourself, in development and in the production build. Speed is extremely important: meet the drawing targets in docs/speed.md.
 Ask me with the question tool if a decision is mine, so that I get a notification. Commit as you go. Do not push.
 ```
 
@@ -135,6 +135,6 @@ Ask me with the question tool if a decision is mine, so that I get a notificatio
 ```text
 /run-phase 15
 
-Run phase 15 of the plan in docs/phases/phase-15-launch.md from start to finish. Ask me before the public deploy and before the load test. Mark legal texts as drafts for a lawyer.
+Run phase 15 of the plan in docs/phases/phase-15-launch.md from start to finish. Do the maths and rendering review as thoroughly as the security review. Ask me before the public deploy and before the load test. Mark legal texts as drafts for a lawyer.
 Ask me with the question tool if a decision is mine, so that I get a notification. Commit as you go. Do not push.
 ```

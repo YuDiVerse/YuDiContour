@@ -28,4 +28,5 @@ Statistics and data (phase 14), and lessons written by users.
 - [ ] The principal-architect agent has checked the statements in all 12 lessons, and mistakes are fixed.
 - [ ] A browser test opens each lesson, goes through every step and finds no error and no empty frame.
 - [ ] You looked at a picture of each lesson.
+- [ ] Each new kind of plot has a case and a target in `docs/speed.md`, and `npm run bench` passes. Vector fields, slope fields and the animated grid are among them.
 - [ ] Rotations do not collapse during the change from the identity to the matrix.

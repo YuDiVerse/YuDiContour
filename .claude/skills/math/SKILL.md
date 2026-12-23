@@ -28,6 +28,15 @@ A wrong picture is worse than no picture, because people learn from it.
 - Never rewrite an expression with text replacement. Replacing `x` also changes `exp(x)` and `max(x, 1)`.
 - An expression that cannot be evaluated is an error with a message and a position, not an empty plot.
 
+## Speed
+
+Targets and measurements are in `docs/speed.md`. Speed never excuses a wrong break.
+
+- Each call of the user's function costs a trip into Python. Ask for many values at once and keep the number of rounds low.
+- Use flat `Float64Array`s in loops over points or grid nodes, not one small array or object for each.
+- Stop refining as soon as the answer is clear, for example when values grow towards a pole.
+- Measure before and after. Keep a change only when it helps.
+
 ## Checking
 
 Pick at least two: a closed-form answer, an independent NumPy or SciPy result, a property (inverse, symmetry, conservation), or convergence, where halving the step reduces the error at the expected rate.

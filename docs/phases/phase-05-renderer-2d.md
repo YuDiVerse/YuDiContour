@@ -26,9 +26,9 @@
 ## Done when
 
 - [ ] An idle board draws 0 frames in 3 seconds.
-- [ ] Panning a board with 20 frames and 100 curves stays under 16 ms per frame on the development computer.
+- [ ] The 2D drawing targets in `docs/speed.md` are met, and `npm run bench` measures them from now on.
 - [ ] Text and lines are sharp at a pixel ratio of 2. You looked at a screenshot.
-- [ ] `tan(x)`, `1/x` and `floor(x)` have no false vertical lines at three zoom levels.
+- [ ] `tan(x)`, `cot(x)`, `1/x` and `floor(x)` have no false vertical lines at three zoom levels, as a graph, as a parametric curve and as an implicit curve. You looked at the screenshots.
 - [ ] A point placed in a skewed, nested frame is within one pixel of the position calculated by hand.
 - [ ] Touch pan and pinch work in a browser test.
 - [ ] Hostile formulas such as `\href{javascript:...}` and endless expansion do no harm.

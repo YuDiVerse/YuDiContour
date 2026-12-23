@@ -14,7 +14,8 @@ Carry out this phase of the plan: $ARGUMENTS
 6. Build it in small commits that each pass `npm run verify`. The phase document sets the scope. New ideas go to `docs/backlog.md`.
 7. Go through **Done when** line by line. Each line needs evidence from this session: a test, a measurement or a screenshot you looked at.
 8. Run `/code-review` on the phase's commits and fix the real problems.
-9. Update the docs: mark the phase done in `docs/README.md`, remove fixed items from `docs/review.md`, record a changed decision in `docs/architecture.md`, and update `docs/costs.md` if costs changed.
-10. Commit. Do not push.
+9. From phase 4 on, run `npm run bench` with nothing else running, and follow the rules in `docs/speed.md`. Add a row to its history.
+10. Update the docs: mark the phase done in `docs/README.md`, remove fixed items from `docs/review.md`, record a changed decision in `docs/architecture.md`, and update `docs/costs.md` if costs changed.
+11. Commit. Do not push.
 
 Finish with a short report: what works now, each **Done when** line with its evidence, anything that is not done, steps only the user can take (accounts, DNS, secrets), and the prompt for the next phase from `docs/prompts.md`.

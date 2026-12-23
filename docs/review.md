@@ -38,6 +38,9 @@ M4, M5, M6 and M8 are solved in `src/core/math`, but the app still draws with th
 | M8 | Medium. Surface breaks are detected with fixed thresholds, so the result depends on the scale | Read |
 | M9 | Low. `'#ff000080'` is accepted by the documentation and turned into blue without a message | Tested |
 | M10 | Medium. When the base vectors of a frame change, the border of a nested frame moves with them and its origin does not. The border is stored in the parent's coordinates and the origin is not, so the content leaves the middle of its frame | Tested |
+| M11 | **High.** When a graph reaches the limit of 20,000 points, it is joined across poles and also cut in smooth places. `tan(50*x)` from -10 to 10 gives 637 parts instead of 319, and 38 of them cross a pole. False cuts were seen from `tan(20*x)` and false joins from `tan(30*x)`. With a limit of 100,000 all of them are correct. In `src/core/math/curve.ts`, not yet used by the app | Tested |
+| M12 | Low. `tan(x)*cot(y)` as a surface has 4 triangles that cross a pole, at the places where the pole ends on a grid line. In `src/core/math/surface.ts`, not yet used by the app | Tested |
+| M13 | **High.** The new maths code is too slow for sliders, even before Python is added. `sin(x*y) = 0` on a grid of 400 takes 1.1 seconds, a gyroid on a grid of 80 takes 2.5 seconds, and poles need up to 113 calls of the function. Numbers in [speed.md](speed.md) | Tested |
 
 Correct when tested: 2D and 3D transforms, also for nested, skewed, zoomed and panned frames.
 
@@ -71,7 +74,7 @@ Correct when tested: 2D and 3D transforms, also for nested, skewed, zoomed and p
 | A1 | **High.** Each type of drawing has its own callback, passed through every layer by position. A new drawing function touches about ten files | Read |
 | A2 | **High.** Calculated points are saved with the board. One curve takes 200 KB. The storage limit is about 5 MB, and a failed save is silent | Tested for the size |
 | A3 | Medium. The evaluator exists in three files. The code for running Python exists twice | Read |
-| A6 | Low. 76 uses of `any`, and exported code that nothing uses. `npx knip --include exports` lists it. Remove it together with the layer that a phase replaces | Tested |
+| A6 | Low. 76 uses of `any`, and exported code that nothing uses. `npx knip --include exports` lists it. Remove it together with the layer that a phase replaces. Phase 7 removes the rest | Tested |
 | A7 | Low. When a frame with nested 2D frames is switched to 3D, they stay on the board inside a 3D view. The code that removes them looks at a list of children that is already empty | Tested |
 
 ## Interface

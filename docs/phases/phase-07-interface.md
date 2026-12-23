@@ -3,7 +3,7 @@
 **Goal:** an adult who has never seen the app can make and understand a picture without help, on a laptop or a phone, with a mouse, a finger or a keyboard.
 
 **Depends on:** 6. **Skills:** ux-accessibility, qa, graphics.
-**Fixes from the review:** U1, U2, U4, U5 and the rest of A3.
+**Fixes from the review:** U1, U2, U4, U5, A6 and the rest of A3.
 
 ## Build
 
@@ -31,4 +31,5 @@ Accounts and sharing. The Share button exports a file for now.
 - [ ] A browser test does the same with touch at 390 × 844 pixels.
 - [ ] Each builder writes code that runs and gives the picture that was asked for.
 - [ ] The first screen is usable in under 2 seconds on a simulated fast 4G connection, before Python is ready.
+- [ ] No `any` is left: `no-explicit-any` is an error and the lint cap is 0. `npx knip --include exports` finds nothing, and `npm run unused` checks exports from now on.
 - [ ] You went through five tasks from a beginner's view, looked at every screenshot, and fixed what was confusing.

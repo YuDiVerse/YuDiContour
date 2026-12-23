@@ -26,7 +26,7 @@ Connections to databases, training of large models and a full spreadsheet.
 
 - [ ] Every calculation agrees with SciPy, or scikit-learn where it is used, to a stated tolerance.
 - [ ] The same board shows the same random sample for two people.
-- [ ] 100,000 points pan and orbit in under 16 ms per frame on a real graphics card.
+- [ ] 100,000 points pan and orbit in under 16 ms per frame on a real graphics card, as a case in `npm run bench`.
 - [ ] A bad CSV file gives the row and column of the problem. A cell with HTML appears as text.
 - [ ] The principal-architect agent has checked the statements in all lessons against the list in the `statistics` skill.
 - [ ] A browser test opens every lesson. You looked at a picture of each.
