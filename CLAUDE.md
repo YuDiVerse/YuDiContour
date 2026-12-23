@@ -1,0 +1,44 @@
+# YuDiMath
+
+A web app for exploring hard 2D and 3D maths. Users place coordinate frames on an infinite board and write Python that draws in them. The Python runs in the browser with Pyodide.
+
+It is a proof of concept being rebuilt in 15 phases. Start at [docs/README.md](docs/README.md).
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server on port 3000 |
+| `npm run verify` | Every check: types, lint, unit tests, build, browser tests. About 40 seconds |
+| `npm run test:unit -- tests/utils/grid3D.test.ts` | One unit test file |
+| `npm run build:app && npm run test:e2e` | Browser tests. They need a fresh build |
+
+Browser tests need Chromium once per machine: `npx playwright install chromium`.
+
+## Rules
+
+- **Never push.** The user pushes. Commit on the current branch; never commit to `master`.
+- **Tests never run in GitHub Actions.** The pre-push hook runs `npm run verify` on the pushed commits. Do not add a workflow that runs on push or on pull requests, and do not bypass the hook with `--no-verify`.
+- **No data migration.** The app has one user, who will clear old data. Delete old formats and compatibility code instead of supporting them.
+- **Every recurring cost needs a number** in [docs/costs.md](docs/costs.md) before the code that causes it is merged. The budget is small, and free tiers are the default.
+- **AI provider keys stay in the user's browser.** They never reach our server, logs, error reports or saved boards.
+- **Board content is untrusted.** Boards can come from strangers. Never run a string from a board as JavaScript, and never put it in the page as HTML. See [docs/security-model.md](docs/security-model.md).
+- **Users are 18 or older.** Do not build features for children.
+- **z is up in 3D** by default. A user setting can change it.
+- Ask the user with the AskUserQuestion tool, so that they get a notification on their phone.
+
+## Code
+
+- TypeScript in strict mode. Do not add `any`. Lint warnings are capped in `package.json`; the number may only go down.
+- Mathematical code is pure: no React, no DOM, no Three.js. Test it against values with a known answer, not against its own output.
+- One function per job. Search before writing a transform or an evaluator: the old code has four copies of one of them.
+- An error the user caused must be shown to the user. A plot that silently draws nothing is a bug.
+- Existing source files use CRLF line endings and new ones use LF. Keep a file's own endings, so that diffs stay readable.
+
+## Where things are
+
+- `src/components`, `src/hooks`: React interface
+- `src/utils`: maths, drawing and the Python bridge, mixed together. The phases separate them
+- `tests`: unit tests (Vitest, jsdom). `e2e`: browser tests (Playwright)
+- `.claude/agents`: `principal-architect` for design and review, `principal-web-developer` for building
+- `docs/review.md`: known defects, with evidence. Read the relevant part before you change an area

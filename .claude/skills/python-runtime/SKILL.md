@@ -1,0 +1,37 @@
+---
+name: python-runtime
+description: Running user Python in the browser for YuDiMath with Pyodide in a Web Worker, covering the drawing API, isolation, stopping a run, errors and parameters. Use for changes to Python execution or when adding a drawing function.
+---
+
+# Python runtime
+
+## Shape
+
+- Pyodide runs in a module worker inside an iframe on a separate origin. The app sends code and parameters. The worker returns plain data that matches the scene schema. No Pyodide object leaves the worker.
+- The drawing API is a real Python package with its own files and tests. It is not text inside TypeScript.
+- Each run gets a new namespace. In the old code a variable from one run was still there in the next, so a board worked only for its author.
+- To stop a run, end the worker and use the spare one that is already warm. Default limit: 10 seconds. Interrupt buffers need cross-origin isolation headers, which break sign-in pop-ups.
+
+## Functions the user passes
+
+- Call the function with a NumPy array first. If that fails or returns the wrong shape, call it once per value.
+- Never read the source of a lambda. `inspect.getsource` returns whole lines and breaks on closures.
+- Adaptive plotting needs more samples later, so keep the function in the worker and answer requests until the next run.
+
+## Parameters
+
+- A slider change runs the same code with new values. Keep only the newest request. While dragging use fewer samples, then refine on release.
+- Parameters are injected by name. Check that a name is a Python identifier, not a keyword, and does not hide an API function.
+
+## Errors
+
+- Show the last line of the traceback and the user's own line number. Hide Pyodide's frames behind "details".
+- Say when a plot has no visible points, and why.
+
+## Limits
+
+Set and test limits for time, output size, objects per run and points per object. Convert NumPy scalars, reject complex values with a clear message, and turn NaN into gaps.
+
+## Adding a drawing function
+
+Python function with a docstring and type hints, scene object in the schema, renderer for 2D or 3D, reference entry, example, unit test with a known answer, and a browser test when it draws in a new way. Pyodide's version changes behaviour (`toJs`, `None`), so read the changelog before an upgrade.
