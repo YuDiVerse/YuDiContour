@@ -65,8 +65,9 @@ export async function preparePython(): Promise<string> {
   return pythonFolder
 }
 
-/** Copies the files into a build. */
-export function copyPython(target: string) {
+/** Copies the files into the sandbox part of a release, at the address where the worker looks for them. */
+function copyPython(build: string) {
+  const target = join(build, 'python', PYODIDE_VERSION)
   mkdirSync(target, { recursive: true })
   const { packages }: Lock = JSON.parse(readFileSync(join(pythonFolder, 'pyodide-lock.json'), 'utf8'))
   for (const name of [...CORE, 'pyodide-lock.json', ...Object.values(packages).map(one => one.file_name)]) {
@@ -74,4 +75,8 @@ export function copyPython(target: string) {
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) console.log(await preparePython())
+// `node scripts/python-files.ts dist-sandbox` adds the files to a build
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  console.log(await preparePython())
+  if (process.argv[2]) copyPython(process.argv[2])
+}

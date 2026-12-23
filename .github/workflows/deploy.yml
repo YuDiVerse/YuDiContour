@@ -1,5 +1,6 @@
 # Runs only when started by hand from the Actions tab. Tests and deploys run on your own machine.
-# Phase 9 replaces this with `npm run deploy` to Cloudflare, and phase 15 deletes this file.
+# It stops at once since phase 4: Python runs on a second origin with its own headers, and GitHub Pages
+# has neither. Phase 9 replaces this with `npm run deploy` to Cloudflare, and phase 15 deletes this file.
 name: Deploy to GitHub Pages
 
 on:
@@ -18,6 +19,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Stop, because Python would not start there
+        run: |
+          echo "::error::GitHub Pages cannot serve the sandbox origin, so Python would not start. Use Cloudflare from phase 9 on."
+          exit 1
+
       - name: Checkout
         uses: actions/checkout@v4
 

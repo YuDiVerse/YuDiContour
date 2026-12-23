@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "npm run typecheck && npm run build:app",
+    "build": "npm run typecheck && npm run build:app && node scripts/python-files.ts dist-sandbox",
     "build:app": "vite build && vite build --config sandbox/vite.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
