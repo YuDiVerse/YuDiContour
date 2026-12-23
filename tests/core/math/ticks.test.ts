@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest'
+import { niceStep, stepValue, ticks } from '../../../src/core/math/ticks'
+
+describe('ticks', () => {
+  it.each([[1, 1], [1.01, 2], [2, 2], [3, 5], [5.1, 10], [0.03, 0.05], [0.1, 0.1], [700, 1000], [1.5e-7, 2e-7], [3e11, 5e11]])(
+    'rounds %d up to the step %d', (minimum, expected) => {
+      expect(stepValue(niceStep(minimum))).toBe(expected)
+    })
+
+  it('always takes the smallest step of the series that fits', () => {
+    for (let exponent = -12; exponent <= 12; exponent += 0.037) {
+      const minimum = 10 ** exponent
+      const { factor, exponent: power } = niceStep(minimum)
+      const value = stepValue({ factor, exponent: power })
+      expect(value).toBeGreaterThanOrEqual(minimum)
+      expect(value / minimum).toBeLessThanOrEqual(2.5 * (1 + 1e-12))
+      expect([1, 2, 5]).toContain(factor)
+    }
+  })
+
+  it('has exact values and labels with the same decimals, both ends included', () => {
+    const tenths = ticks(-0.3, 0.3, { factor: 1, exponent: -1 })
+    expect(tenths.map(tick => tick.value)).toEqual([-0.3, -0.2, -0.1, 0, 0.1, 0.2, 0.3])
+    expect(tenths.map(tick => tick.label)).toEqual(['-0.3', '-0.2', '-0.1', '0', '0.1', '0.2', '0.3'])
+    expect(ticks(0.9, 1.6, { factor: 5, exponent: -1 }).map(tick => tick.label)).toEqual(['1.0', '1.5'])
+    expect(ticks(900, 1600, { factor: 5, exponent: 2 }).map(tick => tick.label)).toEqual(['1000', '1500'])
+  })
+
+  it('writes the value of the tick, for every step', () => {
+    for (let exponent = -12; exponent <= 12; exponent++) {
+      for (const factor of [1, 2, 5] as const) {
+        const size = stepValue({ factor, exponent })
+        const some = ticks(-12 * size, 31 * size, { factor, exponent })
+        expect(some).toHaveLength(44)
+        for (const { value, label } of some) expect(Number(label)).toBe(value)
+      }
+    }
+  })
+
+  it('stays exact far from zero at a deep zoom', () => {
+    const some = ticks(1000, 1000.000005, { factor: 1, exponent: -6 })
+    expect(some.map(tick => tick.label)).toEqual(['1000.000000', '1000.000001', '1000.000002', '1000.000003', '1000.000004', '1000.000005'])
+    expect(some.map(tick => tick.value)).toEqual(some.map(tick => Number(tick.label)))
+  })
+
+  it('refuses a step that makes no sense', () => {
+    for (const bad of [0, -1, NaN, Infinity]) expect(() => niceStep(bad)).toThrow(RangeError)
+    expect(() => ticks(0, 1e9, { factor: 1, exponent: 0 })).toThrow('too many')
+  })
+})
