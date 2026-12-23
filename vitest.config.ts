@@ -5,13 +5,31 @@ export default defineConfig({
   plugins: [react()],
   test: {
     globals: true,
-    environment: 'jsdom',
-    setupFiles: './tests/setup.ts',
     css: true,
     // One slow file sets the total time, so more workers only take memory from the browser tests
     maxWorkers: 8,
-    include: ['tests/**/*.test.{ts,tsx}', 'tests/**/*.spec.{ts,tsx}'],
-    exclude: ['node_modules/', 'dist/', '**/*.d.ts'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'page',
+          environment: 'jsdom',
+          setupFiles: './tests/setup.ts',
+          include: ['tests/**/*.test.{ts,tsx}'],
+          exclude: ['tests/utils/**'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          // Without a page, which is faster and shows that the maths does not depend on the browser.
+          // A file that needs a page starts with `// @vitest-environment jsdom`.
+          name: 'node',
+          environment: 'node',
+          include: ['tests/utils/**/*.test.ts'],
+        },
+      },
+    ],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],

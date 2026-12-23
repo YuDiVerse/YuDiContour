@@ -39,6 +39,6 @@ Browser tests need Chromium once per machine: `npx playwright install chromium`.
 
 - `src/components`, `src/hooks`: React interface
 - `src/utils`: maths, drawing and the Python bridge, mixed together. The phases separate them
-- `tests`: unit tests (Vitest, jsdom). `e2e`: browser tests (Playwright)
+- `tests`: unit tests (Vitest). `tests/utils` runs without a DOM. `e2e`: browser tests (Playwright)
 - `.claude/agents`: `principal-architect` for design and review, `principal-web-developer` for building
 - `docs/review.md`: known defects, with evidence. Read the relevant part before you change an area
