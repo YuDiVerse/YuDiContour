@@ -330,7 +330,7 @@ function Canvas3D({
           
           return (
             <div
-              key={`formula-${element.formula.id || index}`}
+              key={index}
               className="absolute"
               style={{
                 left: `${x}px`,

@@ -52,6 +52,14 @@ describe('CodePanel', () => {
     expect(runButton()).toBeDisabled()
   })
 
+  it('says when Python could not load again, and offers to try', () => {
+    setStatus({ state: 'failed', message: 'no connection' })
+    render(<Panel />)
+    expect(screen.getByRole('alert')).toHaveTextContent('Python could not start: no connection')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(python.loadPython).toHaveBeenCalledOnce()
+  })
+
   it('runs the code, with a way to stop it, and then shows the result', async () => {
     render(<Panel />)
     fireEvent.click(runButton())

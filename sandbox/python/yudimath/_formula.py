@@ -6,6 +6,7 @@ before it is compiled, so a typing mistake is an error with a message and not an
 
 import ast
 import math
+from functools import reduce
 from types import CodeType, FunctionType
 
 import numpy as np
@@ -25,13 +26,22 @@ FUNCTIONS = {name: getattr(np, name) for name in _NUMPY_NAMES} | {
     "acosh": np.arccosh,
     "atanh": np.arctanh,
     "ln": np.log,
-    "min": np.minimum,
-    "max": np.maximum,
+    "min": lambda *values: reduce(np.minimum, values),
+    "max": lambda *values: reduce(np.maximum, values),
     "pow": np.power,
     "cot": lambda x: 1 / np.tan(x),
     "sec": lambda x: 1 / np.cos(x),
     "csc": lambda x: 1 / np.sin(x),
 }
+#: How many arguments a function takes, from the smallest to the largest number. For NumPy's own the array knows it
+_ARGUMENTS = {"min": (2, 99), "max": (2, 99), "where": (3, 3), "round": (1, 2)}
+
+
+def _arguments_of(name):
+    count = getattr(FUNCTIONS[name], "nin", 1)
+    return _ARGUMENTS.get(name, (count, count))
+
+
 CONSTANTS = {"pi": math.pi, "e": math.e, "tau": math.tau, "inf": math.inf, "nan": math.nan}
 
 _ALLOWED = (
@@ -109,6 +119,12 @@ def compile_formula(text, variables, parameters):
                     is_function = one.id in FUNCTIONS and one.id not in variables and one.id not in parameters
                     if is_called and not is_function:
                         fail(f"calls {one.id}, which is not a function. Write * to multiply", one)
+                    if is_called and is_function:
+                        # NumPy would take one more argument as the place for its result
+                        least, most = _arguments_of(one.id)
+                        if not least <= len(node.args) <= most:
+                            wanted = f"{least}" if least == most else f"at least {least}" if most == 99 else f"{least} to {most}"
+                            fail(f"calls {one.id} with {len(node.args)} arguments, and it takes {wanted}", one)
                     if is_function and not is_called:
                         fail(f"uses the function {one.id} without its argument", one)
                 resolve(one)

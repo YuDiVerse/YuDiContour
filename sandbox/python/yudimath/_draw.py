@@ -4,6 +4,9 @@ import numpy as np
 
 from . import _check, _host
 
+#: Longer formulas are not accepted by the app. See `LIMITS.codeBytes`
+LONGEST_FORMULA = 50_000
+
 
 def draw(vector, color=None):
     """Draw a vector from the origin, for example ``draw([2, 3], color='#00ff00')``."""
@@ -44,6 +47,9 @@ def draw_matrix(matrix, location, color=None, size=None):
 
 
 def _label(formula, location, color, size, function):
+    if len(formula) > LONGEST_FORMULA:
+        what = "matrix" if function == "draw_matrix" else "formula"
+        raise ValueError(f"{function}() {what} is too large to show: it needs {len(formula):,} characters, and {LONGEST_FORMULA:,} are possible")
     label = {
         "type": "formula",
         "formula": formula,

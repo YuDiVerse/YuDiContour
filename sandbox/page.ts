@@ -14,10 +14,9 @@ window.addEventListener('message', ({ source, data, ports }: MessageEvent) => {
   if (type === 'start' && ports[0] && !workers.has(number)) {
     const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
     workers.set(number, worker)
-    const [port] = ports
-    // The worker could not even load. Its own errors come through the port
-    worker.onerror = () => port.postMessage({ type: 'failed', message: 'Python could not start' })
-    worker.postMessage(null, [port])
+    // The worker could not even load. Its own errors come through the port, which is not here any more
+    worker.onerror = () => window.parent.postMessage({ failedWorker: number }, '*')
+    worker.postMessage(null, [ports[0]])
   } else if (type === 'end') {
     workers.get(number)?.terminate()
     workers.delete(number)

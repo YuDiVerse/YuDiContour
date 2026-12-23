@@ -15,6 +15,7 @@ const answer = (index: number, reply: object) => started[index].port.postMessage
 const status = () => app.pythonStatus().state
 const pause = (ms = 15) => new Promise(resolve => setTimeout(resolve, ms))
 
+let say: (data: unknown, origin?: string) => void
 function openPage(origin = SANDBOX) {
   const page = {
     postMessage({ type, worker }: PageRequest, target: string, [port]: MessagePort[] = []) {
@@ -26,9 +27,12 @@ function openPage(origin = SANDBOX) {
     },
   }
   Object.defineProperty(document.querySelector('iframe')!, 'contentWindow', { value: page, configurable: true })
-  const event = new MessageEvent('message', { origin, data: 'sandbox-ready' })
-  Object.defineProperty(event, 'source', { value: page })
-  window.dispatchEvent(event)
+  say = (data, from = SANDBOX) => {
+    const event = new MessageEvent('message', { origin: from, data })
+    Object.defineProperty(event, 'source', { value: page })
+    window.dispatchEvent(event)
+  }
+  say('sandbox-ready', origin)
 }
 
 /** Loads until the first worker is ready and the second one has started. */
@@ -81,6 +85,34 @@ describe('loading', () => {
     vi.useRealTimers()
     await ready()
     expect(status()).toBe('ready')
+  })
+
+  it('says when the worker cannot load, and tries again', async () => {
+    app.loadPython()
+    openPage()
+    await vi.waitFor(() => expect(started).toHaveLength(1))
+    say({ failedWorker: started[0].number }, 'https://evil.example')
+    expect(status()).toBe('loading')
+    say({ failedWorker: started[0].number })
+    expect(app.pythonStatus()).toEqual({ state: 'failed', message: expect.stringContaining('could not start') as string })
+    app.loadPython()
+    await vi.waitFor(() => expect(started).toHaveLength(2))
+    answer(1, { type: 'ready' })
+    await vi.waitFor(() => expect(status()).toBe('ready'))
+  })
+
+  it('does not take a spare worker that could not load, but starts another one', async () => {
+    await ready()
+    say({ failedWorker: started[1].number })
+    expect(status()).toBe('ready')
+    const running = app.runPython(request)
+    app.stopPython()
+    await running
+    await vi.waitFor(() => expect(started).toHaveLength(3))
+    expect(ended.sort()).toEqual([started[0].number, started[1].number])
+    expect(status()).toBe('loading')
+    answer(2, { type: 'ready' })
+    await vi.waitFor(() => expect(status()).toBe('ready'))
   })
 })
 

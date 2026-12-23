@@ -48,6 +48,10 @@ draw_matrix([[1, 0.5], [1e-9, 12345678]], [0, 0])
   it.each([
     ["draw([1, 2], color='red')", /color 'red' is not valid/],
     ['draw([1])', /two or three numbers/],
+    ['draw_matrix(np.random.rand(100, 100), [0, 0])', /draw_matrix\(\) matrix is too large to show/],
+    ["show_formula('x' * 60000, [0, 0])", /show_formula\(\) formula is too large to show/],
+    ["plot_surface('atan(y, x)', 0, 1, 0, 1)", /calls atan with 2 arguments, and it takes 1/],
+    ["plot('max(x)', 0, 1)", /calls max with 1 arguments, and it takes at least 2/],
     ['draw([1, float("nan")])', /finite/],
     ["draw(['a', 'b'])", /list of numbers/],
     ['fill_determinant([[1, 2, 3], [4, 5, 6]])', /2x2 or 3x3/],
@@ -266,7 +270,24 @@ describe('warnings', () => {
   })
 })
 
+describe('a formula with many arguments', () => {
+  it('takes the largest of all of them', () => {
+    const { positions } = mesh("plot_surface('max(x, y, 5 - x, min(1, 9, x))', 0, 2, 0, 2, resolution=10)")
+    for (let at = 0; at < positions.length; at += 3) expect(positions[at + 2]).toBeCloseTo(5 - positions[at], 9)
+  })
+})
+
 describe('sampling again for another view', () => {
+  it('shows a graph that was outside during the run, and says so', () => {
+    const { warnings } = run("plot('x', 20, 30)", { frame: 'away' })
+    expect(warnings).toEqual([expect.stringMatching(/outside the visible part/)])
+    const [low, high] = [VIEW_2D.seen.toScreen.origin[0] - 25 * 60, VIEW_2D.seen.toScreen.origin[1] + 25 * 60]
+    const there = { ...VIEW_2D, seen: { ...VIEW_2D.seen, toScreen: { ...VIEW_2D.seen.toScreen, origin: [low, high] } } } as typeof VIEW_2D
+    const again = session.sample({ id: 1, frame: 'away', view: there })
+    expect(again).toMatchObject({ type: 'sampled', warnings: [] })
+    expect(again.type === 'sampled' && again.curves[0].curve.ends.length).toBe(1)
+  })
+
   const near = { ...VIEW_2D, seen: { toScreen: { origin: [600, 600], basis: [[6000, 0], [0, -6000]] }, visible: { min: [0, 0], max: [1200, 1200] } } } as typeof VIEW_2D
 
   it('gives finer curves without running the code', () => {

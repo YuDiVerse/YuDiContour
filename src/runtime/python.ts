@@ -64,7 +64,7 @@ function setStatus(next: PythonStatus) {
   for (const listener of [...listeners]) listener()
 }
 
-/** Adds the hidden page. It says when it listens. */
+/** Adds the hidden page. It says when it listens, and when a worker cannot load. */
 function openPage(): Promise<Window> {
   return new Promise((resolve, reject) => {
     const frame = document.createElement('iframe')
@@ -74,10 +74,13 @@ function openPage(): Promise<Window> {
       reject(new Error(`The Python page at ${origin()} does not answer`))
     }, PAGE_TIMEOUT_MS)
     const listen = (event: MessageEvent) => {
-      if (event.origin !== origin() || event.source !== frame.contentWindow || event.data !== 'sandbox-ready') return
-      window.removeEventListener('message', listen)
-      clearTimeout(timer)
-      resolve(frame.contentWindow!)
+      if (event.origin !== origin() || event.source !== frame.contentWindow) return
+      if (event.data === 'sandbox-ready') {
+        clearTimeout(timer)
+        resolve(frame.contentWindow!)
+      }
+      const failed = workers.find(({ number }) => number === event.data?.failedWorker)
+      if (failed?.status.state === 'loading') changeStatus(failed, { state: 'failed', message: 'Python could not start. Check the connection' })
     }
     window.addEventListener('message', listen)
     // It cannot open windows, show dialogs or navigate this page
@@ -90,7 +93,14 @@ function openPage(): Promise<Window> {
 }
 
 async function tell(request: PageRequest, transfer: MessagePort[] = []) {
-  (await page!).postMessage(request, origin(), transfer)
+  page ??= openPage()
+  ;(await page).postMessage(request, origin(), transfer)
+}
+
+/** Ends a worker for good. Nothing is left to end when the page is gone. */
+function close({ number, port }: PythonWorker) {
+  port.close()
+  if (page) tell({ type: 'end', worker: number }).catch(() => {})
 }
 
 function addWorker() {
@@ -115,9 +125,10 @@ function changeStatus(worker: PythonWorker, next: PythonStatus) {
 /** Ends a worker, whatever it is doing. The next one takes its place. */
 function end(worker: PythonWorker, reason: Extract<RunResult, { type: 'stopped' }>) {
   if (!workers.includes(worker)) return
-  worker.port.close()
-  void tell({ type: 'end', worker: worker.number })
-  workers = workers.filter(one => one !== worker)
+  // A spare that could not load is of no use. The connection can be back now, so a new one tries again
+  const useless = workers.filter(one => one === worker || one.status.state === 'failed')
+  workers = workers.filter(one => !useless.includes(one))
+  useless.forEach(close)
   if (workers.length === 0) addWorker()
   // Also adds a new spare worker when this one is ready
   changeStatus(workers[0], workers[0].status)
@@ -178,12 +189,8 @@ function ask(request: RunRequest | SampleRequest, onProgress: Pending['onProgres
 
 /** Starts to load Python. Also tries again after it failed. */
 export function loadPython(): void {
-  if (status.state === 'failed') for (const { number, port } of workers.splice(0)) {
-    port.close()
-    if (page) void tell({ type: 'end', worker: number }).catch(() => {})
-  }
+  if (status.state === 'failed') workers.splice(0).forEach(close)
   if (workers.length > 0) return
-  page ??= openPage()
   setStatus({ state: 'loading', step: 0, of: 3, text: 'Loading Python' })
   addWorker()
 }

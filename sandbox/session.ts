@@ -2,6 +2,7 @@ import type { PyodideAPI } from 'pyodide'
 import type { PyBufferView, PyCallable, PyProxy } from 'pyodide/ffi'
 import { LIMITS } from '../src/core/board/limits'
 import { pointCount, type SceneObject } from '../src/core/board/scene'
+import { gridLines } from '../src/core/math/evaluate'
 import type { CodeError, Reply, RunRequest, SampleRequest, SeenIn } from '../src/runtime/protocol'
 import { calculate, isEmpty, NAMES, type Evaluate, type PlotOrder, type Plotted } from './plots'
 
@@ -48,6 +49,8 @@ const KNOWN_INPUTS = 8
 export interface Session {
   /** Imports the large packages that the code uses. They must be loaded. */
   importPackages(code: string): void
+  /** The code can be read, so all its imports are known. */
+  isReadable(code: string): boolean
   run(request: Omit<RunRequest, 'type'>): Result
   sample(request: Omit<SampleRequest, 'type'>): Sampled
   forget(frame: string): void
@@ -136,7 +139,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
     let known: Kept['known'] | null = null
     let hasValues = false
     try {
-      const plotted = calculate(order, inputs => {
+      const keep: Evaluate = inputs => {
         const results = evaluate(inputs)
         hasValues ||= results.every(result => result.some(Number.isFinite))
         if (!known) {
@@ -145,7 +148,10 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
           known = { input: pick(inputs[0]), outputs: results.map(pick) }
         }
         return results
-      }, view, draft)
+      }
+      const plotted = calculate(order, keep, view, draft)
+      // The whole graph is outside the visible part. Its values now tell later whether the function is the same
+      if (plotted && !known && order.type === 'graph') keep([gridLines(order.x, KNOWN_INPUTS - 1)])
       return plotted && { plotted, known, warning: warningFor(order, plotted, hasValues, values.problem) }
     } finally {
       end()
@@ -190,6 +196,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
   return {
     forget,
     importPackages: code => { runModule.import_packages(code) },
+    isReadable: code => runModule.is_readable(code) as boolean,
 
     run({ id, frame, code, sliders, view, draft }) {
       forget(frame)

@@ -1,6 +1,7 @@
 import { Suspense } from 'react'
 import type { Frame } from '../core/board/schema'
 import { usePythonStatus } from '../hooks/usePythonStatus'
+import { loadPython } from '../runtime/python'
 import { dispatch, runByUser } from '../store/actions'
 import { stopRun } from '../store/runner'
 import { useApp, type Run } from '../store/state'
@@ -44,14 +45,21 @@ function Result({ run }: { run: Run }) {
 }
 
 export default function CodePanel({ frame: { id, code } }: { frame: Frame }) {
-  const isReady = usePythonStatus().state === 'ready'
+  const python = usePythonStatus()
+  const isReady = python.state === 'ready'
   const run = useApp(state => state.runs[id])
   const isForeign = useApp(state => state.foreignIds.has(id))
   const isWorking = run?.status === 'working'
 
   return (
     <div className="h-full p-4 flex flex-col min-h-0 overflow-hidden">
-      {!isReady && (
+      {python.state === 'failed' && (
+        <div role="alert" className="mb-4 p-2 bg-error/20 border border-error/50 rounded-sm text-sm text-error">
+          Python could not start: {python.message}{' '}
+          <button onClick={loadPython} className="underline font-medium">Try again</button>
+        </div>
+      )}
+      {python.state === 'loading' && (
         <div role="status" className="mb-4 p-2 bg-warning/20 border border-warning/50 rounded-sm text-sm text-warning">
           Python is loading. This may take a few seconds.
         </div>

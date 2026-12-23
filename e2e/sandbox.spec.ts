@@ -222,3 +222,28 @@ test('samples the curve again after a zoom', async ({ board, page }) => {
   await expect.poll(async () => (await board.drawnIn('red')).height).toBeGreaterThan(before.height * 1.2)
   await expect(page.getByText('Code executed successfully')).toBeVisible()
 })
+
+test('loads a package after a syntax error, and says when it cannot be downloaded', async ({ board, page, profile }) => {
+  await profile.route(/sympy.*\.whl/, route => route.abort())
+  await board.open()
+  await board.drawFrame()
+  await board.run('import sympy\nprint(sympy.Integer(2) + 3')
+  await expect(page.getByText('Error in line 2')).toBeVisible()
+  await board.run('import sympy\nprint(sympy.Integer(2) + 3)')
+  await expect(page.locator('.code-editor-error-message')).toContainText('A package could not be loaded')
+  await profile.unroute(/sympy.*\.whl/)
+  await board.run('import sympy\nprint(sympy.Integer(2) + 3)')
+  await expect(page.getByRole('region', { name: 'Printed text' })).toContainText('5', { timeout: 30_000 })
+})
+
+test('says when Python cannot start, and tries again', async ({ board, page, profile }) => {
+  await profile.route(/assets\/worker-.*\.js/, route => route.abort())
+  await page.goto('/')
+  await expect(page.getByRole('alert')).toContainText('Python could not start')
+  await profile.unroute(/assets\/worker-.*\.js/)
+  await page.getByRole('button', { name: 'Try again' }).click()
+  await expect(page.getByTestId('loading')).toBeHidden({ timeout: 45_000 })
+  await board.drawFrame()
+  await board.run('draw([1, 1])')
+  await expect(page.getByText('Code executed successfully')).toBeVisible()
+})

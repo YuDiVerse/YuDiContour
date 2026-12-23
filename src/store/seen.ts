@@ -15,9 +15,6 @@ const MARGIN = 0.25
 /** The curve is sampled again when a unit gets this much larger or smaller on the screen. */
 const LARGER = 1.3
 const SMALLER = 0.4
-/** The visible space of a 3D view around the target of the camera, compared with the window. */
-const SPACE_3D = 2
-
 const boxOf = (points: Vec2[]): Box<Vec2> => ({
   min: [Math.min(...points.map(([x]) => x)), Math.min(...points.map(([, y]) => y))],
   max: [Math.max(...points.map(([x]) => x)), Math.max(...points.map(([, y]) => y))],
@@ -55,13 +52,15 @@ function seen2D(state: AppState, frame: CoordinateFrame, frames: CoordinateFrame
 }
 
 function seen3D(frame: CoordinateFrame, frames: CoordinateFrame[], size: Vec2): Seen<Vec3> {
+  // The outermost 3D frame shows all the others with its camera. It can lie in a 2D frame
   let view: CoordinateFrame = frame
-  for (let next: CoordinateFrame | null = frame; next; next = parentOf(next, frames)) view = next
+  for (let next = parentOf(frame, frames); next?.mode === '3d'; next = parentOf(next, frames)) view = next
   const camera = view.viewport.camera3D!
   // Pixels for one unit at the target of the camera
   const pixels = Math.max(...size) / (2 * distance(camera.position, camera.target) * Math.tan((camera.fov * Math.PI) / 360))
   const toPixels: Affine<Vec3> = { origin: scale(camera.target, -pixels), basis: [[pixels, 0, 0], [0, pixels, 0], [0, 0, pixels]] }
-  const half = SPACE_3D * Math.max(...size)
+  // A view with perspective shows far more in the distance than around the target
+  const half = camera.far * pixels
   return { toScreen: compose(toPixels, frameToWorld(frame, frames)), visible: { min: [-half, -half, -half], max: [half, half, half] } }
 }
 

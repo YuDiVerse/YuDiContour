@@ -138,6 +138,9 @@ async function runFrame(id: string, { isByUser, isDraft }: Wanted) {
   if (isGood) {
     rememberFinished(frame)
     sampledFor.set(id, view)
+  } else {
+    // The old picture does not follow the view, because that could start this code again
+    sampledFor.delete(id)
   }
   // A stopped run says nothing new, so the last picture stays
   if (result.type === 'result') useApp.setState(({ scenes }) => ({ scenes: { ...scenes, [id]: result.scene } }))
@@ -169,7 +172,11 @@ async function sampleFrame(id: string) {
   const result = await samplePython({ id: ++lastId, frame: id, view })
   if (!isWanted(id, startedIn) || useApp.getState().scenes[id] !== scene) return
   // The worker does not have the functions any more, or they give other values now
-  if (!result) return requestRun(id)
+  if (!result) {
+    sampledFor.delete(id)
+    if (hasFinished(frame)) requestRun(id)
+    return
+  }
   sampledFor.set(id, view)
   const next = [...scene]
   for (const { index, curve } of result.curves) if (next[index]?.type === 'curve') next[index] = curve

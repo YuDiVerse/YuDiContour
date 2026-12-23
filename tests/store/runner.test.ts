@@ -169,6 +169,31 @@ describe('another view', () => {
     await vi.waitFor(() => expect(runs).toHaveBeenCalledOnce())
   })
 
+  it('never starts code again that was stopped, or that was changed since its run', async () => {
+    await start([curve])
+    dispatch({ type: 'setCode', id: 'a', code: 'plot(' })
+    zoom(3)
+    await pause()
+    expect(python.samplePython).toHaveBeenCalledOnce()
+    expect(runs).not.toHaveBeenCalled()
+
+    runs.mockResolvedValue(stopped())
+    runByUser('a')
+    await vi.waitFor(() => expect(status('a')).toBe('stopped'))
+    runs.mockClear()
+    zoom(9)
+    await pause()
+    expect(python.samplePython).toHaveBeenCalledOnce()
+    expect(runs).not.toHaveBeenCalled()
+  })
+
+  it('knows the view of a 3D frame inside a 2D frame', async () => {
+    dispatch({ type: 'addFrames', frames: [frameOf('b', { mode: '3d', parentId: 'a' })] })
+    runByUser('b')
+    await isDone('b')
+    expect(runs.mock.calls[0][0].view.mode).toBe('3d')
+  })
+
   it('does nothing for pictures that do not depend on the view', async () => {
     await start([vector, { ...curve, source: 'plot_implicit' }])
     zoom(3)

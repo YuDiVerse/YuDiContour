@@ -29,7 +29,7 @@ const send = (reply: Reply, transfer: ArrayBuffer[] = []) => port.postMessage(re
 /** The lines with an import that have been looked at. Their packages are there. */
 const checkedImports = new Set<string>()
 
-async function load(): Promise<{ session: Session; loadImports(id: number, code: string): Promise<void> }> {
+async function load(): Promise<{ session: Session; loadImports(id: number, code: string): Promise<string | null> }> {
   const base = new URL(__PYTHON_PATH__, self.location.href).href
   const step = (number: number, text: string) => send({ type: 'progress', step: number, of: 3, text })
 
@@ -48,16 +48,22 @@ async function load(): Promise<{ session: Session; loadImports(id: number, code:
 
   return {
     session,
+    // Gives what went wrong, or null
     async loadImports(id, code) {
+      // The run shows the syntax error
+      if (!session.isReadable(code)) return null
       const imports = (code.match(/^.*\bimport\b.*$/gm) ?? []).join('\n')
-      if (checkedImports.has(imports)) return
+      if (checkedImports.has(imports)) return null
+      const problems: string[] = []
       await whileFetching(() => python.loadPackagesFromImports(code, {
         // Pyodide says "Loading scipy, openblas" and so on
         messageCallback: text => { if (/^Loading /.test(text)) send({ type: 'loading', id, text: text.slice(0, 200) }) },
-        errorCallback: () => {},
+        errorCallback: text => { problems.push(text) },
       }))
+      if (problems.length > 0) return problems.join('\n').slice(0, 5000)
       session.importPackages(code)
       checkedImports.add(imports)
+      return null
     },
   }
 }
@@ -86,7 +92,11 @@ async function answer(request: Request, { session, loadImports }: Awaited<Return
     const reply = session.sample(request)
     return send(reply, reply.type === 'sampled' ? buffersOf(reply.curves.map(({ curve }) => curve)) : [])
   }
-  await loadImports(request.id, request.code)
+  const problem = await loadImports(request.id, request.code)
+  if (problem) {
+    const message = 'A package could not be loaded. Check the connection and run the code again'
+    return send({ type: 'result', id: request.id, scene: [], warnings: [], output: '', error: { message, line: null, details: problem }, rounds: 0 })
+  }
   send({ type: 'running', id: request.id })
   const result = session.run(request)
   send(result, buffersOf(result.scene))

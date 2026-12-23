@@ -66,14 +66,18 @@ def _restore_modules():
                 now[name] = value
 
 
-def import_packages(code):
-    """Imports what the code needs from the large packages. That takes seconds, which must not count as its run."""
+def is_readable(code):
     try:
-        tree = ast.parse(code)
+        ast.parse(code)
     except (SyntaxError, ValueError, RecursionError, MemoryError):
-        return  # `run` tells the user
+        return False
+    return True
+
+
+def import_packages(code):
+    """Imports what readable code needs from the large packages. That takes seconds, which must not count as its run."""
     names = set()
-    for node in ast.walk(tree):
+    for node in ast.walk(ast.parse(code)):
         if isinstance(node, ast.Import):
             names.update(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
