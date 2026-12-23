@@ -61,7 +61,7 @@ const MAX_REPAIR = 4
  * two branches cross, the cells near it only see that something is there, so that part is replaced
  * by the real crossing point.
  */
-export async function traceContour(f: Function2, { x: xRange, y: yRange, columns, rows }: ContourOptions): Promise<Contour> {
+export function traceContour(f: Function2, { x: xRange, y: yRange, columns, rows }: ContourOptions): Contour {
   const xs = gridLines(xRange, columns)
   const ys = gridLines(yRange, rows)
   const width = columns + 1
@@ -73,8 +73,8 @@ export async function traceContour(f: Function2, { x: xRange, y: yRange, columns
   const evaluate = (points: Vec2[]) =>
     valuesOf(f(Float64Array.from(points, p => p[0]), Float64Array.from(points, p => p[1])), points.length)
 
-  const values = await evaluate(Array.from({ length: width * height }, (_, index) => positionOf(index)))
-  await clearNoise(values, [xs, ys], async ([x, y]) => valuesOf(f(x, y), x.length))
+  const values = evaluate(Array.from({ length: width * height }, (_, index) => positionOf(index)))
+  clearNoise(values, [xs, ys], ([x, y]) => valuesOf(f(x, y), x.length))
   const isPositive = (index: number) => values[index] >= 0
   const isKnown = (index: number) => Number.isFinite(values[index])
 
@@ -104,7 +104,7 @@ export async function traceContour(f: Function2, { x: xRange, y: yRange, columns
       if (row < rows && changesSign(up(column, row))) edges.push(up(column, row))
     }
   }
-  const positions = await findZeros(
+  const positions = findZeros(
     (segments, t) => evaluate(Array.from(segments, (segment, index) => pointOn(edges[segment], t[index]))),
     edges.map(edge => values[nodesOf(edge)[0]]),
     edges.map(edge => values[nodesOf(edge)[1]]),
@@ -133,7 +133,7 @@ export async function traceContour(f: Function2, { x: xRange, y: yRange, columns
   }
 
   // Four crossings can be joined in two ways. The value in the middle tells which corners belong together
-  const middles = saddles.length > 0 ? await evaluate(saddles.map(saddle => saddle.center)) : []
+  const middles = saddles.length > 0 ? evaluate(saddles.map(saddle => saddle.center)) : []
   saddles.forEach(({ cell, around: [bottom, rightSide, top, left], startsPositive }, index) => {
     const pairs: [number, number][] = middles[index] >= 0 === startsPositive
       ? [[bottom, rightSide], [top, left]]
@@ -156,7 +156,7 @@ export async function traceContour(f: Function2, { x: xRange, y: yRange, columns
     addBorder(node(columns, row), node(columns, row + 1), -1)
   }
 
-  const flat = await findFlatZeros()
+  const flat = findFlatZeros()
   for (const zero of flat) if (zero.kind === 'crossing') repair(zero)
 
   return {
@@ -166,7 +166,7 @@ export async function traceContour(f: Function2, { x: xRange, y: yRange, columns
   }
 
   /** Looks for points where the value and both derivatives are zero, with Newton's method on the derivatives. */
-  async function findFlatZeros(): Promise<FlatZero[]> {
+  function findFlatZeros(): FlatZero[] {
     const stepX = (xs[columns] - xs[0]) / columns
     const stepY = (ys[rows] - ys[0]) / rows
 
@@ -190,11 +190,11 @@ export async function traceContour(f: Function2, { x: xRange, y: yRange, columns
     const stencil: Vec2[] = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]
     const found: FlatZero[] = []
     for (let round = 0; round < 6 && starts.length > 0; round++) {
-      const around = await evaluate(starts.flatMap(({ at }) => stencil.map(([i, j]): Vec2 => [at[0] + i * dx, at[1] + j * dy])))
+      const around = evaluate(starts.flatMap(({ at }) => stencil.map(([i, j]): Vec2 => [at[0] + i * dx, at[1] + j * dy])))
       // The values one cell away are the measure for "zero"
       const last = round === 5
       const ring = last
-        ? await evaluate(starts.flatMap(({ at }) => stencil.slice(1).map(([i, j]): Vec2 => [at[0] + i * stepX, at[1] + j * stepY])))
+        ? evaluate(starts.flatMap(({ at }) => stencil.slice(1).map(([i, j]): Vec2 => [at[0] + i * stepX, at[1] + j * stepY])))
         : null
       starts = starts.flatMap(({ start, at }, index) => {
         const [center, e, w, n, s, ne, sw, se, nw] = around.subarray(index * 9, index * 9 + 9)

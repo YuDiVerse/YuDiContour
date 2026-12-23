@@ -29,11 +29,11 @@ const REMAINING_GAP = 0.01
  * @param valueAt gets the numbers of segments and a position (0 to 1) on each of them
  * @returns the position of the zero on each segment, or NaN
  */
-export async function findZeros(
-  valueAt: (segments: Int32Array, t: Float64Array) => Promise<Float64Array>,
+export function findZeros(
+  valueAt: (segments: Int32Array, t: Float64Array) => Float64Array,
   from: ArrayLike<number>,
   to: ArrayLike<number>,
-): Promise<Float64Array> {
+): Float64Array {
   const count = from.length
   const result = new Float64Array(count).fill(NaN)
   const a = new Float64Array(count)
@@ -50,7 +50,7 @@ export async function findZeros(
 
   for (let round = 0; round < MAX_ROUNDS && active.length > 0; round++) {
     const middle = Float64Array.from(active, i => (a[i] + b[i]) / 2)
-    const fMiddle = await valueAt(Int32Array.from(active), middle)
+    const fMiddle = valueAt(Int32Array.from(active), middle)
 
     const guess = middle.map((m, index) => {
       const i = active[index]
@@ -60,7 +60,7 @@ export async function findZeros(
       const root = Math.sqrt(q * q - p * r)
       return root > 0 ? m + ((m - a[i]) * Math.sign(p - r) * q) / root : m
     })
-    const fGuess = await valueAt(Int32Array.from(active), guess)
+    const fGuess = valueAt(Int32Array.from(active), guess)
 
     active = active.filter((i, index) => {
       const [m, fm, x, fx] = [middle[index], fMiddle[index], guess[index], fGuess[index]]
@@ -103,11 +103,11 @@ export async function findZeros(
  * @param lines the positions of the nodes along each axis
  * @param evaluate gets one array of positions for each axis
  */
-export async function clearNoise(
+export function clearNoise(
   values: Float64Array,
   lines: Float64Array[],
-  evaluate: (positions: Float64Array[]) => Promise<Float64Array>,
-): Promise<void> {
+  evaluate: (positions: Float64Array[]) => Float64Array,
+): void {
   const strides = lines.map((_, axis) => lines.slice(0, axis).reduce((product, line) => product * line.length, 1))
   const cells = lines.map(line => line[1] - line[0])
   const lineOf = (node: number, axis: number) => Math.floor(node / strides[axis]) % lines[axis].length
@@ -132,7 +132,7 @@ export async function clearNoise(
   if (probes.length === 0) return
 
   // The nodes beside this one can lie next to a pole and be very large, so they prove nothing yet
-  const found = await evaluate(lines.map((line, axis) => Float64Array.from(probes, probe =>
+  const found = evaluate(lines.map((line, axis) => Float64Array.from(probes, probe =>
     line[lineOf(probe.node, axis)] + (probe.axis === axis ? probe.sign * PROBE * cells[axis] : 0))))
   const near = new Map<number, number[]>()
   probes.forEach(({ node }, index) => near.set(node, [...(near.get(node) ?? []), found[index]]))

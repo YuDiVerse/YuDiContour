@@ -30,7 +30,7 @@ export interface SampledCurve<V extends Vec> {
 }
 
 /** Gives one array for each coordinate. */
-export type CurveFunction = (t: Float64Array) => Values[] | Promise<Values[]>
+export type CurveFunction = (t: Float64Array) => Values[]
 
 /** The curve is cut this many times the visible size outside the visible part. */
 const MARGIN = 0.25
@@ -87,16 +87,16 @@ const beyondOneSide = <V extends Vec>(points: V[], { min, max }: Box<V>) =>
  * Splitting continues at a jump, a pole or the end of the domain until the interval is almost
  * nothing. If the two sides are still apart then, it is a break. A steep line comes together.
  */
-export async function sampleCurve<V extends Vec>(curve: CurveFunction, options: CurveOptions<V>): Promise<SampledCurve<V>> {
+export function sampleCurve<V extends Vec>(curve: CurveFunction, options: CurveOptions<V>): SampledCurve<V> {
   const { range, toScreen, start = 256, tolerance = 0.5, maxPoints = 20_000 } = options
   const dimension = toScreen.origin.length
   const box = options.visible && grow(options.visible)
   const starts = gridLines(range, Math.min(start, maxPoints - 1))
 
-  const evaluate = async (t: Float64Array): Promise<Sample<V>[]> => {
-    const answer = await curve(t)
+  const evaluate = (t: Float64Array): Sample<V>[] => {
+    const answer = curve(t)
     if (answer.length !== dimension) throw new Error(`The curve returned ${answer.length} coordinates instead of ${dimension}`)
-    const coordinates = await Promise.all(answer.map(values => valuesOf(values, t.length)))
+    const coordinates = (answer.map(values => valuesOf(values, t.length)))
     return Array.from(t, (value, index) => {
       const point = coordinates.map(values => values[index]) as V
       const screen = apply(toScreen, point)
@@ -104,7 +104,7 @@ export async function sampleCurve<V extends Vec>(curve: CurveFunction, options: 
     })
   }
 
-  const samples = await evaluate(starts)
+  const samples = evaluate(starts)
   const smallest = Math.max((range[1] - range[0]) * SMALLEST_INTERVAL, 4 * Number.EPSILON * Math.max(...range.map(Math.abs)))
   let complete = true
 
@@ -131,7 +131,7 @@ export async function sampleCurve<V extends Vec>(curve: CurveFunction, options: 
       if (round > 20) for (const [from] of open) from.breakAfter = true
       break
     }
-    const inside = await evaluate(Float64Array.from(open, ([from, to]) => from.t + SPLIT * (to.t - from.t)))
+    const inside = evaluate(Float64Array.from(open, ([from, to]) => from.t + SPLIT * (to.t - from.t)))
     samples.push(...inside)
     open = open.flatMap(([from, to], index) => {
       const middle = inside[index]
@@ -190,13 +190,13 @@ function clip<V extends Vec>(line: Sample<V>[], { min, max }: Box<V>): V[][] {
 }
 
 /** Samples the graph of `y = f(x)`. */
-export async function sampleGraph(f: Function1, options: CurveOptions<Vec2>): Promise<SampledCurve<Vec2>> {
+export function sampleGraph(f: Function1, options: CurveOptions<Vec2>): SampledCurve<Vec2> {
   const { toScreen } = options
   const range = visibleRange(options)
   if (!range) return { parts: [], complete: true }
   const pixels = distance(apply(toScreen, [range[0], 0]), apply(toScreen, [range[1], 0]))
   const start = options.start ?? Math.min(2000, Math.max(64, Math.ceil(pixels / 2)))
-  return sampleCurve(async x => [x, await f(x)], { ...options, range, start })
+  return sampleCurve(x => [x, f(x)], { ...options, range, start })
 }
 
 /** The part of the range whose points can be visible, so that all steps are used there. Null when there is none. */

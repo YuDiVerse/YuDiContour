@@ -10,17 +10,17 @@ const trace = (f: (x: number, y: number) => number, options: Partial<ContourOpti
 const circle = (x: number, y: number) => x * x + y * y - 1
 
 /** The largest radial error of the drawn line around the unit circle. */
-async function circleError(cells: number, shift = 0) {
-  const { lines } = await trace((x, y) => circle(x - shift, y + shift / 2), { columns: cells, rows: cells })
+function circleError(cells: number, shift = 0) {
+  const { lines } = trace((x, y) => circle(x - shift, y + shift / 2), { columns: cells, rows: cells })
   expect(lines).toHaveLength(1)
   expect(lines[0].closed).toBe(true)
   return Math.max(...withMiddles(lines[0].points, true).map(([x, y]) => Math.abs(Math.hypot(x - shift, y + shift / 2) - 1)))
 }
 
 describe('implicit curves', () => {
-  it('draws a circle with an error below h²/r that falls four times when h is halved', async () => {
+  it('draws a circle with an error below h²/r that falls four times when h is halved', () => {
     for (const shift of [0, 0.0123]) {
-      const errors = await Promise.all([20, 40, 80, 160].map(cells => circleError(cells, shift)))
+      const errors = [20, 40, 80, 160].map(cells => circleError(cells, shift))
       errors.forEach((error, index) => {
         const h = 4 / (20 * 2 ** index)
         expect(error).toBeLessThan(h * h)
@@ -32,26 +32,26 @@ describe('implicit curves', () => {
     }
   })
 
-  it('puts the corners of the line on the curve itself, better than the old refinement (M5)', async () => {
-    const { lines } = await trace(circle)
+  it('puts the corners of the line on the curve itself, better than the old refinement (M5)', () => {
+    const { lines } = trace(circle)
     expect(Math.max(...lines[0].points.map(p => Math.abs(Math.hypot(...p) - 1)))).toBeLessThan(1e-9)
   })
 
-  it('has the length of an ellipse from elliptic integrals', async () => {
-    const { lines } = await trace((x, y) => (x * x) / 9 + (y * y) / 4 - 1, { x: [-4, 4], y: [-3, 3], columns: 200, rows: 150 })
+  it('has the length of an ellipse from elliptic integrals', () => {
+    const { lines } = trace((x, y) => (x * x) / 9 + (y * y) / 4 - 1, { x: [-4, 4], y: [-3, 3], columns: 200, rows: 150 })
     expect(lines).toHaveLength(1)
     expect(polylineLength(lines[0].points, true) / reference.lengths.ellipse).toBeCloseTo(1, 4)
   })
 
-  it('goes through the points that SciPy finds on a cubic curve', async () => {
-    const { lines } = await trace((x, y) => y ** 3 + y - (x ** 3 - 2 * x + Math.sin(3 * x)), { columns: 100, rows: 100 })
+  it('goes through the points that SciPy finds on a cubic curve', () => {
+    const { lines } = trace((x, y) => y ** 3 + y - (x ** 3 - 2 * x + Math.sin(3 * x)), { columns: 100, rows: 100 })
     expect(lines).toHaveLength(1)
     expect(lines[0].closed).toBe(false)
     for (const p of reference.cubic) expect(distanceToPolyline(p as Vec2, lines[0].points)).toBeLessThan(1e-3)
   })
 
-  it('keeps two separate circles apart', async () => {
-    const { lines } = await trace((x, y) => Math.min(circle(2 * (x + 1), 2 * y), circle(2 * (x - 1), 2 * y)), { columns: 80, rows: 80 })
+  it('keeps two separate circles apart', () => {
+    const { lines } = trace((x, y) => Math.min(circle(2 * (x + 1), 2 * y), circle(2 * (x - 1), 2 * y)), { columns: 80, rows: 80 })
     expect(lines).toHaveLength(2)
     for (const { points, closed } of lines) {
       expect(closed).toBe(true)
@@ -60,8 +60,8 @@ describe('implicit curves', () => {
     expect(lines.map(({ points }) => Math.sign(points[0][0])).sort()).toEqual([-1, 1])
   })
 
-  it.each([40, 41, 37])('draws x*y = 0 as two crossing lines on a grid with %d cells', async cells => {
-    const { lines, isolated } = await trace((x, y) => x * y, { columns: cells, rows: cells })
+  it.each([40, 41, 37])('draws x*y = 0 as two crossing lines on a grid with %d cells', cells => {
+    const { lines, isolated } = trace((x, y) => x * y, { columns: cells, rows: cells })
     expect(isolated).toEqual([])
     expect(lines).toHaveLength(2)
     for (const { points, closed } of lines) {
@@ -75,10 +75,10 @@ describe('implicit curves', () => {
     expect(isVertical.sort()).toEqual([false, true])
   })
 
-  it('draws crossing lines of other slopes, also when the crossing is between grid points', async () => {
+  it('draws crossing lines of other slopes, also when the crossing is between grid points', () => {
     for (const slope of [1, 0.5, 0.3]) {
       const [a, b] = [0.0317, -0.0211]
-      const { lines } = await trace((x, y) => (y - b) ** 2 - (slope * (x - a)) ** 2)
+      const { lines } = trace((x, y) => (y - b) ** 2 - (slope * (x - a)) ** 2)
       expect(lines).toHaveLength(2)
       for (const { points } of lines) {
         const error = ([x, y]: Vec2) => Math.abs(Math.abs(y - b) - slope * Math.abs(x - a)) / Math.hypot(1, slope)
@@ -90,97 +90,97 @@ describe('implicit curves', () => {
     }
   })
 
-  it('crosses itself in a lemniscate, with the right length', async () => {
-    const { lines } = await trace((x, y) => (x * x + y * y) ** 2 - (x * x - y * y), { x: [-1.3, 1.31], y: [-0.8, 0.79], columns: 160, rows: 100 })
+  it('crosses itself in a lemniscate, with the right length', () => {
+    const { lines } = trace((x, y) => (x * x + y * y) ** 2 - (x * x - y * y), { x: [-1.3, 1.31], y: [-0.8, 0.79], columns: 160, rows: 100 })
     expect(lines).toHaveLength(1)
     expect(lines[0].closed).toBe(true)
     expect(polylineLength(lines[0].points, true) / reference.lengths.lemniscate).toBeCloseTo(1, 3)
     expect(lines[0].points.filter(p => Math.hypot(...p) < 1e-6)).toHaveLength(2)
   })
 
-  it('keeps the branches of a hyperbola apart, however near they are', async () => {
+  it('keeps the branches of a hyperbola apart, however near they are', () => {
     for (const size of [1e-1, 1e-2, 1e-3]) {
       for (const sign of [1, -1]) {
-        const { lines } = await trace((x, y) => x * y - sign * size)
+        const { lines } = trace((x, y) => x * y - sign * size)
         expect(lines).toHaveLength(2)
         for (const { points } of lines) expect(points.every(([x, y]) => x * y * sign > 0 && x * points[0][0] > 0)).toBe(true)
       }
     }
   })
 
-  it('draws nothing for poles and jumps', async () => {
+  it('draws nothing for poles and jumps', () => {
     for (const cells of [40, 41]) {
       const grid = { columns: cells, rows: cells }
-      expect(await trace(x => 1 / x, grid)).toEqual({ lines: [], isolated: [], touches: false })
-      expect((await trace(x => Math.tan(x), { ...grid, x: [1, 2.1] })).lines).toEqual([])
+      expect(trace(x => 1 / x, grid)).toEqual({ lines: [], isolated: [], touches: false })
+      expect(trace(x => Math.tan(x), { ...grid, x: [1, 2.1] }).lines).toEqual([])
       // On some grid points x + 0.3·y is only rounding, so the value there is 1e16
-      expect((await trace((x, y) => 1 / (x + 0.3 * y), grid)).lines).toEqual([])
-      expect((await trace(x => Math.floor(x) + 0.5, grid)).lines).toEqual([])
+      expect(trace((x, y) => 1 / (x + 0.3 * y), grid).lines).toEqual([])
+      expect(trace(x => Math.floor(x) + 0.5, grid).lines).toEqual([])
     }
   })
 
-  it('draws the zeros of a function that has poles as well', async () => {
+  it('draws the zeros of a function that has poles as well', () => {
     // tan(x) = 0 at 0 and ±π, with poles at ±π/2
-    const { lines } = await trace(x => Math.tan(x), { x: [-4, 4.1], columns: 60 })
+    const { lines } = trace(x => Math.tan(x), { x: [-4, 4.1], columns: 60 })
     expect(lines.map(({ points }) => points[0][0]).sort((p, q) => p - q)).toEqual([-Math.PI, 0, Math.PI].map(x => expect.closeTo(x, 9)))
     // y/x is zero on the horizontal axis, and x = 0 is a pole
-    const quotient = await trace((x, y) => y / x, { columns: 41, rows: 41 })
+    const quotient = trace((x, y) => y / x, { columns: 41, rows: 41 })
     expect(quotient.lines.flatMap(({ points }) => points).every(p => Math.abs(p[1]) < 1e-9)).toBe(true)
     expect(quotient.lines.reduce((sum, { points }) => sum + polylineLength(points), 0)).toBeCloseTo(4, 9)
   })
 
-  it('draws a steep function, which is not a jump', async () => {
-    const { lines } = await trace((x, y) => Math.tanh(1e7 * (x - 0.3 * y - 0.01)))
+  it('draws a steep function, which is not a jump', () => {
+    const { lines } = trace((x, y) => Math.tanh(1e7 * (x - 0.3 * y - 0.01)))
     expect(lines).toHaveLength(1)
     expect(Math.max(...lines[0].points.map(([x, y]) => Math.abs(x - 0.3 * y - 0.01)))).toBeLessThan(1e-9)
   })
 
-  it('finds a single point, and nothing where there is no solution', async () => {
-    const point = await trace((x, y) => (x - 0.33) ** 2 + 2 * (y + 0.41) ** 2)
+  it('finds a single point, and nothing where there is no solution', () => {
+    const point = trace((x, y) => (x - 0.33) ** 2 + 2 * (y + 0.41) ** 2)
     expect(point.lines).toEqual([])
     expect(point.isolated).toHaveLength(1)
     expect(distance(point.isolated[0], [0.33, -0.41])).toBeLessThan(1e-9)
-    expect(await trace((x, y) => x * x + y * y + 0.01)).toEqual({ lines: [], isolated: [], touches: false })
+    expect(trace((x, y) => x * x + y * y + 0.01)).toEqual({ lines: [], isolated: [], touches: false })
   })
 
-  it('says when the function touches zero without a change of sign', async () => {
-    expect((await trace((x, y) => (x - y) ** 2)).touches).toBe(true)
-    expect((await trace((x, y) => (x - 0.313 * y - 0.1) ** 2)).touches).toBe(true)
+  it('says when the function touches zero without a change of sign', () => {
+    expect(trace((x, y) => (x - y) ** 2).touches).toBe(true)
+    expect(trace((x, y) => (x - 0.313 * y - 0.1) ** 2).touches).toBe(true)
     for (const f of [circle, (x: number) => x ** 3, (x: number, y: number) => x * y, (x: number) => x * x - 1]) {
-      expect((await trace(f)).touches).toBe(false)
+      expect(trace(f).touches).toBe(false)
     }
   })
 
-  it('stops at the border of the domain', async () => {
-    const { lines } = await trace((x, y) => Math.sqrt(x) - y)
+  it('stops at the border of the domain', () => {
+    const { lines } = trace((x, y) => Math.sqrt(x) - y)
     expect(lines).toHaveLength(1)
     expect(lines[0].points.every(([x, y]) => x >= 0 && Math.abs(Math.sqrt(x) - y) < 1e-9)).toBe(true)
   })
 
-  it('draws solutions on the border of the range, on all four sides', async () => {
+  it('draws solutions on the border of the range, on all four sides', () => {
     const grid = { x: [0, 5], y: [0, 5], columns: 50, rows: 50 } as const
-    const length = async (f: (x: number, y: number) => number) =>
-      (await trace(f, grid)).lines.reduce((sum, { points }) => sum + polylineLength(points), 0)
+    const length = (f: (x: number, y: number) => number) =>
+      trace(f, grid).lines.reduce((sum, { points }) => sum + polylineLength(points), 0)
     for (const f of [(_: number, y: number) => y, (_: number, y: number) => 5 - y, (x: number) => x, (x: number) => 5 - x]) {
-      expect(await length(f)).toBeCloseTo(5, 12)
-      expect(await length((x, y) => -f(x, y))).toBeCloseTo(5, 12)
+      expect(length(f)).toBeCloseTo(5, 12)
+      expect(length((x, y) => -f(x, y))).toBeCloseTo(5, 12)
     }
     // Two sides that meet in the corner
-    const corner = await trace((x, y) => x * y, grid)
+    const corner = trace((x, y) => x * y, grid)
     expect(corner.lines).toHaveLength(1)
     expect(polylineLength(corner.lines[0].points)).toBeCloseTo(10, 12)
     // Two branches that start in one point of the border: y = |x|, which lies between grid points
-    const vee = await trace((x, y) => (x - 0.013) ** 2 - y * y, { y: [0, 2] })
+    const vee = trace((x, y) => (x - 0.013) ** 2 - y * y, { y: [0, 2] })
     expect(vee.lines).toHaveLength(1)
     expect(vee.lines[0].points.every(([x, y]) => Math.abs(Math.abs(x - 0.013) - y) < 1e-6)).toBe(true)
     // The border of an area without a sign is not a curve
-    expect(await length((_, y) => Math.max(0, y - 2.5))).toBe(0)
+    expect(length((_, y) => Math.max(0, y - 2.5))).toBe(0)
   })
 
-  it('draws curves along grid lines where the function is only rounding noise', async () => {
+  it('draws curves along grid lines where the function is only rounding noise', () => {
     // It is cos(πx)·sin(πy): five lines across at whole y, and four lines up at x = ±0.5 and ±1.5
     const f = (x: number, y: number) => Math.sin(Math.PI * (x + y)) - Math.sin(Math.PI * x) * Math.cos(Math.PI * y)
-    const { lines, isolated } = await trace(f)
+    const { lines, isolated } = trace(f)
     expect(isolated).toEqual([])
     const segments = lines.flatMap(({ points }) => points.slice(1).map((p, index) => [points[index], p]))
     const lengthOn = (axis: 0 | 1, at: number) => segments
@@ -191,17 +191,17 @@ describe('implicit curves', () => {
     expect(segments.reduce((sum, [a, b]) => sum + distance(a, b), 0)).toBeCloseTo(36, 9)
   })
 
-  it('finds nothing for 1/sin(πx), whose poles make the values between them look tiny', async () => {
+  it('finds nothing for 1/sin(πx), whose poles make the values between them look tiny', () => {
     for (const columns of [8, 40]) {
-      expect(await trace(x => 1 / Math.sin(Math.PI * x), { columns })).toEqual({ lines: [], isolated: [], touches: false })
+      expect(trace(x => 1 / Math.sin(Math.PI * x), { columns })).toEqual({ lines: [], isolated: [], touches: false })
     }
   })
 
-  it('does not depend on the scale', async () => {
+  it('does not depend on the scale', () => {
     // Moved a little, because rounding decides about grid points that lie exactly on the circle
     const moved = (x: number, y: number) => circle(x - 0.0123, y + 0.0045)
-    const small = await trace((x, y) => 1e-12 * moved(x / 1e-6, y / 1e-6), { x: [-2e-6, 2e-6], y: [-2e-6, 2e-6] })
-    const large = await trace(moved)
+    const small = trace((x, y) => 1e-12 * moved(x / 1e-6, y / 1e-6), { x: [-2e-6, 2e-6], y: [-2e-6, 2e-6] })
+    const large = trace(moved)
     expect(small.lines).toHaveLength(1)
     expect(small.lines[0].points).toHaveLength(large.lines[0].points.length)
     small.lines[0].points.forEach(([x, y], index) => expect(distance([x / 1e-6, y / 1e-6], large.lines[0].points[index])).toBeLessThan(1e-9))

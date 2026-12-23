@@ -34,7 +34,7 @@ const GRADIENT_STEP = 1e-4
  * Cubes use the same corner on a shared edge, so the surface is closed unless it leaves the range or
  * meets a pole. At a pole the function changes its sign without being zero, and nothing is drawn.
  */
-export async function traceIsosurface(f: Function3, { x, y, z, cells }: IsosurfaceOptions): Promise<Mesh> {
+export function traceIsosurface(f: Function3, { x, y, z, cells }: IsosurfaceOptions): Mesh {
   const lines = [gridLines(x, cells[0]), gridLines(y, cells[1]), gridLines(z, cells[2])]
   const strides = [1, cells[0] + 1, (cells[0] + 1) * (cells[1] + 1)]
   const count = strides[2] * (cells[2] + 1)
@@ -43,9 +43,9 @@ export async function traceIsosurface(f: Function3, { x, y, z, cells }: Isosurfa
   const lineOf = (node: number, axis: number) => Math.floor(node / strides[axis]) % (cells[axis] + 1)
 
   const evaluate = (positions: Float64Array[]) => valuesOf(f(positions[0], positions[1], positions[2]), positions[0].length)
-  const values = await evaluate(lines.map((line, axis) => Float64Array.from({ length: count }, (_, node) => line[lineOf(node, axis)])))
+  const values = evaluate(lines.map((line, axis) => Float64Array.from({ length: count }, (_, node) => line[lineOf(node, axis)])))
 
-  await clearNoise(values, lines, evaluate)
+  clearNoise(values, lines, evaluate)
 
   // An edge has the number 3·node + axis, where the node is its lower end
   const edges: number[] = []
@@ -63,7 +63,7 @@ export async function traceIsosurface(f: Function3, { x, y, z, cells }: Isosurfa
     const at = lineOf(Math.floor(edge / 3), axis)
     return edge % 3 === axis ? line[at] + position * (line[at + 1] - line[at]) : line[at]
   }))
-  const zeros = await findZeros(
+  const zeros = findZeros(
     (segments, t) => evaluate(pointsOn(segments, t)),
     edges.map(edge => values[Math.floor(edge / 3)]),
     edges.map(edge => values[Math.floor(edge / 3) + strides[edge % 3]]),
@@ -102,7 +102,7 @@ export async function traceIsosurface(f: Function3, { x, y, z, cells }: Isosurfa
   const points = crossings.map((axisValues, axis) =>
     Float64Array.from([...axisValues, ...Array.from(borderNodes.keys(), node => lines[axis][lineOf(node, axis)])]))
 
-  return { positions: interleave(points), normals: await gradientNormals(), triangles: Uint32Array.from(triangles) }
+  return { positions: interleave(points), normals: gradientNormals(), triangles: Uint32Array.from(triangles) }
 
   /** Zero counts as positive, so a surface on the border has no change of sign when the inside is positive. */
   function addBorder(): void {
@@ -129,11 +129,11 @@ export async function traceIsosurface(f: Function3, { x, y, z, cells }: Isosurfa
     }
   }
 
-  async function gradientNormals(): Promise<Float64Array> {
-    const gradient = await Promise.all(lines.map(async (line, axis) => {
+  function gradientNormals(): Float64Array {
+    const gradient = (lines.map((line, axis) => {
       const step = (line[line.length - 1] - line[0]) / cells[axis] * GRADIENT_STEP
       const moved = (by: number) => points.map((values, index) => (index === axis ? values.map(value => value + by) : values))
-      const [after, before] = await Promise.all([evaluate(moved(step)), evaluate(moved(-step))])
+      const [after, before] = [evaluate(moved(step)), evaluate(moved(-step))]
       return after.map((value, index) => (value - before[index]) / (2 * step))
     }))
     return interleave(normalizeAll(gradient))

@@ -71,8 +71,8 @@ describe('the marching cubes table', () => {
 })
 
 describe('implicit surfaces', () => {
-  it('gives a sphere its area and volume to 1%, and every edge belongs to two triangles (M4)', async () => {
-    const facts = meshFacts(await trace(sphere))
+  it('gives a sphere its area and volume to 1%, and every edge belongs to two triangles (M4)', () => {
+    const facts = meshFacts(trace(sphere))
     expect(Math.abs(facts.area / (4 * Math.PI) - 1)).toBeLessThan(0.01)
     expect(Math.abs(facts.volume / ((4 / 3) * Math.PI) - 1)).toBeLessThan(0.01)
     expect(facts.edgesNotSharedByTwo).toBe(0)
@@ -85,60 +85,60 @@ describe('implicit surfaces', () => {
     }
   })
 
-  it('is four times more accurate when the grid is twice as fine', async () => {
-    const [coarse, fine] = await Promise.all([20, 40].map(async n => 4 * Math.PI - meshFacts(await trace(sphere, { cells: [n, n, n] })).area))
+  it('is four times more accurate when the grid is twice as fine', () => {
+    const [coarse, fine] = [20, 40].map(n => 4 * Math.PI - meshFacts(trace(sphere, { cells: [n, n, n] })).area)
     expect(coarse / fine).toBeGreaterThan(3.5)
     expect(coarse / fine).toBeLessThan(4.5)
   })
 
-  it('stays closed when grid points lie exactly on the sphere', async () => {
-    const facts = meshFacts(await trace(sphere, { x: [-2, 2], y: [-2, 2], z: [-2, 2] }))
+  it('stays closed when grid points lie exactly on the sphere', () => {
+    const facts = meshFacts(trace(sphere, { x: [-2, 2], y: [-2, 2], z: [-2, 2] }))
     expect(facts.edgesNotSharedByTwo).toBe(0)
     expect(facts.euler).toBe(2)
     expect(Math.abs(facts.area / (4 * Math.PI) - 1)).toBeLessThan(0.01)
   })
 
-  it('makes a torus with one hole and the right area and volume', async () => {
-    const facts = meshFacts(await trace((x, y, z) => (Math.hypot(x, y) - 1) ** 2 + z * z - 0.16, { cells: [60, 60, 60] }))
+  it('makes a torus with one hole and the right area and volume', () => {
+    const facts = meshFacts(trace((x, y, z) => (Math.hypot(x, y) - 1) ** 2 + z * z - 0.16, { cells: [60, 60, 60] }))
     expect(facts.euler).toBe(0)
     expect(facts.edgesNotSharedByTwo).toBe(0)
     expect(Math.abs(facts.area / (4 * Math.PI ** 2 * 0.4) - 1)).toBeLessThan(0.01)
     expect(Math.abs(facts.volume / (2 * Math.PI ** 2 * 0.16) - 1)).toBeLessThan(0.01)
   })
 
-  it('has the area of an ellipsoid from SciPy, on a grid with different cells', async () => {
-    const facts = meshFacts(await trace((x, y, z) => (x / 1.5) ** 2 + y * y + (z / 0.75) ** 2 - 1, { x: [-1.6, 1.7], cells: [60, 45, 50] }))
+  it('has the area of an ellipsoid from SciPy, on a grid with different cells', () => {
+    const facts = meshFacts(trace((x, y, z) => (x / 1.5) ** 2 + y * y + (z / 0.75) ** 2 - 1, { x: [-1.6, 1.7], cells: [60, 45, 50] }))
     expect(Math.abs(facts.area / reference.areas.ellipsoid - 1)).toBeLessThan(0.005)
     expect(facts.edgesNotSharedByTwo).toBe(0)
   })
 
-  it('stays closed for a complicated surface with many ambiguous cubes', async () => {
+  it('stays closed for a complicated surface with many ambiguous cubes', () => {
     const wave = (v: number) => Math.cos(9 * v)
-    const facts = meshFacts(await trace((x, y, z) => Math.max(wave(x) + wave(y) + wave(z) - 0.1, sphere(x, y, z)), { cells: [30, 30, 30] }))
+    const facts = meshFacts(trace((x, y, z) => Math.max(wave(x) + wave(y) + wave(z) - 0.1, sphere(x, y, z)), { cells: [30, 30, 30] }))
     expect(facts.triangles).toBeGreaterThan(5000)
     expect(facts.edgesNotSharedByTwo).toBe(0)
     expect(facts.isOriented).toBe(true)
   })
 
-  it('draws a plane, also through grid points, and nothing for a pole', async () => {
+  it('draws a plane, also through grid points, and nothing for a pole', () => {
     for (const shift of [0, 0.01]) {
-      const facts = meshFacts(await trace((x, y, z) => x + 2 * y + 2 * z - shift, { x: [-1, 1], y: [-0.5, 0.5], cells: [20, 20, 40] }))
+      const facts = meshFacts(trace((x, y, z) => x + 2 * y + 2 * z - shift, { x: [-1, 1], y: [-0.5, 0.5], cells: [20, 20, 40] }))
       // Above the square 2 by 1 with the slope of the normal [1, 2, 2]/3
       expect(facts.area).toBeCloseTo(2 * 1.5, 9)
       expect(facts.normals.every(n => dot(n, [1 / 3, 2 / 3, 2 / 3] as Vec3) > 1 - 1e-9)).toBe(true)
     }
     for (const n of [20, 21]) {
-      const pole = await trace(x => 1 / x, { cells: [n, n, n] })
+      const pole = trace(x => 1 / x, { cells: [n, n, n] })
       expect(pole.triangles).toHaveLength(0)
       expect(pole.positions).toHaveLength(0)
     }
   })
 
-  it('draws a plane on each side of the range, and the normal points to positive values', async () => {
+  it('draws a plane on each side of the range, and the normal points to positive values', () => {
     const box = { x: [0, 2], y: [0, 3], z: [0, 4], cells: [4, 6, 8] } as const
     for (const [axis, size] of [2, 3, 4].entries()) {
       for (const [f, normal] of [[(p: Vec3) => p[axis], 1], [(p: Vec3) => size - p[axis], -1]] as const) {
-        const facts = meshFacts(await trace((x, y, z) => f([x, y, z]), box))
+        const facts = meshFacts(trace((x, y, z) => f([x, y, z]), box))
         expect(facts.area).toBeCloseTo(24 / size, 9)
         expect(facts.againstNormal).toBe(0)
         expect(facts.isOriented).toBe(true)
@@ -148,16 +148,16 @@ describe('implicit surfaces', () => {
     }
   })
 
-  it('draws a plane through nodes where the function is only rounding noise', async () => {
+  it('draws a plane through nodes where the function is only rounding noise', () => {
     // It is cos(πx)·sin(πz), which is zero at z = 0 and, inside this range, at no x
-    const facts = meshFacts(await trace((x, _, z) => Math.sin(Math.PI * (x + z)) - Math.sin(Math.PI * x) * Math.cos(Math.PI * z),
+    const facts = meshFacts(trace((x, _, z) => Math.sin(Math.PI * (x + z)) - Math.sin(Math.PI * x) * Math.cos(Math.PI * z),
       { x: [-0.4, 0.4], y: [0, 1], z: [0.5, 1.5], cells: [8, 5, 10] }))
     expect(facts.area).toBeCloseTo(0.8, 9)
     expect(facts.points.every(p => Math.abs(p[2] - 1) < 1e-9)).toBe(true)
   })
 
-  it('leaves out cubes without a value', async () => {
-    const facts = meshFacts(await trace((x, y, z) => (z < 0 ? NaN : sphere(x, y, z)), { cells: [60, 60, 60] }))
+  it('leaves out cubes without a value', () => {
+    const facts = meshFacts(trace((x, y, z) => (z < 0 ? NaN : sphere(x, y, z)), { cells: [60, 60, 60] }))
     expect(facts.points.every(p => p[2] >= 0)).toBe(true)
     expect(Math.abs(facts.area / (2 * Math.PI) - 1)).toBeLessThan(0.03)
   })

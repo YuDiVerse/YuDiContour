@@ -47,7 +47,7 @@ interface Break {
  *
  * All limits are relative to the height of the surface, so the result does not depend on the scale.
  */
-export async function meshSurface(f: Function2, { x: xRange, y: yRange, columns, rows }: SurfaceOptions): Promise<Mesh> {
+export function meshSurface(f: Function2, { x: xRange, y: yRange, columns, rows }: SurfaceOptions): Mesh {
   const xs = gridLines(xRange, columns)
   const ys = gridLines(yRange, rows)
   const width = columns + 1
@@ -56,7 +56,7 @@ export async function meshSurface(f: Function2, { x: xRange, y: yRange, columns,
     valuesOf(f(Float64Array.from(points, p => p[0]), Float64Array.from(points, p => p[1])), points.length)
 
   const nodes = Array.from({ length: width * (rows + 1) }, (_, node) => pointOf(node))
-  const heights = await evaluate(nodes)
+  const heights = evaluate(nodes)
   const isKnown = (node: number) => Number.isFinite(heights[node])
 
   const sorted = heights.filter(Number.isFinite).sort()
@@ -67,8 +67,8 @@ export async function meshSurface(f: Function2, { x: xRange, y: yRange, columns,
   // The grid nodes are the first vertices. Vertices at breaks come after them
   const points = [...nodes]
   const z = Array.from(heights)
-  const breaks = await findBreaks()
-  const centers = await findCenters()
+  const breaks = findBreaks()
+  const centers = findCenters()
 
   const triangles: number[] = []
   for (let row = 0; row < rows; row++) {
@@ -76,14 +76,14 @@ export async function meshSurface(f: Function2, { x: xRange, y: yRange, columns,
       addCell(cornersOf(row, column))
     }
   }
-  return compact(points, z, await slopes(), triangles)
+  return compact(points, z, slopes(), triangles)
 
   /** An edge has the number of its lower node: twice for the direction x, twice plus one for y. */
   function edgeBetween(a: number, b: number): number {
     return 2 * Math.min(a, b) + (Math.abs(a - b) === 1 ? 0 : 1)
   }
 
-  async function findBreaks(): Promise<Map<number, Break>> {
+  function findBreaks(): Map<number, Break> {
     const visible = VISIBLE_JUMP * height
 
     /** The part of an edge from `a` to `b`. `m` is a point between them that is higher or lower than both. */
@@ -113,7 +113,7 @@ export async function meshSurface(f: Function2, { x: xRange, y: yRange, columns,
     }
     for (let round = 0; round < ROUNDS && searches.length > 0; round++) {
       const middles = searches.map(({ a, b, m = a }) => (m - a > b - m ? a + SPLIT * (m - a) : m + SPLIT * (b - m)))
-      const values = await evaluate(searches.map(({ edge }, index) => positionOn(edge, middles[index])))
+      const values = evaluate(searches.map(({ edge }, index) => positionOn(edge, middles[index])))
       searches = searches.filter((search, index) => {
         const [middle, value] = [middles[index], values[index]]
         for (const end of [search.fa, search.fb]) {
@@ -153,7 +153,7 @@ export async function meshSurface(f: Function2, { x: xRange, y: yRange, columns,
    * broken. Without them the triangles at the corners would leave a hole. Each corner that has two
    * broken sides gets its own vertex there, with the height on its side.
    */
-  async function findCenters(): Promise<Map<string, number>> {
+  function findCenters(): Map<string, number> {
     const wanted: { key: string; at: Vec2; expected: number }[] = []
     for (let row = 0; row < rows; row++) {
       for (let column = 0; column < columns; column++) {
@@ -173,7 +173,7 @@ export async function meshSurface(f: Function2, { x: xRange, y: yRange, columns,
         })
       }
     }
-    const values = wanted.length > 0 ? await evaluate(wanted.map(({ at }) => at)) : []
+    const values = wanted.length > 0 ? evaluate(wanted.map(({ at }) => at)) : []
     const found = new Map<string, number>()
     wanted.forEach(({ key, at, expected }, index) => {
       // Another height means that the breaks have another shape here, so nothing is added
@@ -230,11 +230,11 @@ export async function meshSurface(f: Function2, { x: xRange, y: yRange, columns,
   }
 
   /** The derivatives by x and y. Next to a break only the side without the jump counts. */
-  async function slopes(): Promise<[Float64Array, Float64Array]> {
-    const along = async (axis: 0 | 1, cell: number) => {
+  function slopes(): [Float64Array, Float64Array] {
+    const along = (axis: 0 | 1, cell: number) => {
       const step = cell * SLOPE_STEP
       const moved = (by: number) => evaluate(points.map(([px, py]): Vec2 => (axis === 0 ? [px + by, py] : [px, py + by])))
-      const [after, before] = await Promise.all([moved(step), moved(-step)])
+      const [after, before] = [moved(step), moved(-step)]
       return after.map((value, index) => {
         const sides = [(value - z[index]) / step, (z[index] - before[index]) / step].filter(Number.isFinite)
         if (sides.length < 2) return sides[0] ?? 0
@@ -244,7 +244,7 @@ export async function meshSurface(f: Function2, { x: xRange, y: yRange, columns,
         return isJump ? small : (small + large) / 2
       })
     }
-    return [await along(0, (xs[columns] - xs[0]) / columns), await along(1, (ys[rows] - ys[0]) / rows)]
+    return [along(0, (xs[columns] - xs[0]) / columns), along(1, (ys[rows] - ys[0]) / rows)]
   }
 }
 

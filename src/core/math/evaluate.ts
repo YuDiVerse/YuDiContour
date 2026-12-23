@@ -1,22 +1,20 @@
 /**
  * The functions to draw are written in Python, which is fast for whole arrays and slow for single
- * numbers. So every function here gets many inputs at once, and it may answer later.
+ * numbers. So every function here gets many inputs at once, and answers with a new array.
  * NaN and infinity mean "no value here". The function must not change the arrays it gets.
  */
 export type Values = ArrayLike<number>
-type MaybePromise<T> = T | Promise<T>
 
-export type Function1 = (x: Float64Array) => MaybePromise<Values>
-export type Function2 = (x: Float64Array, y: Float64Array) => MaybePromise<Values>
-export type Function3 = (x: Float64Array, y: Float64Array, z: Float64Array) => MaybePromise<Values>
+export type Function1 = (x: Float64Array) => Values
+export type Function2 = (x: Float64Array, y: Float64Array) => Values
+export type Function3 = (x: Float64Array, y: Float64Array, z: Float64Array) => Values
 
-/** Waits for the answer and checks that there is one value for each input. */
-export async function valuesOf(answer: MaybePromise<Values>, count: number): Promise<Float64Array> {
-  const values = await answer
+/** Checks that there is one value for each input. */
+export function valuesOf(values: Values, count: number): Float64Array {
   if (values.length !== count) {
     throw new Error(`The function returned ${values.length} values for ${count} inputs`)
   }
-  return Float64Array.from(values)
+  return values instanceof Float64Array ? values : Float64Array.from(values)
 }
 
 export type Range = readonly [min: number, max: number]
