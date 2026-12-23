@@ -9,6 +9,9 @@ export default defineConfig({
     environment: 'jsdom',
     setupFiles: './tests/setup.ts',
     css: true,
+    // One slow file sets the total time, so more workers only take memory from the browser tests
+    maxWorkers: 8,
+    minWorkers: 1,
     include: ['tests/**/*.test.{ts,tsx}', 'tests/**/*.spec.{ts,tsx}'],
     exclude: ['node_modules/', 'dist/', '**/*.d.ts'],
     coverage: {

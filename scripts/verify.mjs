@@ -22,15 +22,22 @@ function run(name) {
   })
 }
 
-// Steps in one stage do not depend on each other and run at the same time.
-const stages = [['typecheck', 'lint', 'test:unit'], ['build:app'], ['test:e2e']]
+// Tracks do not depend on each other and run at the same time. Steps in one track run in order,
+// and the first one that fails ends its track.
+const tracks = [['typecheck'], ['lint'], ['test:unit'], ['build:app', 'test:e2e']]
 
-for (const stage of stages) {
-  const failed = (await Promise.all(stage.map(run))).filter(result => !result.ok)
-  if (failed.length > 0) {
-    for (const { name, output } of failed) console.error(`\n===== ${name} =====\n${output}`)
-    console.error(`\nFailed: ${failed.map(result => result.name).join(', ')}`)
-    process.exit(1)
+const results = await Promise.all(tracks.map(async steps => {
+  for (const step of steps) {
+    const result = await run(step)
+    if (!result.ok) return result
   }
+  return { ok: true }
+}))
+
+const failed = results.filter(result => !result.ok)
+if (failed.length > 0) {
+  for (const { name, output } of failed) console.error(`\n===== ${name} =====\n${output}`)
+  console.error(`\nFailed: ${failed.map(result => result.name).join(', ')}`)
+  process.exit(1)
 }
 console.log('All checks passed.')
