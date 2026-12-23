@@ -10,9 +10,9 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --max-warnings 80",
-    "test": "vitest",
-    "test:unit": "vitest run",
-    "test:coverage": "vitest run --coverage",
+    "test": "node scripts/vitest.mjs",
+    "test:unit": "node scripts/vitest.mjs run",
+    "test:coverage": "node scripts/vitest.mjs run --coverage",
     "test:e2e": "playwright test",
     "verify": "node scripts/verify.mjs",
     "prepare": "node scripts/install-hooks.mjs"

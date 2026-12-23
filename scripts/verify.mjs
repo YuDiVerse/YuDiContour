@@ -3,9 +3,7 @@
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-// VS Code starts shells in `y:\`, with a small drive letter. Vitest then loads itself twice, once for
-// each spelling, and every test file fails. So the letter is always a capital here.
-const root = fileURLToPath(new URL('..', import.meta.url)).replace(/^[a-z]:/, drive => drive.toUpperCase())
+const root = fileURLToPath(new URL('..', import.meta.url))
 
 function run(name) {
   const started = Date.now()
