@@ -39,7 +39,6 @@ describe('Frame Selection', () => {
       },
       mode: '2d',
       vectors: [],
-      functions: [],
       code: '',
       parentFrameId: null,
     }
@@ -93,7 +92,6 @@ describe('Frame Selection', () => {
       },
       mode: '2d',
       vectors: [],
-      functions: [],
       code: '',
       parentFrameId: null,
     }
@@ -148,7 +146,6 @@ describe('Frame Selection', () => {
       },
       mode: '2d',
       vectors: [],
-      functions: [],
       code: '',
       parentFrameId: null,
     }
@@ -173,7 +170,6 @@ describe('Frame Selection', () => {
       },
       mode: '2d',
       vectors: [],
-      functions: [],
       code: '',
       parentFrameId: 'parent-frame',
     }
@@ -228,7 +224,6 @@ describe('Frame Selection', () => {
       },
       mode: '2d',
       vectors: [],
-      functions: [],
       code: '',
       parentFrameId: null,
     }
@@ -253,7 +248,6 @@ describe('Frame Selection', () => {
       },
       mode: '2d',
       vectors: [],
-      functions: [],
       code: '',
       parentFrameId: null,
     }

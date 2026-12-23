@@ -28,7 +28,7 @@ export function dismiss(key: Notice['key']): void {
 // The board
 
 /** Shows another state of the board, and runs the frames that `mayRun` accepts when their code is new. */
-function show(history: History, mayRun: (frame: Frame, before: Frame | undefined) => boolean) {
+function show(history: History, mayRun: (frame: Frame, before: Frame | undefined) => boolean, isDraft = false) {
   const before = new Map(currentBoard().frames.map(frame => [frame.id, frame]))
   const { frames } = history.board
   const ids = new Set(frames.map(({ id }) => id))
@@ -45,7 +45,7 @@ function show(history: History, mayRun: (frame: Frame, before: Frame | undefined
   const { foreignIds } = getState()
   for (const frame of frames) {
     const old = before.get(frame.id)
-    if (old?.code !== frame.code && !foreignIds.has(frame.id) && mayRun(frame, old)) requestRun(frame.id)
+    if (old?.code !== frame.code && !foreignIds.has(frame.id) && mayRun(frame, old)) requestRun(frame.id, { isDraft })
   }
 }
 
@@ -58,7 +58,7 @@ export function dispatch(command: Command): boolean {
     return false
   }
   // Code runs when the user asks for it. Everything else the app writes into the code, and shows at once
-  if (result.history !== history) show(result.history, (_, before) => command.type !== 'setCode' && before !== undefined)
+  if (result.history !== history) show(result.history, (_, before) => command.type !== 'setCode' && before !== undefined, command.type === 'setParameters')
   return true
 }
 
@@ -72,7 +72,7 @@ export function runByUser(id: string): void {
     setState({ foreignIds: rest })
     if (!currentBoard().frames.some(frame => rest.has(frame.id))) dismiss('foreign')
   }
-  requestRun(id, true)
+  requestRun(id, { isByUser: true })
 }
 
 const runAll = (frames: readonly Frame[]) => {

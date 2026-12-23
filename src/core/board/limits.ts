@@ -14,6 +14,9 @@ export const LIMITS = {
   gridStep: [0.25, 20],
   objectsPerRun: 2000,
   pointsPerRun: 500_000,
+  /** The code of a frame stops after this time. Loading packages does not count */
+  runSeconds: 10,
+  loadSeconds: 60,
 } as const
 
 export const byteLength = (text: string) => new TextEncoder().encode(text).length

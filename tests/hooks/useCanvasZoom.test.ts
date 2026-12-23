@@ -186,7 +186,6 @@ describe('useCanvasZoom', () => {
       },
       mode: '2d',
       vectors: [],
-      functions: [],
       code: '',
       parentFrameId: null,
     }
@@ -232,7 +231,6 @@ describe('useCanvasZoom', () => {
       },
       mode: '2d',
       vectors: [],
-      functions: [],
       code: '',
       parentFrameId: null,
     }
@@ -278,7 +276,6 @@ describe('useCanvasZoom', () => {
       },
       mode: '2d',
       vectors: [],
-      functions: [],
       code: '',
       parentFrameId: null,
     }
@@ -394,7 +391,6 @@ describe('useCanvasZoom', () => {
       },
       mode: '2d',
       vectors: [],
-      functions: [],
       code: '',
       parentFrameId: null,
     }

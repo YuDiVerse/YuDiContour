@@ -40,9 +40,9 @@ describe('FrameEditorPanel', () => {
   it('marks an error of the selected frame', () => {
     render(<FrameEditorPanel />)
     expect(tab(/^Code Editor/)).toHaveTextContent('Code Editor')
-    act(() => useApp.setState({ runs: { b: { status: 'failed', error: 'x' } } }))
+    act(() => useApp.setState({ runs: { b: { status: 'failed', error: { message: 'x', line: 1, details: '' }, output: '' } } }))
     expect(tab(/^Code Editor/)).not.toHaveTextContent('(1)')
-    act(() => useApp.setState({ runs: { a: { status: 'failed', error: 'x' } } }))
+    act(() => useApp.setState({ runs: { a: { status: 'failed', error: { message: 'x', line: 1, details: '' }, output: '' } } }))
     expect(tab(/^Code Editor/)).toHaveTextContent('(1)')
   })
 
@@ -56,7 +56,7 @@ describe('FrameEditorPanel', () => {
     act(() => { dispatch({ type: 'setCode', id: 'b', code: 'other' }) })
     act(() => setFrameView('b', { x: 1, y: 1, zoom: 2 }))
     act(() => setBoardView({ x: 1, y: 1, zoom: 60 }))
-    act(() => useApp.setState({ scenes: { b: [] }, runs: { b: { status: 'done' } } }))
+    act(() => useApp.setState({ scenes: { b: [] }, runs: { b: { status: 'done', warnings: [], output: '' } } }))
     expect(onRender).not.toHaveBeenCalled()
 
     act(() => { dispatch({ type: 'moveFrame', id: 'a', by: [1, 0, 0] }) })

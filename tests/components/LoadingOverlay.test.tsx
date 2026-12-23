@@ -1,98 +1,28 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitForElementToBeRemoved } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import LoadingOverlay from '../../src/components/LoadingOverlay'
-import { usePythonReady } from '../../src/hooks/usePythonReady'
+import { python, setStatus } from '../store/fakePython'
 
-vi.mock('../../src/hooks/usePythonReady', () => ({ usePythonReady: vi.fn() }))
+vi.mock('../../src/runtime/python', async () => (await import('../store/fakePython')).python)
+
+beforeEach(() => setStatus({ state: 'loading', step: 1, of: 3, text: 'Loading NumPy' }))
 
 describe('LoadingOverlay', () => {
-  const mockReady = vi.mocked(usePythonReady)
-
-  beforeEach(() => {
-    vi.clearAllMocks()
-  })
-
-  it('should render loading overlay when not ready', () => {
-    mockReady.mockReturnValue(false)
-
+  it('shows the real step and goes away when Python is ready', async () => {
     render(<LoadingOverlay />)
-
-    expect(screen.getByText('YuDiMath')).toBeInTheDocument()
-    expect(screen.getByText('Initializing Python runtime...')).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Loading NumPy...')
+    act(() => setStatus({ state: 'ready' }))
+    await waitForElementToBeRemoved(() => screen.queryByTestId('loading'))
+    // A new worker after a stopped run does not cover the board again
+    act(() => setStatus({ state: 'loading', step: 0, of: 3, text: 'Loading Python' }))
+    expect(screen.queryByTestId('loading')).not.toBeInTheDocument()
   })
 
-  it('should display progress percentage', () => {
-    mockReady.mockReturnValue(false)
-
+  it('says why Python did not start, and can try again', () => {
     render(<LoadingOverlay />)
-
-    // Progress percentage should be displayed
-    const percentage = screen.getByText(/^\d+%$/)
-    expect(percentage).toBeInTheDocument()
-  })
-
-  it('should display progress bar', () => {
-    mockReady.mockReturnValue(false)
-
-    const { container } = render(<LoadingOverlay />)
-    const progressBar = container.querySelector('.bg-bg-secondary')
-    expect(progressBar).toBeInTheDocument()
-  })
-
-  it('should show "Downloading Python runtime..." initially', () => {
-    mockReady.mockReturnValue(false)
-
-    render(<LoadingOverlay />)
-
-    // Initially progress is 0, so should show first message
-    expect(screen.getByText('Downloading Python runtime...')).toBeInTheDocument()
-  })
-
-  it('should display spinner animation', () => {
-    mockReady.mockReturnValue(false)
-
-    const { container } = render(<LoadingOverlay />)
-    const spinner = container.querySelector('.animate-spin')
-    expect(spinner).toBeInTheDocument()
-  })
-
-  it('should display pulsing center dot', () => {
-    mockReady.mockReturnValue(false)
-
-    const { container } = render(<LoadingOverlay />)
-    const dot = container.querySelector('.animate-pulse')
-    expect(dot).toBeInTheDocument()
-  })
-
-  it('should render progress bar with correct structure', () => {
-    mockReady.mockReturnValue(false)
-
-    const { container } = render(<LoadingOverlay />)
-    // Find progress fill - it has bg-primary and rounded-full classes
-    const progressFill = container.querySelector('[class*="bg-primary"][class*="rounded-full"]')
-    // Progress fill should exist
-    expect(progressFill).not.toBeNull()
-    
-    // Check that progress bar container exists
-    const progressContainer = container.querySelector('.bg-bg-secondary')
-    expect(progressContainer).not.toBeNull()
-  })
-
-  it('should render when isReady is true', () => {
-    mockReady.mockReturnValue(true)
-
-    render(<LoadingOverlay />)
-
-    expect(screen.getByText('YuDiMath')).toBeInTheDocument()
-  })
-
-  it('should have correct CSS classes for overlay', () => {
-    mockReady.mockReturnValue(false)
-
-    const { container } = render(<LoadingOverlay />)
-    const overlay = container.querySelector('.fixed.inset-0')
-    expect(overlay).toBeInTheDocument()
-    expect(overlay?.className).toContain('z-50')
+    act(() => setStatus({ state: 'failed', message: 'The Python page does not answer' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('The Python page does not answer')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(python.loadPython).toHaveBeenCalledOnce()
   })
 })
-

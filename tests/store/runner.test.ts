@@ -1,112 +1,184 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { NewSceneObject } from '../../src/core/board/schema'
-import { runPython, type PythonResult } from '../../src/runtime/python'
-import { dispatch, runByUser } from '../../src/store/actions'
+import type { CurveObject, Scene, SceneObject } from '../../src/core/board/scene'
+import type { RunResult } from '../../src/runtime/python'
+import { clearBoard, dispatch, runByUser, setBoardView } from '../../src/store/actions'
+import { stopRun, watchViews } from '../../src/store/runner'
 import { useApp } from '../../src/store/state'
-import type { Emit } from '../../src/utils/pythonFunctions'
+import { done, failed, python, setStatus, stopped } from './fakePython'
 import { frameNow, frameOf, startWith } from './helpers'
 
-vi.mock('../../src/runtime/python', () => ({ isPythonReady: () => true, runPython: vi.fn() }))
-const python = (run: (code: string, emit: Emit) => void | Promise<void>) =>
-  vi.mocked(runPython).mockImplementation(async (code, emit): Promise<PythonResult> => {
-    try {
-      await run(code, emit)
-      return { ok: true }
-    } catch (error) {
-      return { ok: false, error: (error as Error).message }
-    }
-  })
-const { getState } = useApp
-const status = (id: string) => getState().runs[id]?.status
-const vector: NewSceneObject = { type: 'vector', start: [0, 0], end: [1, 1], color: '#ff0000' }
+vi.mock('../../src/runtime/python', async () => (await import('./fakePython')).python)
 
-beforeEach(() => {
-  vi.mocked(runPython).mockReset()
+const { getState } = useApp
+const runs = python.runPython
+const status = (id: string) => getState().runs[id]?.status
+const vector: SceneObject = { type: 'vector', start: [0, 0], end: [1, 1], color: '#ff0000' }
+const curve: CurveObject = { type: 'curve', source: 'plot', dimension: 2, color: '#ff0000', points: Float64Array.of(0, 0, 1, 1), ends: Uint32Array.of(2) }
+const isDone = (id = 'a') => vi.waitFor(() => expect(status(id)).toBe('done'))
+const move = (value: number) => dispatch({ type: 'setParameters', id: 'a', parameters: [{ name: 't1', value }] })
+
+/** The next run waits until the test gives its result. */
+function hold() {
+  let finish: (result: RunResult) => void = () => {}
+  runs.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  return (result: RunResult = done()) => finish(result)
+}
+
+watchViews()
+beforeEach(async () => {
+  runs.mockReset().mockImplementation(async () => done())
+  python.samplePython.mockReset().mockResolvedValue(null)
+  setStatus({ state: 'ready' })
   startWith(frameOf('a'))
 })
 
-describe('runner', () => {
-  it('puts what the code draws into one list, in its order', async () => {
-    python((_, emit) => {
-      emit(vector)
-      emit({ type: 'formula', formula: 'x', position: [0, 0], color: '#ffffff' })
-    })
+describe('a run', () => {
+  it('gives Python the code, the sliders and the view, and shows the scene', async () => {
+    const scene: Scene = [vector, { type: 'formula', formula: 'x', position: [0, 0], color: '#ffffff' }]
+    runs.mockResolvedValue(done(scene, { output: 'hello' }))
+    dispatch({ type: 'setCode', id: 'a', code: 'draw([1, 1])' })
     runByUser('a')
     expect(status('a')).toBe('working')
-    await vi.waitFor(() => expect(status('a')).toBe('done'))
-    expect(getState().scenes.a.map(({ id, type }) => [id, type])).toEqual([['a-0', 'vector'], ['a-1', 'formula']])
+    await isDone()
+    expect(runs).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      frame: 'a', code: 'draw([1, 1])', sliders: {}, draft: false, view: { mode: '2d', seen: expect.anything() },
+    }), expect.any(Function))
+    expect(getState().scenes.a).toBe(scene)
+    expect(getState().runs.a).toEqual({ status: 'done', warnings: [], output: 'hello' })
   })
 
   it('shows the error and removes the old picture', async () => {
-    python((_, emit) => emit(vector))
+    runs.mockResolvedValueOnce(done([vector]))
     runByUser('a')
-    await vi.waitFor(() => expect(status('a')).toBe('done'))
-    python((_, emit) => {
-      emit(vector)
-      throw new Error('ZeroDivisionError')
-    })
+    await isDone()
+    runs.mockResolvedValueOnce(failed('ZeroDivisionError', 3))
     runByUser('a')
-    await vi.waitFor(() => expect(getState().runs.a).toEqual({ status: 'failed', error: 'ZeroDivisionError' }))
+    await vi.waitFor(() => expect(getState().runs.a).toMatchObject({ status: 'failed', error: { message: 'ZeroDivisionError', line: 3 } }))
     expect(getState().scenes.a).toEqual([])
   })
 
-  it.each([
-    ['objects', (emit: Emit) => { for (let i = 0; i < 2001; i++) emit(vector) }, /2,000 objects/],
-    ['points', (emit: Emit) => emit({ type: 'function', xMin: 0, xMax: 1, color: '#ff0000', points: Array(500_001).fill([0, 0]) }), /500,000 points/],
-  ])('stops a run that draws too many %s, also when the code catches the error', async (_, draw, message) => {
-    python((_code, emit) => {
-      try {
-        draw(emit)
-      } catch {
-        // Like `except: pass` in Python
-      }
-    })
+  it('waits until Python is ready', async () => {
+    setStatus({ state: 'loading', step: 0, of: 3, text: 'Loading Python' })
     runByUser('a')
-    await vi.waitFor(() => expect(getState().runs.a).toEqual({ status: 'failed', error: expect.stringMatching(message) }))
-    expect(getState().scenes.a).toEqual([])
-  })
-
-  const curve: NewSceneObject = { type: 'function', expression: 'x', xMin: 0, xMax: 1, color: '#ff0000' }
-  const surface: NewSceneObject = { type: 'surface', formula: 'x', xMin: 0, xMax: 1, yMin: 0, yMax: 1, color: '#ff0000' }
-  it.each([
-    ['a 2D frame', frameOf('b'), [vector, curve], undefined],
-    ['a 2D frame', frameOf('b'), [vector, surface], /2D frame cannot show plot_surface\(\)/],
-    ['a 3D frame inside another', frameOf('b', { mode: '3d', parentId: 'outer' }), [vector, curve], /3D frame cannot show draw\(\) with two components, plot\(\)/],
-    ['a 3D frame inside another', frameOf('b', { mode: '3d', parentId: 'outer' }), [surface], undefined],
-    ['a 3D frame on the board', frameOf('b', { mode: '3d' }), [surface], /only inside a nested frame/],
-  ])('says what %s cannot show', async (_, frame, objects, warning) => {
-    startWith(frameOf('outer', { mode: '3d' }), frame)
-    python((_code, emit) => objects.forEach(emit))
-    runByUser('b')
-    await vi.waitFor(() => expect(status('b')).toBe('done'))
-    const run = getState().runs.b
-    expect(run).toEqual({ status: 'done', ...(warning && { warning: expect.stringMatching(warning) }) })
-  })
-
-  it('runs only the newest position of a slider that moved while Python was busy', async () => {
-    let finish = () => {}
-    const values: (string | undefined)[] = []
-    python(code => {
-      values.push(/t1 = (\S+)/.exec(code)?.[1])
-      return values.length === 1 ? new Promise<void>(resolve => { finish = resolve }) : undefined
-    })
-    const move = (value: number) => dispatch({ type: 'setParameters', id: 'a', parameters: [{ name: 't1', value }] })
-    move(1)
-    await vi.waitFor(() => expect(values).toEqual(['1']))
-    for (let value = 2; value <= 9; value++) move(value)
-    finish()
-    await vi.waitFor(() => expect(values).toEqual(['1', '9']))
+    await new Promise(resolve => setTimeout(resolve, 20))
+    expect(runs).not.toHaveBeenCalled()
   })
 
   it('does not bring back the picture of a frame that was deleted while it ran', async () => {
-    let finish = () => {}
-    python(() => new Promise<void>(resolve => { finish = resolve }))
+    const finish = hold()
     runByUser('a')
-    await vi.waitFor(() => expect(runPython).toHaveBeenCalled())
+    await vi.waitFor(() => expect(runs).toHaveBeenCalled())
     dispatch({ type: 'deleteFrames', ids: ['a'] })
-    finish()
+    finish(done([vector]))
     await new Promise(resolve => setTimeout(resolve, 30))
     expect(frameNow('a')).toBeUndefined()
     expect(getState()).toMatchObject({ scenes: {}, runs: {} })
+  })
+
+  it('keeps the last picture when the user stops it', async () => {
+    runs.mockResolvedValueOnce(done([vector]))
+    runByUser('a')
+    await isDone()
+    const finish = hold()
+    runByUser('a')
+    await vi.waitFor(() => expect(runs).toHaveBeenCalledTimes(2))
+    python.stopPython.mockImplementation(() => finish(stopped()))
+    stopRun('a')
+    await vi.waitFor(() => expect(getState().runs.a).toEqual({ status: 'stopped', message: 'Stopped' }))
+    expect(getState().scenes.a).toEqual([vector])
+  })
+
+  it('tells which package is loading, and shows a long run that the user did not start', async () => {
+    const finish = hold()
+    move(1)
+    await vi.waitFor(() => expect(runs).toHaveBeenCalled())
+    const onProgress = runs.mock.lastCall![1]!
+    onProgress(null)
+    expect(status('a')).toBeUndefined()
+    onProgress('Loading scipy')
+    expect(getState().runs.a).toEqual({ status: 'working', text: 'Loading scipy' })
+    finish()
+    await isDone()
+  })
+})
+
+describe('warnings', () => {
+  it.each([
+    ['a 2D frame', frameOf('b'), [vector], [], []],
+    ['a frame that draws nothing', frameOf('b'), [], [], [/did not draw anything/]],
+    ['a plot that shows nothing', frameOf('b'), [], ['Line 1: why'], [/Line 1/]],
+    ['a 3D frame inside another', frameOf('b', { mode: '3d', parentId: 'outer' }), [vector], [], []],
+    ['a 3D frame on the board', frameOf('b', { mode: '3d' }), [vector], ['Line 1: why'], [/only inside a nested frame/, /Line 1/]],
+  ])('are right for %s', async (_, frame, scene, warnings, expected) => {
+    startWith(frameOf('outer', { mode: '3d' }), frame)
+    runs.mockResolvedValue(done(scene, { warnings }))
+    runByUser('b')
+    await isDone('b')
+    expect(getState().runs.b).toMatchObject({ warnings: expected.map(text => expect.stringMatching(text)) })
+  })
+})
+
+describe('a slider', () => {
+  const values = () => runs.mock.calls.map(([{ sliders, draft }]) => [sliders.t1, draft])
+
+  it('runs only the newest position that came while Python was busy, and draws it well at the end', async () => {
+    const finish = hold()
+    move(1)
+    await vi.waitFor(() => expect(values()).toEqual([[1, true]]))
+    for (let value = 2; value <= 9; value++) move(value)
+    finish()
+    await vi.waitFor(() => expect(values()).toEqual([[1, true], [9, true]]))
+    await vi.waitFor(() => expect(values()).toEqual([[1, true], [9, true], [9, false]]))
+  })
+
+  it('draws the other frames once', async () => {
+    startWith(frameOf('a'), frameOf('b'))
+    move(1)
+    await vi.waitFor(() => expect(values()).toHaveLength(2))
+    expect(runs.mock.calls.every(([{ frame }]) => frame === 'a')).toBe(true)
+  })
+})
+
+describe('another view', () => {
+  const zoom = (factor: number) => setBoardView({ ...getState().history.board.view, zoom: 50 * factor })
+  const pause = () => new Promise(resolve => setTimeout(resolve, 150))
+  const start = async (scene: Scene) => {
+    runs.mockResolvedValue(done(scene))
+    runByUser('a')
+    await isDone()
+    await pause()
+    runs.mockClear()
+  }
+
+  it('samples the curves again after a zoom, without running the code', async () => {
+    await start([vector, curve])
+    const finer = { ...curve, points: Float64Array.of(0, 0, 0.5, 0.5, 1, 1), ends: Uint32Array.of(3) }
+    python.samplePython.mockResolvedValue({ type: 'sampled', id: 1, curves: [{ index: 1, curve: finer }], warnings: ['new'] })
+    zoom(1.1)
+    await pause()
+    expect(python.samplePython).not.toHaveBeenCalled()
+    zoom(3)
+    await vi.waitFor(() => expect(getState().scenes.a).toEqual([vector, finer]))
+    expect(getState().runs.a).toMatchObject({ status: 'done', warnings: ['new'] })
+    expect(runs).not.toHaveBeenCalled()
+  })
+
+  it('runs the code when the functions are gone', async () => {
+    await start([curve])
+    zoom(3)
+    await vi.waitFor(() => expect(runs).toHaveBeenCalledOnce())
+  })
+
+  it('does nothing for pictures that do not depend on the view', async () => {
+    await start([vector, { ...curve, source: 'plot_implicit' }])
+    zoom(3)
+    await pause()
+    expect(python.samplePython).not.toHaveBeenCalled()
+  })
+
+  it('frees the functions of deleted frames', async () => {
+    await start([curve])
+    clearBoard()
+    expect(python.forgetFrame).toHaveBeenCalledWith('a')
   })
 })

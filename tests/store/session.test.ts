@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Board } from '../../src/core/board/schema'
 import { newBoard } from '../../src/core/board/create'
 import { frame } from '../core/board/helpers'
+import { done, python } from './fakePython'
 
 /**
  * Every tab is a new copy of the modules, with the same database and the same locks, like in a browser.
@@ -40,10 +41,10 @@ async function openTab(openBoardId?: string) {
   if (openBoardId) sessionStorage.setItem('yudimath-open-board', openBoardId)
   vi.resetModules()
   vi.doMock('../../src/runtime/python', () => ({
-    isPythonReady: () => true, onPythonReady: () => () => {}, loadPython: async () => {},
-    runPython: async (code: string) => {
+    ...python,
+    runPython: async ({ code }: { code: string }) => {
       ran.push(code)
-      return { ok: true }
+      return done()
     },
   }))
   const session = await import('../../src/store/session')

@@ -58,7 +58,6 @@ describe('CoordinateFrame', () => {
       },
       mode: '2d',
       vectors: [],
-      functions: [],
       code: '',
       parentFrameId: null,
     }
@@ -121,7 +120,6 @@ describe('CoordinateFrame', () => {
       },
       mode: '2d',
       vectors: [],
-      functions: [],
       code: '',
       parentFrameId: 'test-frame-1',
     }
@@ -277,7 +275,6 @@ describe('CoordinateFrame', () => {
           color: '#ffff00',
         },
       ],
-      functions: [],
       code: '',
       parentFrameId: 'test-frame-1',
     }

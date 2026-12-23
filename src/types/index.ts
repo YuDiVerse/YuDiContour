@@ -1,3 +1,5 @@
+import type { CurveObject, MeshObject } from '../core/board/scene'
+
 /**
  * Coordinate system mode
  */
@@ -101,138 +103,6 @@ export interface Vector {
 }
 
 /**
- * Function plot definition - represents a mathematical function to plot
- */
-export interface FunctionPlot {
-  /** Unique identifier for the function plot */
-  id: string
-  /** Function expression (string) - used when points are not provided */
-  expression?: string
-  /** Pre-computed points for the function plot - used when provided instead of expression */
-  points?: Array<[number, number]>
-  /** Minimum x value for evaluation range */
-  xMin: number
-  /** Maximum x value for evaluation range */
-  xMax: number
-  /** Color of the function plot (hex format, e.g., '#ff00ff') */
-  color: string
-  /** Number of points to sample for plotting (default: 1000) */
-  numPoints?: number
-}
-
-/**
- * Parametric plot definition - represents a parametric curve where x and y (and optionally z) are functions of parameter t
- */
-export interface ParametricPlot {
-  /** Unique identifier for the parametric plot */
-  id: string
-  /** X-coordinate function of parameter t (string expression or callable marker) - empty for 3D curves using single function */
-  xFunc: string
-  /** Y-coordinate function of parameter t (string expression or callable marker) - empty for 3D curves using single function */
-  yFunc: string
-  /** Z-coordinate function of parameter t (string expression or callable marker) - only for 3D curves */
-  zFunc?: string
-  /** Whether this is a 3D parametric curve */
-  is3D?: boolean
-  /** Minimum parameter value */
-  tMin: number
-  /** Maximum parameter value */
-  tMax: number
-  /** Color of the parametric curve (hex format, e.g., '#ff00ff') */
-  color: string
-  /** Pre-computed points for the parametric curve - used when provided instead of expressions (2D: [x, y], 3D: [x, y, z]) */
-  points?: Array<[number, number]> | Array<[number, number, number]>
-  /** Number of points to sample for plotting */
-  numPoints?: number
-  /** Whether this plot uses progressive rendering */
-  isProgressive?: boolean
-  /** Cache key for point caching */
-  cacheKey?: string
-}
-
-/**
- * Implicit plot definition - represents an implicit curve where f(x, y) = 0
- */
-export interface ImplicitPlot {
-  /** Unique identifier for the implicit plot */
-  id: string
-  /** Equation function of x and y (string expression or callable marker) */
-  equation: string
-  /** Minimum x value for search range */
-  xMin: number
-  /** Maximum x value for search range */
-  xMax: number
-  /** Minimum y value for search range */
-  yMin: number
-  /** Maximum y value for search range */
-  yMax: number
-  /** Color of the implicit curve (hex format, e.g., '#ff00ff') */
-  color: string
-  /** Pre-computed contour points for the implicit curve */
-  points?: Array<[number, number]>
-  /** Number of grid points used for contour finding */
-  numPoints?: number
-  /** Whether this plot uses progressive rendering */
-  isProgressive?: boolean
-  /** Cache key for point caching */
-  cacheKey?: string
-}
-
-/**
- * Surface plot definition - represents a 3D surface where z = f(x, y)
- */
-export interface SurfacePlot {
-  /** Unique identifier for the surface plot */
-  id: string
-  /** Function expression f(x, y) that returns z (string expression or callable marker) */
-  formula: string
-  /** Minimum x value for domain */
-  xMin: number
-  /** Maximum x value for domain */
-  xMax: number
-  /** Minimum y value for domain */
-  yMin: number
-  /** Maximum y value for domain */
-  yMax: number
-  /** Color of the surface (hex format, e.g., '#3b82f6') */
-  color: string
-  /** Grid resolution (default: 50x50) */
-  resolution?: number
-  /** Pre-computed vertices for the surface mesh (optional, for caching) */
-  vertices?: Point3D[][]
-}
-
-/**
- * Implicit surface 3D definition - represents a 3D implicit surface where f(x, y, z) = 0
- */
-export interface ImplicitSurface3D {
-  /** Unique identifier for the implicit surface */
-  id: string
-  /** Function expression f(x, y, z) that returns value (string expression or callable marker) */
-  formula: string
-  /** Minimum x value for domain */
-  xMin: number
-  /** Maximum x value for domain */
-  xMax: number
-  /** Minimum y value for domain */
-  yMin: number
-  /** Maximum y value for domain */
-  yMax: number
-  /** Minimum z value for domain */
-  zMin: number
-  /** Maximum z value for domain */
-  zMax: number
-  /** Color of the surface (hex format, e.g., '#3b82f6') */
-  color?: string
-  /** Grid resolution (default: 30x30x30) */
-  resolution?: number
-  /** Pre-computed vertices for the surface mesh (optional, for caching) */
-  vertices?: Point3D[]
-  /** Pre-computed faces (triangles) for the surface mesh (optional, for caching) */
-  faces?: number[][]
-}
-
-/**
  * Rectangle bounds - defines the position and size of a frame viewport
  */
 export interface FrameBounds {
@@ -326,16 +196,10 @@ export interface CoordinateFrame {
   mode: CoordinateMode
   /** Vectors defined in this frame (via draw() calls) */
   vectors: Vector[]
-  /** Function plots defined in this frame (via plot() calls) */
-  functions: FunctionPlot[]
-  /** Parametric plots defined in this frame (via plot_parametric() calls) */
-  parametricPlots: ParametricPlot[]
-  /** Implicit plots defined in this frame (via plot_implicit() calls) */
-  implicitPlots: ImplicitPlot[]
-  /** Surface plots defined in this frame (via plot_surface() calls) - 3D only */
-  surfacePlots: SurfacePlot[]
-  /** Implicit surfaces 3D defined in this frame (via plot_implicit_3d() calls) - 3D only */
-  implicitSurfaces3D: ImplicitSurface3D[]
+  /** Curves of plot(), plot_parametric() and plot_implicit() */
+  curves: CurveObject[]
+  /** Surfaces of plot_surface() and plot_implicit_3d() */
+  meshes: MeshObject[]
   /** Determinant fills defined in this frame (via fill_determinant() calls) */
   determinantFills: DeterminantFill[]
   /** Formula labels defined in this frame (via show_formula() and draw_matrix() calls) */

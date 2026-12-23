@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest'
+import { readReply, readRequest } from '../../src/runtime/protocol'
+
+/** The worker runs code of strangers, so every message from there can be made up. */
+
+const curve = { type: 'curve', source: 'plot', dimension: 2, color: '#ff0000', points: Float64Array.of(0, 0, 1, 1, 2, 2), ends: Uint32Array.of(2, 3) }
+const mesh = {
+  type: 'mesh', source: 'plot_surface', color: '#ff0000', positions: new Float64Array(9), normals: new Float64Array(9), triangles: Uint32Array.of(0, 1, 2),
+}
+const vector = { type: 'vector', color: '#ff000080', start: [0, 0], end: [1, 2] }
+const determinant = { type: 'determinant', color: '#ff0000', dimension: 2, vectors: [[1, 0], [0, 1]], determinant: 1 }
+const formula = { type: 'formula', color: '#ff0000', formula: 'x', position: [0, 0, 0], size: 12 }
+const result = (scene: unknown, parts = {}) => ({ type: 'result', id: 1, scene, warnings: [], output: '', error: null, rounds: 1, ...parts })
+
+describe('messages from the worker', () => {
+  it.each([
+    ['progress', { type: 'progress', step: 1, of: 3, text: 'x' }],
+    ['ready', { type: 'ready' }],
+    ['a scene with everything', result([curve, mesh, vector, determinant, formula])],
+    ['an error', result([], { error: { message: 'x', line: null, details: '' } })],
+    ['new curves', { type: 'sampled', id: 1, curves: [{ index: 0, curve }], warnings: [] }],
+  ])('accepts %s', (_, message) => expect(readReply(message)).toBe(message))
+
+  it.each([
+    ['nothing', null],
+    ['a text', 'ready'],
+    ['an unknown type', { type: 'navigate', url: 'https://example.com' }],
+    ['a run without a number', { type: 'running' }],
+    ['a scene that is no list', result({ length: 1 })],
+    ['too many objects', result(Array(2001).fill(vector))],
+    ['too many points', result([{ ...curve, points: new Float64Array(1_000_002), ends: Uint32Array.of(500_001) }])],
+    ['an unknown object', result([{ type: 'html', color: '#ff0000', html: '<img onerror=alert(1)>' }])],
+    ['a colour that is something else', result([{ ...vector, color: 'url(https://example.com/x)' }])],
+    ['a position that is not finite', result([{ ...vector, end: [1, Infinity] }])],
+    ['a position that is a text', result([{ ...vector, end: ['1', '2'] }])],
+    ['a position with four numbers', result([{ ...vector, end: [1, 2, 3, 4] }])],
+    ['a formula that is not a text', result([{ ...formula, formula: { toString: 'x' } }])],
+    ['a formula without an end', result([{ ...formula, formula: 'x'.repeat(60_000) }])],
+    ['points as a plain list', result([{ ...curve, points: [0, 0, 1, 1, 2, 2] }])],
+    ['a point that is not a number', result([{ ...curve, points: Float64Array.of(0, 0, 1, NaN, 2, 2) }])],
+    ['lines that end after the last point', result([{ ...curve, ends: Uint32Array.of(2, 9) }])],
+    ['lines that go back', result([{ ...curve, ends: Uint32Array.of(3, 2) }])],
+    ['a triangle with a corner that is not there', result([{ ...mesh, triangles: Uint32Array.of(0, 1, 3) }])],
+    ['many more triangles than a surface has', result([{ ...mesh, triangles: new Uint32Array(3000) }])],
+    ['too much printed text', result([], { output: 'x'.repeat(40_000) })],
+    ['a line that is no number', result([], { error: { message: 'x', line: '<b>', details: '' } })],
+    ['another object as a new curve', { type: 'sampled', id: 1, curves: [{ index: 0, curve: vector }], warnings: [] }],
+  ])('refuses %s', (_, message) => expect(readReply(message)).toBeNull())
+})
+
+describe('messages from the app', () => {
+  const view = { mode: '2d', seen: { toScreen: { origin: [0, 0], basis: [[1, 0], [0, 1]] }, visible: { min: [0, 0], max: [1, 1] } } }
+  const run = { type: 'run', id: 1, frame: 'a', code: '', sliders: { a: 1 }, view, draft: false }
+
+  it('accepts the requests', () => {
+    for (const request of [run, { type: 'sample', id: 1, frame: 'a', view }, { type: 'forget', frame: 'a' }]) expect(readRequest(request)).toBe(request)
+  })
+
+  it.each([
+    ['another type', { ...run, type: 'load' }],
+    ['no frame', { ...run, frame: 1 }],
+    ['a slider that is not a number', { ...run, sliders: { a: 'import os' } }],
+    ['a view of another dimension', { ...run, view: { ...view, mode: '3d' } }],
+    ['a view without a size', { ...run, view: { mode: '2d' } }],
+  ])('refuses %s', (_, request) => expect(readRequest(request)).toBeNull())
+})

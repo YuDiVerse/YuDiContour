@@ -1,0 +1,29 @@
+import { readdirSync, readFileSync } from 'node:fs'
+import { loadPyodide } from 'pyodide'
+import { createSession } from '../../sandbox/session'
+import type { SeenIn } from '../../src/runtime/protocol'
+import { preparePython, pythonFolder } from '../../scripts/python-files'
+
+/** The real Python with the real package, in Node. */
+
+const SOURCES = new URL('../../sandbox/python/yudimath/', import.meta.url)
+
+export async function startPython() {
+  await preparePython()
+  const python = await loadPyodide({ indexURL: pythonFolder, packageBaseUrl: pythonFolder })
+  await python.loadPackage('numpy', { messageCallback: () => {} })
+  const names = readdirSync(SOURCES).filter(name => name.endsWith('.py'))
+  const files = Object.fromEntries(names.map(name => [name, readFileSync(new URL(name, SOURCES), 'utf8')]))
+  return { python, session: createSession(python, files) }
+}
+
+/** A square frame of 1200 pixels that shows -10 to 10. */
+export const VIEW_2D: SeenIn = {
+  mode: '2d',
+  seen: { toScreen: { origin: [600, 600], basis: [[60, 0], [0, -60]] }, visible: { min: [0, 0], max: [1200, 1200] } },
+}
+
+export const VIEW_3D: SeenIn = {
+  mode: '3d',
+  seen: { toScreen: { origin: [0, 0, 0], basis: [[60, 0, 0], [0, 60, 0], [0, 0, 60]] }, visible: { min: [-1200, -1200, -1200], max: [1200, 1200, 1200] } },
+}

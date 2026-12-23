@@ -1,7 +1,8 @@
 import { defineConfig, devices } from '@playwright/test'
 
 const port = Number(process.env.E2E_PORT ?? 4317)
-const devPort = port + 1
+// The sandbox of each server has the port after it
+const devPort = port + 2
 
 // Software WebGL, so 3D can be tested without a GPU. It also repaints the whole page on the
 // CPU and makes Pyodide start several times slower, so only the *.3d.spec.ts files use it.
@@ -15,7 +16,7 @@ const webgl = {
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
-  workers: 3,
+  workers: 5,
   retries: 0,
   timeout: 60_000,
   reporter: [['list']],

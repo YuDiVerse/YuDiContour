@@ -6,9 +6,7 @@ import { getBackgroundColorForLevel } from './frameUtils'
 import { drawFrameGrid } from './gridDrawing'
 import { drawFrameAxes } from './axesDrawing'
 import { drawFrameVectors } from './vectorDrawing'
-import { drawFrameFunctions } from './functionDrawing'
-import { drawFrameParametricPlots } from './parametricDrawing'
-import { drawFrameImplicitPlots } from './implicitDrawing'
+import { drawFrameCurves } from './curveDrawing'
 import { drawFrameDeterminantFills } from './determinantDrawing'
 import { drawFrameFormulas } from './formulaDrawing'
 
@@ -97,10 +95,7 @@ export function drawCoordinateFrame(
     // Draw vectors within clipped region
     drawFrameVectors(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
     
-    // Draw function plots within clipped region
-    drawFrameFunctions(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
-    drawFrameParametricPlots(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
-    drawFrameImplicitPlots(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
+    drawFrameCurves(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
     
     // Draw formula labels within clipped region (includes matrices rendered via draw_matrix)
     drawFrameFormulas(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)

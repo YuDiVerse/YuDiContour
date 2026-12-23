@@ -1,8 +1,7 @@
 import * as z from 'zod/mini'
-import { parseColour } from './colour'
 import { byteLength, LIMITS } from './limits'
 
-// Zod can build its checks with `new Function`, which the security rules and a content policy forbid
+// Zod can compile its checks from text, which the security rules and a content policy forbid
 z.config({ jitless: true })
 
 const between = (min: number, max: number) => z.number().check(z.minimum(min), z.maximum(max))
@@ -81,63 +80,3 @@ export type View = z.infer<ReturnType<typeof viewSchema>>
 export type Camera = z.infer<typeof cameraSchema>
 export type Frame = z.infer<typeof frameSchema>
 export type Board = z.infer<typeof boardSchema>
-
-// What the code of a frame draws. It can be calculated again, so it is not part of the board.
-
-/** Calculated points can be NaN or infinite where a function has no value. */
-const value = z.custom<number>(input => typeof input === 'number')
-const position = z.union([z.tuple([value, value]), z.tuple([value, value, value])])
-const colour = z.string().check(z.refine(text => parseColour(text) === text, 'must be a colour such as #ff0000 or #ff000080'))
-const formula = z.string().check(z.maxLength(LIMITS.codeBytes))
-const count = z.optional(z.int().check(z.minimum(0)))
-const drawn = { id: z.string(), color: colour }
-const range = { xMin: value, xMax: value, yMin: value, yMax: value }
-
-export const sceneObjectSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('vector'), ...drawn, start: position, end: position, label: z.optional(z.string()) }),
-  z.strictObject({
-    type: z.literal('function'), ...drawn, expression: z.optional(formula), xMin: value, xMax: value,
-    points: z.optional(z.array(z.tuple([value, value]))), numPoints: count,
-  }),
-  z.strictObject({
-    type: z.literal('parametric'), ...drawn, xFunc: formula, yFunc: formula, zFunc: z.optional(formula),
-    is3D: z.optional(z.boolean()), tMin: value, tMax: value,
-    points: z.optional(z.union([z.array(z.tuple([value, value])), z.array(z.tuple([value, value, value]))])),
-    numPoints: count, isProgressive: z.optional(z.boolean()), cacheKey: z.optional(z.string()),
-  }),
-  z.strictObject({
-    type: z.literal('implicit'), ...drawn, equation: formula, ...range,
-    points: z.optional(z.array(z.tuple([value, value]))),
-    numPoints: count, isProgressive: z.optional(z.boolean()), cacheKey: z.optional(z.string()),
-  }),
-  z.strictObject({
-    type: z.literal('surface'), ...drawn, formula, ...range, resolution: count,
-    vertices: z.optional(z.array(z.array(z.tuple([value, value, value])))),
-  }),
-  z.strictObject({
-    type: z.literal('implicitSurface'), ...drawn, formula, ...range, zMin: value, zMax: value, resolution: count,
-    vertices: z.optional(z.array(z.tuple([value, value, value]))), faces: z.optional(z.array(z.array(z.int()))),
-  }),
-  z.strictObject({
-    type: z.literal('determinant'), ...drawn, dimension: z.union([z.literal(2), z.literal(3)]),
-    vector1: position, vector2: position, vector3: z.optional(z.tuple([value, value, value])), determinant: z.optional(value),
-  }),
-  z.strictObject({ type: z.literal('formula'), ...drawn, formula, position, size: z.optional(z.number().check(z.positive())) }),
-])
-
-export type SceneObject = z.infer<typeof sceneObjectSchema>
-export type SceneObjectOf<T extends SceneObject['type']> = Extract<SceneObject, { type: T }>
-
-/** How many points an object has, for the limit of a run. */
-export function pointCount(object: NewSceneObject): number {
-  switch (object.type) {
-    case 'function': case 'parametric': case 'implicit': return object.points?.length ?? 0
-    case 'surface': return object.vertices?.reduce((sum, row) => sum + row.length, 0) ?? 0
-    case 'implicitSurface': return object.vertices?.length ?? 0
-    default: return 0
-  }
-}
-
-type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
-/** An object as a drawing function makes it, before it gets its id. */
-export type NewSceneObject = DistributiveOmit<SceneObject, 'id'>

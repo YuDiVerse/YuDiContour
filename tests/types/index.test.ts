@@ -3,7 +3,6 @@ import type {
   CoordinateMode,
   ViewportState,
   Vector,
-  FunctionPlot,
   CoordinateFrame,
   FrameBounds,
   Point2D,
@@ -62,21 +61,6 @@ describe('Type Definitions', () => {
     })
   })
 
-  describe('FunctionPlot', () => {
-    it('can be created with all required properties', () => {
-      const plot: FunctionPlot = {
-        id: 'func-1',
-        expression: '2*x + 1',
-        xMin: -5,
-        xMax: 5,
-        color: '#ff00ff',
-      }
-      expect(plot.expression).toBe('2*x + 1')
-      expect(plot.xMin).toBe(-5)
-      expect(plot.xMax).toBe(5)
-    })
-  })
-
   describe('FrameBounds', () => {
     it('can be created with all required properties', () => {
       const bounds: FrameBounds = {
@@ -106,7 +90,6 @@ describe('Type Definitions', () => {
         },
         mode: '2d',
         vectors: [],
-        functions: [],
         code: '',
         viewport: { x: 0, y: 0, zoom: 1, gridStep: 1 },
         parentFrameId: null,
@@ -115,43 +98,6 @@ describe('Type Definitions', () => {
       expect(frame.mode).toBe('2d')
       expect(frame.baseI).toEqual([1, 0])
       expect(frame.baseJ).toEqual([0, 1])
-    })
-
-    it('can include vectors and functions', () => {
-      const vector: Vector = {
-        id: 'vec-1',
-        start: [0, 0],
-        end: [2, 3],
-        color: '#00ff00',
-      }
-      const plot: FunctionPlot = {
-        id: 'func-1',
-        expression: 'x**2',
-        xMin: -5,
-        xMax: 5,
-        color: '#ff00ff',
-      }
-      const frame: CoordinateFrame = {
-        ...FRAME_DEFAULTS,
-        id: 'frame-1',
-        origin: [0, 0],
-        baseI: [1, 0],
-        baseJ: [0, 1],
-        bounds: {
-          x: 0,
-          y: 0,
-          width: 200,
-          height: 150,
-        },
-        mode: '2d',
-        vectors: [vector],
-        functions: [plot],
-        code: 'import numpy as np',
-        viewport: { x: 0, y: 0, zoom: 1, gridStep: 1 },
-        parentFrameId: null,
-      }
-      expect(frame.vectors).toHaveLength(1)
-      expect(frame.functions).toHaveLength(1)
     })
   })
 

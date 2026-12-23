@@ -54,6 +54,20 @@ export function frameToScreen(
   return chainTransform(chainOf(frame, allFrames).map(frame2D), boardToScreen(viewport, { width, height }))
 }
 
+/**
+ * A maximized frame as it is drawn: alone in the middle of a board with one pixel per unit, where only
+ * its own view pans and zooms. The base vectors of the frames around it still give it its shape.
+ */
+export function maximizedAsRoot(frame: CoordinateFrame, allFrames: CoordinateFrame[], width: number, height: number): CoordinateFrame {
+  const [baseI, baseJ] = basisOnBoard(frame, allFrames)
+  return {
+    ...frame, baseI, baseJ, origin: [0, 0], parentFrameId: null, isMaximized: true,
+    // The frame fills the view
+    bounds: { x: -width / 2, y: -height / 2, width, height },
+    viewport: frame.maximizedViewport ?? frame.viewport,
+  }
+}
+
 /** From the coordinates of `parent`, in which the frames inside it lie, to the screen. Without a parent it is the board. */
 function childrenToScreen(
   parent: CoordinateFrame | null, allFrames: CoordinateFrame[], viewport: ViewportState, width: number, height: number

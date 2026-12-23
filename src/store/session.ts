@@ -3,11 +3,11 @@ import { checkBoard, renewBoard } from '../core/board/file'
 import { startHistory, withBoardId } from '../core/board/history'
 import { LIMITS } from '../core/board/limits'
 import type { Board } from '../core/board/schema'
-import { loadPython, onPythonReady } from '../runtime/python'
+import { loadPython, onPythonStatus } from '../runtime/python'
 import { loadAllStored, loadStored, removeStored, store } from '../storage/boards'
 import { downloadBoard } from '../storage/files'
 import { dismiss, dispatch, markForeign, notify } from './actions'
-import { hasFinished, rememberFinished, requestRun, resetRunner, resumeRuns } from './runner'
+import { hasFinished, rememberFinished, requestRun, resetRunner, resumeRuns, watchViews } from './runner'
 import { currentBoard, emptyState, useApp } from './state'
 
 /**
@@ -285,8 +285,9 @@ export const deleteBoard = () => inOrder(async () => {
 
 /** Starts Python and opens the last board. Called once, before React. */
 export function startSession(): Promise<void> {
-  onPythonReady(resumeRuns)
-  void loadPython()
+  onPythonStatus(resumeRuns)
+  loadPython()
+  watchViews()
 
   useApp.subscribe((state, before) => {
     if (state.history.board.id !== before.history.board.id) return

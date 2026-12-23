@@ -5,21 +5,15 @@ export const FRAME_DEFAULTS: Pick<
   CoordinateFrame,
   | 'frameType'
   | 'vectors'
-  | 'functions'
-  | 'parametricPlots'
-  | 'implicitPlots'
-  | 'surfacePlots'
-  | 'implicitSurfaces3D'
+  | 'curves'
+  | 'meshes'
   | 'determinantFills'
   | 'formulas'
 > = {
   frameType: '2d',
   vectors: [],
-  functions: [],
-  parametricPlots: [],
-  implicitPlots: [],
-  surfacePlots: [],
-  implicitSurfaces3D: [],
+  curves: [],
+  meshes: [],
   determinantFills: [],
   formulas: [],
 }

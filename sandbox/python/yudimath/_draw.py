@@ -1,0 +1,66 @@
+"""Drawing functions for single objects: vectors, areas, formulas and matrices."""
+
+import numpy as np
+
+from . import _check, _host
+
+
+def draw(vector, color=None):
+    """Draw a vector from the origin, for example ``draw([2, 3], color='#00ff00')``."""
+    end = _check.point(vector, "draw() vector")
+    _host.add({"type": "vector", "start": [0.0] * len(end), "end": end, "color": _check.colour(color)})
+
+
+def fill_determinant(matrix, color=None):
+    """Fill the parallelogram of the columns of a 2x2 matrix, or the parallelepiped of a 3x3 one."""
+    values = _check.matrix(matrix, "fill_determinant")
+    if values.shape not in ((2, 2), (3, 3)):
+        raise ValueError(f"fill_determinant() needs a 2x2 or 3x3 matrix, but the shape is {values.shape}")
+    filled = _check.colour(color)
+    # Half transparent, unless the user wrote the transparency: `#rgba` and `#rrggbbaa` have it
+    if color is None or len(color.strip().lstrip("#")) not in (4, 8):
+        filled += "80"
+    _host.add({
+        "type": "determinant",
+        "dimension": len(values),
+        "vectors": values.T.tolist(),
+        "determinant": float(np.linalg.det(values)),
+        "color": filled,
+    })
+
+
+def show_formula(formula, location, color=None, size=None):
+    r"""Show a LaTeX formula at a point, for example ``show_formula(r'\frac{a}{b}', [2, 2])``."""
+    if not isinstance(formula, str):
+        raise TypeError(f"show_formula() formula must be a text, not {type(formula).__name__}")
+    _label(formula, location, color, size, "show_formula")
+
+
+def draw_matrix(matrix, location, color=None, size=None):
+    """Show a matrix at a point, for example ``draw_matrix([[1, 2], [3, 4]], [0, 0])``."""
+    rows = [" & ".join(map(_latex_number, row)) for row in _check.matrix(matrix, "draw_matrix").tolist()]
+    text = r"\begin{bmatrix} " + r" \\ ".join(rows) + r" \end{bmatrix}"
+    _label(text, location, color, size, "draw_matrix")
+
+
+def _label(formula, location, color, size, function):
+    label = {
+        "type": "formula",
+        "formula": formula,
+        "position": _check.point(location, f"{function}() location"),
+        "color": _check.colour(color, "#ffffff"),
+    }
+    if size is not None:
+        label["size"] = _check.number(size, f"{function}() size")
+        if label["size"] <= 0:
+            raise ValueError(f"{function}() size must be positive, not {size}")
+    _host.add(label)
+
+
+def _latex_number(value):
+    if value == int(value) and abs(value) < 1e6:
+        return str(int(value))
+    if abs(value) >= 1000 or abs(value) < 0.001:
+        digits, exponent = f"{value:.2e}".split("e")
+        return rf"{digits} \cdot 10^{{{int(exponent)}}}"
+    return f"{value:.3f}".rstrip("0").rstrip(".")

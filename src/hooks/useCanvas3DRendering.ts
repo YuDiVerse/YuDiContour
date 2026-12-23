@@ -7,9 +7,7 @@ import { createFrameGrid3D } from '../utils/grid3DFrame'
 import { drawFrameAxes3D } from '../utils/axes3DFrame'
 import { drawFrameVectors3D } from '../utils/vectorDrawing3D'
 import { drawFrameDeterminantFills3D } from '../utils/determinantDrawing3D'
-import { drawFrameSurfaces3D } from '../utils/surfaceDrawing3D'
-import { drawFrameImplicitSurfaces3D } from '../utils/implicitDrawing3D'
-import { drawFrameParametricCurves3D } from '../utils/parametricDrawing3D'
+import { drawFramePlots3D } from '../utils/plotDrawing3D'
 import { getFrameFormulas3D, type Formula3DElement } from '../utils/formulaDrawing3D'
 import type { ViewportState, CoordinateFrame } from '../types'
 
@@ -127,22 +125,6 @@ export function useCanvas3DRendering({
       })
     })
     frameSurfacesRef.current = []
-    
-    const parametricCurvesToRemove: THREE.Object3D[] = []
-    scene.traverse((object) => {
-      if (object instanceof THREE.Line && object.userData.isParametricCurve) {
-        parametricCurvesToRemove.push(object)
-      }
-    })
-    parametricCurvesToRemove.forEach((obj) => {
-      scene.remove(obj)
-      if (obj instanceof THREE.Line) {
-        obj.geometry.dispose()
-        if (obj.material instanceof THREE.Material) {
-          obj.material.dispose()
-        }
-      }
-    })
   }, [frameGridsRef, frameAxesRef, frameVectorsRef, frameDeterminantFillsRef, frameSurfacesRef])
 
   // Helper function to render frames
@@ -165,13 +147,7 @@ export function useCanvas3DRendering({
           const determinantFills = drawFrameDeterminantFills3D(scene, frame, viewport.camera3D, framesToRender)
           frameDeterminantFillsRef.current.push(determinantFills)
           
-          const surfaces = drawFrameSurfaces3D(scene, frame, viewport.camera3D, framesToRender)
-          frameSurfacesRef.current.push(surfaces)
-          
-          const implicitSurfaces = drawFrameImplicitSurfaces3D(scene, frame, viewport.camera3D, framesToRender)
-          frameSurfacesRef.current.push(implicitSurfaces)
-          
-          drawFrameParametricCurves3D(scene, frame, viewport.camera3D, framesToRender)
+          frameSurfacesRef.current.push(drawFramePlots3D(scene, frame, framesToRender))
         }
       }
     }

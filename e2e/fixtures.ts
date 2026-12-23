@@ -16,7 +16,7 @@ export class Board {
 
   async open() {
     await this.page.goto('/')
-    await expect(this.page.getByText('Initializing Python runtime')).toBeHidden({ timeout: 45_000 })
+    await expect(this.page.getByTestId('loading')).toBeHidden({ timeout: 45_000 })
   }
 
   async drawFrame() {

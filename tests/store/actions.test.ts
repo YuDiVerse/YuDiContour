@@ -8,7 +8,7 @@ import { coordinateFrames } from '../../src/store/coordinateFrames'
 import { currentBoard, useApp } from '../../src/store/state'
 import { frameNow, frameOf, startWith } from './helpers'
 
-vi.mock('../../src/runtime/python', () => ({ isPythonReady: () => true, runPython: vi.fn(async () => ({ ok: true })) }))
+vi.mock('../../src/runtime/python', async () => (await import('./fakePython')).python)
 const runs = vi.mocked(runPython)
 const settled = () => vi.waitFor(() => expect(Object.values(useApp.getState().runs).some(({ status }) => status === 'working')).toBe(false))
 const pause = () => new Promise(resolve => setTimeout(resolve, 60))
@@ -65,7 +65,7 @@ describe('running', () => {
     expect(runs).not.toHaveBeenCalled()
     dispatch({ type: 'setParameters', id: 'a', parameters: [{ name: 't1', value: 2 }] })
     await vi.waitFor(() => expect(runs).toHaveBeenCalledOnce())
-    expect(runs.mock.calls[0][0]).toContain('t1 = 2')
+    expect(runs.mock.calls[0][0].code).toContain('t1 = 2')
   })
 
   it('does not run the code of a file before the user does', async () => {
@@ -85,7 +85,7 @@ describe('running', () => {
     const foreign = getState().notices.find(({ key }) => key === 'foreign')!
     foreign.action!.run()
     await settled()
-    expect(runs.mock.calls.map(([code]) => code)).toEqual(expect.arrayContaining([expect.stringContaining('one'), 'two']))
+    expect(runs.mock.calls.map(([{ code }]) => code)).toEqual(expect.arrayContaining([expect.stringContaining('one'), 'two']))
     expect(getState().notices).toEqual([])
     expect(getState().foreignIds.size).toBe(0)
   })

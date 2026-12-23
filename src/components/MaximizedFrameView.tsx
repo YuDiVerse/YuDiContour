@@ -3,7 +3,7 @@ import type { Frame } from '../core/board/schema'
 import type { CoordinateFrame, ViewportState } from '../types'
 import CanvasRenderer from './CanvasRenderer'
 import LazyCanvas3D from './LazyCanvas3D'
-import { basisOnBoard } from '../utils/frameSpace'
+import { maximizedAsRoot } from '../utils/frameSpace'
 
 interface MaximizedFrameViewProps {
   frame: CoordinateFrame
@@ -234,27 +234,7 @@ function MaximizedFrameView({
                 // Get all nested 2D frames
                 const nestedFrames = getDescendant2DFrames(frame.id, allFrames)
                 
-                const canvasWidth = canvasSize.width || 800
-                const canvasHeight = canvasSize.height || 600
-                // The frames around it are not shown, but their base vectors give the frame its shape
-                const [baseI, baseJ] = basisOnBoard(frame, allFrames)
-                const rootFrame: CoordinateFrame = {
-                  ...frame,
-                  origin: [0, 0],
-                  baseI,
-                  baseJ,
-                  // The frame fills the view
-                  bounds: {
-                    x: -canvasWidth / 2,
-                    y: -canvasHeight / 2,
-                    width: canvasWidth,
-                    height: canvasHeight,
-                  },
-                  parentFrameId: null, // Treat as root frame in maximized view
-                  isMaximized: true, // Mark as maximized to skip background/border drawing
-                  viewport: frameViewport,
-                }
-                
+                const rootFrame = maximizedAsRoot(frame, allFrames, canvasSize.width || 800, canvasSize.height || 600)
                 return [rootFrame, ...nestedFrames]
               })()}
               // The wheel zooms the selected frame, or the maximized one when nothing is selected

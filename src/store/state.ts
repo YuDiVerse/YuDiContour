@@ -1,13 +1,16 @@
 import { create } from 'zustand'
 import { newBoard, newId } from '../core/board/create'
 import { startHistory, type History } from '../core/board/history'
-import type { Frame, SceneObject, View } from '../core/board/schema'
+import type { Scene } from '../core/board/scene'
+import type { Frame, View } from '../core/board/schema'
+import type { CodeError } from '../runtime/protocol'
 
-/** What the last run of a frame did. Only a run that the user started shows that it is working. */
+/** What the last run of a frame did. A run that the user did not start shows only when it takes long. */
 export type Run =
-  | { status: 'working' }
-  | { status: 'done'; /** What the user does not see, and why */ warning?: string }
-  | { status: 'failed'; error: string }
+  | { status: 'working'; /** For example which package is loading */ text?: string }
+  | { status: 'done'; /** What the user does not see, and why */ warnings: readonly string[]; /** What the code printed */ output: string }
+  | { status: 'failed'; error: CodeError; output: string }
+  | { status: 'stopped'; message: string }
 
 /** A message for the user that stays until it is closed or its cause is gone. One message for each `key`. */
 export interface Notice {
@@ -24,7 +27,7 @@ export interface Notice {
 export interface AppState {
   history: History
   /** By the id of the frame */
-  scenes: Readonly<Record<string, readonly SceneObject[]>>
+  scenes: Readonly<Record<string, Scene>>
   runs: Readonly<Record<string, Run>>
   selectedId: string | null
   /** The zoom is in pixels per unit. The zoom of the frame on the board stays in proportion to it */

@@ -1,5 +1,6 @@
-import type { Frame, Mode, SceneObject, SceneObjectOf, View } from '../core/board/schema'
-import type { CameraState, CoordinateFrame } from '../types'
+import type { Scene, SceneObject, SceneObjectOf } from '../core/board/scene'
+import type { Frame, Mode, View } from '../core/board/schema'
+import type { CameraState, CoordinateFrame, DeterminantFill, FormulaLabel, Vector } from '../types'
 import type { AppState } from './state'
 
 /**
@@ -7,10 +8,9 @@ import type { AppState } from './state'
  * this file goes away. The results are kept, so that a frame that did not change stays the same object.
  */
 
-type Lists = Pick<CoordinateFrame, 'vectors' | 'functions' | 'parametricPlots' | 'implicitPlots' | 'surfacePlots' |
-  'implicitSurfaces3D' | 'determinantFills' | 'formulas'>
+type Lists = Pick<CoordinateFrame, 'vectors' | 'curves' | 'meshes' | 'determinantFills' | 'formulas'>
 
-const NOTHING: readonly SceneObject[] = []
+const NOTHING: Scene = []
 
 /** One result for each key, calculated when it is first needed. */
 function remember<K extends object, V>(calculate: (key: K) => V): (key: K) => V {
@@ -21,12 +21,17 @@ function remember<K extends object, V>(calculate: (key: K) => V): (key: K) => V 
   }
 }
 
-const listsOf = remember((scene: readonly SceneObject[]): Lists => {
+const listsOf = remember((scene: Scene): Lists => {
   const all = <T extends SceneObject['type']>(type: T) =>
     scene.filter((object): object is SceneObjectOf<T> => object.type === type)
+  const withId = <T extends object>(object: T, index: number) => ({ ...object, id: String(index) })
   return {
-    vectors: all('vector'), functions: all('function'), parametricPlots: all('parametric'), implicitPlots: all('implicit'),
-    surfacePlots: all('surface'), implicitSurfaces3D: all('implicitSurface'), determinantFills: all('determinant'), formulas: all('formula'),
+    curves: all('curve'),
+    meshes: all('mesh'),
+    vectors: all('vector').map(withId) as Vector[],
+    formulas: all('formula').map(withId) as FormulaLabel[],
+    determinantFills: all('determinant').map(({ vectors: [vector1, vector2, vector3], ...rest }, index) =>
+      withId({ ...rest, vector1, vector2, vector3 }, index)) as DeterminantFill[],
   }
 })
 
@@ -54,7 +59,7 @@ export function toCoordinateFrame(
   }
 }
 
-const kept = new WeakMap<Frame, { parentMode: Mode | null; scene: readonly SceneObject[]; view: View | null; result: CoordinateFrame }>()
+const kept = new WeakMap<Frame, { parentMode: Mode | null; scene: Scene; view: View | null; result: CoordinateFrame }>()
 
 let last: CoordinateFrame[] = []
 

@@ -1,0 +1,93 @@
+import type { PyodideAPI } from 'pyodide'
+import { buffersOf } from '../src/core/board/scene'
+import { readRequest, type Reply, type Request, type SeenIn } from '../src/runtime/protocol'
+import { allowedGlobals, closeDoors } from './doors'
+import { createSession, type Session } from './session'
+
+/** The worker: loads Python and answers the messages of the app, one after the other. */
+
+declare const __PYTHON_PATH__: string
+
+const sources = import.meta.glob<string>('./python/yudimath/*.py', { query: '?raw', import: 'default', eager: true })
+const files = Object.fromEntries(Object.entries(sources).map(([path, source]) => [path.split('/').pop()!, source]))
+
+/** Draws one of each kind, so that the first run of the user does not wait for the compilers. */
+const WARM_UP: { code: string; view: SeenIn }[] = [{
+  code: "draw([1, 1])\nplot('sin(x)', -1, 1)\nplot_parametric('t', 't', 0, 1)\nplot_implicit('x - y', -1, 1, -1, 1)",
+  view: { mode: '2d', seen: { toScreen: { origin: [0, 0], basis: [[50, 0], [0, -50]] }, visible: { min: [-100, -100], max: [100, 100] } } },
+}, {
+  code: "plot_surface('x*y', -1, 1, -1, 1, resolution=20)\nplot_implicit_3d('x + y + z', -1, 1, -1, 1, -1, 1, resolution=10)",
+  view: {
+    mode: '3d',
+    seen: { toScreen: { origin: [0, 0, 0], basis: [[50, 0, 0], [0, 50, 0], [0, 0, 50]] }, visible: { min: [-100, -100, -100], max: [100, 100, 100] } },
+  },
+}]
+
+let port: MessagePort
+const send = (reply: Reply, transfer: ArrayBuffer[] = []) => port.postMessage(reply, transfer)
+
+/** The lines with an import that have been looked at. Their packages are there. */
+const checkedImports = new Set<string>()
+
+async function load(): Promise<{ session: Session; loadImports(id: number, code: string): Promise<void> }> {
+  const base = new URL(__PYTHON_PATH__, self.location.href).href
+  const step = (number: number, text: string) => send({ type: 'progress', step: number, of: 3, text })
+
+  step(0, 'Loading Python')
+  const { loadPyodide } = await import(/* @vite-ignore */ `${base}pyodide.mjs`) as typeof import('pyodide')
+  const python: PyodideAPI = await loadPyodide({
+    indexURL: base, packageBaseUrl: base, jsglobals: allowedGlobals(globalThis), stdout: () => {}, stderr: () => {},
+  })
+  step(1, 'Loading NumPy')
+  await python.loadPackage('numpy', { messageCallback: () => {} })
+  step(2, 'Preparing the drawing functions')
+  const whileFetching = closeDoors(globalThis)
+  const session = createSession(python, files)
+  for (const { code, view } of WARM_UP) session.run({ id: 0, frame: '', sliders: {}, draft: false, code, view })
+  session.forget('')
+
+  return {
+    session,
+    async loadImports(id, code) {
+      const imports = (code.match(/^.*\bimport\b.*$/gm) ?? []).join('\n')
+      if (checkedImports.has(imports)) return
+      await whileFetching(() => python.loadPackagesFromImports(code, {
+        // Pyodide says "Loading scipy, openblas" and so on
+        messageCallback: text => { if (/^Loading /.test(text)) send({ type: 'loading', id, text: text.slice(0, 200) }) },
+        errorCallback: () => {},
+      }))
+      session.importPackages(code)
+      checkedImports.add(imports)
+    },
+  }
+}
+
+self.onmessage = ({ ports }: MessageEvent) => {
+  if (port || !ports[0]) return
+  port = ports[0]
+  const loaded = load()
+  loaded.then(() => send({ type: 'ready' }), (error: unknown) => {
+    send({ type: 'failed', message: error instanceof Error ? error.message.slice(0, 500) : 'Python could not load' })
+  })
+
+  let queue: Promise<unknown> = loaded
+  port.onmessage = ({ data }: MessageEvent) => {
+    const request = readRequest(data)
+    if (request) queue = queue.then(() => loaded).then(one => answer(request, one)).catch((error: unknown) => {
+      // Python broke down, for example without memory. The app takes another worker
+      send({ type: 'failed', message: error instanceof Error ? error.message.slice(0, 500) : 'Python stopped' })
+    })
+  }
+}
+
+async function answer(request: Request, { session, loadImports }: Awaited<ReturnType<typeof load>>) {
+  if (request.type === 'forget') return session.forget(request.frame)
+  if (request.type === 'sample') {
+    const reply = session.sample(request)
+    return send(reply, reply.type === 'sampled' ? buffersOf(reply.curves.map(({ curve }) => curve)) : [])
+  }
+  await loadImports(request.id, request.code)
+  send({ type: 'running', id: request.id })
+  const result = session.run(request)
+  send(result, buffersOf(result.scene))
+}

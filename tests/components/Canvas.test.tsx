@@ -397,7 +397,6 @@ describe('Canvas', () => {
       },
       mode: '2d',
       vectors: [],
-      functions: [],
       code: '',
       parentFrameId: null,
     }

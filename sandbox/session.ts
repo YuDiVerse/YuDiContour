@@ -1,0 +1,261 @@
+import type { PyodideAPI } from 'pyodide'
+import type { PyBufferView, PyCallable, PyProxy } from 'pyodide/ffi'
+import { LIMITS } from '../src/core/board/limits'
+import { pointCount, type SceneObject } from '../src/core/board/scene'
+import type { CodeError, Reply, RunRequest, SampleRequest, SeenIn } from '../src/runtime/protocol'
+import { calculate, isEmpty, NAMES, type Evaluate, type PlotOrder, type Plotted } from './plots'
+
+/**
+ * Python and the maths in one place. The code calls a drawing function, which comes here, samples the
+ * user's function and adds the result to the scene. It knows nothing about workers and messages, so
+ * the tests run it in Node.
+ */
+
+type Result = Extract<Reply, { type: 'result' }>
+type Sampled = Extract<Reply, { type: 'sampled' | 'changed' }>
+
+/** `Values` in `sandbox/python/yudimath/_evaluate.py`. */
+interface PythonValues extends PyProxy {
+  fill: PyCallable
+  variables: number
+  outputs: number
+  error: unknown
+  problem: string | null
+  copy(): PythonValues
+}
+
+/** A function of the user that draws a curve, kept to sample it again for another view. */
+interface Kept {
+  order: PlotOrder
+  values: PythonValues
+  /** The place in the scene. */
+  index: number
+  /** A few inputs with the values they had, to see that the function still is the same. */
+  known: { input: Float64Array; outputs: Float64Array[] }
+}
+
+/** What a frame has after its run. */
+interface FrameState {
+  kept: Kept[]
+  warnings: { index: number | null; text: string }[]
+}
+
+/** Thrown through the maths when the user's function has an error. Python knows the error already. */
+class CodeFailed extends Error {}
+
+const KNOWN_INPUTS = 8
+
+export interface Session {
+  /** Imports the large packages that the code uses. They must be loaded. */
+  importPackages(code: string): void
+  run(request: Omit<RunRequest, 'type'>): Result
+  sample(request: Omit<SampleRequest, 'type'>): Sampled
+  forget(frame: string): void
+}
+
+/** Python must be loaded with NumPy. `files` are the sources of the package `yudimath`. */
+export function createSession(python: PyodideAPI, files: Record<string, string>): Session {
+  python.registerJsModule('_yudimath_host', { add, plot })
+  install(python, files)
+  const runModule = python.pyimport('yudimath._run')
+  const evaluateModule = python.pyimport('yudimath._evaluate')
+  const capacity = evaluateModule.CAPACITY as number
+
+  const frames = new Map<string, FrameState>()
+  let rounds = 0
+  /** The run in progress. A task that the code left behind can call us later and finds nothing. */
+  let current: { view: SeenIn; draft: boolean; scene: SceneObject[]; points: number; state: FrameState } | null = null
+
+  const buffers: Partial<Record<'INPUTS' | 'OUTPUTS', PyBufferView>> = {}
+  /** The memory of a NumPy array. It moves when the memory of Python grows, and the old view gets empty. */
+  function memory(name: 'INPUTS' | 'OUTPUTS'): Float64Array {
+    if (!buffers[name]?.data.length) {
+      const array = evaluateModule[name] as PyProxy & { getBuffer(type: string): PyBufferView }
+      buffers[name]?.release()
+      buffers[name] = array.getBuffer('f64')
+      array.destroy()
+    }
+    return buffers[name]!.data as Float64Array
+  }
+
+  function evaluatorOf(values: PythonValues): { evaluate: Evaluate; end(): void } {
+    const { fill, outputs } = values
+    return {
+      end: () => fill.destroy(),
+      evaluate(inputs) {
+        rounds++
+        const count = inputs[0].length
+        const results = Array.from({ length: outputs }, () => new Float64Array(count))
+        for (let from = 0; from < count; from += capacity) {
+          const size = Math.min(capacity, count - from)
+          const target = memory('INPUTS')
+          inputs.forEach((input, row) => target.set(size === count ? input : input.subarray(from, from + size), row * capacity))
+          if (!fill(size)) throw new CodeFailed()
+          const source = memory('OUTPUTS')
+          results.forEach((result, row) => result.set(source.subarray(row * capacity, row * capacity + size), from))
+        }
+        return results
+      },
+    }
+  }
+
+  function add(json: string): string | undefined {
+    return current ? addToScene(JSON.parse(json) as SceneObject) : 'The run has ended, so nothing can be drawn'
+  }
+
+  function addToScene(object: SceneObject): string | undefined {
+    const { scene, view, state } = current!
+    const dimension = object.type === 'vector' ? object.end.length : object.type === 'determinant' ? object.dimension : null
+    if (view.mode === '3d' && object.type === 'vector' && dimension === 2) {
+      state.warnings.push({ index: null, text: 'draw() needs three components in a 3D frame, so this vector is not shown' })
+    }
+    if (view.mode === '2d' && object.type === 'determinant' && dimension === 3) {
+      state.warnings.push({ index: null, text: 'fill_determinant() of a 3x3 matrix is not shown in a 2D frame' })
+    }
+    current!.points += pointCount(object)
+    if (scene.length >= LIMITS.objectsPerRun) return `One run can draw up to ${LIMITS.objectsPerRun.toLocaleString('en')} objects`
+    if (current!.points > LIMITS.pointsPerRun) {
+      return `One run can draw up to ${LIMITS.pointsPerRun.toLocaleString('en')} points. Use a lower resolution`
+    }
+    scene.push(object)
+  }
+
+  /** Says why the user does not see all of it, or null. */
+  function warningFor(order: PlotOrder, plotted: Plotted, hasValues: boolean, problem: string | null): string | null {
+    const place = `${order.line === null ? '' : `Line ${order.line}: `}${NAMES[order.type]}()`
+    if (plotted.missing) return `${place} ${plotted.missing}`
+    if (!isEmpty(plotted)) return null
+    if (!hasValues) return `${place} drew nothing, because the function has no value in this range${problem ? ` (${problem})` : ''}`
+    if (order.type === 'implicit' || order.type === 'implicit3d') return `${place} drew nothing, because the function is never zero in this range`
+    if (order.type === 'surface') return `${place} drew nothing`
+    return `${place} is outside the visible part of the frame`
+  }
+
+  function plotWith(order: PlotOrder, values: PythonValues, view: SeenIn, draft: boolean) {
+    const { evaluate, end } = evaluatorOf(values)
+    let known: Kept['known'] | null = null
+    let hasValues = false
+    try {
+      const plotted = calculate(order, inputs => {
+        const results = evaluate(inputs)
+        hasValues ||= results.every(result => result.some(Number.isFinite))
+        if (!known) {
+          const step = Math.max(1, Math.floor(inputs[0].length / KNOWN_INPUTS))
+          const pick = (all: Float64Array) => all.filter((_, index) => index % step === 0)
+          known = { input: pick(inputs[0]), outputs: results.map(pick) }
+        }
+        return results
+      }, view, draft)
+      return plotted && { plotted, known, warning: warningFor(order, plotted, hasValues, values.problem) }
+    } finally {
+      end()
+    }
+  }
+
+  function plot(json: string, values: PythonValues): string | undefined {
+    if (!current) return 'The run has ended, so nothing can be drawn'
+    const { view, draft, state, scene } = current
+    const order = JSON.parse(json) as PlotOrder
+    let result: ReturnType<typeof plotWith>
+    try {
+      result = plotWith(order, values, view, draft)
+    } catch (error) {
+      if (error instanceof CodeFailed) return
+      throw error
+    }
+    const index = scene.length
+    if (!result) {
+      const what = order.type === 'parametric' ? `${NAMES.parametric}() with ${order.dimension} coordinates` : `${NAMES[order.type]}()`
+      state.warnings.push({ index: null, text: `A ${view.mode.toUpperCase()} frame cannot show ${what}` })
+      return
+    }
+    const problem = addToScene(result.plotted.object)
+    if (problem) return problem
+    if (result.warning) state.warnings.push({ index, text: result.warning })
+    if ((order.type === 'graph' || order.type === 'parametric') && result.known) {
+      state.kept.push({ order, values: values.copy(), index, known: result.known })
+    }
+  }
+
+  function forget(frame: string) {
+    for (const { values } of frames.get(frame)?.kept ?? []) values.destroy()
+    frames.delete(frame)
+  }
+
+  const textsOf = ({ warnings }: FrameState) => {
+    const texts = [...new Set(warnings.map(({ text }) => text))]
+    return texts.length > 20 ? [...texts.slice(0, 20), `There are ${texts.length - 20} more warnings`] : texts
+  }
+
+  return {
+    forget,
+    importPackages: code => { runModule.import_packages(code) },
+
+    run({ id, frame, code, sliders, view, draft }) {
+      forget(frame)
+      rounds = 0
+      const state: FrameState = { kept: [], warnings: [] }
+      current = { view, draft, scene: [], points: 0, state }
+      frames.set(frame, state)
+      try {
+        const { output, error } = JSON.parse(runModule.run(code, JSON.stringify(sliders))) as { output: string; error: CodeError | null }
+        const { scene, points } = current
+        // The code can catch the error of a limit, but the run still drew too much
+        const isTooMuch = scene.length > LIMITS.objectsPerRun || points > LIMITS.pointsPerRun
+        const tooMuch = isTooMuch && !error ? { message: 'The run drew more than is allowed', line: null, details: '' } : error
+        if (tooMuch) forget(frame)
+        return {
+          type: 'result', id, scene: tooMuch ? [] : scene, warnings: tooMuch ? [] : textsOf(state), output, error: tooMuch, rounds,
+        }
+      } finally {
+        current = null
+      }
+    },
+
+    sample({ id, frame, view }) {
+      const state = frames.get(frame)
+      if (!state) return { type: 'changed', id }
+      rounds = 0
+      const curves: Extract<Sampled, { type: 'sampled' }>['curves'] = []
+      try {
+        for (const { order, values, index, known } of state.kept) {
+          if (!isStillTheSame(values, known)) return { type: 'changed', id }
+          const result = plotWith(order, values, view, false)
+          if (!result || result.plotted.object.type !== 'curve') return { type: 'changed', id }
+          curves.push({ index, curve: result.plotted.object })
+          state.warnings = state.warnings.filter(warning => warning.index !== index)
+          if (result.warning) state.warnings.push({ index, text: result.warning })
+        }
+      } catch (error) {
+        // The run shows the error to the user, with its line
+        if (error instanceof CodeFailed) return { type: 'changed', id }
+        throw error
+      }
+      return { type: 'sampled', id, curves, warnings: textsOf(state) }
+    },
+  }
+
+  /**
+   * A function in a loop, such as `lambda x: k * x`, uses the last `k` when it is called after the run.
+   * Then the code must run again, because the picture has the older values.
+   */
+  function isStillTheSame(values: PythonValues, { input, outputs }: Kept['known']): boolean {
+    const { evaluate, end } = evaluatorOf(values)
+    try {
+      return evaluate([input]).every((result, row) => result.every((value, index) => {
+        const before = outputs[row][index]
+        // One call for all values and one for a few can round in another way
+        return Object.is(value, before) || Math.abs(value - before) <= 1e-9 * Math.abs(before)
+      }))
+    } finally {
+      end()
+    }
+  }
+}
+
+function install(python: PyodideAPI, files: Record<string, string>) {
+  const sites = python.runPython('import site; site.getsitepackages()[0]') as string
+  python.FS.mkdirTree(`${sites}/yudimath`)
+  for (const [name, source] of Object.entries(files)) python.FS.writeFile(`${sites}/yudimath/${name}`, source)
+  python.runPython('import importlib; importlib.invalidate_caches()')
+}

@@ -1,60 +1,162 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isPythonReady, loadPython, onPythonReady, resetPython, runPython } from '../../src/runtime/python'
+import { LIMITS } from '../../src/core/board/limits'
+import type { PageRequest, RunRequest } from '../../src/runtime/protocol'
 
-const pyodide = {
-  loadPackage: vi.fn(async () => {}),
-  runPythonAsync: vi.fn(async (_code: string): Promise<unknown> => undefined),
-  runPython: vi.fn(),
-  registerJsModule: vi.fn(),
-  globals: { set: vi.fn() },
+/** The app side, with a page and workers that the test plays. The real ones are in the browser tests. */
+
+const SANDBOX = 'http://localhost:3001'
+
+/** What the page got, and the other ends of the ports. */
+let started: { number: number; port: MessagePort; got: unknown[] }[]
+let ended: number[]
+let app: typeof import('../../src/runtime/python')
+
+const answer = (index: number, reply: object) => started[index].port.postMessage(reply)
+const status = () => app.pythonStatus().state
+const pause = (ms = 15) => new Promise(resolve => setTimeout(resolve, ms))
+
+function openPage(origin = SANDBOX) {
+  const page = {
+    postMessage({ type, worker }: PageRequest, target: string, [port]: MessagePort[] = []) {
+      expect(target).toBe(SANDBOX)
+      if (type === 'end') return void ended.push(worker)
+      const one = { number: worker, port, got: [] as unknown[] }
+      port.onmessage = ({ data }) => one.got.push(data)
+      started.push(one)
+    },
+  }
+  Object.defineProperty(document.querySelector('iframe')!, 'contentWindow', { value: page, configurable: true })
+  const event = new MessageEvent('message', { origin, data: 'sandbox-ready' })
+  Object.defineProperty(event, 'source', { value: page })
+  window.dispatchEvent(event)
 }
-const page = window as { loadPyodide?: unknown }
 
-beforeEach(() => {
-  resetPython()
-  page.loadPyodide = vi.fn(async () => pyodide)
+/** Loads until the first worker is ready and the second one has started. */
+async function ready() {
+  app.loadPython()
+  openPage()
+  await vi.waitFor(() => expect(started).toHaveLength(1))
+  answer(0, { type: 'ready' })
+  await vi.waitFor(() => expect(started).toHaveLength(2))
+}
+
+const request = { id: 7, frame: 'a', code: 'x', sliders: {}, draft: false, view: {} as RunRequest['view'] }
+const result = { type: 'result', id: 7, scene: [], warnings: [], output: '', error: null, rounds: 0 } as const
+
+beforeEach(async () => {
+  ;[started, ended] = [[], []]
+  vi.stubEnv('VITE_SANDBOX_ORIGIN', SANDBOX)
+  vi.resetModules()
+  app = await import('../../src/runtime/python')
 })
 afterEach(() => {
-  delete page.loadPyodide
-  vi.restoreAllMocks()
+  vi.useRealTimers()
+  document.body.replaceChildren()
+  started.forEach(({ port }) => port.close())
 })
 
-describe('python', () => {
-  it('loads once, with the packages, and tells the listeners', async () => {
-    const listener = vi.fn()
-    onPythonReady(listener)
-    expect(isPythonReady()).toBe(false)
-    expect(await runPython('x', () => {})).toEqual({ ok: false, error: 'Python is not ready yet' })
-    await Promise.all([loadPython(), loadPython()])
-    expect(isPythonReady()).toBe(true)
-    expect(listener).toHaveBeenCalledOnce()
-    expect(page.loadPyodide).toHaveBeenCalledOnce()
-    expect(pyodide.loadPackage).toHaveBeenCalledWith(['numpy', 'scipy'])
+describe('loading', () => {
+  it('shows the steps, and starts a second worker when the first one is ready', async () => {
+    app.loadPython()
+    app.loadPython()
+    expect(document.querySelectorAll('iframe')).toHaveLength(1)
+    expect(document.querySelector('iframe')!.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin')
+    openPage('https://evil.example')
+    await pause()
+    expect(started).toHaveLength(0)
+    openPage()
+    await vi.waitFor(() => expect(started).toHaveLength(1))
+    answer(0, { type: 'progress', step: 1, of: 3, text: 'Loading NumPy' })
+    await vi.waitFor(() => expect(app.pythonStatus()).toEqual({ state: 'loading', step: 1, of: 3, text: 'Loading NumPy' }))
+    answer(0, { type: 'ready' })
+    await vi.waitFor(() => expect(started).toHaveLength(2))
+    expect(status()).toBe('ready')
   })
 
-  it('can try again after a failure', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    page.loadPyodide = vi.fn(async () => { throw new Error('offline') })
-    await loadPython()
-    expect(isPythonReady()).toBe(false)
-    page.loadPyodide = vi.fn(async () => pyodide)
-    await loadPython()
-    expect(isPythonReady()).toBe(true)
+  it('says when the page does not answer, and tries again', async () => {
+    vi.useFakeTimers()
+    app.loadPython()
+    await vi.advanceTimersByTimeAsync(21_000)
+    expect(app.pythonStatus()).toEqual({ state: 'failed', message: expect.stringContaining(SANDBOX) as string })
+    vi.useRealTimers()
+    await ready()
+    expect(status()).toBe('ready')
+  })
+})
+
+describe('a run', () => {
+  it('gives the result', async () => {
+    await ready()
+    const running = app.runPython(request)
+    await vi.waitFor(() => expect(started[0].got).toEqual([{ ...request, type: 'run' }]))
+    answer(0, { type: 'running', id: 7 })
+    answer(0, result)
+    expect(await running).toEqual(result)
+    expect(ended).toEqual([])
   })
 
-  it('gives what the code draws to the run, and only while it runs', async () => {
-    await loadPython()
-    const { draw } = pyodide.registerJsModule.mock.lastCall![1] as { draw: (vector: number[]) => void }
-    pyodide.runPythonAsync.mockImplementation(async () => draw([1, 2]))
-    const emit = vi.fn()
-    expect(await runPython('draw([1, 2])', emit)).toEqual({ ok: true })
-    expect(emit).toHaveBeenCalledExactlyOnceWith({ type: 'vector', start: [0, 0], end: [1, 2], color: '#3b82f6' })
-    expect(() => draw([1, 2])).toThrow('outside of execution context')
+  it('stops, and the second worker takes over at once', async () => {
+    await ready()
+    answer(1, { type: 'ready' })
+    await pause()
+    const running = app.runPython(request)
+    app.stopPython()
+    expect(await running).toMatchObject({ type: 'stopped', reason: 'user' })
+    await vi.waitFor(() => expect(ended).toEqual([started[0].number]))
+    expect(status()).toBe('ready')
+    const next = app.runPython(request)
+    answer(1, result)
+    expect(await next).toEqual(result)
+    await vi.waitFor(() => expect(started).toHaveLength(3))
   })
 
-  it('gives the message of an error', async () => {
-    await loadPython()
-    pyodide.runPythonAsync.mockRejectedValue(new Error('ZeroDivisionError: division by zero'))
-    expect(await runPython('1/0', () => {})).toEqual({ ok: false, error: 'ZeroDivisionError: division by zero' })
+  it('ends after the time limit, but packages get more time to load', async () => {
+    await ready()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const progress = vi.fn()
+    const running = app.runPython(request, progress)
+    const nextMessage = () => new Promise(resolve => setImmediate(() => setImmediate(resolve)))
+    const isShown = async (text: string | null) => {
+      for (let tries = 0; tries < 100 && progress.mock.lastCall?.[0] !== text; tries++) await nextMessage()
+      expect(progress).toHaveBeenLastCalledWith(text)
+    }
+    answer(0, { type: 'loading', id: 7, text: 'Loading scipy' })
+    await isShown('Loading scipy')
+    await vi.advanceTimersByTimeAsync(1000 * (LIMITS.runSeconds + 5))
+    expect(ended).toEqual([])
+    answer(0, { type: 'running', id: 7 })
+    await isShown(null)
+    await vi.advanceTimersByTimeAsync(1000 * LIMITS.runSeconds + 100)
+    expect(await running).toMatchObject({ type: 'stopped', reason: 'time', message: expect.stringContaining('10 seconds') as string })
+  })
+
+  it.each([
+    ['something that is not a message', { type: 'open', url: 'https://example.com' }],
+    ['the result of another run', { ...result, id: 8 }],
+    ['a scene that is not one', { ...result, scene: [{ type: 'html' }] }],
+  ])('ends a worker that sends %s', async (_, message) => {
+    await ready()
+    const running = app.runPython(request)
+    answer(0, message)
+    expect(await running).toMatchObject({ type: 'stopped', reason: 'broken' })
+    await vi.waitFor(() => expect(ended).toEqual([started[0].number]))
+  })
+
+  it('ends a worker that sends messages when nobody asked', async () => {
+    await ready()
+    answer(0, result)
+    await vi.waitFor(() => expect(ended).toEqual([started[0].number]))
+  })
+
+  it('takes another worker for another board, but only when the first one was used', async () => {
+    await ready()
+    app.renewPython()
+    await pause()
+    expect(ended).toEqual([])
+    const running = app.runPython(request)
+    answer(0, result)
+    await running
+    app.renewPython()
+    await vi.waitFor(() => expect(ended).toEqual([started[0].number]))
   })
 })

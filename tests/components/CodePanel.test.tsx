@@ -1,31 +1,34 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import CodePanel from '../../src/components/CodePanel'
-import { usePythonReady } from '../../src/hooks/usePythonReady'
-import { runPython, type PythonResult } from '../../src/runtime/python'
+import type { SceneObject } from '../../src/core/board/scene'
+import type { RunResult } from '../../src/runtime/python'
 import { markForeign } from '../../src/store/actions'
 import { findFrame, useApp } from '../../src/store/state'
+import { done, failed, python, setStatus, stopped } from '../store/fakePython'
 import { frameNow, frameOf, startWith } from '../store/helpers'
 
-vi.mock('../../src/hooks/usePythonReady', () => ({ usePythonReady: vi.fn() }))
-vi.mock('../../src/runtime/python', () => ({ isPythonReady: () => true, runPython: vi.fn() }))
+vi.mock('../../src/runtime/python', async () => (await import('../store/fakePython')).python)
+const { runPython } = python
+
+const vector: SceneObject = { type: 'vector', start: [0, 0], end: [1, 1], color: '#ff0000' }
 
 function Panel() {
   const frame = useApp(state => findFrame(state, 'a'))
   return frame ? <CodePanel frame={frame} /> : null
 }
 
-let finish: (result: PythonResult) => void
+let finish: (result: RunResult) => void
 beforeEach(() => {
-  vi.mocked(usePythonReady).mockReturnValue(true)
-  vi.mocked(runPython).mockReset().mockImplementation(() => new Promise(resolve => { finish = resolve }))
+  setStatus({ state: 'ready' })
+  runPython.mockReset().mockImplementation(() => new Promise(resolve => { finish = resolve }))
   startWith(frameOf('a', { code: 'print("Hello")' }))
 })
-const runButton = () => screen.getByRole('button', { name: /^Run/ })
+const runButton = () => screen.getByRole('button', { name: 'Run' })
 
 /** Presses Run, and gives the result when Python has the code. */
-async function run(result: PythonResult) {
-  vi.mocked(runPython).mockClear()
+async function run(result: RunResult) {
+  runPython.mockClear()
   fireEvent.click(runButton())
   await waitFor(() => expect(runPython).toHaveBeenCalled())
   await act(async () => finish(result))
@@ -43,37 +46,53 @@ describe('CodePanel', () => {
   })
 
   it('cannot run before Python is ready', () => {
-    vi.mocked(usePythonReady).mockReturnValue(false)
+    setStatus({ state: 'loading', step: 0, of: 3, text: 'Loading Python' })
     render(<Panel />)
     expect(screen.getByRole('status')).toHaveTextContent('Python is loading')
     expect(runButton()).toBeDisabled()
   })
 
-  it('runs the code and shows that it works, and then the result', async () => {
+  it('runs the code, with a way to stop it, and then shows the result', async () => {
     render(<Panel />)
     fireEvent.click(runButton())
-    expect(runButton()).toBeDisabled()
-    expect(runButton()).toHaveTextContent('Running...')
-    await waitFor(() => expect(runPython).toHaveBeenCalledWith('print("Hello")', expect.any(Function)))
-    await act(async () => finish({ ok: true }))
+    expect(screen.getByText('Running the code...')).toBeInTheDocument()
+    await waitFor(() => expect(runPython).toHaveBeenCalledWith(expect.objectContaining({ code: 'print("Hello")' }), expect.any(Function)))
+    python.stopPython.mockImplementation(() => finish(stopped()))
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(await screen.findByText('Stopped')).toBeInTheDocument()
+    await run(done([vector]))
     expect(screen.getByText('Code executed successfully')).toBeInTheDocument()
-    expect(runButton()).toBeEnabled()
   })
 
-  it('shows an error until the next run succeeds', async () => {
+  it('shows what the code printed, also when it failed later', async () => {
     render(<Panel />)
-    await run({ ok: false, error: 'SyntaxError: invalid syntax' })
-    expect(screen.getByText('Execution Error')).toBeInTheDocument()
+    await run(done([vector], { output: 'x = 5\n' }))
+    expect(screen.getByRole('region', { name: 'Printed text' })).toHaveTextContent('x = 5')
+    await run({ ...failed('KeyError: 1'), output: 'before' } as RunResult)
+    expect(screen.getByRole('region', { name: 'Printed text' })).toHaveTextContent('before')
+  })
+
+  it('shows an error with its line and the details, until the next run succeeds', async () => {
+    render(<Panel />)
+    await run(failed('SyntaxError: invalid syntax', 12))
+    expect(screen.getByText('Error in line 12')).toBeInTheDocument()
     expect(screen.getByText('SyntaxError: invalid syntax')).toBeInTheDocument()
-    await run({ ok: true })
-    expect(screen.queryByText('Execution Error')).not.toBeInTheDocument()
+    expect(screen.getByText(/^Traceback/).closest('details')).not.toHaveAttribute('open')
+    await run(done([vector]))
+    expect(screen.queryByText('Error in line 12')).not.toBeInTheDocument()
+  })
+
+  it('shows every warning', async () => {
+    render(<Panel />)
+    await run(done([vector], { warnings: ['Line 1: a', 'Line 2: b'] }))
+    expect(screen.getAllByRole('listitem').map(item => item.textContent)).toEqual(['Line 1: a', 'Line 2: b'])
   })
 
   it('says that code from a file has not run', async () => {
     markForeign(['a'])
     render(<Panel />)
     expect(screen.getByText(/This code comes from a file/)).toBeInTheDocument()
-    await run({ ok: true })
+    await run(done())
     expect(screen.queryByText(/This code comes from a file/)).not.toBeInTheDocument()
   })
 })

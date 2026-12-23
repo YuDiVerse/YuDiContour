@@ -1,76 +1,216 @@
-import { injectFunctionsIntoPyodide, setResolution, startDrawing, stopDrawing, type Emit } from '../utils/pythonFunctions'
+import { LIMITS } from '../core/board/limits'
+import type { PageRequest, Reply, Request, RunRequest, SampleRequest } from './protocol'
+import { readReply } from './protocol'
 
-/** Python in the page. Phase 4 moves it into a worker on another origin, behind the same functions. */
+/**
+ * Python for the app. It runs in a worker inside a hidden page on another origin, so the code of a
+ * board cannot reach the app, its storage or the network. A run that takes too long ends together
+ * with its worker, and a second worker is ready to take over.
+ */
 
-interface Pyodide {
-  loadPackage(names: string[]): Promise<unknown>
-  runPythonAsync(code: string): Promise<unknown>
+export type PythonStatus =
+  | { state: 'loading'; step: number; of: number; text: string }
+  | { state: 'ready' }
+  | { state: 'failed'; message: string }
+
+export type RunResult =
+  | Extract<Reply, { type: 'result' }>
+  /** The worker had to end. `user`: the Stop button. */
+  | { type: 'stopped'; reason: 'user' | 'time' | 'broken'; message: string }
+
+const TOO_LONG = `The code was stopped after ${LIMITS.runSeconds} seconds`
+const PAGE_TIMEOUT_MS = 20_000
+/** A worker that sends more messages than this for one request wants to keep the page busy. */
+const MOST_MESSAGES = 300
+
+interface PythonWorker {
+  number: number
+  port: MessagePort
+  status: PythonStatus
+  /** It ran code of the open board. */
+  isUsed: boolean
 }
 
-const INDEX_URL = 'https://cdn.jsdelivr.net/pyodide/v0.25.1/full/'
-const SCRIPT_TIMEOUT_MS = 30_000
+interface Pending {
+  worker: PythonWorker
+  id: number
+  messages: number
+  timer: ReturnType<typeof setTimeout>
+  onProgress(text: string | null): void
+  finish(reply: Reply | Extract<RunResult, { type: 'stopped' }>): void
+}
 
-let pyodide: Pyodide | null = null
-let loading: Promise<void> | null = null
+const origin = (): string => import.meta.env.VITE_SANDBOX_ORIGIN as string | undefined ||
+  `${location.protocol}//${location.hostname}:${Number(location.port || (location.protocol === 'https:' ? 443 : 80)) + 1}`
+
+let page: Promise<Window> | null = null
+/** The first one runs the code, the second one waits. */
+let workers: PythonWorker[] = []
+let pending: Pending | null = null
+let lastNumber = 0
+let status: PythonStatus = { state: 'loading', step: 0, of: 3, text: 'Loading Python' }
 const listeners = new Set<() => void>()
 
-export const isPythonReady = () => pyodide !== null
+export const pythonStatus = () => status
 
-/** Calls the listener when Python gets ready. Returns the way to stop that. */
-export function onPythonReady(listener: () => void): () => void {
+/** Calls the listener when the status changes. Returns the way to stop that. */
+export function onPythonStatus(listener: () => void): () => void {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }
 
-/** The script tag in index.html gives the page this function. */
-async function findLoader(): Promise<(options: { indexURL: string }) => Promise<Pyodide>> {
-  const page = window as { loadPyodide?: (options: { indexURL: string }) => Promise<Pyodide> }
-  for (let waited = 0; !page.loadPyodide; waited += 100) {
-    if (waited >= SCRIPT_TIMEOUT_MS) throw new Error('The Pyodide script did not load')
-    await new Promise(resolve => setTimeout(resolve, 100))
-  }
-  return page.loadPyodide
+function setStatus(next: PythonStatus) {
+  status = next
+  for (const listener of [...listeners]) listener()
 }
 
-/** Starts to load Python. Later calls do nothing, unless the loading failed. */
-export function loadPython(): Promise<void> {
-  loading ??= (async () => {
-    try {
-      const loaded = await (await findLoader())({ indexURL: INDEX_URL })
-      await loaded.loadPackage(['numpy', 'scipy'])
-      injectFunctionsIntoPyodide(loaded)
-      pyodide = loaded
-      for (const listener of [...listeners]) listener()
-    } catch (error) {
-      console.error('[python] Loading failed:', error)
-      loading = null
+/** Adds the hidden page. It says when it listens. */
+function openPage(): Promise<Window> {
+  return new Promise((resolve, reject) => {
+    const frame = document.createElement('iframe')
+    const timer = setTimeout(() => {
+      window.removeEventListener('message', listen)
+      frame.remove()
+      reject(new Error(`The Python page at ${origin()} does not answer`))
+    }, PAGE_TIMEOUT_MS)
+    const listen = (event: MessageEvent) => {
+      if (event.origin !== origin() || event.source !== frame.contentWindow || event.data !== 'sandbox-ready') return
+      window.removeEventListener('message', listen)
+      clearTimeout(timer)
+      resolve(frame.contentWindow!)
     }
-  })()
-  return loading
-}
-
-export type PythonResult = { ok: true } | { ok: false; error: string }
-
-/** Runs the code and gives everything that it draws to `emit`. Only one run at a time. */
-export async function runPython(code: string, emit: Emit): Promise<PythonResult> {
-  if (!pyodide) return { ok: false, error: 'Python is not ready yet' }
-  setResolution(pyodide, {
-    width: window.innerWidth, height: window.innerHeight, pixelsPerUnit: 50 * (window.innerWidth / 1000),
+    window.addEventListener('message', listen)
+    // It cannot open windows, show dialogs or navigate this page
+    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin')
+    frame.title = 'Python'
+    frame.hidden = true
+    frame.src = `${origin()}/`
+    document.body.append(frame)
   })
-  startDrawing(emit)
-  try {
-    await pyodide.runPythonAsync(code)
-    return { ok: true }
-  } catch (error) {
-    return { ok: false, error: (error instanceof Error && error.message) || String(error) || 'Unknown error' }
-  } finally {
-    stopDrawing()
-  }
 }
 
-/** For tests: forget the loaded Python. */
-export function resetPython(): void {
-  pyodide = null
-  loading = null
-  listeners.clear()
+async function tell(request: PageRequest, transfer: MessagePort[] = []) {
+  (await page!).postMessage(request, origin(), transfer)
+}
+
+function addWorker() {
+  const { port1: port, port2 } = new MessageChannel()
+  const worker: PythonWorker = { number: ++lastNumber, port, isUsed: false, status: { state: 'loading', step: 0, of: 3, text: 'Loading Python' } }
+  workers.push(worker)
+  port.onmessage = ({ data }: MessageEvent) => receive(worker, data)
+  tell({ type: 'start', worker: worker.number }, [port2]).catch((error: Error) => {
+    page = null
+    changeStatus(worker, { state: 'failed', message: error.message })
+  })
+}
+
+function changeStatus(worker: PythonWorker, next: PythonStatus) {
+  worker.status = next
+  if (workers[0] !== worker) return
+  setStatus(next)
+  // Not earlier, so that the first one has the whole connection
+  if (next.state === 'ready' && workers.length === 1) addWorker()
+}
+
+/** Ends a worker, whatever it is doing. The next one takes its place. */
+function end(worker: PythonWorker, reason: Extract<RunResult, { type: 'stopped' }>) {
+  if (!workers.includes(worker)) return
+  worker.port.close()
+  void tell({ type: 'end', worker: worker.number })
+  workers = workers.filter(one => one !== worker)
+  if (workers.length === 0) addWorker()
+  // Also adds a new spare worker when this one is ready
+  changeStatus(workers[0], workers[0].status)
+  if (pending?.worker === worker) finish(reason)
+}
+
+function finish(reply: Parameters<Pending['finish']>[0]) {
+  const done = pending!
+  pending = null
+  clearTimeout(done.timer)
+  done.finish(reply)
+}
+
+function receive(worker: PythonWorker, data: unknown) {
+  if (!workers.includes(worker)) return
+  const reply = readReply(data)
+  const broken = (message: string) => end(worker, { type: 'stopped', reason: 'broken', message })
+  if (!reply) return broken('The code sent something that is not a drawing')
+
+  if (worker.status.state === 'loading') {
+    if (reply.type === 'progress') changeStatus(worker, { state: 'loading', step: reply.step, of: reply.of, text: reply.text })
+    else if (reply.type === 'ready') changeStatus(worker, { state: 'ready' })
+    else if (reply.type === 'failed') changeStatus(worker, { state: 'failed', message: reply.message })
+    return
+  }
+  if (reply.type === 'failed') return broken(`Python had to restart: ${reply.message}`)
+  if (pending?.worker !== worker || !('id' in reply) || reply.id !== pending.id || ++pending.messages > MOST_MESSAGES) {
+    return broken('The code sent messages that nobody asked for')
+  }
+  if (reply.type === 'loading') {
+    pending.onProgress(reply.text)
+    return limitTime(LIMITS.loadSeconds, 'Loading the packages took too long. Check the connection and run the code again')
+  }
+  if (reply.type === 'running') {
+    pending.onProgress(null)
+    return limitTime(LIMITS.runSeconds, TOO_LONG)
+  }
+  finish(reply)
+}
+
+function limitTime(seconds: number, message: string) {
+  const { worker, timer } = pending!
+  clearTimeout(timer)
+  pending!.timer = setTimeout(() => end(worker, { type: 'stopped', reason: 'time', message }), seconds * 1000)
+}
+
+function ask(request: RunRequest | SampleRequest, onProgress: Pending['onProgress'] = () => {}) {
+  return new Promise<Reply | Extract<RunResult, { type: 'stopped' }>>(resolve => {
+    const [worker] = workers
+    if (pending || worker?.status.state !== 'ready') throw new Error('Python is not ready')
+    worker.isUsed = true
+    pending = { worker, id: request.id, messages: 0, timer: setTimeout(() => {}, 0), onProgress, finish: resolve }
+    // A task that an earlier run left behind can keep Python busy, so the limit is there from the start
+    limitTime(LIMITS.runSeconds, TOO_LONG)
+    worker.port.postMessage(request satisfies Request)
+  })
+}
+
+/** Starts to load Python. Also tries again after it failed. */
+export function loadPython(): void {
+  if (status.state === 'failed') for (const { number, port } of workers.splice(0)) {
+    port.close()
+    if (page) void tell({ type: 'end', worker: number }).catch(() => {})
+  }
+  if (workers.length > 0) return
+  page ??= openPage()
+  setStatus({ state: 'loading', step: 0, of: 3, text: 'Loading Python' })
+  addWorker()
+}
+
+/** Runs the code of a frame. Only one request at a time, and only when Python is ready. */
+export async function runPython(request: Omit<RunRequest, 'type'>, onProgress?: Pending['onProgress']): Promise<RunResult> {
+  const reply = await ask({ ...request, type: 'run' }, onProgress)
+  return reply.type === 'result' || reply.type === 'stopped' ? reply : { type: 'stopped', reason: 'broken', message: 'Python gave another answer' }
+}
+
+/** Samples the curves of a frame for another view. Null means that the code must run again. */
+export async function samplePython(request: Omit<SampleRequest, 'type'>): Promise<Extract<Reply, { type: 'sampled' }> | null> {
+  const reply = await ask({ ...request, type: 'sample' })
+  return reply.type === 'sampled' ? reply : null
+}
+
+/** Ends the run in progress. */
+export function stopPython(): void {
+  if (pending) end(pending.worker, { type: 'stopped', reason: 'user', message: 'Stopped' })
+}
+
+/** The next board gets another worker, so that nothing of this one is left. */
+export function renewPython(): void {
+  if (workers[0]?.isUsed) end(workers[0], { type: 'stopped', reason: 'user', message: 'Another board was opened' })
+}
+
+/** Frees what Python kept for a frame that was deleted. */
+export function forgetFrame(frame: string): void {
+  if (workers[0]?.isUsed && workers[0].status.state === 'ready') workers[0].port.postMessage({ type: 'forget', frame } satisfies Request)
 }

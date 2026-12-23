@@ -12,7 +12,6 @@ function header({ mode, origin, basis, parameters }: Frame): string {
   return [
     'import math',
     'import numpy as np',
-    'from scipy import linalg',
     '',
     '# Coordinate frame definition',
     `origin = ${row(origin.slice(0, size))}  # Frame origin in parent coordinate system`,
