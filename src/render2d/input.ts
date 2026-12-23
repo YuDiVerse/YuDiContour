@@ -8,9 +8,9 @@ import { clipSegment } from '../core/math/clip'
 import { niceStep, numberLabel, snapToStep, stepValue, type TickStep } from '../core/math/ticks'
 import { distance, length, type Vec2, type Vec3 } from '../core/math/vec'
 import type { ScreenSpace } from '../render3d/screen'
-import { clickDraft, hasSelection, hoverDraft, panSpace, selectInSpace, turnSpace, zoomSpace } from '../render3d/input'
+import { clickDraft, hasDraftParent, hasSelection, hoverDraft, panSpace, selectInSpace, turnSpace, zoomSpace } from '../render3d/input'
 import { addFrame, dispatch, select, setBoardView, setFrameView } from '../store/actions'
-import { draftParent, finishDraft } from '../store/draft'
+import { finishDraft } from '../store/draft'
 import { useApp } from '../store/state'
 import { isPagePinched } from './pageZoom'
 import { handlesOf } from './paint'
@@ -303,9 +303,9 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
 
   /** The 3D frame under the pointer, when the user draws a frame inside it. Otherwise a new frame lies on the board. */
   function drawingSpaceAt(point: Vec2): ScreenSpace | null {
-    const placed = host.isDrawing() && draftParent(useApp.getState()) ? frameAt(host.layout(), point) : null
+    const placed = host.isDrawing() ? frameAt(host.layout(), point) : null
     const space = placed?.frame.mode === '3d' ? host.space(placed) : null
-    return space && hasSelection(space) ? space : null
+    return space && hasDraftParent(space) ? space : null
   }
 
   function startDraw(point: Vec2): Gesture | null {

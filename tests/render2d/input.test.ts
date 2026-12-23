@@ -3,7 +3,8 @@ import type { Layout } from '../../src/core/board/layout'
 import type { Vec3 } from '../../src/core/math/vec'
 import { listenToPointers, type InputHost, type Preview } from '../../src/render2d/input'
 import { screenSpace } from '../../src/render3d/screen'
-import { useDraft } from '../../src/store/draft'
+import { setDraft, useDraft } from '../../src/store/draft'
+import { maximize } from '../../src/store/actions'
 import { layoutIn } from '../../src/store/layout'
 import { currentBoard, useApp } from '../../src/store/state'
 import { frameNow, frameOf, startWith } from '../store/helpers'
@@ -312,6 +313,15 @@ describe('a 3D frame', () => {
     expect(frameNow(getState().selectedId!)).toMatchObject({ parentId: 'outer', mode: '3d' })
     expect(useDraft.getState().draft).toBeNull()
     expect(inner()).toBeDefined()
+  })
+
+  it('gets a frame inside it without a selection when it fills the window', () => {
+    maximize('outer')
+    useApp.setState({ selectedId: null })
+    isDrawing = true
+    drag([400, 300])
+    expect(useDraft.getState().draft).toMatchObject({ parentId: 'outer', points: [[0, 0, 0]] })
+    setDraft(null)
   })
 
   it('gets a 2D frame above it when nothing in it is selected', () => {

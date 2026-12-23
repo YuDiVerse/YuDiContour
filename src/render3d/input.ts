@@ -1,10 +1,9 @@
 import { draftPoint, problemWith, canDrawIn, withPoint } from '../core/board/draft'
 import { LIMITS } from '../core/board/limits'
 import { pickFrame } from '../core/board/pick'
-import { rootOf, upVector } from '../core/board/space'
-import { apply } from '../core/math/affine'
+import { upVector } from '../core/board/space'
 import { orbited, pannedInSpace, zoomedInSpace, type Look } from '../core/math/orbit'
-import type { Vec2, Vec3 } from '../core/math/vec'
+import type { Vec2 } from '../core/math/vec'
 import { select } from '../store/actions'
 import { setCamera } from '../store/cameras'
 import { draftFor, draftParent, finishDraft, setDraft, useDraft } from '../store/draft'
@@ -31,11 +30,13 @@ export const panSpace = (space: ScreenSpace, from: Vec2, to: Vec2) =>
 export const zoomSpace = (space: ScreenSpace, at: Vec2, factor: number) =>
   setCamera(space.placed.frame.id, zoomedInSpace(lookOf(space), space.camera, inPicture(space, at), factor, LIMITS.cameraDistance))
 
+const isIn = ({ frames }: ScreenSpace, id: string | null | undefined) => frames.some(({ frame }) => frame.id === id)
+
 /** True when the selected frame is in this picture. */
-export function hasSelection({ placed: { frame } }: ScreenSpace): boolean {
-  const { selectedId, history: { board: { frames } } } = useApp.getState()
-  return rootOf(frames, frames.find(({ id }) => id === selectedId))?.id === frame.id
-}
+export const hasSelection = (space: ScreenSpace) => isIn(space, useApp.getState().selectedId)
+
+/** True when the user draws a frame in this picture. */
+export const hasDraftParent = (space: ScreenSpace) => isIn(space, draftParent(useApp.getState())?.id)
 
 /** Selects what is under the pointer. */
 export const selectInSpace = (space: ScreenSpace, at: Vec2) =>
@@ -47,8 +48,7 @@ function pointFor(space: ScreenSpace, at: Vec2) {
   const lies = space.frames.find(({ frame }) => frame.id === parent?.id)
   if (!parent || !lies || !canDrawIn(lies.toWorld)) return null
   const draft = draftFor(parent)
-  const start: Vec3 = apply(lies.toWorld, draft.points[0] ?? [0, 0, 0])
-  const point = draftPoint(draft, space.camera.ray(...inPicture(space, at)), lies.toWorld, space.camera.pixelsAt(start), parent.gridStep, SNAP_PIXELS)
+  const point = draftPoint(draft, space.camera.ray(...inPicture(space, at)), lies.toWorld, space.camera.pixelsAt, parent.gridStep, SNAP_PIXELS)
   // Near the horizon a plane is seen from the side, and a point there would be anywhere
   return { draft, point: point?.every(value => Math.abs(value) < LIMITS.coordinate) ? point : null }
 }

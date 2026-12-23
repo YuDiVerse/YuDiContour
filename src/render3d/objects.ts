@@ -55,18 +55,21 @@ function bytesOf(colour: string): [number, number, number, number] {
 
 const colourAttribute = (bytes: Uint8Array) => new THREE.BufferAttribute(bytes, 4, true)
 
-/** The middle of flat points, `size` numbers for each. */
+/** So many points say where the middle is. */
+const MIDDLE_SAMPLE = 2000
+
+/**
+ * A point in the middle of flat points: half of them are on each side, along each axis. So one point that
+ * is far away, as beside a pole, does not take the exact digits from all the others.
+ */
 function middleOf(all: readonly { points: Float64Array; dimension: 2 | 3 }[]): Vec3 {
-  const min = [Infinity, Infinity, Infinity]
-  const max = [-Infinity, -Infinity, -Infinity]
-  for (const { points, dimension } of all) {
-    for (let at = 0; at < points.length; at++) {
-      const axis = at % dimension
-      if (points[at] < min[axis]) min[axis] = points[at]
-      if (points[at] > max[axis]) max[axis] = points[at]
-    }
-  }
-  return min.map((low, axis) => (low <= max[axis] ? (low + max[axis]) / 2 : 0)) as Vec3
+  const count = all.reduce((sum, { points, dimension }) => sum + points.length / dimension, 0)
+  const step = Math.ceil(count / MIDDLE_SAMPLE)
+  return [0, 1, 2].map(axis => {
+    const some: number[] = []
+    for (const { points, dimension } of all) if (axis < dimension) for (let at = axis; at < points.length; at += step * dimension) some.push(points[at])
+    return Float64Array.from(some).sort()[some.length >> 1] ?? 0
+  }) as Vec3
 }
 
 /** Writes flat points as 32-bit numbers relative to the center. */

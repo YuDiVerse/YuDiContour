@@ -1,6 +1,6 @@
 import { apply, reverse, type Affine } from '../math/affine'
 import { rayLine, rayPlane, type Ray } from '../math/picking'
-import { niceStep, snapToStep, type TickStep } from '../math/ticks'
+import { niceStep, snapToStep } from '../math/ticks'
 import { add, cross, dot, length, scale, subtract, type Vec3 } from '../math/vec'
 import { newFrame } from './create'
 import type { Frame } from './schema'
@@ -34,22 +34,27 @@ export const planeAxes = (plane: Plane): readonly [Vec3, Vec3, Vec3] => {
 
 export const startDraft = (parentId: string, plane: Plane): Draft => ({ parentId, plane, points: [], next: null })
 
-/** The point that a line of sight means, or null when it does not meet the plane. `pixels`: how large a unit of the space is on the screen. */
-export function draftPoint({ plane, points }: Draft, ray: Ray, toWorld: Affine<Vec3>, pixels: number, gridStep: number, snapPixels: number): Vec3 | null {
+/**
+ * The point that a line of sight means, or null when it does not meet the plane. `pixelsAt` says how large
+ * a unit of the space is on the screen at a point.
+ */
+export function draftPoint({ plane, points }: Draft, ray: Ray, toWorld: Affine<Vec3>, pixelsAt: (point: Vec3) => number, gridStep: number, snapPixels: number): Vec3 | null {
   const [u, v, away] = AXES[plane]
   const { basis } = toWorld
-  const step = (axis: number): TickStep => niceStep(snapPixels / (pixels * length(basis[axis])), gridStep)
   const start: Vec3 = points[0] ?? [0, 0, 0]
+  const origin = apply(toWorld, start)
   const point = [...start] as Vec3
-  if (points.length < 3) {
-    const hit = rayPlane(ray, apply(toWorld, start), basis[u], basis[v])
-    if (!hit) return null
-    point[u] = snapToStep(start[u] + hit.u, step(u))
-    point[v] = snapToStep(start[v] + hit.v, step(v))
-  } else {
-    point[away] = snapToStep(start[away] + rayLine(ray, apply(toWorld, start), basis[away]).s, step(away))
+  /** Moves the point along some axes. The step is the one for the place under the pointer. */
+  const moved = (ways: readonly (readonly [axis: number, by: number])[]) => {
+    const pixels = pixelsAt(ways.reduce((at, [axis, by]) => add(at, scale(basis[axis], by)), origin))
+    // The place is not in front of the camera
+    if (!(pixels > 0 && Number.isFinite(pixels))) return null
+    for (const [axis, by] of ways) point[axis] = snapToStep(start[axis] + by, niceStep(snapPixels / (pixels * length(basis[axis])), gridStep))
+    return point
   }
-  return point
+  if (points.length === 3) return moved([[away, rayLine(ray, origin, basis[away]).s]])
+  const hit = rayPlane(ray, origin, basis[u], basis[v])
+  return hit && moved([[u, hit.u], [v, hit.v]])
 }
 
 /** Why the draft cannot have this point next, or null. */

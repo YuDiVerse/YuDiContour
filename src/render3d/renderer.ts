@@ -131,6 +131,9 @@ export class SpaceRenderer {
   /** Draws the pictures that changed, and tells where they all are. */
   draw(wanted: readonly WantedPicture[], settings: PictureSettings): Map<string, PictureCell> {
     this.clean(settings.frames)
+    // Another picture can lie over the place of a frame that is not shown now, so it is drawn again when it comes back
+    const shown = new Set(wanted.map(({ root }) => root.id))
+    for (const [id, space] of this.spaces) if (!shown.has(id)) space.last = []
     const cells = this.arrange(wanted)
     wanted.forEach((one, index) => this.drawPicture(one, cells[index], settings))
     return new Map(wanted.map(({ root }, index) => [root.id, cells[index]]))

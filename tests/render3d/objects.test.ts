@@ -59,6 +59,24 @@ describe('the objects of a scene', () => {
     expect([...attribute(mesh, 'colour').array.slice(0, 4)]).toEqual([255, 0, 0, 255])
   })
 
+  it('keep their digits beside a value that is far away', () => {
+    const count = 441
+    const positions = Float64Array.from({ length: 3 * count }, (_, at) => {
+      const [x, y] = [Math.floor(at / 3 / 21) / 2 - 5, (Math.floor(at / 3) % 21) / 2 - 5]
+      return [x, y, Math.exp(x * y)][at % 3]
+    })
+    const vector = (end: Vec3) => ({ type: 'vector', start: [0, 0, 0] as Vec3, end, color: '#ff0000' }) as const
+    const { objects } = sceneObjects([
+      { type: 'mesh', source: 'plot_surface', positions, normals: new Float64Array(3 * count), triangles: Uint32Array.of(0, 1, 2), grid: false },
+      vector([1e8, 0, 0]), vector([1, 1, 1]),
+    ], NONE)
+    const at = (index: number) => Array.from(positions.subarray(3 * index, 3 * index + 3)) as Vec3
+    points(objects[0], 'position').forEach((point, index) => {
+      if (at(index)[2] < 10) placed(objects[0], point).forEach((value, axis) => expect(value).toBeCloseTo(at(index)[axis], 4))
+    })
+    placed(objects[1], points(objects[1], 'end')[1]).forEach(value => expect(value).toBeCloseTo(1, 6))
+  })
+
   it('leave a gap between the parts of a curve', () => {
     const scene: Scene = [
       { type: 'curve', source: 'plot', points: Float64Array.of(0, 0, 1, 0, 5, 5, 6, 5, 7, 5), dimension: 2, ends: Uint32Array.of(2, 5), color: '#00ff00' },

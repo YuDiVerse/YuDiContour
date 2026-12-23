@@ -125,6 +125,27 @@ test('shows 20 frames in 3D at the same time, and again after the graphics card 
   expect(light).toBeGreaterThan(100)
 })
 
+test('shows its own picture again after another frame filled the window twice', async ({ board, page }) => {
+  await board.open()
+  const point = (colour: string) => `draw_points([[0, 0, 0]], color='${colour}', size=60)`
+  await board.openFile(boardFile([spaceFrame('a', [-15.5, -7.5], 15, point('#ff00ff')), spaceFrame('b', [0.5, -7.5], 15, point('#00ff00'))]))
+  await board.runAll()
+  await expect.poll(async () => Math.min(await amount(page, PINK), await amount(page, GREEN))).toBeGreaterThan(500)
+  const [pink, green] = [await amount(page, PINK), await amount(page, GREEN)]
+  // Both together need more than half of the pixels of a frame that fills the window, so the 3D canvas keeps its size
+  await page.mouse.click(400, 500)
+  for (let time = 0; time < 2; time++) {
+    await page.getByRole('button', { name: 'Maximize' }).click()
+    await expect(page.locator('canvas')).toHaveCount(2)
+    await page.waitForTimeout(300)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('canvas')).toHaveCount(1)
+    await page.waitForTimeout(300)
+  }
+  expect(Math.abs(await amount(page, PINK) / pink - 1)).toBeLessThan(0.05)
+  expect(Math.abs(await amount(page, GREEN) / green - 1)).toBeLessThan(0.05)
+})
+
 test('frees everything of frames that are deleted', async ({ board, page }) => {
   await listenForRenderer(page)
   await board.open()
