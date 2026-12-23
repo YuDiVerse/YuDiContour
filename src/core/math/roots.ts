@@ -17,6 +17,9 @@ const REMAINING_GAP = 0.01
 const POLE_GROWTH = 10
 const NEAR_POLE = 10
 
+/** For a rough answer, `growth` beyond this is clear. Beside the zero of a straight line it is a half at most, and at a jump 1. */
+const CLEAR = 0.6
+
 /** A round of guesses should make a segment this many times shorter. Else it gets more points. */
 const GOOD_ROUND = 8
 
@@ -72,6 +75,7 @@ export function findZeros(
   const failed = new Uint8Array(count)
   /** The last round made the segment much shorter. */
   const isShort = new Uint8Array(count)
+  const trial = new Float64Array(3)
 
   const active = new Int32Array(count)
   let size = 0
@@ -117,11 +121,15 @@ export function findZeros(
   }
   return result
 
+  /** How much larger the values got when the segment got shorter: below 1 beside a zero, and above 1 beside a pole. */
+  function growth(i: number): number {
+    return (Number.isNaN(fBeforeA[i]) ? 1 : fa[i] / fBeforeA[i]) * (Number.isNaN(fAfterB[i]) ? 1 : fb[i] / fAfterB[i])
+  }
+
   /** Writes a guess for the zero or the pole, and a point on each side of it. */
   function guess(i: number, t: Float64Array, at: number): void {
     const width = b[i] - a[i]
-    const growth = (Number.isNaN(fBeforeA[i]) ? 1 : fa[i] / fBeforeA[i]) * (Number.isNaN(fAfterB[i]) ? 1 : fb[i] / fAfterB[i])
-    const isPole = growth > 1
+    const isPole = growth(i) > 1
     const ga = isPole ? 1 / fa[i] : fa[i]
     const gb = isPole ? 1 / fb[i] : fb[i]
     const straight = a[i] + width * (ga / (ga - gb))
@@ -179,6 +187,15 @@ export function findZeros(
     if (now <= exactness && Math.abs(fa[i] - fb[i]) <= REMAINING_GAP * Math.abs(from[i] - to[i])) {
       result[i] = a[i] + now * (fa[i] / (fa[i] - fb[i]))
       return true
+    }
+    if (exactness >= ROUGH) {
+      const change = growth(i)
+      if (change > 1 / CLEAR) return true
+      if (change < CLEAR) {
+        guess(i, trial, 0)
+        result[i] = trial[1]
+        return true
+      }
     }
     if (now <= NEAR_POLE * exactness && low >= POLE_GROWTH * larger) return true
     if (now <= NEVER) return true

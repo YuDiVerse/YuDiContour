@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { findZeros } from '../../../src/core/math/roots'
+import { EXACT, findZeros, ROUGH } from '../../../src/core/math/roots'
 
 /** Searches on the segment from `from` to `to` for each of them, and counts the work. */
-function search(f: (x: number) => number, segments: [number, number][]) {
+function search(f: (x: number) => number, segments: [number, number][], exactness = EXACT) {
   let [rounds, points] = [0, 0]
   const zeros = findZeros(
     (which, t) => {
@@ -12,6 +12,7 @@ function search(f: (x: number) => number, segments: [number, number][]) {
     },
     segments.map(([from]) => f(from)),
     segments.map(([, to]) => f(to)),
+    exactness,
   )
   return { found: Array.from(zeros, (t, i) => segments[i][0] + t * (segments[i][1] - segments[i][0])), rounds, points: points / segments.length }
 }
@@ -64,6 +65,16 @@ describe('findZeros', () => {
     const jumps = search(x => Math.floor(x) + 0.5, Array.from({ length: 100 }, (_, index): [number, number] => [-0.5 + 0.001 * index, 0.5]))
     expect(jumps.rounds).toBeLessThanOrEqual(12)
     expect(jumps.points).toBeLessThanOrEqual(350)
+  })
+
+  it('gives a rough answer after one round when it is clear', () => {
+    const segments = Array.from({ length: 100 }, (_, index): [number, number] => [3 + 0.001 * index, 3.2 + 0.001 * index])
+    const zeros = search(Math.sin, segments, ROUGH)
+    expect(zeros.rounds).toBe(1)
+    for (const zero of zeros.found) expect(Math.abs(zero - Math.PI)).toBeLessThan(0.02 * 0.2)
+    const poles = search(x => 1 / Math.sin(x), segments, ROUGH)
+    expect(poles).toMatchObject({ rounds: 1, found: segments.map(() => NaN) })
+    expect(search(x => Math.floor(x) + 0.5, [[-0.4, 0.7]], ROUGH).found[0]).toBeNaN()
   })
 
   it('takes a node that is exactly zero, and asks for nothing', () => {

@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import type { Reply, RunRequest } from '../src/runtime/protocol.ts'
 import { CASES, DRAFT_TARGET, MOST_ROUNDS, problemsOf, type Case } from './cases.ts'
+import { dragSlider, FEWEST_UPDATES, SLIDER_CASES } from './slider.ts'
 
 const WARM_UP = 3
 const RUNS = 9
@@ -71,7 +72,8 @@ await new Promise<void>((resolve, reject) => {
   server.on('exit', () => reject(new Error(`The preview server ended: ${said}`)))
 })
 
-const browser = await chromium.launch()
+// With the real graphics card. Without this, the processor also draws the 3D frames
+const browser = await chromium.launch(process.platform === 'win32' ? { args: ['--use-angle=d3d11', '--enable-gpu'] } : {})
 const failures: string[] = []
 try {
   const page = await browser.newPage()
@@ -83,7 +85,8 @@ try {
   console.log(`${'case'.padEnd(36)} ${'ms'.padStart(7)} ${'target'.padStart(7)} ${'rounds'.padStart(7)} ${'draft'.padStart(7)}`)
 
   const wanted = process.argv.slice(2)
-  const cases = CASES.filter(({ name }) => wanted.length === 0 || wanted.some(word => name.includes(word)))
+  const isWanted = ({ name }: { name: string }) => wanted.length === 0 || wanted.some(word => name.includes(word))
+  const cases = CASES.filter(isWanted)
   for (const one of cases) {
     process.stdout.write(one.name.padEnd(37))
     const problems: string[] = []
@@ -101,6 +104,17 @@ try {
     const draft = await check(true, DRAFT_TARGET[one.view.mode])
     console.log(`${fine.time.toFixed(1).padStart(7)} ${String(one.target ?? '').padStart(7)} ${String(fine.rounds).padStart(7)} ${draft.time.toFixed(1).padStart(7)}  ${problems.join('; ')}`)
     failures.push(...problems.map(text => `${one.name}: ${text}`))
+  }
+  await page.close()
+
+  const sliders = SLIDER_CASES.filter(one => isWanted({ name: `slider ${one.name}` }))
+  if (sliders.length > 0) console.log(`\n${'slider in the app'.padEnd(36)} ${'pictures for each second'.padStart(15)}`)
+  for (const one of sliders) {
+    const updates = await dragSlider(browser, `http://localhost:${PORT}`, one)
+    const fewest = FEWEST_UPDATES[one.mode]
+    const problem = updates < fewest ? `${updates.toFixed(0)} pictures for each second instead of ${fewest}` : ''
+    console.log(`${one.name.padEnd(36)} ${updates.toFixed(0).padStart(7)} ${String(fewest).padStart(7)}  ${problem}`)
+    if (problem) failures.push(`${one.name}: ${problem}`)
   }
 } finally {
   await browser.close()

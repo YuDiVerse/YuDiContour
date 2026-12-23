@@ -32,6 +32,15 @@ interface UseCanvas3DRenderingProps {
   setFormulaElements: (elements: Formula3DElement[]) => void
 }
 
+/** Frees the memory of the graphics card. */
+function disposeAll(group: THREE.Object3D) {
+  group.traverse(child => {
+    if (!(child instanceof THREE.Mesh || child instanceof THREE.Line)) return
+    child.geometry.dispose()
+    for (const material of [child.material].flat()) material.dispose()
+  })
+}
+
 export function useCanvas3DRendering({
   rendererRef,
   sceneRef,
@@ -55,76 +64,18 @@ export function useCanvas3DRendering({
   const animationFrameRef = useRef<number | null>(null)
   const updateFormulasRef = useRef<() => void>(() => {})
 
-  // Helper function to cleanup frame objects
+  // Takes the old objects out of the scene
   const cleanupFrames = useCallback((scene: THREE.Scene) => {
-    frameGridsRef.current.forEach(grid => {
-      scene.remove(grid)
-      grid.traverse((child) => {
-        if (child instanceof THREE.LineSegments || child instanceof THREE.Line) {
-          child.geometry.dispose()
-          if (child.material instanceof THREE.Material) {
-            child.material.dispose()
-          }
-        }
-      })
+    const old = [frameGridsRef, frameAxesRef, frameVectorsRef, frameDeterminantFillsRef, frameSurfacesRef].flatMap(ref => {
+      const groups = ref.current
+      ref.current = []
+      return groups
     })
-    frameGridsRef.current = []
-    
-    frameAxesRef.current.forEach(axes => {
-      scene.remove(axes)
-      axes.traverse((child) => {
-        if (child instanceof THREE.Mesh || child instanceof THREE.Line) {
-          child.geometry.dispose()
-          if (child.material instanceof THREE.Material) {
-            child.material.dispose()
-          }
-        }
-      })
-    })
-    frameAxesRef.current = []
-    
-    frameVectorsRef.current.forEach(vectors => {
-      scene.remove(vectors)
-      vectors.traverse((child) => {
-        if (child instanceof THREE.Mesh || child instanceof THREE.Line) {
-          child.geometry.dispose()
-          if (child.material instanceof THREE.Material) {
-            child.material.dispose()
-          }
-        }
-      })
-    })
-    frameVectorsRef.current = []
-    
-    frameDeterminantFillsRef.current.forEach(fills => {
-      scene.remove(fills)
-      fills.traverse((child) => {
-        if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments) {
-          child.geometry.dispose()
-          if (child.material instanceof THREE.Material) {
-            child.material.dispose()
-          }
-        }
-      })
-    })
-    frameDeterminantFillsRef.current = []
-    
-    frameSurfacesRef.current.forEach(surfaces => {
-      scene.remove(surfaces)
-      surfaces.traverse((child) => {
-        if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments) {
-          if (child.geometry) child.geometry.dispose()
-          if (child.material) {
-            if (Array.isArray(child.material)) {
-              child.material.forEach(mat => mat.dispose())
-            } else {
-              child.material.dispose()
-            }
-          }
-        }
-      })
-    })
-    frameSurfacesRef.current = []
+    if (old.length === 0) return
+    scene.remove(...old)
+    // Three.js drops a shader with the last material that uses it, and making it again takes 50 ms.
+    // So the old materials stay until the new ones have been drawn
+    requestAnimationFrame(() => requestAnimationFrame(() => old.forEach(disposeAll)))
   }, [frameGridsRef, frameAxesRef, frameVectorsRef, frameDeterminantFillsRef, frameSurfacesRef])
 
   // Helper function to render frames

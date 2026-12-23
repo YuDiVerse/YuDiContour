@@ -54,6 +54,9 @@ const VALLEY = 1e-3
 /** The same on the grid, where derivatives are not exact. */
 const ROUGH_VALLEY = 0.2
 
+/** Below this, two branches can cross at such a small angle that both pass between the same two nodes. */
+const NARROW = 0.25
+
 /** The nearest node to a point is at most half a cell away. The rest is for the error on the grid. */
 const NEAREST_NODE = 0.9
 
@@ -325,12 +328,26 @@ export function traceContour(f: Function2, { x: xRange, y: yRange, columns, rows
         const farX = column === 1 || column === columns - 1 ? 1.5 : NEAREST_NODE
         const farY = row === 1 || row === rows - 1 ? 1.5 : NEAREST_NODE
         if (Math.abs(moveX) > farX || Math.abs(moveY) > farY || Math.abs(value) > ROUGHLY_ZERO * size) continue
+        if (Math.min(...[middle + radius, middle - radius].map(Math.abs)) > NARROW * largest && isOnLine(at)) continue
         if (isBesideBreak(column, row)) continue
         const start: Vec2 = [xs[column], ys[row]]
         found.push({ start, at: [start[0] + moveX * stepX, start[1] + moveY * stepY] })
       }
     }
     return found
+  }
+
+  /** Around the node the sign changes twice, as beside any line. Four branches that cross change it four times. */
+  function isOnLine(at: number): boolean {
+    let changes = 0
+    const around = [1, width + 1, width, width - 1, -1, -width - 1, -width, -width + 1]
+    for (let index = 0; index < 8; index++) {
+      const [value, following] = [values[at + around[index]], values[at + around[(index + 1) % 8]]]
+      // A line along the grid, where the sign means nothing
+      if (value === 0) return false
+      if (value > 0 !== following > 0) changes++
+    }
+    return changes === 2
   }
 
   /** One of the twelve edges between the node and the eight around it is a break. */

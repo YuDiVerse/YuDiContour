@@ -8,7 +8,9 @@ interface StoredBoard {
 }
 
 export class Board {
-  constructor(readonly page: Page) {}
+  // Not in the short form, because `npm run bench` uses this class in Node, which only removes types
+  readonly page: Page
+  constructor(page: Page) { this.page = page }
 
   get editor() {
     return this.page.locator('textarea.code-editor-textarea')
