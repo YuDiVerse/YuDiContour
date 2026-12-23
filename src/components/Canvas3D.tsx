@@ -11,15 +11,14 @@ import {
 } from '../utils/renderer3D'
 import { createGrid3D, updateGridPosition } from '../utils/grid3D'
 import { createDetailedAxes3D } from '../utils/axes3D'
-import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
+import { useCanvasDrawing3D } from '../hooks/useCanvasDrawing3D'
 import { useCanvas3DEvents } from '../hooks/useCanvas3DEvents'
 import { useCanvas3DRendering } from '../hooks/useCanvas3DRendering'
 import { useCanvas3DDrawingFeedback } from '../hooks/useCanvas3DDrawingFeedback'
 import type { CameraState } from '../types'
 import type { Formula3DElement } from '../utils/formulaDrawing3D'
 import DrawingCancelOverlay from './DrawingCancelOverlay'
-import katex from 'katex'
-import 'katex/dist/katex.min.css'
+import { canShowFormulas, formulaElement, loadFormulas } from '../render2d/formula'
 
 interface Canvas3DProps {
   viewport: ViewportState
@@ -35,6 +34,18 @@ interface Canvas3DProps {
   onFrameCreated?: (frame: Frame) => void
   defaultParentFrameId?: string | null  // Default parent frame when drawing (e.g., 3D viewport frame)
   allFrames?: CoordinateFrame[]  // All frames including the default parent (for finding defaultParentFrameId)
+}
+
+function Formula({ text }: { text: string }) {
+  const place = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    let isGone = false
+    const show = () => { if (!isGone) place.current?.replaceChildren(formulaElement(text)) }
+    if (canShowFormulas()) show()
+    else loadFormulas().then(show, error => console.error('Could not load KaTeX:', error))
+    return () => { isGone = true }
+  }, [text])
+  return <span ref={place} />
 }
 
 function Canvas3D({
@@ -101,7 +112,7 @@ function Canvas3D({
   const listenersAttachedRef = useRef(false)
 
   // Use drawing hook for 3D mode
-  const { drawingState, handleMouseDown: handleDrawingMouseDown, handleMouseMove: handleDrawingMouseMove, handleMouseUp: handleDrawingMouseUp, handleCancel } = useCanvasDrawing({
+  const { drawingState, handleMouseDown: handleDrawingMouseDown, handleMouseMove: handleDrawingMouseMove, handleMouseUp: handleDrawingMouseUp, handleCancel } = useCanvasDrawing3D({
     isDrawing,
     viewport,
     frames,
@@ -337,16 +348,12 @@ function Canvas3D({
                 top: `${y}px`,
                 transform: 'translate(-50%, -50%)',
                 fontSize: `${element.size}px`,
-                color: element.formula.color || '#ffffff',
+                color: element.formula.color,
                 pointerEvents: 'none',
               }}
-              dangerouslySetInnerHTML={{
-                __html: katex.renderToString(element.formula.formula, {
-                  throwOnError: false,
-                  displayMode: false,
-                }),
-              }}
-            />
+            >
+              <Formula text={element.formula.formula} />
+            </div>
           )
         })}
       </div>

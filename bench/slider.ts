@@ -1,6 +1,7 @@
 import { expect, type Browser } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { Board } from '../e2e/fixtures.ts'
+import { countResults } from './count.ts'
 
 /**
  * Drags a slider in the real app, and counts the pictures that arrive in a second. This includes the
@@ -22,21 +23,6 @@ export const SLIDER_CASES: SliderCase[] = [
 export const FEWEST_UPDATES = { '2d': 20, '3d': 10 }
 
 const SECONDS = 2
-type Counting = typeof globalThis & { results: number }
-
-/** Counts the answers of Python. Runs in the page, before the app. */
-function countResults() {
-  const page = globalThis as Counting
-  page.results = 0
-  const Original = MessageChannel
-  globalThis.MessageChannel = class extends Original {
-    constructor() {
-      super()
-      this.port1.addEventListener('message', ({ data }) => { if (data?.type === 'result') page.results++ })
-    }
-  }
-}
-
 /** Until phase 6 only a frame inside a 3D frame shows its plots. The user gets one with a board file. */
 async function openWithInnerFrame({ page }: Board) {
   const downloading = page.waitForEvent('download')
@@ -87,9 +73,9 @@ export async function dragSlider(browser: Browser, url: string, { name, mode, co
         return (performance.now() - started) / 1000
       }
       await drag(700)
-      const before = (globalThis as Counting).results
+      const before = (globalThis as unknown as { results: number }).results
       const took = await drag(seconds * 1000)
-      return ((globalThis as Counting).results - before) / took
+      return ((globalThis as unknown as { results: number }).results - before) / took
     }, SECONDS)
   } finally {
     await page.close()

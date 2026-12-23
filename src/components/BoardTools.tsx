@@ -1,14 +1,16 @@
-import { useRef, useState } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import type { ReadResult } from '../core/board/file'
 import { addFramesOf, clearBoard, currentZoom, dispatch, redoChange, resetZoom, undoChange, zoomBy } from '../store/actions'
 import { openImported } from '../store/session'
 import { currentBoard, findFrame, useApp } from '../store/state'
 import { downloadBoard, readBoardFile } from '../storage/files'
-import { ZOOM_STEP_MULTIPLIER } from '../utils/constants'
+import { chooseTheme, onThemeChange, themeName } from '../store/theme'
 import Modal from './Modal'
 import Toolbar from './Toolbar'
 
 const MOST_PROBLEMS = 5
+/** For one press of a zoom button. */
+const ZOOM_STEP = 1.2
 
 const listOf = (problems: string[]) => [
   ...problems.slice(0, MOST_PROBLEMS).map(problem => `• ${problem}`),
@@ -27,6 +29,7 @@ export default function BoardTools({ isDrawing, onDrawingToggle }: BoardToolsPro
   const zoom = useApp(state => currentZoom(state).zoom)
   const [least, most] = useApp(state => currentZoom(state).limits)
   const canUndo = useApp(state => state.history.past.length > 0)
+  const theme = useSyncExternalStore(onThemeChange, themeName)
   const canRedo = useApp(state => state.history.future.length > 0)
   const fileInput = useRef<HTMLInputElement>(null)
   const [imported, setImported] = useState<ReadResult | null>(null)
@@ -41,8 +44,8 @@ export default function BoardTools({ isDrawing, onDrawingToggle }: BoardToolsPro
         zoom={zoom}
         canZoomIn={zoom < most}
         canZoomOut={zoom > least}
-        onZoomIn={() => zoomBy(ZOOM_STEP_MULTIPLIER)}
-        onZoomOut={() => zoomBy(1 / ZOOM_STEP_MULTIPLIER)}
+        onZoomIn={() => zoomBy(ZOOM_STEP)}
+        onZoomOut={() => zoomBy(1 / ZOOM_STEP)}
         onZoomReset={resetZoom}
         canUndo={canUndo}
         canRedo={canRedo}
@@ -51,6 +54,8 @@ export default function BoardTools({ isDrawing, onDrawingToggle }: BoardToolsPro
         onExport={() => downloadBoard(currentBoard())}
         onImport={() => fileInput.current?.click()}
         onClear={clearBoard}
+        theme={theme}
+        onThemeChange={chooseTheme}
         isDrawing={isDrawing}
         onDrawingToggle={onDrawingToggle}
       />

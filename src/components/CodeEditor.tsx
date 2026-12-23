@@ -215,7 +215,7 @@ export default function CodeEditor({ code, onCodeChange, placeholder = 'draw([2,
             outline: 'none',
             width: '100%',
             height: '100%',
-            backgroundColor: '#0f172a',
+            backgroundColor: 'var(--color-bg-primary)',
             display: 'block',
           }}
           textareaClassName="code-editor-textarea"

@@ -1,0 +1,126 @@
+import { expect, type Browser, type Page } from '@playwright/test'
+import { Board } from '../e2e/fixtures.ts'
+import { countResults, resultsOf } from './count.ts'
+
+/**
+ * Moves the board in the real app and measures the time between two pictures. The browser runs without
+ * its limit of 60 pictures a second, so the time contains the work of the page and of the graphics card.
+ */
+
+export interface DrawCase {
+  name: string
+  /** Milliseconds for one picture. */
+  target: number
+  frames: BenchFrame[]
+  move: 'pan' | 'zoom'
+  /** At least so many points must be in the picture. */
+  points: number
+}
+
+interface BenchFrame { x: number; y: number; size: number; code: string }
+
+const CURVES = [
+  "plot('sin(x)', -5, 5, color='#ef4444')",
+  "plot('tan(x)', -5, 5, color='#10b981')",
+  "plot('x**2 / 4 - 1', -5, 5, color='#f59e0b')",
+  "plot_parametric('2*cos(3*t)', '2*sin(2*t)', 0, 2*np.pi, color='#8b5cf6')",
+  "plot_implicit('x**2 + y**2 - 1.5', -2, 2, -2, 2, color='#06b6d4', resolution=100)",
+]
+
+export const DRAW_CASES: DrawCase[] = [
+  {
+    name: 'pan 20 frames with 100 curves', target: 16, move: 'pan', points: 20_000,
+    frames: Array.from({ length: 20 }, (_, index) => ({
+      x: -13 + 5 * (index % 5), y: 4 - 4.2 * Math.floor(index / 5), size: 4, code: CURVES.join('\n'),
+    })),
+  },
+  {
+    name: 'zoom on an implicit curve', target: 16, move: 'zoom', points: 25_000,
+    frames: [{ x: -10, y: -8, size: 16, code: "plot_implicit('sin(x*y)', -10, 10, -10, 10, resolution=400)" }],
+  },
+]
+
+const boardFile = (frames: BenchFrame[]) => JSON.stringify({
+  format: 'yudimath-board', version: 1, id: 'bench',
+  settings: { name: 'Bench', gridStep: 1 },
+  view: { x: 0, y: 0, zoom: 50 },
+  frames: frames.map(({ x, y, size, code }, index) => ({
+    id: `frame${index}`, parentId: null, mode: '2d',
+    origin: [x + size / 2, y + size / 2, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+    bounds: { x, y, width: size, height: size }, gridStep: 1, view: { x: 0, y: 0, zoom: 1 },
+    camera: { position: [5, 5, 5], target: [0, 0, 0] }, code, parameters: [],
+  })),
+})
+
+export async function openBench(page: Page, frames: BenchFrame[]): Promise<number> {
+  await page.addInitScript(countResults)
+  const board = new Board(page)
+  await board.open()
+  await page.getByLabel('Board file').setInputFiles({ name: 'bench.json', mimeType: 'application/json', buffer: Buffer.from(boardFile(frames)) })
+  await page.getByRole('button', { name: 'Open as a new board' }).click()
+  await page.getByRole('button', { name: 'Run all frames' }).click({ timeout: 45_000 })
+  await expect.poll(async () => (await resultsOf(page)).results, { timeout: 30_000 }).toBeGreaterThanOrEqual(frames.length)
+  await page.waitForTimeout(500)
+  return (await resultsOf(page)).points
+}
+
+export interface DrawTime { median: number; slow: number; pictures: number }
+
+const SECONDS = 2.5
+
+export async function measureDrawing(browser: Browser, url: string, { name, frames, move, points }: DrawCase): Promise<DrawTime> {
+  const page = await browser.newPage({ baseURL: url, viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 })
+  try {
+    const drawn = await openBench(page, frames)
+    if (drawn < points) throw new Error(`${name} has only ${drawn} points instead of ${points}`)
+    // Beside the frames, so that the board moves
+    const start = move === 'pan' ? { x: 1380, y: 450 } : { x: 700, y: 450 }
+    await page.mouse.move(start.x, start.y)
+    if (move === 'pan') await page.mouse.down()
+    const times = await page.locator('canvas').first().evaluate(async (canvas: HTMLCanvasElement, { move, start, seconds }) => {
+      // A picture is there when the app has drawn a line on its canvas
+      let drawings = 0
+      const stroke = CanvasRenderingContext2D.prototype.stroke
+      CanvasRenderingContext2D.prototype.stroke = function (this: CanvasRenderingContext2D, ...path: unknown[]) {
+        if (this.canvas === canvas) drawings++
+        return stroke.apply(this, path as [Path2D])
+      }
+      // The graphics card works later than the page. Copying the picture there and reading one pixel waits for it.
+      // Reading the canvas itself would make the browser draw it with the processor from then on
+      const gl = document.createElement('canvas').getContext('webgl2')!
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
+      gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer())
+      const finish = () => {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas)
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gl.getParameter(gl.TEXTURE_BINDING_2D), 0)
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
+      }
+
+      const times: number[] = []
+      const begin = performance.now()
+      for (let started = begin; started - begin < seconds * 1000; started = performance.now()) {
+        const angle = (started - begin) / 400
+        const before = drawings
+        if (move === 'pan') {
+          const at = { clientX: start.x + 120 * Math.sin(angle), clientY: start.y + 90 * Math.sin(0.7 * angle), bubbles: true, cancelable: true, buttons: 1 }
+          canvas.dispatchEvent(new PointerEvent('pointermove', { ...at, pointerId: 1, pointerType: 'mouse', isPrimary: true }))
+          canvas.dispatchEvent(new MouseEvent('mousemove', at))
+        } else {
+          canvas.dispatchEvent(new WheelEvent('wheel', { clientX: start.x, clientY: start.y, deltaY: 40 * Math.cos(angle), bubbles: true, cancelable: true }))
+        }
+        do await new Promise(requestAnimationFrame)
+        while (drawings === before && performance.now() - started < 1000)
+        finish()
+        times.push(performance.now() - started)
+      }
+      CanvasRenderingContext2D.prototype.stroke = stroke
+      return times
+    }, { move, start, seconds: SECONDS })
+    if (move === 'pan') await page.mouse.up()
+    if (process.env.BENCH_PICTURES) await page.screenshot({ path: `${process.env.BENCH_PICTURES}/${name.replace(/\W+/g, '_')}.png` })
+    const sorted = times.slice(5).sort((a, b) => a - b)
+    return { median: sorted[sorted.length >> 1], slow: sorted[Math.floor(0.95 * sorted.length)], pictures: sorted.length }
+  } finally {
+    await page.close()
+  }
+}

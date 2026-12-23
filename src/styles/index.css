@@ -1,6 +1,7 @@
 @import "tailwindcss";
 
-@theme {
+/* The canvas reads these too, so every one of them must stay in the page */
+@theme static {
   /* Dark theme */
   --color-bg-primary: #0f172a;
   --color-grid-line: #334155;
@@ -16,6 +17,30 @@
   --color-border: #334155;
   --color-hover: #475569;
 
+  /* On the board */
+  --color-frame-border: #60a5fa;
+  --color-base-i: #f97316;
+  --color-base-j: #10b981;
+  --color-base-k: #3b82f6;
+  /* Frames on the board, the frames in those, and so on */
+  --color-level-0: #6366f1;
+  --color-level-1: #ec4899;
+  --color-level-2: #10b981;
+  --color-level-3: #f59e0b;
+  --color-level-4: #8b5cf6;
+  --color-level-5: #06b6d4;
+  --color-level-6: #ef4444;
+  --color-level-7: #14b8a6;
+
+  /* Code */
+  --color-code-comment: #64748b;
+  --color-code-number: #60a5fa;
+  --color-code-string: #34d399;
+  --color-code-operator: #fbbf24;
+  --color-code-keyword: #a78bfa;
+  --color-code-function: #f472b6;
+  --color-code-name: #fb923c;
+
   /* Stock colours with their Tailwind 3 values, so that the app keeps its look */
   --color-blue-400: #60a5fa;
   --color-blue-600: #2563eb;
@@ -25,6 +50,68 @@
   --color-red-500: #ef4444;
   --color-red-600: #dc2626;
   --color-red-700: #b91c1c;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+/* `src/store/theme.ts` sets the attribute */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --color-bg-primary: #f8fafc;
+  --color-grid-line: #cbd5e1;
+  --color-axis: #64748b;
+  --color-primary: #2563eb;
+  --color-secondary: #7c3aed;
+  --color-success: #047857;
+  --color-warning: #b45309;
+  --color-error: #dc2626;
+  --color-text-primary: #0f172a;
+  --color-text-secondary: #475569;
+  --color-panel-bg: #ffffff;
+  --color-border: #cbd5e1;
+  --color-hover: #cbd5e1;
+
+  --color-frame-border: #3b82f6;
+  --color-base-i: #c2410c;
+  --color-base-j: #047857;
+  --color-base-k: #2563eb;
+  --color-level-0: #4f46e5;
+  --color-level-1: #db2777;
+  --color-level-2: #059669;
+  --color-level-3: #d97706;
+  --color-level-4: #7c3aed;
+  --color-level-5: #0891b2;
+  --color-level-6: #dc2626;
+  --color-level-7: #0d9488;
+
+  --color-code-comment: #64748b;
+  --color-code-number: #1d4ed8;
+  --color-code-string: #047857;
+  --color-code-operator: #92400e;
+  --color-code-keyword: #6d28d9;
+  --color-code-function: #be185d;
+  --color-code-name: #c2410c;
+}
+
+/* The formulas of one frame. `src/render2d/formulas.ts` cuts them off at the border and moves them */
+.formula-group {
+  position: absolute;
+  inset: 0;
+}
+
+.formula-group > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+  white-space: nowrap;
+  transform-origin: 0 0;
+}
+
+.formula-problem {
+  color: var(--color-error);
+  font-family: ui-monospace, Consolas, monospace;
 }
 
 @keyframes shimmer {
@@ -107,7 +194,7 @@
 .code-editor-textarea {
   background: transparent !important;
   color: transparent !important; /* Make text transparent so only highlighted version shows */
-  caret-color: #3b82f6 !important;
+  caret-color: var(--color-primary) !important;
   resize: none !important;
   position: relative !important;
   z-index: 1 !important;
@@ -119,7 +206,7 @@
 }
 
 .code-editor-textarea::placeholder {
-  color: #64748b !important;
+  color: var(--color-code-comment) !important;
   opacity: 0.6 !important;
 }
 
@@ -153,13 +240,13 @@
 
 /* Line numbers */
 .code-editor-line-numbers {
-  background: #1e293b !important;
-  border-right: 1px solid #334155 !important;
+  background: var(--color-panel-bg) !important;
+  border-right: 1px solid var(--color-border) !important;
   padding: 12px 8px 12px 12px !important;
   font-family: 'Fira Code', 'Fira Mono', 'Consolas', 'Monaco', 'Courier New', monospace !important;
   font-size: 14px !important;
   line-height: 1.5 !important;
-  color: #64748b !important;
+  color: var(--color-code-comment) !important;
   user-select: none !important;
   text-align: right !important;
   min-width: 50px !important;
@@ -185,17 +272,17 @@
   padding-right: 8px !important;
 }
 
-/* Prism syntax highlighting theme adjustments for dark theme */
+/* Syntax highlighting */
 .token.comment,
 .token.prolog,
 .token.doctype,
 .token.cdata {
-  color: #64748b;
+  color: var(--color-code-comment);
   font-style: italic;
 }
 
 .token.punctuation {
-  color: #cbd5e1;
+  color: var(--color-text-secondary);
 }
 
 .token.property,
@@ -205,7 +292,7 @@
 .token.constant,
 .token.symbol,
 .token.deleted {
-  color: #60a5fa;
+  color: var(--color-code-number);
 }
 
 .token.selector,
@@ -214,7 +301,7 @@
 .token.char,
 .token.builtin,
 .token.inserted {
-  color: #34d399;
+  color: var(--color-code-string);
 }
 
 .token.operator,
@@ -222,24 +309,24 @@
 .token.url,
 .language-css .token.string,
 .style .token.string {
-  color: #fbbf24;
+  color: var(--color-code-operator);
 }
 
 .token.atrule,
 .token.attr-value,
 .token.keyword {
-  color: #a78bfa;
+  color: var(--color-code-keyword);
 }
 
 .token.function,
 .token.class-name {
-  color: #f472b6;
+  color: var(--color-code-function);
 }
 
 .token.regex,
 .token.important,
 .token.variable {
-  color: #fb923c;
+  color: var(--color-code-name);
 }
 
 @layer base {
@@ -261,8 +348,8 @@
       sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    background-color: #0f172a; /* bg-primary */
-    color: #f1f5f9; /* text-primary */
+    background-color: var(--color-bg-primary);
+    color: var(--color-text-primary);
   }
 
   #root {

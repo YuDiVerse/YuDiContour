@@ -47,6 +47,8 @@ export const frameSchema = z.strictObject({
     width: between(1e-9, LIMITS.coordinate), height: between(1e-9, LIMITS.coordinate),
   }),
   gridStep,
+  /** Shows the unit square and the grid of the parent, so that one sees what the base vectors do. */
+  showsBasis: z.optional(z.boolean()),
   view: viewSchema(LIMITS.frameZoom),
   camera: cameraSchema,
   code: z.string().check(z.refine(code => byteLength(code) <= LIMITS.codeBytes,

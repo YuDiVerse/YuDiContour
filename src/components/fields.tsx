@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 const INPUT = 'w-full px-2 py-1 bg-bg-primary border border-border rounded-sm text-text-primary text-sm focus:outline-hidden focus:ring-2 focus:ring-primary'
 
@@ -68,6 +68,33 @@ export function Slider({ label, name, value, min, max, onChange }: SliderProps) 
         onChange={({ target }) => onChange(Number(target.value))}
         className="w-full h-2 bg-bg-primary rounded-lg appearance-none cursor-pointer accent-primary"
       />
+    </div>
+  )
+}
+
+interface CheckboxProps {
+  label: string
+  /** What it does, below the label */
+  help: string
+  isOn: boolean
+  onChange: (isOn: boolean) => void
+}
+
+export function Checkbox({ label, help, isOn, onChange }: CheckboxProps) {
+  const id = useId()
+  return (
+    <div>
+      <label className="flex items-center gap-2 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={isOn}
+          aria-describedby={id}
+          onChange={({ target }) => onChange(target.checked)}
+          className="w-4 h-4 text-primary bg-bg-primary border-border rounded-sm focus:ring-primary focus:ring-2"
+        />
+        <span className="text-sm text-text-secondary">{label}</span>
+      </label>
+      <p id={id} className="text-xs text-text-secondary mt-1 ml-6">{help}</p>
     </div>
   )
 }

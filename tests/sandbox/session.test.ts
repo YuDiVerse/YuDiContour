@@ -41,7 +41,7 @@ draw_matrix([[1, 0.5], [1e-9, 12345678]], [0, 0])
       { type: 'determinant', dimension: 2, vectors: [[2, 0], [1, 3]], determinant: 6, color: '#3b82f680' },
       { type: 'determinant', dimension: 3, vectors: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], determinant: 1, color: '#ff000040' },
       { type: 'formula', formula: '\\frac{a}{b}', position: [1, 2], color: '#ff0000', size: 20 },
-      { type: 'formula', formula: String.raw`\begin{bmatrix} 1 & 0.5 \\ 1.00 \cdot 10^{-9} & 1.23 \cdot 10^{7} \end{bmatrix}`, position: [0, 0], color: '#ffffff' },
+      { type: 'formula', formula: String.raw`\begin{bmatrix} 1 & 0.5 \\ 1.00 \cdot 10^{-9} & 1.23 \cdot 10^{7} \end{bmatrix}`, position: [0, 0] },
     ])
   })
 

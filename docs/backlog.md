@@ -24,5 +24,4 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 - Import from Desmos or GeoGebra
 - Import and export of Jupyter notebooks
 - A paid plan, once the costs and the demand are known
-- Implicit curves that get a finer grid after a zoom. Now only `resolution` changes it
 - Autocorrection of formulas: `2x` to `2*x` and `^` to `**`, with a hint

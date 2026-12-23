@@ -1,11 +1,13 @@
+import { placedFrame } from '../core/board/layout'
 import type { Frame } from '../core/board/schema'
 import { apply, compose, reverse, type Affine } from '../core/math/affine'
 import type { Box } from '../core/math/curve'
 import { distance, length, scale, type Vec, type Vec2, type Vec3 } from '../core/math/vec'
 import type { Seen, SeenIn } from '../runtime/protocol'
-import type { CoordinateFrame, ViewportState } from '../types'
-import { frameCorners, frameToScreen, frameToWorld, maximizedAsRoot, parentOf } from '../utils/frameSpace'
+import type { CoordinateFrame } from '../types'
+import { frameToWorld, parentOf } from '../utils/frameSpace'
 import { coordinateFrames } from './coordinateFrames'
+import { layoutIn, shownIn } from './layout'
 import type { AppState } from './state'
 
 /** Where a frame lies in the window. Curves are sampled for this, so they are as fine as the screen shows them. */
@@ -15,16 +17,11 @@ const MARGIN = 0.25
 /** The curve is sampled again when a unit gets this much larger or smaller on the screen. */
 const LARGER = 1.3
 const SMALLER = 0.4
-const boxOf = (points: Vec2[]): Box<Vec2> => ({
-  min: [Math.min(...points.map(([x]) => x)), Math.min(...points.map(([, y]) => y))],
-  max: [Math.max(...points.map(([x]) => x)), Math.max(...points.map(([, y]) => y))],
-})
 
-/** The part of the frame in the window. When it is not in the window, a part as large as that in its middle. */
-function visiblePart({ min, max }: Box<Vec2>, size: Vec2): Box<Vec2> {
-  const isAway = min.some((value, axis) => value >= size[axis] || max[axis] <= 0)
+/** The visible part of a frame in the window. When nothing is visible, a part as large as the window in its middle. */
+function visiblePart({ min, max }: Box<Vec2>, clip: Box<Vec2> | null, size: Vec2): Box<Vec2> {
+  if (clip) return clip
   const range = ([0, 1] as const).map(axis => {
-    if (!isAway) return [Math.max(0, min[axis]), Math.min(size[axis], max[axis])]
     const middle = (min[axis] + max[axis]) / 2
     const half = Math.min(max[axis] - min[axis], size[axis]) / 2
     return [middle - half, middle + half]
@@ -32,23 +29,9 @@ function visiblePart({ min, max }: Box<Vec2>, size: Vec2): Box<Vec2> {
   return { min: [range[0][0], range[1][0]], max: [range[0][1], range[1][1]] }
 }
 
-function seen2D(state: AppState, frame: CoordinateFrame, frames: CoordinateFrame[], [width, height]: Vec2): Seen<Vec2> {
-  const { board: { view, settings } } = state.history
-  let viewport: ViewportState = { ...view, ...settings }
-  let around = frames
-  // The maximized frame and the frames in it are seen in the large view
-  for (let next: CoordinateFrame | null = frame; next; next = parentOf(next, frames)) {
-    if (next.id !== state.maximized?.id) continue
-    const root = maximizedAsRoot(next, frames, width, height)
-    around = frames.map(one => (one.id === root.id ? root : one))
-    viewport = { x: 0, y: 0, zoom: 1, gridStep: 1 }
-    break
-  }
-  const shown = around.find(({ id }) => id === frame.id)!
-  return {
-    toScreen: frameToScreen(shown, around, viewport, width, height),
-    visible: visiblePart(boxOf(frameCorners(shown, around, viewport, width, height)), [width, height]),
-  }
+function seen2D(state: AppState, id: string, [width, height]: Vec2): Seen<Vec2> {
+  const { toScreen, box, clip } = placedFrame(layoutIn(state, shownIn(state, id), { width, height }), id)!
+  return { toScreen, visible: visiblePart(box, clip, [width, height]) }
 }
 
 function seen3D(frame: CoordinateFrame, frames: CoordinateFrame[], size: Vec2): Seen<Vec3> {
@@ -64,12 +47,10 @@ function seen3D(frame: CoordinateFrame, frames: CoordinateFrame[], size: Vec2): 
   return { toScreen: compose(toPixels, frameToWorld(frame, frames)), visible: { min: [-half, -half, -half], max: [half, half, half] } }
 }
 
-export function seenIn(state: AppState, { id }: Frame, width = window.innerWidth, height = window.innerHeight): SeenIn {
+export function seenIn(state: AppState, { id, mode }: Frame, width = window.innerWidth, height = window.innerHeight): SeenIn {
+  if (mode === '2d') return { mode, seen: seen2D(state, id, [width, height]) }
   const frames = coordinateFrames(state)
-  const frame = frames.find(one => one.id === id)!
-  return frame.mode === '3d'
-    ? { mode: '3d', seen: seen3D(frame, frames, [width, height]) }
-    : { mode: '2d', seen: seen2D(state, frame, frames, [width, height]) }
+  return { mode, seen: seen3D(frames.find(one => one.id === id)!, frames, [width, height]) }
 }
 
 /** True when curves that were sampled for one view are also good for another one. */

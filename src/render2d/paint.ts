@@ -1,0 +1,363 @@
+import type { Layout, PlacedFrame } from '../core/board/layout'
+import type { Scene, SceneObjectOf } from '../core/board/scene'
+import { apply, reverse, type Affine } from '../core/math/affine'
+import { clipLine, clipPolygon, clipSegment, cornersOf, enlarged } from '../core/math/clip'
+import type { Box } from '../core/math/curve'
+import { length, scale, type Vec2 } from '../core/math/vec'
+import type { Colours } from './colours'
+import { axisLine, gridLinesOf, labelsOf, TakenPlaces, type GridPlace, type Label } from './grid'
+import { lineLayer, type Cell } from './lines'
+import { drawArrow, drawDots, drawObjects, drawParallelogram, LINE_WIDTH, traceCurve, tracePolygon, type Dots } from './objects'
+
+export interface Picture {
+  layout: Layout
+  scenes: Readonly<Record<string, Scene>>
+  /** Of the board. A frame has its own. */
+  gridStep: number
+  selectedId: string | null
+  /** The border of a frame that the user is drawing. */
+  outline: readonly Vec2[] | null
+  colours: Colours
+  /** Pixels of the screen for one pixel of the page. */
+  pixelRatio: number
+}
+
+type Context = CanvasRenderingContext2D
+
+export const LABEL_FONT = '600 12px system-ui, "Segoe UI", Roboto, sans-serif'
+const BORDER_WIDTH = 2
+/** What lies behind a frame shines through this weakly. */
+const COVER = 0.88
+const HANDLE_SIZE = 8
+
+/** Where the frame can be made larger or smaller: the corners and the middle of each side. */
+export function handlesOf({ border: [topLeft, topRight, bottomRight, bottomLeft] }: PlacedFrame): { x: -1 | 0 | 1; y: -1 | 0 | 1; at: Vec2 }[] {
+  const middle = (a: Vec2, b: Vec2): Vec2 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
+  return [
+    { x: -1, y: 1, at: topLeft }, { x: 0, y: 1, at: middle(topLeft, topRight) }, { x: 1, y: 1, at: topRight },
+    { x: 1, y: 0, at: middle(topRight, bottomRight) }, { x: 1, y: -1, at: bottomRight },
+    { x: 0, y: -1, at: middle(bottomRight, bottomLeft) }, { x: -1, y: -1, at: bottomLeft }, { x: -1, y: 0, at: middle(bottomLeft, topLeft) },
+  ]
+}
+
+const textWidths = new Map<string, number>()
+
+/** Measuring is slow, and the same numbers come again and again. */
+function measureIn(ctx: Context) {
+  return (text: string) => {
+    let width = textWidths.get(text)
+    if (width === undefined) {
+      if (textWidths.size > 5000) textWidths.clear()
+      width = ctx.measureText(text).width
+      textWidths.set(text, width)
+    }
+    return width
+  }
+}
+
+export function paint(ctx: Context, { layout, scenes, gridStep, selectedId, outline, colours, pixelRatio }: Picture): void {
+  const { size, board, frames } = layout
+  const pixel = 1 / pixelRatio
+  const all: Box<Vec2> = { min: [0, 0], max: [size.width, size.height] }
+  ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+  ctx.globalAlpha = 1
+  ctx.fillStyle = colours.background
+  ctx.fillRect(0, 0, size.width, size.height)
+  ctx.font = LABEL_FONT
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.lineCap = 'butt'
+
+  const shown = frames.filter(({ clip }) => clip !== null)
+  const curves = drawCurvesAside(shown, scenes, size, pixelRatio)
+  const labels = chooseLabels(ctx, board && { toScreen: board, visible: all, gridStep }, shown)
+
+  if (board) {
+    const place = { toScreen: board, visible: all, gridStep }
+    drawGrid(ctx, place, colours.grid, 0.9, pixel)
+    drawAxes(ctx, place, colours.axis, pixel)
+    drawLabels(ctx, labels.get(null)!, () => colours.label, pixel)
+  }
+
+  // A frame cuts off the ones inside it, so its clipping stays until the last of them is drawn
+  const open: PlacedFrame[] = []
+  const closeDownTo = (parent: PlacedFrame | null) => {
+    while (open.length > 0 && open[open.length - 1] !== parent) {
+      ctx.restore()
+      open.pop()
+    }
+  }
+  for (const placed of shown) {
+    closeDownTo(placed.parent)
+    drawFrame(placed)
+    open.push(placed)
+  }
+  closeDownTo(null)
+
+  const selected = shown.find(({ frame }) => frame.id === selectedId)
+  if (selected && !isWholeWindow(selected)) drawSelection(selected)
+  if (outline) {
+    ctx.beginPath()
+    tracePolygon(ctx, clipPolygon(outline, enlarged(all, 10)))
+    ctx.strokeStyle = colours.primary
+    ctx.lineWidth = 2
+    ctx.setLineDash([6, 4])
+    ctx.stroke()
+    ctx.setLineDash([])
+  }
+
+  function isWholeWindow({ parent }: PlacedFrame) {
+    return board === null && parent === null
+  }
+
+  function traceBorder({ border }: PlacedFrame) {
+    ctx.beginPath()
+    if (isRectangle(border)) {
+      const [[left, top], , [right, bottom]] = clampBorder(border)
+      ctx.rect(left, top, right - left, bottom - top)
+    } else tracePolygon(ctx, clipPolygon(border, enlarged(all, 10)))
+  }
+
+  /** On whole pixels, and not far outside the window. */
+  function clampBorder(border: PlacedFrame['border']): Vec2[] {
+    const near = (value: number, most: number) => crisp(Math.min(most + 10, Math.max(-10, value)), BORDER_WIDTH, pixel)
+    return border.map(([x, y]) => [near(x, size.width), near(y, size.height)])
+  }
+
+  /** Leaves the clipping of the frame open. */
+  function drawFrame(placed: PlacedFrame) {
+    const { frame, level, toScreen, clip } = placed
+    const colour = colours.levels[level % colours.levels.length]
+    const isWhole = isWholeWindow(placed)
+    if (!isWhole) {
+      traceBorder(placed)
+      ctx.globalAlpha = COVER
+      ctx.fillStyle = colours.background
+      ctx.fill()
+      ctx.globalAlpha = 0.08
+      ctx.fillStyle = colour
+      ctx.fill()
+      ctx.globalAlpha = 1
+    }
+    ctx.save()
+    if (!isWhole) ctx.clip()
+    if (frame.mode === '2d') {
+      const visible = clip!
+      const place = { toScreen, visible, gridStep: frame.gridStep }
+      const scene = scenes[frame.id] ?? []
+      if (reverse(toScreen)) {
+        drawGrid(ctx, place, colour, 0.55, pixel)
+        if (frame.showsBasis) drawParentGrid(ctx, placed, colours, pixel)
+        drawAxes(ctx, place, colours.axis, pixel)
+      } else drawFlat(ctx, toScreen, visible, colours.warning)
+      drawLabels(ctx, labels.get(placed) ?? [], axis => (axis === null ? colours.label : axis === 0 ? colours.baseI : colours.baseJ), pixel)
+      if (frame.showsBasis) {
+        ctx.globalAlpha = 0.3
+        drawParallelogram(ctx, [[1, 0], [0, 1]], colours.primary, { toScreen, visible, pixel })
+        ctx.globalAlpha = 1
+      }
+      drawObjects(ctx, scene, 'areas', { toScreen, visible, pixel })
+      drawArrow(ctx, toScreen.origin, apply(toScreen, [1, 0]), colours.baseI, 3, visible)
+      drawArrow(ctx, toScreen.origin, apply(toScreen, [0, 1]), colours.baseJ, 3, visible)
+      const aside = curves.get(placed)
+      if (aside) copyCurves(ctx, aside, pixelRatio)
+      else drawObjects(ctx, scene, 'curves', { toScreen, visible, pixel })
+      drawObjects(ctx, scene, 'rest', { toScreen, visible, pixel })
+    }
+    if (!isWhole) {
+      // Inside its own clipping only the inner half would be there, so the border is wider and drawn in it
+      traceBorder(placed)
+      ctx.strokeStyle = frame.id === selectedId ? colours.primary : colours.border
+      ctx.lineWidth = 2 * BORDER_WIDTH
+      ctx.stroke()
+    }
+  }
+
+  function drawSelection(placed: PlacedFrame) {
+    ctx.save()
+    if (placed.parent?.clip) {
+      const { min, max } = enlarged(placed.parent.clip, HANDLE_SIZE / 2)
+      ctx.beginPath()
+      ctx.rect(min[0], min[1], max[0] - min[0], max[1] - min[1])
+      ctx.clip()
+    }
+    traceBorder(placed)
+    ctx.strokeStyle = colours.primary
+    ctx.lineWidth = BORDER_WIDTH
+    ctx.stroke()
+    ctx.fillStyle = colours.background
+    for (const { at: [x, y] } of handlesOf(placed)) {
+      if (x < -HANDLE_SIZE || y < -HANDLE_SIZE || x > size.width + HANDLE_SIZE || y > size.height + HANDLE_SIZE) continue
+      ctx.beginPath()
+      ctx.rect(crisp(x - HANDLE_SIZE / 2, 2, pixel), crisp(y - HANDLE_SIZE / 2, 2, pixel), HANDLE_SIZE, HANDLE_SIZE)
+      ctx.fill()
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+}
+
+/** The curves of a frame on the line layer, and where they belong on the screen. */
+interface Aside { layer: HTMLCanvasElement; cell: Cell; left: number; top: number; dots: Dots[] }
+
+/** Draws the curves of all frames at once. A frame that is not in the result needs strokes. */
+function drawCurvesAside(shown: readonly PlacedFrame[], scenes: Picture['scenes'], size: Layout['size'], pixelRatio: number): Map<PlacedFrame, Aside> {
+  const result = new Map<PlacedFrame, Aside>()
+  const isCurve = (object: Scene[number]): object is SceneObjectOf<'curve'> => object.type === 'curve'
+  const withCurves = shown.filter(({ frame }) => frame.mode === '2d' && scenes[frame.id]?.some(isCurve))
+  const layer = withCurves.length > 0 ? lineLayer() : null
+  if (!layer) return result
+  layer.begin(Math.ceil(size.width * pixelRatio), Math.ceil(size.height * pixelRatio))
+  for (const placed of withCurves) {
+    const { min, max } = placed.clip!
+    const [left, top] = [Math.floor(min[0] * pixelRatio), Math.floor(min[1] * pixelRatio)]
+    const cell = layer.cell(Math.ceil(max[0] * pixelRatio) - left, Math.ceil(max[1] * pixelRatio) - top)
+    if (!cell) continue
+    const place = { toScreen: placed.toScreen, visible: placed.clip!, pixel: 1 / pixelRatio }
+    const dots = scenes[placed.frame.id].filter(isCurve).map(curve => {
+      layer.buffer.start(curve.color, pixelRatio, cell.x - left, cell.y - top)
+      return traceCurve(curve, place, layer.buffer)
+    })
+    result.set(placed, { layer: layer.canvas, cell, left, top, dots })
+  }
+  layer.draw((LINE_WIDTH * pixelRatio) / 2)
+  return result
+}
+
+function copyCurves(ctx: Context, { layer, cell: { x, y, width, height }, left, top, dots }: Aside, pixelRatio: number) {
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.drawImage(layer, x, y, width, height, left, top, width, height)
+  ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+  for (const one of dots) drawDots(ctx, one)
+}
+
+const isRectangle = ([a, b, c, d]: PlacedFrame['border']) => a[1] === b[1] && b[0] === c[0] && c[1] === d[1] && d[0] === a[0]
+
+/** The nearest place where a line of this width covers whole pixels of the screen. */
+export function crisp(value: number, width: number, pixel: number): number {
+  const half = Math.max(1, Math.round(width / pixel)) / 2
+  return (Math.round(value / pixel - half) + half) * pixel
+}
+
+/** A horizontal or vertical line on whole pixels, and every other line as it is. */
+function traceLine(ctx: Context, from: Vec2, to: Vec2, width: number, pixel: number) {
+  const isVertical = Math.abs(from[0] - to[0]) < 1e-3
+  const isHorizontal = Math.abs(from[1] - to[1]) < 1e-3
+  const [x, y] = [crisp(from[0], width, pixel), crisp(from[1], width, pixel)]
+  ctx.moveTo(isVertical ? x : from[0], isHorizontal ? y : from[1])
+  ctx.lineTo(isVertical ? x : to[0], isHorizontal ? y : to[1])
+}
+
+function drawGrid(ctx: Context, place: GridPlace, colour: string, alpha: number, pixel: number, isDashed = false) {
+  ctx.strokeStyle = ctx.fillStyle = colour
+  ctx.lineWidth = 1
+  const byStrength = new Map<number, { from: Vec2; to: Vec2 }[]>()
+  const width = Math.max(1, Math.round(1 / pixel)) * pixel
+  for (const line of gridLinesOf(place)) {
+    const { from: [x, y], to: [endX, endY], strength } = line
+    const [isVertical, isHorizontal] = [Math.abs(x - endX) < 1e-3, Math.abs(y - endY) < 1e-3]
+    // A rectangle on whole pixels is the same picture as a line, and much faster
+    if ((isVertical || isHorizontal) && !isDashed) {
+      ctx.globalAlpha = alpha * strength
+      if (isVertical) ctx.fillRect(crisp(x, 1, pixel) - width / 2, Math.min(y, endY), width, Math.abs(endY - y))
+      else ctx.fillRect(Math.min(x, endX), crisp(y, 1, pixel) - width / 2, Math.abs(endX - x), width)
+      continue
+    }
+    const others = byStrength.get(line.strength)
+    if (others) others.push(line)
+    else byStrength.set(line.strength, [line])
+  }
+  for (const [strength, lines] of byStrength) {
+    ctx.globalAlpha = alpha * strength
+    ctx.beginPath()
+    for (const { from, to } of lines) traceLine(ctx, from, to, 1, pixel)
+    ctx.stroke()
+  }
+  ctx.globalAlpha = 1
+}
+
+function drawAxes(ctx: Context, place: GridPlace, colour: string, pixel: number) {
+  ctx.strokeStyle = colour
+  ctx.lineWidth = 1.5
+  ctx.beginPath()
+  for (const axis of [0, 1] as const) {
+    const line = axisLine(place, axis)
+    if (line) traceLine(ctx, ...line, 1.5, pixel)
+  }
+  ctx.stroke()
+}
+
+function drawLabels(ctx: Context, labels: readonly Label[], colourOf: (axis: Label['axis']) => string, pixel: number) {
+  const whole = (value: number) => Math.round(value / pixel) * pixel
+  for (const { text, axis, x, y } of labels) {
+    ctx.fillStyle = colourOf(axis)
+    ctx.fillText(text, whole(x), whole(y))
+  }
+}
+
+/** Base vectors on one line, or without a length: all points of the frame are on this line. */
+function drawFlat(ctx: Context, { origin, basis }: Affine<Vec2>, visible: Box<Vec2>, colour: string) {
+  ctx.strokeStyle = ctx.fillStyle = colour
+  const longest = length(basis[0]) >= length(basis[1]) ? basis[0] : basis[1]
+  const line = clipLine(origin, longest, visible)
+  if (line) {
+    ctx.lineWidth = 2
+    ctx.setLineDash([6, 5])
+    ctx.beginPath()
+    ctx.moveTo(...line[0])
+    ctx.lineTo(...line[1])
+    ctx.stroke()
+    ctx.setLineDash([])
+  }
+  ctx.beginPath()
+  ctx.arc(origin[0], origin[1], 4, 0, 2 * Math.PI)
+  ctx.fill()
+}
+
+/** The grid and the unit square as they would be without the base vectors of the frame. */
+function drawParentGrid(ctx: Context, { frame, outer, toScreen, clip }: PlacedFrame, colours: Colours, pixel: number) {
+  const plain: Affine<Vec2> = { origin: toScreen.origin, basis: outer.basis.map(vector => scale(vector, frame.view.zoom)) }
+  if (!reverse(plain)) return
+  const place = { toScreen: plain, visible: clip!, gridStep: frame.gridStep }
+  ctx.setLineDash([2, 4])
+  drawGrid(ctx, place, colours.label, 0.6, pixel, true)
+  ctx.setLineDash([5, 4])
+  ctx.strokeStyle = colours.label
+  ctx.lineWidth = 1.5
+  ctx.beginPath()
+  const square = ([[0, 0], [1, 0], [1, 1], [0, 1]] as Vec2[]).map(corner => apply(plain, corner))
+  tracePolygon(ctx, clipPolygon(square, enlarged(clip!, 10)))
+  ctx.stroke()
+  ctx.setLineDash([])
+}
+
+/**
+ * The labels that are drawn. The frame on top chooses first. A label is left out when it would lie on
+ * another one, or when a border would cut it.
+ */
+function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly PlacedFrame[]): Map<PlacedFrame | null, Label[]> {
+  const widthOf = measureIn(ctx)
+  const taken = new TakenPlaces()
+  const chosen = new Map<PlacedFrame | null, Label[]>()
+
+  const isCut = ({ x, y, width, height }: Label, border: readonly Vec2[]) => {
+    const box: Box<Vec2> = { min: [x - width / 2 - 1, y - height / 2], max: [x + width / 2 + 1, y + height / 2] }
+    return border.some((corner, index) => clipSegment(corner, border[(index + 1) % border.length], box) !== null)
+  }
+
+  for (let index = shown.length - 1; index >= -1; index--) {
+    const placed = index < 0 ? null : shown[index]
+    if (placed && (placed.frame.mode === '3d' || Math.min(...sizeOf(placed.clip!)) < 40)) continue
+    const place = placed ? { toScreen: placed.toScreen, visible: placed.clip!, gridStep: placed.frame.gridStep } : board
+    if (!place) continue
+    // Its own border, those around it, and those drawn on top of it
+    const own = cornersOf(place.visible)
+    const borders = [own, ...(placed && !isRectangle(placed.border) ? [placed.border] : []), ...shown.slice(index + 1).map(({ border }) => border)]
+    chosen.set(placed, labelsOf(place, widthOf).filter(label => !borders.some(border => isCut(label, border)) && isIn(label, place.visible) && taken.take(label)))
+  }
+  if (!board) chosen.set(null, [])
+  return chosen
+}
+
+const sizeOf = ({ min, max }: Box<Vec2>): Vec2 => [max[0] - min[0], max[1] - min[1]]
+const isIn = ({ x, y }: Label, { min, max }: Box<Vec2>) => x > min[0] && x < max[0] && y > min[1] && y < max[1]

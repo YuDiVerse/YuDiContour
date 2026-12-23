@@ -72,7 +72,7 @@ export class Board {
         const [x, y] = [(i / 4) % canvas.width, Math.floor(i / 4 / canvas.width)]
         ;[left, top, right, bottom, count] = [Math.min(left, x), Math.min(top, y), Math.max(right, x), Math.max(bottom, y), count + 1]
       }
-      return { count, width: count && right - left, height: count && bottom - top }
+      return { count, left, top, width: count && right - left, height: count && bottom - top }
     }, ['red', 'green', 'blue'].indexOf(channel))
   }
 }

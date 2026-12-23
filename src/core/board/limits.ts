@@ -9,11 +9,15 @@ export const LIMITS = {
   nameLength: 100,
   /** The largest coordinate. Far beyond it, numbers cannot tell two neighbouring units apart */
   coordinate: 1e12,
-  boardZoom: [5, 500],
-  frameZoom: [0.1, 10],
+  /** Pixels for one unit */
+  boardZoom: [1e-6, 1e6],
+  /** How much larger a frame shows its content */
+  frameZoom: [1e-6, 1e6],
   gridStep: [0.25, 20],
   objectsPerRun: 2000,
   pointsPerRun: 500_000,
+  /** Of LaTeX in all formulas of a run. Showing 10,000 can take almost a second, a part of it for each picture */
+  formulaCharacters: 50_000,
   /** The code of a frame stops after this time. Loading packages does not count */
   runSeconds: 10,
   loadSeconds: 60,

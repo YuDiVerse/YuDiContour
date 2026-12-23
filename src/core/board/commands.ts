@@ -8,7 +8,7 @@ import { frameSchema, settingsSchema, type Board, type Frame, type Mode, type Pa
 /** Every change that can be undone. The interface, an import and later the assistant all use these. */
 export type Command =
   | { type: 'addFrames'; frames: Frame[] }
-  | { type: 'changeFrame'; id: string; changes: Partial<Pick<Frame, 'origin' | 'basis' | 'bounds' | 'gridStep'>> }
+  | { type: 'changeFrame'; id: string; changes: Partial<Pick<Frame, 'origin' | 'basis' | 'bounds' | 'gridStep' | 'showsBasis'>> }
   | { type: 'moveFrame'; id: string; by: Vec3 }
   | { type: 'deleteFrames'; ids: string[] }
   | { type: 'setCode'; id: string; code: string }
@@ -41,10 +41,12 @@ export function copyFrame(board: Board, id: string, newId: () => string): Frame[
   return copies.map((frame, index) => (index === root ? moved(frame, [1, -1, 0]) : frame))
 }
 
+/** The new place of a frame that moves, in the coordinates of its parent. */
+export const placeAfterMove = ({ origin, bounds }: Frame, by: Vec3): Pick<Frame, 'origin' | 'bounds'> =>
+  ({ origin: add(origin as Vec3, by), bounds: { ...bounds, x: bounds.x + by[0], y: bounds.y + by[1] } })
+
 function moved(frame: Frame, by: Vec3): Frame {
-  const { bounds } = frame
-  const origin = add(frame.origin as Vec3, by)
-  const result = { ...frame, origin, bounds: { ...bounds, x: bounds.x + by[0], y: bounds.y + by[1] } }
+  const result = { ...frame, ...placeAfterMove(frame, by) }
   return { ...result, code: updateFrameCode(result) }
 }
 

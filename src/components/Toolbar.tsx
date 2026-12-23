@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import type { ThemeName } from '../store/theme'
 import GridStepSelector from './GridStepSelector'
 
 interface ToolbarProps {
@@ -17,6 +18,8 @@ interface ToolbarProps {
   onExport: () => void
   onImport: () => void
   onClear: () => void
+  theme: ThemeName
+  onThemeChange: (theme: ThemeName) => void
   isDrawing: boolean
   onDrawingToggle: () => void
 }
@@ -51,6 +54,9 @@ function ToolButton({ title, onClick, disabled, isActive, isDanger, children }: 
   )
 }
 
+/** One digit after the point is not enough for a zoom of a millionth. */
+const zoomText = (zoom: number) => (zoom >= 0.1 && zoom < 1e4 ? zoom.toFixed(1) : zoom.toExponential(1).replace('e+', 'e'))
+
 const Divider = () => <div className="w-px h-8 bg-border/50" />
 const Lens = () => <><circle cx="11" cy="11" r="8" /><path d="M21 21l-4.35-4.35M8 11h6" /></>
 const Tray = () => <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -63,7 +69,7 @@ export default function Toolbar(props: ToolbarProps) {
 
       <div className="flex items-center gap-2">
         <ToolButton title="Zoom Out" onClick={props.onZoomOut} disabled={!props.canZoomOut}><Lens /></ToolButton>
-        <span className="text-sm font-mono text-text-primary min-w-[4rem] text-center">{props.zoom.toFixed(1)}x</span>
+        <span className="text-sm font-mono text-text-primary min-w-[4rem] text-center">{zoomText(props.zoom)}x</span>
         <ToolButton title="Zoom In" onClick={props.onZoomIn} disabled={!props.canZoomIn}><Lens /><path d="M11 8v6" /></ToolButton>
         <ToolButton title="Reset Zoom" onClick={props.onZoomReset}>
           <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M3 21v-5h5" />
@@ -88,6 +94,16 @@ export default function Toolbar(props: ToolbarProps) {
           <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
         </ToolButton>
       </div>
+      <Divider />
+
+      <ToolButton
+        title={props.theme === 'dark' ? 'Light Theme' : 'Dark Theme'}
+        onClick={() => props.onThemeChange(props.theme === 'dark' ? 'light' : 'dark')}
+      >
+        {props.theme === 'dark'
+          ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>
+          : <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />}
+      </ToolButton>
       <Divider />
 
       <ToolButton title="Draw Frame" onClick={props.onDrawingToggle} isActive={props.isDrawing}>

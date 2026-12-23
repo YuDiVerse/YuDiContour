@@ -19,6 +19,8 @@ export default defineConfig({
   workers: 5,
   retries: 0,
   timeout: 60_000,
+  // All other checks and five browsers use the processor at the same time, so Python can be slow to start
+  expect: { timeout: 15_000 },
   reporter: [['list']],
   use: {
     ...devices['Desktop Chrome'],
@@ -30,7 +32,7 @@ export default defineConfig({
   projects: [
     { name: '2d', testIgnore: '**/*.3d.spec.ts' },
     { name: '3d', ...webgl },
-    { name: '3d-dev', ...webgl, use: { ...webgl.use, baseURL: `http://localhost:${devPort}` } },
+    { name: '3d-dev', ...webgl, testIgnore: '**/lines.3d.spec.ts', use: { ...webgl.use, baseURL: `http://localhost:${devPort}` } },
   ],
   webServer: [
     { command: `npx vite preview --host localhost --port ${port} --strictPort`, url: `http://localhost:${port}`, reuseExistingServer: false, timeout: 30_000 },

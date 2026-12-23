@@ -1,10 +1,10 @@
-"""Drawing functions for single objects: vectors, areas, formulas and matrices."""
+"""Drawing functions for single objects: vectors, points, areas, formulas and matrices."""
 
 import numpy as np
 
 from . import _check, _host
 
-#: Longer formulas are not accepted by the app. See `LIMITS.codeBytes`
+#: Longer formulas are not accepted by the app. See `LIMITS.formulaCharacters`
 LONGEST_FORMULA = 50_000
 
 
@@ -12,6 +12,23 @@ def draw(vector, color=None):
     """Draw a vector from the origin, for example ``draw([2, 3], color='#00ff00')``."""
     end = _check.point(vector, "draw() vector")
     _host.add({"type": "vector", "start": [0.0] * len(end), "end": end, "color": _check.colour(color)})
+
+
+def draw_points(points, color=None, size=None):
+    """Draw points, for example ``draw_points([[1, 2], [3, 1]])``. `size` is the diameter in pixels."""
+    values = _check.matrix(points, "draw_points")
+    if values.shape[1] not in (2, 3):
+        raise ValueError(f"draw_points() needs two or three numbers for each point, but the shape is {values.shape}")
+    diameter = 7.0 if size is None else _check.number(size, "draw_points() size")
+    if not 0 < diameter <= 200:
+        raise ValueError(f"draw_points() size must be more than 0 and at most 200, not {size}")
+    _host.add({
+        "type": "points",
+        "dimension": values.shape[1],
+        "points": values.ravel().tolist(),
+        "size": diameter,
+        "color": _check.colour(color),
+    })
 
 
 def fill_determinant(matrix, color=None):
@@ -54,8 +71,10 @@ def _label(formula, location, color, size, function):
         "type": "formula",
         "formula": formula,
         "position": _check.point(location, f"{function}() location"),
-        "color": _check.colour(color, "#ffffff"),
     }
+    # Without a colour it is the colour of text, which depends on the theme
+    if color is not None:
+        label["color"] = _check.colour(color)
     if size is not None:
         label["size"] = _check.number(size, f"{function}() size")
         if label["size"] <= 0:

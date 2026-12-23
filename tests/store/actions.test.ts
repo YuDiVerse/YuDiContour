@@ -113,18 +113,18 @@ describe('copies', () => {
 describe('looking around', () => {
   it('is not a step of undo', () => {
     const steps = getState().history.past.length
-    setBoardView({ x: 3, y: 4, zoom: 9999 })
+    setBoardView({ x: 3, y: 4, zoom: 1e9 })
     setFrameView('a', { x: 1, y: 2, zoom: 2 })
-    expect(currentBoard().view).toEqual({ x: 3, y: 4, zoom: 500 })
+    expect(currentBoard().view).toEqual({ x: 3, y: 4, zoom: 1e6 })
     expect(frameNow('a')!.view).toEqual({ x: 1, y: 2, zoom: 2 })
     expect(getState().history.past).toHaveLength(steps)
   })
 
   it('zooms the board and stops at the limits', () => {
     zoomBy(1.2)
-    expect(currentZoom(getState())).toEqual({ zoom: 60, limits: [5, 500] })
+    expect(currentZoom(getState())).toEqual({ zoom: 60, limits: [1e-6, 1e6] })
     zoomBy(1e-9)
-    expect(currentZoom(getState()).zoom).toBe(5)
+    expect(currentZoom(getState()).zoom).toBe(1e-6)
     resetZoom()
     expect(currentZoom(getState()).zoom).toBe(50)
   })

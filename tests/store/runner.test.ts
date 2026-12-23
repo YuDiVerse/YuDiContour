@@ -195,7 +195,7 @@ describe('another view', () => {
   })
 
   it('does nothing for pictures that do not depend on the view', async () => {
-    await start([vector, { ...curve, source: 'plot_implicit' }])
+    await start([vector])
     zoom(3)
     await pause()
     expect(python.samplePython).not.toHaveBeenCalled()

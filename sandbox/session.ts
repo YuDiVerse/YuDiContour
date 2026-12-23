@@ -1,10 +1,10 @@
 import type { PyodideAPI } from 'pyodide'
 import type { PyBufferView, PyCallable, PyProxy } from 'pyodide/ffi'
 import { LIMITS } from '../src/core/board/limits'
-import { pointCount, type SceneObject } from '../src/core/board/scene'
+import { formulaLength, pointCount, type SceneObject } from '../src/core/board/scene'
 import { gridLines } from '../src/core/math/evaluate'
 import type { CodeError, Reply, RunRequest, SampleRequest, SeenIn } from '../src/runtime/protocol'
-import { calculate, isEmpty, NAMES, type Evaluate, type PlotOrder, type Plotted } from './plots'
+import { calculate, isEmpty, NAMES, tracedRanges, type Evaluate, type PlotOrder, type Plotted } from './plots'
 
 /**
  * Python and the maths in one place. The code calls a drawing function, which comes here, samples the
@@ -32,8 +32,13 @@ interface Kept {
   /** The place in the scene. */
   index: number
   /** A few inputs with the values they had, to see that the function still is the same. */
-  known: { input: Float64Array; outputs: Float64Array[] }
+  known: { inputs: readonly Float64Array[]; outputs: Float64Array[] }
+  /** The part that an implicit curve was traced on. The same part gives the same curve. */
+  part: string
 }
+
+const partOf = (order: PlotOrder, { mode, seen }: SeenIn) =>
+  (order.type === 'implicit' && mode === '2d' ? JSON.stringify(tracedRanges(order, seen)) : '')
 
 /** What a frame has after its run. */
 interface FrameState {
@@ -67,7 +72,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
   const frames = new Map<string, FrameState>()
   let rounds = 0
   /** The run in progress. A task that the code left behind can call us later and finds nothing. */
-  let current: { view: SeenIn; draft: boolean; scene: SceneObject[]; points: number; state: FrameState } | null = null
+  let current: { view: SeenIn; draft: boolean; scene: SceneObject[]; points: number; characters: number; state: FrameState } | null = null
 
   const buffers: Partial<Record<'INPUTS' | 'OUTPUTS', PyBufferView>> = {}
   /** The memory of a NumPy array. It moves when the memory of Python grows, and the old view gets empty. */
@@ -103,7 +108,10 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
   }
 
   function add(json: string): string | undefined {
-    return current ? addToScene(JSON.parse(json) as SceneObject) : 'The run has ended, so nothing can be drawn'
+    if (!current) return 'The run has ended, so nothing can be drawn'
+    const object = JSON.parse(json) as SceneObject
+    // JSON has lists only
+    return addToScene(object.type === 'points' ? { ...object, points: Float64Array.from(object.points) } : object)
   }
 
   function addToScene(object: SceneObject): string | undefined {
@@ -115,19 +123,27 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
     if (view.mode === '2d' && object.type === 'determinant' && dimension === 3) {
       state.warnings.push({ index: null, text: 'fill_determinant() of a 3x3 matrix is not shown in a 2D frame' })
     }
+    if (view.mode === '3d' && object.type === 'points') {
+      state.warnings.push({ index: null, text: 'draw_points() is not shown in a 3D frame yet' })
+    }
     current!.points += pointCount(object)
+    current!.characters += formulaLength(object)
     if (scene.length >= LIMITS.objectsPerRun) return `One run can draw up to ${LIMITS.objectsPerRun.toLocaleString('en')} objects`
     if (current!.points > LIMITS.pointsPerRun) {
       return `One run can draw up to ${LIMITS.pointsPerRun.toLocaleString('en')} points. Use a lower resolution`
+    }
+    if (current!.characters > LIMITS.formulaCharacters) {
+      return `The formulas of one run can have up to ${LIMITS.formulaCharacters.toLocaleString('en')} characters`
     }
     scene.push(object)
   }
 
   /** Says why the user does not see all of it, or null. */
-  function warningFor(order: PlotOrder, plotted: Plotted, hasValues: boolean, problem: string | null): string | null {
+  function warningFor(order: PlotOrder, plotted: Plotted, hasValues: boolean, problem: string | null, view: SeenIn): string | null {
     const place = `${order.line === null ? '' : `Line ${order.line}: `}${NAMES[order.type]}()`
     if (plotted.missing) return `${place} ${plotted.missing}`
     if (!isEmpty(plotted)) return null
+    if (order.type === 'implicit' && view.mode === '2d' && tracedRanges(order, view.seen).isPart) return `${place} has nothing in the visible part of the frame`
     if (!hasValues) return `${place} drew nothing, because the function has no value in this range${problem ? ` (${problem})` : ''}`
     if (order.type === 'implicit' || order.type === 'implicit3d') return `${place} drew nothing, because the function is never zero in this range`
     if (order.type === 'surface') return `${place} drew nothing`
@@ -145,14 +161,14 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
         if (!known) {
           const step = Math.max(1, Math.floor(inputs[0].length / KNOWN_INPUTS))
           const pick = (all: Float64Array) => all.filter((_, index) => index % step === 0)
-          known = { input: pick(inputs[0]), outputs: results.map(pick) }
+          known = { inputs: inputs.map(pick), outputs: results.map(pick) }
         }
         return results
       }
       const plotted = calculate(order, keep, view, draft)
       // The whole graph is outside the visible part. Its values now tell later whether the function is the same
       if (plotted && !known && order.type === 'graph') keep([gridLines(order.x, KNOWN_INPUTS - 1)])
-      return plotted && { plotted, known, warning: warningFor(order, plotted, hasValues, values.problem) }
+      return plotted && { plotted, known, warning: warningFor(order, plotted, hasValues, values.problem, view) }
     } finally {
       end()
     }
@@ -178,8 +194,8 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
     const problem = addToScene(result.plotted.object)
     if (problem) return problem
     if (result.warning) state.warnings.push({ index, text: result.warning })
-    if ((order.type === 'graph' || order.type === 'parametric') && result.known) {
-      state.kept.push({ order, values: values.copy(), index, known: result.known })
+    if ((order.type === 'graph' || order.type === 'parametric' || order.type === 'implicit') && result.known) {
+      state.kept.push({ order, values: values.copy(), index, known: result.known, part: draft ? 'draft' : partOf(order, view) })
     }
   }
 
@@ -202,13 +218,13 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
       forget(frame)
       rounds = 0
       const state: FrameState = { kept: [], warnings: [] }
-      current = { view, draft, scene: [], points: 0, state }
+      current = { view, draft, scene: [], points: 0, characters: 0, state }
       frames.set(frame, state)
       try {
         const { output, error } = JSON.parse(runModule.run(code, JSON.stringify(sliders))) as { output: string; error: CodeError | null }
-        const { scene, points } = current
+        const { scene, points, characters } = current
         // The code can catch the error of a limit, but the run still drew too much
-        const isTooMuch = scene.length > LIMITS.objectsPerRun || points > LIMITS.pointsPerRun
+        const isTooMuch = scene.length > LIMITS.objectsPerRun || points > LIMITS.pointsPerRun || characters > LIMITS.formulaCharacters
         const tooMuch = isTooMuch && !error ? { message: 'The run drew more than is allowed', line: null, details: '' } : error
         if (tooMuch) forget(frame)
         return {
@@ -225,10 +241,14 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
       rounds = 0
       const curves: Extract<Sampled, { type: 'sampled' }>['curves'] = []
       try {
-        for (const { order, values, index, known } of state.kept) {
+        for (const kept of state.kept) {
+          const { order, values, index, known } = kept
+          const part = partOf(order, view)
+          if (part !== '' && part === kept.part) continue
           if (!isStillTheSame(values, known)) return { type: 'changed', id }
           const result = plotWith(order, values, view, false)
           if (!result || result.plotted.object.type !== 'curve') return { type: 'changed', id }
+          kept.part = part
           curves.push({ index, curve: result.plotted.object })
           state.warnings = state.warnings.filter(warning => warning.index !== index)
           if (result.warning) state.warnings.push({ index, text: result.warning })
@@ -246,10 +266,10 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
    * A function in a loop, such as `lambda x: k * x`, uses the last `k` when it is called after the run.
    * Then the code must run again, because the picture has the older values.
    */
-  function isStillTheSame(values: PythonValues, { input, outputs }: Kept['known']): boolean {
+  function isStillTheSame(values: PythonValues, { inputs, outputs }: Kept['known']): boolean {
     const { evaluate, end } = evaluatorOf(values)
     try {
-      return evaluate([input]).every((result, row) => result.every((value, index) => {
+      return evaluate(inputs).every((result, row) => result.every((value, index) => {
         const before = outputs[row][index]
         // One call for all values and one for a few can round in another way
         return Object.is(value, before) || Math.abs(value - before) <= 1e-9 * Math.abs(before)

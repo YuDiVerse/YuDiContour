@@ -32,6 +32,8 @@ const HELP = String.raw`
 # Predefined functions available:
 # - draw(vector, color?) - Draw a vector from origin
 #   Example: draw(np.array([2, 3]), color='#00ff00')
+# - draw_points(points, color?, size?) - Draw points
+#   Example: draw_points([[1, 2], [3, 1]], color='#f59e0b')
 # - plot(formula, x_min, x_max, color?) - Plot a function
 #   Example: plot('2*x + 1', x_min=-5, x_max=5, color='#ff00ff')
 #   Example: plot(lambda x: x**2, x_min=-5, x_max=5)

@@ -2,11 +2,11 @@ import { copyFrame, withDescendants, type Command } from '../core/board/commands
 import { DEFAULT_BOARD_VIEW, DEFAULT_CAMERA, newId } from '../core/board/create'
 import { renewFrames } from '../core/board/file'
 import { allowedView, execute, lookAtBoard, lookIntoFrame, redo, undo, type History } from '../core/board/history'
+import { placedFrame } from '../core/board/layout'
 import { LIMITS } from '../core/board/limits'
 import type { Board, Camera, Frame, View } from '../core/board/schema'
 import { add, distance, scale, subtract } from '../core/math/vec'
-import { frameCorners } from '../utils/frameSpace'
-import { coordinateFrames } from './coordinateFrames'
+import { layoutIn } from './layout'
 import { hasFinished, hasFinishedOnce, requestRun } from './runner'
 import { currentBoard, findFrame, useApp, type AppState, type Notice } from './state'
 
@@ -150,17 +150,14 @@ export function maximize(id: string): void {
   const state = getState()
   const frame = findFrame(state, id)
   if (!frame) return
-  const frames = coordinateFrames({ ...state, maximized: null })
-  const { view, settings } = state.history.board
   const [width, height] = [window.innerWidth, window.innerHeight]
-  const border = frameCorners(frames.find(one => one.id === id)!, frames, { ...view, ...settings }, width, height)
-  const size = (axis: 0 | 1) => {
-    const values = border.map(corner => corner[axis])
-    return Math.max(...values) - Math.min(...values)
-  }
-  let zoom = view.zoom
+  // A frame inside a 3D frame has no place of its own
+  const box = placedFrame(layoutIn(state, 'board', { width, height }), id)?.box
+  if (!box) return
+  const size = (axis: 0 | 1) => Math.max(box.max[axis] - box.min[axis], 1)
+  let zoom = state.history.board.view.zoom
   for (let next: Frame | undefined = frame; next; next = findFrame(state, next.parentId)) zoom *= next.view.zoom
-  zoom *= Math.min(width / Math.max(size(0), 1), height / Math.max(size(1), 1))
+  zoom *= Math.min(width / size(0), height / size(1))
   const maximizedView = allowedView({ ...frame.view, zoom }, LIMITS.boardZoom) ?? { ...frame.view, zoom: LIMITS.boardZoom[0] }
   setState({
     selectedId: id,

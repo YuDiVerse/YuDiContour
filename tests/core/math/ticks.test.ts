@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { niceStep, stepValue, ticks } from '../../../src/core/math/ticks'
+import { niceStep, snapToStep, stepValue, ticks } from '../../../src/core/math/ticks'
 
 describe('ticks', () => {
   it.each([[1, 1], [1.01, 2], [2, 2], [3, 5], [5.1, 10], [0.03, 0.05], [0.1, 0.1], [700, 1000], [1.5e-7, 2e-7], [3e11, 5e11]])(
@@ -46,5 +46,20 @@ describe('ticks', () => {
   it('refuses a step that makes no sense', () => {
     for (const bad of [0, -1, NaN, Infinity]) expect(() => niceStep(bad)).toThrow(RangeError)
     expect(() => ticks(0, 1e9, { factor: 1, exponent: 0 })).toThrow('too many')
+  })
+})
+
+describe('steps in units of a base', () => {
+  it('has the multiples of the base that fit', () => {
+    expect([1, 2.5, 3, 4, 7, 16].map(minimum => stepValue(niceStep(minimum, 3)))).toEqual([1.5, 3, 3, 6, 15, 30])
+    expect(ticks(-1, 1, niceStep(0.4, 0.25)).map(tick => tick.label)).toEqual(['-1.0', '-0.5', '0', '0.5', '1.0'])
+    expect(ticks(0, 0.5, niceStep(0.2, 0.25)).map(tick => tick.label)).toEqual(['0', '0.25', '0.50'])
+  })
+
+  it('snaps without the noise of a product', () => {
+    expect(snapToStep(0.31, { factor: 1, exponent: -1 })).toBe(0.3)
+    expect(snapToStep(-0.04, { factor: 1, exponent: -1 })).toBe(0)
+    expect(Object.is(snapToStep(-0.04, { factor: 1, exponent: -1 }), 0)).toBe(true)
+    expect(snapToStep(7, niceStep(3, 3))).toBe(6)
   })
 })

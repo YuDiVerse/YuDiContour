@@ -28,13 +28,24 @@ export interface DeterminantObject extends Drawn {
   determinant: number
 }
 
-export interface FormulaObject extends Drawn {
+export interface FormulaObject {
   type: 'formula'
+  /** Without a colour it is the colour of text, which depends on the theme. */
+  color?: string
   /** LaTeX */
   formula: string
   position: Vec
   /** In pixels. */
   size?: number
+}
+
+/** Single points in a flat array, `dimension` numbers for each. */
+export interface PointsObject extends Drawn {
+  type: 'points'
+  dimension: 2 | 3
+  points: Float64Array
+  /** The diameter in pixels. */
+  size: number
 }
 
 export interface CurveObject extends Drawn, Lines {
@@ -47,20 +58,24 @@ export interface MeshObject extends Drawn, Mesh {
   source: 'plot_surface' | 'plot_implicit_3d'
 }
 
-export type SceneObject = VectorObject | DeterminantObject | FormulaObject | CurveObject | MeshObject
+export type SceneObject = VectorObject | DeterminantObject | FormulaObject | PointsObject | CurveObject | MeshObject
 export type Scene = readonly SceneObject[]
 export type SceneObjectOf<T extends SceneObject['type']> = Extract<SceneObject, { type: T }>
 
 /** How many points an object has, for the limit of a run. */
 export function pointCount(object: SceneObject): number {
-  if (object.type === 'curve') return object.points.length / object.dimension
+  if (object.type === 'curve' || object.type === 'points') return object.points.length / object.dimension
   return object.type === 'mesh' ? object.positions.length / 3 : 0
 }
+
+/** How much LaTeX an object has, for the limit of a run. */
+export const formulaLength = (object: SceneObject): number => (object.type === 'formula' ? object.formula.length : 0)
 
 /** The memory of the large arrays, which a message can hand over without a copy. */
 export function buffersOf(scene: Scene): ArrayBuffer[] {
   return scene.flatMap(object => {
     if (object.type === 'curve') return [object.points.buffer, object.ends.buffer]
+    if (object.type === 'points') return [object.points.buffer]
     return object.type === 'mesh' ? [object.positions.buffer, object.normals.buffer, object.triangles.buffer] : []
   }) as ArrayBuffer[]
 }
@@ -88,6 +103,11 @@ function isCurve({ source, dimension, points, ends }: Record<string, unknown>): 
   return points.length === last * dimension && areFinite(points)
 }
 
+function isPoints({ dimension, points, size }: Record<string, unknown>): boolean {
+  return (dimension === 2 || dimension === 3) && isAmount(size) && size > 0 &&
+    points instanceof Float64Array && points.length % dimension === 0 && areFinite(points)
+}
+
 function isMesh({ source, positions, normals, triangles }: Record<string, unknown>): boolean {
   if (source !== 'plot_surface' && source !== 'plot_implicit_3d') return false
   if (!(positions instanceof Float64Array && normals instanceof Float64Array && triangles instanceof Uint32Array)) return false
@@ -100,7 +120,9 @@ function isMesh({ source, positions, normals, triangles }: Record<string, unknow
 }
 
 function isSceneObject(value: unknown): value is SceneObject {
-  if (!isObject(value) || typeof value.color !== 'string' || parseColour(value.color) !== value.color) return false
+  if (!isObject(value)) return false
+  const hasNoColour = value.type === 'formula' && value.color === undefined
+  if (!hasNoColour && (typeof value.color !== 'string' || parseColour(value.color) !== value.color)) return false
   switch (value.type) {
     case 'vector':
       return isPoint(value.start) && isPoint(value.end, [value.start.length])
@@ -110,8 +132,9 @@ function isSceneObject(value: unknown): value is SceneObject {
         Array.isArray(vectors) && vectors.length === dimension && vectors.every(vector => isPoint(vector, [dimension]))
     }
     case 'formula':
-      return typeof value.formula === 'string' && value.formula.length <= LIMITS.codeBytes && isPoint(value.position) &&
+      return typeof value.formula === 'string' && value.formula.length <= LIMITS.formulaCharacters && isPoint(value.position) &&
         (value.size === undefined || (isAmount(value.size) && value.size > 0))
+    case 'points': return isPoints(value)
     case 'curve': return isCurve(value)
     case 'mesh': return isMesh(value)
     default: return false
@@ -121,5 +144,7 @@ function isSceneObject(value: unknown): value is SceneObject {
 /** True when the value is a scene within the limits, whatever the sandbox sent. */
 export function isScene(value: unknown): value is Scene {
   if (!Array.isArray(value) || value.length > LIMITS.objectsPerRun || !value.every(isSceneObject)) return false
-  return value.reduce<number>((sum, object: SceneObject) => sum + pointCount(object), 0) <= LIMITS.pointsPerRun
+  const scene: Scene = value
+  return scene.reduce((sum, object) => sum + pointCount(object), 0) <= LIMITS.pointsPerRun &&
+    scene.reduce((sum, object) => sum + formulaLength(object), 0) <= LIMITS.formulaCharacters
 }

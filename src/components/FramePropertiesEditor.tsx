@@ -4,13 +4,13 @@ import { isDegenerate } from '../core/math/affine'
 import { orthonormalBasis, unitBasis, type Basis } from '../core/math/basis'
 import { length, type Vec2, type Vec3 } from '../core/math/vec'
 import { dispatch } from '../store/actions'
-import { NumberField, Slider } from './fields'
+import { Checkbox, NumberField, Slider } from './fields'
 
 const AXES = ['X', 'Y', 'Z'] as const
 const VECTORS = [
-  { name: 'Base I', colour: '#f97316' },
-  { name: 'Base J', colour: '#10b981' },
-  { name: 'Base K', colour: '#3b82f6' },
+  { name: 'Base I', colour: 'var(--color-base-i)' },
+  { name: 'Base J', colour: 'var(--color-base-j)' },
+  { name: 'Base K', colour: 'var(--color-base-k)' },
 ] as const
 
 const replaced = <T extends readonly unknown[]>(list: T, index: number, value: T[number]) =>
@@ -93,20 +93,20 @@ export function FramePropertiesEditor({ frame }: { frame: Frame }) {
         </div>
       ))}
 
-      <div>
-        <label className="flex items-center gap-2 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={isNormalized}
-            onChange={({ target }) => setIsNormalized(target.checked && changeBasis(basis, unitBasis))}
-            className="w-4 h-4 text-primary bg-bg-primary border-border rounded-sm focus:ring-primary focus:ring-2"
-          />
-          <span className="text-sm text-text-secondary">Normalize base vectors</span>
-        </label>
-        <p className="text-xs text-text-secondary mt-1 ml-6">
-          Base vectors get the length 1. When you change one, the others turn with it and stay at right angles.
-        </p>
-      </div>
+      <Checkbox
+        label="Normalize base vectors"
+        help="Base vectors get the length 1. When you change one, the others turn with it and stay at right angles."
+        isOn={isNormalized}
+        onChange={isOn => setIsNormalized(isOn && changeBasis(basis, unitBasis))}
+      />
+      {mode === '2d' && (
+        <Checkbox
+          label="Show what the base vectors do"
+          help="Fills the unit square and shows with dashes where it and the grid would be without these base vectors."
+          isOn={frame.showsBasis ?? false}
+          onChange={showsBasis => dispatch({ type: 'changeFrame', id, changes: { showsBasis } })}
+        />
+      )}
     </div>
   )
 }

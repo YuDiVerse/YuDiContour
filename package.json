@@ -23,7 +23,6 @@
     "prepare": "node scripts/install-hooks.mjs"
   },
   "dependencies": {
-    "dom-to-image": "^2.6.0",
     "katex": "^0.19.1",
     "prismjs": "^1.30.0",
     "react": "^19.3.1",
@@ -40,7 +39,6 @@
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
-    "@types/dom-to-image": "^2.6.7",
     "@types/node": "^24.19.5",
     "@types/prismjs": "^1.26.6",
     "@types/react": "^19.3.4",

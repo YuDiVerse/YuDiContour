@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import type { Reply, RunRequest } from '../src/runtime/protocol.ts'
 import { CASES, DRAFT_TARGET, MOST_ROUNDS, problemsOf, type Case } from './cases.ts'
+import { DRAW_CASES, measureDrawing } from './draw.ts'
 import { dragSlider, FEWEST_UPDATES, SLIDER_CASES } from './slider.ts'
 
 const WARM_UP = 3
@@ -73,7 +74,9 @@ await new Promise<void>((resolve, reject) => {
 })
 
 // With the real graphics card. Without this, the processor also draws the 3D frames
-const browser = await chromium.launch(process.platform === 'win32' ? { args: ['--use-angle=d3d11', '--enable-gpu'] } : {})
+const launch = (more: string[] = []) =>
+  chromium.launch({ args: [...(process.platform === 'win32' ? ['--use-angle=d3d11', '--enable-gpu'] : []), ...more] })
+const browser = await launch()
 const failures: string[] = []
 try {
   const page = await browser.newPage()
@@ -115,6 +118,23 @@ try {
     const problem = updates < fewest ? `${updates.toFixed(0)} pictures for each second instead of ${fewest}` : ''
     console.log(`${one.name.padEnd(36)} ${updates.toFixed(0).padStart(7)} ${String(fewest).padStart(7)}  ${problem}`)
     if (problem) failures.push(`${one.name}: ${problem}`)
+  }
+
+  const draws = DRAW_CASES.filter(isWanted)
+  if (draws.length > 0) {
+    console.log(`\n${'drawing in the app'.padEnd(36)} ${'ms'.padStart(7)} ${'target'.padStart(7)} ${'slow'.padStart(7)}`)
+    const unlimited = await launch(['--disable-frame-rate-limit', '--disable-gpu-vsync'])
+    try {
+      for (const one of draws) {
+        const { median, slow } = await measureDrawing(unlimited, `http://localhost:${PORT}`, one)
+        // One picture in twenty may take longer than `slow`
+        const problem = slow > one.target ? `${slow.toFixed(1)} ms is over the target of ${one.target} ms` : ''
+        console.log(`${one.name.padEnd(36)} ${median.toFixed(1).padStart(7)} ${String(one.target).padStart(7)} ${slow.toFixed(1).padStart(7)}  ${problem}`)
+        if (problem) failures.push(`${one.name}: ${problem}`)
+      }
+    } finally {
+      await unlimited.close()
+    }
   }
 } finally {
   await browser.close()

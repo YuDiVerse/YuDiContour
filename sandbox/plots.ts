@@ -1,4 +1,6 @@
 import type { CurveObject, MeshObject } from '../src/core/board/scene'
+import { reverse } from '../src/core/math/affine'
+import { boxAround, cornersOf } from '../src/core/math/clip'
 import { traceContour } from '../src/core/math/contour'
 import { sampleCurve, sampleGraph } from '../src/core/math/curve'
 import type { Range } from '../src/core/math/evaluate'
@@ -24,6 +26,26 @@ export interface Plotted {
   object: CurveObject | MeshObject
   /** Something of the curve is missing in the picture, and what. */
   missing: string | null
+}
+
+/** Around the visible part, so that a small pan needs no new curve. */
+const MARGIN = 0.25
+
+/**
+ * The part of the ranges on which an implicit curve is traced. After a zoom it is the visible one, so
+ * the same number of cells shows more detail. Otherwise it is everything.
+ */
+export function tracedRanges({ x, y }: { x: Range; y: Range }, { toScreen, visible }: Seen<Vec2>): { x: Range; y: Range; isPart: boolean } {
+  const back = reverse(toScreen)
+  if (!back) return { x, y, isPart: false }
+  const { min, max } = boxAround(cornersOf(visible).map(back.point))
+  const [partX, partY] = [x, y].map(([from, to], axis): Range => {
+    const margin = MARGIN * (max[axis] - min[axis])
+    const [low, high] = [Math.max(from, min[axis] - margin), Math.min(to, max[axis] + margin)]
+    // Nothing of it is visible, or so much that another grid would hardly be finer
+    return low < high && high - low < (to - from) / 2 ? [low, high] : [from, to]
+  })
+  return { x: partX, y: partY, isPart: partX[0] !== x[0] || partX[1] !== x[1] || partY[0] !== y[0] || partY[1] !== y[1] }
 }
 
 export const NAMES = {
@@ -58,7 +80,7 @@ export function calculate(order: PlotOrder, evaluate: Evaluate, view: SeenIn, dr
     case 'implicit': {
       if (view.mode !== '2d') return null
       const cells = cellsFor(order, draft)
-      const { lines, isolated, touches } = traceContour(one, { x: order.x, y: order.y, columns: cells, rows: cells, isRough: draft })
+      const { lines, isolated, touches } = traceContour(one, { ...tracedRanges(order, view.seen), columns: cells, rows: cells, isRough: draft })
       const parts = [...lines.map(({ points, closed }) => (closed ? [...points, points[0]] : points)), ...isolated.map(point => [point])]
       return { object: { type: 'curve', source: 'plot_implicit', color, ...linesOf(parts, 2) }, missing: touches ? TOUCHES : null }
     }

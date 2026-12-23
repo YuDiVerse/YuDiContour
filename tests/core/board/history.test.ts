@@ -156,8 +156,8 @@ describe('looking around', () => {
       expect(lookIntoFrame(start, 'a', { camera: { position: [value, 0, 0], target } }).board).toBe(start.board)
     }
     expect(lookIntoFrame(start, 'a', { camera: { position, target: position } }).board).toBe(start.board)
-    expect(lookAtBoard(start, { x: 1e300, y: -1e300, zoom: 0 }).board.view).toEqual({ x: 1e12, y: -1e12, zoom: 5 })
-    expect(lookIntoFrame(start, 'a', { view: { x: 0, y: 0, zoom: 99 } }).board.frames[0].view.zoom).toBe(10)
+    expect(lookAtBoard(start, { x: 1e300, y: -1e300, zoom: 0 }).board.view).toEqual({ x: 1e12, y: -1e12, zoom: 1e-6 })
+    expect(lookIntoFrame(start, 'a', { view: { x: 0, y: 0, zoom: 1e7 } }).board.frames[0].view.zoom).toBe(1e6)
   })
 
   it('brings a deleted frame back with the view that it had', () => {

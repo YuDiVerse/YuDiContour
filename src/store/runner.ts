@@ -178,6 +178,7 @@ async function sampleFrame(id: string) {
     return
   }
   sampledFor.set(id, view)
+  if (result.curves.length === 0) return
   const next = [...scene]
   for (const { index, curve } of result.curves) if (next[index]?.type === 'curve') next[index] = curve
   useApp.setState(({ scenes }) => ({ scenes: { ...scenes, [id]: next } }))
@@ -196,7 +197,7 @@ function followView(): void {
     const state = useApp.getState()
     for (const [id, view] of sampledFor) {
       const frame = findFrame(state, id)
-      const dependsOnView = state.scenes[id]?.some(object => object.type === 'curve' && object.source !== 'plot_implicit')
+      const dependsOnView = state.scenes[id]?.some(object => object.type === 'curve')
       if (frame && dependsOnView && !isStillGood(view, seenIn(state, frame))) waitingForView.add(id)
     }
     resumeRuns()
