@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { CoordinateFrame, SurfacePlot, Point3D, CameraState } from '../types'
 import { apply } from '../core/math/affine'
 import { frameToWorld } from './frameSpace'
+import { materialColour } from './rendering3D'
 
 /**
  * Evaluate a surface expression (function of x and y) that returns z
@@ -87,7 +88,7 @@ function createSurfaceMesh(vertices: Point3D[][], color: string): THREE.Mesh {
   const colors: number[] = []
   
   // Parse color to RGB
-  const colorObj = new THREE.Color(color)
+  const colorObj = new THREE.Color(materialColour(color).color)
   
   // Flatten vertices and create indices for triangles
   let vertexIndex = 0
@@ -221,11 +222,9 @@ function createSurfaceMesh(vertices: Point3D[][], color: string): THREE.Mesh {
   
   // Create material
   const material = new THREE.MeshStandardMaterial({
-    color: colorObj,
+    ...materialColour(color, 0.7),
     vertexColors: false,
     side: THREE.DoubleSide,
-    transparent: true,
-    opacity: 0.7,
   })
   
   return new THREE.Mesh(geometry, material)
@@ -293,9 +292,7 @@ export function drawFrameSurfaces3D(
     // Add wireframe for better visibility
     const wireframe = new THREE.WireframeGeometry(mesh.geometry)
     const wireframeMaterial = new THREE.LineBasicMaterial({
-      color: surface.color,
-      opacity: 0.3,
-      transparent: true,
+      ...materialColour(surface.color, 0.3),
     })
     const wireframeLines = new THREE.LineSegments(wireframe, wireframeMaterial)
     

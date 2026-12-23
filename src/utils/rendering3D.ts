@@ -1,5 +1,16 @@
 import * as THREE from 'three'
 import type { Point3D } from '../types'
+import { parseColour, splitColour } from '../core/board/colour'
+
+/** The parts of a colour that a material takes. Three.js does not read the transparency of `#rrggbbaa`. */
+export function materialColour(color: number | string, opacity = 1) {
+  const { rgb, alpha } = typeof color === 'string' ? splitColour(parseColour(color) ?? '#ffffff') : { rgb: color, alpha: 1 }
+  return {
+    color: typeof rgb === 'string' ? parseInt(rgb.slice(1), 16) : rgb,
+    opacity: opacity * alpha,
+    transparent: opacity * alpha < 1,
+  }
+}
 
 /**
  * Create a 3D arrow from start to end point
@@ -29,8 +40,6 @@ export function createArrow3D(
   
   direction.normalize()
   
-  // Convert color to number if string
-  const colorNum = typeof color === 'string' ? parseInt(color.replace('#', ''), 16) : color
   
   const group = new THREE.Group()
   
@@ -44,7 +53,7 @@ export function createArrow3D(
   // Create shaft using cylinder geometry (for thickness control)
   if (shaftLength > 0.001) {
     const shaftGeometry = new THREE.CylinderGeometry(thickness, thickness, shaftLength, 8)
-    const shaftMaterial = new THREE.MeshBasicMaterial({ color: colorNum })
+    const shaftMaterial = new THREE.MeshBasicMaterial(materialColour(color))
     const shaft = new THREE.Mesh(shaftGeometry, shaftMaterial)
     
     // Position and orient the shaft
@@ -58,7 +67,7 @@ export function createArrow3D(
   
   // Create arrow head using cone geometry - smaller and neater
   const headGeometry = new THREE.ConeGeometry(headWidth, headLength, 8)
-  const headMaterial = new THREE.MeshBasicMaterial({ color: colorNum })
+  const headMaterial = new THREE.MeshBasicMaterial(materialColour(color))
   const head = new THREE.Mesh(headGeometry, headMaterial)
   
   // Position and orient the head
@@ -94,12 +103,10 @@ export function createLine3D(
   // Create geometry
   const geometry = new THREE.BufferGeometry().setFromPoints(vertices)
   
-  // Convert color to number if string
-  const colorNum = typeof color === 'string' ? parseInt(color.replace('#', ''), 16) : color
   
   // Create material
   // Note: linewidth is not supported in WebGL, so we use LineBasicMaterial
-  const material = new THREE.LineBasicMaterial({ color: colorNum })
+  const material = new THREE.LineBasicMaterial(materialColour(color))
   
   return new THREE.Line(geometry, material)
 }
@@ -153,14 +160,10 @@ export function createSurface3D(
   geometry.setIndex(indices)
   geometry.computeVertexNormals()
   
-  // Convert color to number if string
-  const colorNum = typeof color === 'string' ? parseInt(color.replace('#', ''), 16) : color
   
   // Create material
   const material = new THREE.MeshStandardMaterial({
-    color: colorNum,
-    opacity,
-    transparent: opacity < 1,
+    ...materialColour(color, opacity),
     side: THREE.DoubleSide,
   })
   
@@ -182,11 +185,9 @@ export function createPoint3D(
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute([position[0], position[1], position[2]], 3))
   
-  // Convert color to number if string
-  const colorNum = typeof color === 'string' ? parseInt(color.replace('#', ''), 16) : color
   
   const material = new THREE.PointsMaterial({
-    color: colorNum,
+    ...materialColour(color),
     size,
     sizeAttenuation: true,
   })
@@ -218,11 +219,9 @@ export function createPoints3D(
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(flatPositions, 3))
   
-  // Convert color to number if string
-  const colorNum = typeof color === 'string' ? parseInt(color.replace('#', ''), 16) : color
   
   const material = new THREE.PointsMaterial({
-    color: colorNum,
+    ...materialColour(color),
     size,
     sizeAttenuation: true,
   })
@@ -299,7 +298,7 @@ export function updateObject3DColor(
   object: THREE.Object3D,
   color: number | string
 ): void {
-  const colorNum = typeof color === 'string' ? parseInt(color.replace('#', ''), 16) : color
+  const { color: colorNum } = materialColour(color)
   
   if (object instanceof THREE.Mesh || object instanceof THREE.Line || object instanceof THREE.Points) {
     if (object.material instanceof THREE.Material) {
@@ -335,12 +334,9 @@ export function createMaterial3D(
   opacity: number = 1,
   wireframe: boolean = false
 ): THREE.MeshStandardMaterial {
-  const colorNum = typeof color === 'string' ? parseInt(color.replace('#', ''), 16) : color
   
   return new THREE.MeshStandardMaterial({
-    color: colorNum,
-    opacity,
-    transparent: opacity < 1,
+    ...materialColour(color, opacity),
     wireframe,
   })
 }
@@ -355,9 +351,8 @@ export function createLineMaterial3D(
   color: number | string = 0xffffff,
   _width: number = 1 // Note: WebGL doesn't support line width, parameter kept for API consistency
 ): THREE.LineBasicMaterial {
-  const colorNum = typeof color === 'string' ? parseInt(color.replace('#', ''), 16) : color
   
   // Note: linewidth is not supported in WebGL, so we ignore the width parameter
-  return new THREE.LineBasicMaterial({ color: colorNum })
+  return new THREE.LineBasicMaterial(materialColour(color))
 }
 

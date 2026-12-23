@@ -3,6 +3,7 @@ import type { CoordinateFrame, CameraState, ParametricPlot } from '../types'
 import { apply } from '../core/math/affine'
 import { frameToWorld } from './frameSpace'
 import { evaluateParametricExpression } from './expressionEvaluator'
+import { materialColour } from './rendering3D'
 import type { Point3D } from '../types'
 
 /**
@@ -209,10 +210,7 @@ export function drawFrameParametricCurves3D(
     
     // Create material with curve color
     const material = new THREE.LineBasicMaterial({
-      color: plot.color || '#ff00ff',
-      linewidth: 2,
-      transparent: true,
-      opacity: 0.9,
+      ...materialColour(plot.color, 0.9),
     })
     
     // Create a line segment for each continuous part

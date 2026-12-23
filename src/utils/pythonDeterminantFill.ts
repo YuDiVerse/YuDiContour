@@ -54,16 +54,10 @@ export const fillDeterminantImplementation: FunctionImplementation = (
   const matrixArg = args[0]
   const colorArg = args.length > 1 ? args[1] : undefined
 
-  // Default color is semi-transparent blue
-  const defaultColor = '#3b82f680' // Blue with ~50% opacity
-  const color = colorArg ? validateColor(colorArg) : defaultColor
-
-  // If color doesn't have alpha, add it (default to 80 = ~50% opacity)
-  let finalColor = color
-  if (color.length === 7) {
-    // Hex color without alpha, add alpha
-    finalColor = color + '80'
-  }
+  const color = validateColor(colorArg)
+  // Half transparent, unless the user wrote the transparency: `#rgba` and `#rrggbbaa` have it
+  const isExplicit = typeof colorArg === 'string' && [4, 8].includes(colorArg.trim().replace('#', '').length)
+  const finalColor = isExplicit ? color : `${color}80`
 
   // Try to parse as 2x2 matrix first
   try {

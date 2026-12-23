@@ -3,7 +3,7 @@ import type { CoordinateFrame, DeterminantFill, Point3D, CameraState } from '../
 import { isPoint3D } from '../types'
 import { apply } from '../core/math/affine'
 import { frameToWorld } from './frameSpace'
-import { createMaterial3D } from './rendering3D'
+import { createMaterial3D, materialColour } from './rendering3D'
 
 /**
  * Calculate the 8 vertices of a parallelepiped formed by three vectors
@@ -50,9 +50,6 @@ export function calculateParallelepipedVertices(
  * @returns Three.js line segments
  */
 function createParallelepipedWireframe(vertices: Point3D[], color: string): THREE.LineSegments {
-  // Convert color hex string to number
-  const colorNum = parseInt(color.replace('#', '').substring(0, 6), 16)
-  
   // Define edges (12 edges of a parallelepiped)
   const edges: number[] = [
     // Bottom face edges
@@ -71,7 +68,8 @@ function createParallelepipedWireframe(vertices: Point3D[], color: string): THRE
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3))
   geometry.setIndex(edges)
   
-  const material = new THREE.LineBasicMaterial({ color: colorNum })
+  // The edges are opaque, so that the shape stays visible
+  const material = new THREE.LineBasicMaterial({ color: materialColour(color).color })
   
   return new THREE.LineSegments(geometry, material)
 }
@@ -135,10 +133,7 @@ export function drawFrameDeterminantFills3D(
         geometry.setIndex(indices)
         geometry.computeVertexNormals()
         
-        // Convert color
-        const colorNum = parseInt(fill.color.replace('#', '').substring(0, 6), 16)
-        const alpha = fill.color.length > 7 ? parseInt(fill.color.substring(7, 9), 16) / 255 : 0.5
-        const material = createMaterial3D(colorNum, alpha, false)
+        const material = createMaterial3D(fill.color)
         
         const mesh = new THREE.Mesh(geometry, material)
         
@@ -164,7 +159,7 @@ export function drawFrameDeterminantFills3D(
         const edgeGeometry = new THREE.BufferGeometry()
         edgeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(worldPositions, 3))
         edgeGeometry.setIndex(edgeIndices)
-        const edgeMaterial = new THREE.LineBasicMaterial({ color: colorNum })
+        const edgeMaterial = new THREE.LineBasicMaterial({ color: materialColour(fill.color).color })
         const edges = new THREE.LineSegments(edgeGeometry, edgeMaterial)
         group.add(edges)
         
@@ -208,9 +203,7 @@ export function drawFrameDeterminantFills3D(
         geometry.computeVertexNormals()
         
         // Create material
-        const colorNum = parseInt(fill.color.replace('#', '').substring(0, 6), 16)
-        const alpha = fill.color.length > 7 ? parseInt(fill.color.substring(7, 9), 16) / 255 : 0.5
-        const material = createMaterial3D(colorNum, alpha, false)
+        const material = createMaterial3D(fill.color)
         
         const mesh = new THREE.Mesh(geometry, material)
         group.add(mesh)

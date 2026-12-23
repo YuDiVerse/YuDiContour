@@ -68,7 +68,7 @@ export const showFormulaImplementation: FunctionImplementation = (
 
   // Default color is white (suitable for dark backgrounds)
   const defaultColor = '#ffffff'
-  const color = colorArg !== undefined && colorArg !== null ? validateColor(colorArg) : defaultColor
+  const color = validateColor(colorArg, defaultColor)
 
   // Default size is 2px (will be adjusted by zoom levels)
   let size: number | undefined

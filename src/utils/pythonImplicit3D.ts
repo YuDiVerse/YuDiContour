@@ -136,7 +136,7 @@ export const plotImplicit3DImplementation: FunctionImplementation = (
   }
 
   // Validate color (optional, default '#3b82f6')
-  const color = colorArg !== undefined ? validateColor(colorArg) : '#3b82f6'
+  const color = validateColor(colorArg)
 
   // Store implicit surface 3D
   storeImplicitSurface3D({

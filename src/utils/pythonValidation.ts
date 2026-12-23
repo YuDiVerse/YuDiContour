@@ -1,3 +1,4 @@
+import { parseColour } from '../core/board/colour'
 import type { Point2D, Point3D } from '../types'
 
 /**
@@ -196,28 +197,13 @@ export function toPoint3D(value: unknown): Point3D {
   throw new Error(`Cannot convert value to Point3D: ${value}`)
 }
 
-/**
- * Validate and convert a color value to a hex color string
- */
-export function validateColor(color: unknown): string {
-  if (color === undefined || color === null) {
-    return '#3b82f6' // Default blue color
-  }
-  
-  if (typeof color === 'string') {
-    // Check if it's a valid hex color
-    if (/^#[0-9A-Fa-f]{6}$/.test(color)) {
-      return color
-    }
-    // Try to parse as hex (add # if missing)
-    if (/^[0-9A-Fa-f]{6}$/.test(color)) {
-      return `#${color}`
-    }
-  }
-  
-  // If color is not valid, use default
-  console.warn(`Invalid color value: ${color}, using default color`)
-  return '#3b82f6'
+/** The colour argument of a drawing function. A colour that is not valid is an error of the user. */
+export function validateColor(color: unknown, defaultColor = '#3b82f6'): string {
+  if (color === undefined || color === null) return defaultColor
+  const parsed = typeof color === 'string' ? parseColour(color) : null
+  if (parsed) return parsed
+  const given = typeof color === 'string' ? `'${color.slice(0, 40)}'` : String(color).slice(0, 40)
+  throw new Error(`The color ${given} is not valid. Write it as '#ff0000', '#f00', or '#ff000080' for a transparent one`)
 }
 
 /**

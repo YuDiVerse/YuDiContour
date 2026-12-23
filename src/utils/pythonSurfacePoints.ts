@@ -148,7 +148,7 @@ export const plotSurfacePointsImplementation: FunctionImplementation = (
   }
 
   // Validate color (optional, default '#3b82f6')
-  const color = colorArg !== undefined ? validateColor(colorArg) : '#3b82f6'
+  const color = validateColor(colorArg)
 
   // Store surface plot with pre-computed vertices
   storeSurfacePlot({

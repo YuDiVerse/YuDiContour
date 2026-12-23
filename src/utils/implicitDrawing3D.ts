@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import type { CoordinateFrame, ImplicitSurface3D, Point3D, CameraState } from '../types'
 import { apply } from '../core/math/affine'
 import { frameToWorld } from './frameSpace'
+import { materialColour } from './rendering3D'
 import { extractImplicitSurface } from './marchingCubes'
 
 /**
@@ -17,7 +18,7 @@ function createImplicitSurfaceMesh(vertices: Point3D[], faces: number[][], color
   const colors: number[] = []
   
   // Parse color to RGB
-  const colorObj = new THREE.Color(color)
+  const colorObj = new THREE.Color(materialColour(color).color)
   
   // Add vertices
   for (const vertex of vertices) {
@@ -48,11 +49,9 @@ function createImplicitSurfaceMesh(vertices: Point3D[], faces: number[][], color
   
   // Create material with DoubleSide to render both inside and outside
   const material = new THREE.MeshStandardMaterial({
-    color: colorObj,
+    ...materialColour(color, 0.7),
     vertexColors: false,
     side: THREE.DoubleSide, // Render both sides of the surface
-    transparent: true,
-    opacity: 0.7,
     flatShading: false, // Use smooth shading for better appearance
   })
   
@@ -132,7 +131,7 @@ export function drawFrameImplicitSurfaces3D(
     }
     
     // Create mesh from vertices and faces
-    const mesh = createImplicitSurfaceMesh(vertices, faces, surface.color || '#3b82f6')
+    const mesh = createImplicitSurfaceMesh(vertices, faces, surface.color ?? '#3b82f6')
     
     // Transform mesh vertices from frame coordinates to world coordinates
     // OPTIMIZATION: Only transform if we haven't cached the transformed vertices
@@ -164,9 +163,7 @@ export function drawFrameImplicitSurfaces3D(
     // Add wireframe for better visibility
     const wireframe = new THREE.WireframeGeometry(mesh.geometry)
     const wireframeMaterial = new THREE.LineBasicMaterial({
-      color: surface.color || '#3b82f6',
-      opacity: 0.3,
-      transparent: true,
+      ...materialColour(surface.color ?? '#3b82f6', 0.3),
     })
     const wireframeLines = new THREE.LineSegments(wireframe, wireframeMaterial)
     
