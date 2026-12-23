@@ -1,9 +1,8 @@
+# Runs only when started by hand from the Actions tab. Tests and deploys run on your own machine.
+# Phase 9 replaces this with `npm run deploy` to Cloudflare, and phase 15 deletes this file.
 name: Deploy to GitHub Pages
 
 on:
-  push:
-    branches:
-      - master
   workflow_dispatch:
 
 permissions:
