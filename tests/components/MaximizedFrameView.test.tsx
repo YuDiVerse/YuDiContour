@@ -21,7 +21,7 @@ describe('MaximizedFrameView', () => {
     origin: [7, -3], baseI: [1, 0.5], isMaximized: true,
     maximizedViewport: { x: 2, y: 1, zoom: 100, gridStep: 1 },
   })
-  const child = makeFrame('child', { parentFrameId: 'frame', origin: [8, -2] })
+  const child = makeFrame('child', { parentFrameId: 'frame', origin: [1, 0.5] })
 
   const show = () => {
     render(<MaximizedFrameView frame={frame} allFrames={[frame, child]} onMinimize={() => {}} />)
@@ -40,7 +40,6 @@ describe('MaximizedFrameView', () => {
 
   it('shows a nested frame where it lies in the maximized one', () => {
     const { at } = show()
-    // By hand: the child is [1, 1] from the origin, which is 1·i + 0.5·j in the frame
     expect(at('child', [0, 0])).toEqual(at('frame', [1, 0.5]))
   })
 

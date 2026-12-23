@@ -1,6 +1,6 @@
-import { apply, reverse, type Affine } from '../core/math/affine'
+import { apply, compose, reverse, type Affine } from '../core/math/affine'
 import { boardToScreen } from '../core/math/camera'
-import { chainTransform, childSpace, type Frame } from '../core/math/frames'
+import { chainTransform, type Frame } from '../core/math/frames'
 import { length, type Vec2, type Vec3 } from '../core/math/vec'
 import type { CoordinateFrame, ViewportState } from '../types'
 import { isPointInPolygon } from './coordinates'
@@ -10,8 +10,8 @@ import { getBaseVectors3D, point2DTo3D } from './modeCompatibility'
  * Where the frames of the board lie, on the screen and in a 3D view. The calculation is in
  * `core/math`. This file only connects it to the frames as they are stored.
  *
- * The origin and the bounds of a nested frame are stored in the same space as those of its parent,
- * and not in the parent's coordinates. The pan and the zoom of every parent move them.
+ * The origin, the base vectors and the bounds of a frame are in the coordinates of its parent. So
+ * everything about a frame moves with its parent: the base vectors, the pan and the zoom.
  */
 
 const WORLD: Affine<Vec3> = { origin: [0, 0, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }
@@ -54,16 +54,17 @@ export function frameToScreen(
   return chainTransform(chainOf(frame, allFrames).map(frame2D), boardToScreen(viewport, { width, height }))
 }
 
-/** From the space in which the frames inside `parent` are placed to the screen. Without a parent it is the board. */
-export function childrenToScreen(
+/** From the coordinates of `parent`, in which the frames inside it lie, to the screen. Without a parent it is the board. */
+function childrenToScreen(
   parent: CoordinateFrame | null, allFrames: CoordinateFrame[], viewport: ViewportState, width: number, height: number
 ): Affine<Vec2> {
-  return childSpace(chainOf(parent, allFrames).map(frame2D), boardToScreen(viewport, { width, height }))
+  return parent ? frameToScreen(parent, allFrames, viewport, width, height) : boardToScreen(viewport, { width, height })
 }
 
-/** From the coordinates of a frame, without its pan and zoom, to the space in which it is placed. */
-export function placeInFrame(point: Vec2, frame: CoordinateFrame): Vec2 {
-  return apply(placement2D(frame), point)
+/** The base vectors of a frame on the board, without the pan and zoom of the frames around it. */
+export function basisOnBoard(frame: CoordinateFrame, allFrames: CoordinateFrame[]): [Vec2, Vec2] {
+  const { basis: [i, j] } = chainOf(frame, allFrames).map(placement2D).reduce(compose)
+  return [i, j]
 }
 
 /** From the coordinates of a 3D frame to the space of the 3D view. */
@@ -71,35 +72,26 @@ export function frameToWorld(frame: CoordinateFrame, allFrames: CoordinateFrame[
   return chainTransform(chainOf(frame, allFrames).map(frame3D), WORLD)
 }
 
-/** From the space in which the frames inside `parent` are placed to the space of the 3D view. */
+/** From the coordinates of `parent`, in which the frames inside it lie, to the space of the 3D view. */
 export function childrenToWorld(parent: CoordinateFrame | null, allFrames: CoordinateFrame[]): Affine<Vec3> {
-  const inside = parent?.frameType === '3d-viewport' ? null : parent
-  return childSpace(chainOf(inside, allFrames).map(frame3D), WORLD)
+  return parent && parent.frameType !== '3d-viewport' ? frameToWorld(parent, allFrames) : WORLD
 }
 
-/** The corners of the rectangle between two points in the coordinates of `parent`, on the screen. */
+/** The corners of the rectangle between two points in the coordinates of `parent` or of the board, on the screen. */
 export function rectangleInFrame(
   [u1, v1]: Vec2, [u2, v2]: Vec2,
-  parent: CoordinateFrame, allFrames: CoordinateFrame[], viewport: ViewportState, width: number, height: number
+  parent: CoordinateFrame | null, allFrames: CoordinateFrame[], viewport: ViewportState, width: number, height: number
 ): Vec2[] {
-  const toScreen = frameToScreen(parent, allFrames, viewport, width, height)
-  return corners(u1, v1, u2, v2).map(corner => apply(toScreen, corner))
+  const toScreen = childrenToScreen(parent, allFrames, viewport, width, height)
+  return ([[u1, v2], [u2, v2], [u2, v1], [u1, v1]] as Vec2[]).map(corner => apply(toScreen, corner))
 }
-
-const corners = (x1: number, y1: number, x2: number, y2: number): Vec2[] => [[x1, y2], [x2, y2], [x2, y1], [x1, y1]]
 
 /** The border of a frame on the screen. It is a parallelogram when the parent has skewed base vectors. */
 export function frameCorners(
   frame: CoordinateFrame, allFrames: CoordinateFrame[], viewport: ViewportState, width: number, height: number
 ): Vec2[] {
-  const { x, y, width: w, height: h, frameCoords } = frame.bounds
-  const parent = parentOf(frame, allFrames)
-  if (parent && frameCoords) {
-    const { minU, minV, maxU, maxV } = frameCoords
-    return rectangleInFrame([minU, minV], [maxU, maxV], parent, allFrames, viewport, width, height)
-  }
-  const toScreen = childrenToScreen(parent, allFrames, viewport, width, height)
-  return corners(x, y, x + w, y + h).map(corner => apply(toScreen, corner))
+  const { x, y, width: w, height: h } = frame.bounds
+  return rectangleInFrame([x, y], [x + w, y + h], parentOf(frame, allFrames), allFrames, viewport, width, height)
 }
 
 /** The smallest frame of one of the given types at a point of the screen. */

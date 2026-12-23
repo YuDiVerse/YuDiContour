@@ -36,14 +36,13 @@ def chain(n, depth):
     """The way from the innermost frame to the board, as the app defines it."""
     frames = []
     total = np.eye(n + 1)
-    for level in range(depth):
+    for _ in range(depth):
         b, origin = basis(n), rng.uniform(-10, 10, n)
         center, zoom = rng.uniform(-5, 5, n), 10 ** rng.uniform(-1, 1)
         frames.append({"origin": origin.tolist(), "basis": b.T.tolist(), "center": center.tolist(), "zoom": zoom})
         placement = homogeneous(b, origin)
         view = homogeneous(np.eye(n) * zoom, -zoom * center)
-        # A frame inside: to the parent's coordinates, apply the parent's view, and back
-        total = total @ placement @ view @ (np.linalg.inv(placement) if level < depth - 1 else np.eye(n + 1))
+        total = total @ placement @ view
     points = rng.uniform(-10, 10, (3, n))
     board = (total @ np.c_[points, np.ones(3)].T)[:n].T
     return {"frames": frames, "points": points.tolist(), "board": board.tolist()}

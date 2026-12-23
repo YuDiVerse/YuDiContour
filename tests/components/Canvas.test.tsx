@@ -452,13 +452,13 @@ describe('Canvas', () => {
     
     await new Promise(resolve => setTimeout(resolve, 100))
     
-    // Child frame should inherit parent's base vectors
+    // The base vectors are in the coordinates of the parent, so these are the same as those of the parent
     expect(onFrameCreated).toHaveBeenCalled()
     if (onFrameCreated.mock.calls.length > 0) {
       const createdFrame = onFrameCreated.mock.calls[0][0]
       expect(createdFrame.parentFrameId).toBe('parent-frame')
-      expect(createdFrame.baseI).toEqual([0.707, 0.707])
-      expect(createdFrame.baseJ).toEqual([-0.707, 0.707])
+      expect(createdFrame.baseI).toEqual([1, 0])
+      expect(createdFrame.baseJ).toEqual([0, 1])
     }
   })
 

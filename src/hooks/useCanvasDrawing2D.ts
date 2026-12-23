@@ -2,7 +2,7 @@ import { useState, useRef, useCallback, useEffect } from 'react'
 import type { ViewportState, CoordinateFrame, Point2D, FrameBounds } from '../types'
 import { reverse } from '../core/math/affine'
 import { screenToWorld, snapPointToGrid } from '../utils/coordinates'
-import { frameAt, frameToScreen, parentOf, placeInFrame } from '../utils/frameSpace'
+import { frameAt, frameToScreen, parentOf } from '../utils/frameSpace'
 import { generateCode } from '../utils/codeGenerator'
 import { determineFrameTypeForCreation } from '../utils/frameTypeUtils'
 
@@ -141,26 +141,7 @@ export function useCanvasDrawing2D({
       const frameId = `frame-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
       const parentFrameId = parentFrame?.id || null
 
-      // Frames are stored in the same space as their parent, before the parent's pan and zoom
-      const place = (point: Point2D) => (parentFrame ? placeInFrame(point, parentFrame) : point)
-      const corners = [place([minU, minV]), place([maxU, minV]), place([maxU, maxV]), place([minU, maxV])]
-      const [xs, ys] = [corners.map(([x]) => x), corners.map(([, y]) => y)]
-      const [x, y] = [Math.min(...xs), Math.min(...ys)]
-      const newBounds: FrameBounds = {
-        x,
-        y,
-        width: Math.max(...xs) - x,
-        height: Math.max(...ys) - y,
-        ...(parentFrame && { frameCoords: { minU, maxU, minV, maxV } }),
-      }
-
-      let baseI: Point2D = [1, 0]
-      let baseJ: Point2D = [0, 1]
-
-      if (parentFrame) {
-        baseI = [...parentFrame.baseI]
-        baseJ = [...parentFrame.baseJ]
-      }
+      const newBounds: FrameBounds = { x: minU, y: minV, width: maxU - minU, height: maxV - minV }
 
       const frameType = determineFrameTypeForCreation(false, parentFrameId, frames)
 
@@ -168,10 +149,10 @@ export function useCanvasDrawing2D({
         id: frameId,
         frameType,
         isMaximized: false,
-        origin: place([(minU + maxU) / 2, (minV + maxV) / 2]),
+        origin: [(minU + maxU) / 2, (minV + maxV) / 2],
         origin3D: undefined,
-        baseI,
-        baseJ,
+        baseI: [1, 0],
+        baseJ: [0, 1],
         baseI3D: undefined,
         baseJ3D: undefined,
         baseK: undefined,

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, useMemo } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CoordinateFrame, ViewportState } from '../types'
 import CanvasRenderer from './CanvasRenderer'
 import LazyCanvas3D from './LazyCanvas3D'
+import { basisOnBoard } from '../utils/frameSpace'
 
 interface MaximizedFrameViewProps {
   frame: CoordinateFrame
@@ -14,6 +15,9 @@ interface MaximizedFrameViewProps {
   onDrawingModeChange?: (isDrawing: boolean) => void
   onFrameCreated?: (frame: CoordinateFrame, parentFrameId: string | null) => void
 }
+
+/** A 2D frame lies in the middle of a board with one pixel per unit, and only its own view pans and zooms. */
+const BOARD: ViewportState = { x: 0, y: 0, zoom: 1, gridStep: 1, mode: '2d' }
 
 /**
  * MaximizedFrameView - Full-screen windowed view for a maximized frame
@@ -83,12 +87,6 @@ function MaximizedFrameView({
   // The maximized view has its own zoom, which is the number of pixels per unit
   const frameViewport = frame.maximizedViewport || frame.viewport
 
-  // A 2D frame lies on a board with one pixel per unit and its origin in the middle. Its origin, its
-  // children and their bounds stay as they are stored, and only the frame's own view pans and zooms
-  const board = useMemo<ViewportState>(
-    () => ({ x: frame.origin[0], y: frame.origin[1], zoom: 1, gridStep: 1, mode: '2d' }),
-    [frame.origin]
-  )
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
@@ -207,7 +205,7 @@ function MaximizedFrameView({
           ) : (
             // For 2D frames, use CanvasRenderer
             <CanvasRenderer
-              viewport={board}
+              viewport={BOARD}
               width={canvasSize.width || undefined}
               height={canvasSize.height || undefined}
               frames={(() => {
@@ -237,12 +235,17 @@ function MaximizedFrameView({
                 
                 const canvasWidth = canvasSize.width || 800
                 const canvasHeight = canvasSize.height || 600
+                // The frames around it are not shown, but their base vectors give the frame its shape
+                const [baseI, baseJ] = basisOnBoard(frame, allFrames)
                 const rootFrame: CoordinateFrame = {
                   ...frame,
+                  origin: [0, 0],
+                  baseI,
+                  baseJ,
                   // The frame fills the view
                   bounds: {
-                    x: frame.origin[0] - canvasWidth / 2,
-                    y: frame.origin[1] - canvasHeight / 2,
+                    x: -canvasWidth / 2,
+                    y: -canvasHeight / 2,
                     width: canvasWidth,
                     height: canvasHeight,
                   },

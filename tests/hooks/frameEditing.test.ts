@@ -90,7 +90,8 @@ describe('drawing a new frame', () => {
     const [from, to] = [apply(toScreen, [-1, 0]), apply(toScreen, [1, 2])]
     const [frame, parentId] = draw(frames, from, to)!
     expect(parentId).toBe('inner')
-    expect(frame.bounds.frameCoords).toEqual({ minU: -1, maxU: 1, minV: expect.closeTo(0, 12), maxV: 2 })
+    expect(frame.bounds).toEqual({ x: -1, y: expect.closeTo(0, 12), width: 2, height: expect.closeTo(2, 12) })
+    expect([frame.baseI, frame.baseJ]).toEqual([[1, 0], [0, 1]])
     const border = frameCorners(frame, [...frames, frame], board, ...SIZE)
     near(border[1], to)
     near(border[3], from)

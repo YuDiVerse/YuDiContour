@@ -1,10 +1,8 @@
 import { useState, useCallback, useEffect } from 'react'
 import type { ViewportState, CoordinateFrame, Point2D, Point3D } from '../types'
 import { reverse } from '../core/math/affine'
-import { length } from '../core/math/vec'
 import { projectToLine, projectToPlane } from '../utils/drawingProjection'
 import { childrenToWorld } from '../utils/frameSpace'
-import { getBaseVectors3D } from '../utils/modeCompatibility'
 import { point3DTo2D } from '../utils/modeCompatibility'
 import { selectFrame3D } from '../utils/frameSelection3D'
 import { determineFrameTypeForCreation } from '../utils/frameTypeUtils'
@@ -150,14 +148,7 @@ export function useCanvasDrawing3D({
     } else if (drawingState.state === 'definingBaseVector') {
       if (!drawingState.origin || !viewport.camera3D) return
       
-      let baseJ: Point3D
-      if (drawingState.parentFrame) {
-        const { j: parentBaseJ } = getBaseVectors3D(drawingState.parentFrame)
-        baseJ = parentBaseJ
-      } else {
-        baseJ = [0, 1, 0]
-      }
-      
+      const { basis: [, baseJ] } = childrenToWorld(drawingState.parentFrame, allFrames)
       const currentPoint = projectToLine(
         [screenX, screenY],
         drawingState.origin,
@@ -172,7 +163,7 @@ export function useCanvasDrawing3D({
         currentPointScreen: [screenX, screenY],
       }))
     }
-  }, [isDrawing, drawingState, viewport.camera3D, planePointAt])
+  }, [isDrawing, drawingState, viewport.camera3D, planePointAt, allFrames])
 
   const handleMouseUp = useCallback((
     screenX: number,
@@ -239,25 +230,10 @@ function createFrameFromDrawing(
   
   const effectiveParentFrameId = drawingState.parentFrame?.id || defaultParentFrameId
 
-  // The drawing is in the space of the 3D view. The frame is stored before the pan and zoom of its parents
+  // The drawing is in the space of the 3D view, and the frame lies in the coordinates of its parent
   const toParentSpace = reverse(childrenToWorld(drawingState.parentFrame, allFrames))
   if (!toParentSpace) return
   const finalOrigin = toParentSpace.point(drawingState.currentPoint)
-
-  let baseI: Point3D
-  let baseJ: Point3D
-  let baseK: Point3D
-
-  if (drawingState.parentFrame) {
-    const { i, j, k } = getBaseVectors3D(drawingState.parentFrame)
-    baseI = i
-    baseJ = j
-    baseK = k
-  } else {
-    baseI = [1, 0, 0]
-    baseJ = [0, 1, 0]
-    baseK = [0, 0, 1]
-  }
 
   let origin2D: Point2D
   let origin3D: Point3D | undefined
@@ -270,17 +246,7 @@ function createFrameFromDrawing(
     origin3D = undefined
   }
 
-  const baseI2D: Point2D = [baseI[0], baseI[1]]
-  const baseJ2D: Point2D = [baseJ[0], baseJ[1]]
-
-  const baseIMagnitude = length(baseI)
-  const frameSize = baseIMagnitude * 5
-  const bounds = {
-    x: -frameSize,
-    y: -frameSize,
-    width: frameSize * 2,
-    height: frameSize * 2,
-  }
+  const bounds = { x: finalOrigin[0] - 5, y: finalOrigin[1] - 5, width: 10, height: 10 }
 
   const frameId = `frame-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`
   const parentFrameId = effectiveParentFrameId
@@ -301,11 +267,11 @@ function createFrameFromDrawing(
     isMaximized: false,
     origin: origin2D,
     origin3D,
-    baseI: baseI2D,
-    baseJ: baseJ2D,
-    baseI3D: baseI,
-    baseJ3D: baseJ,
-    baseK,
+    baseI: [1, 0],
+    baseJ: [0, 1],
+    baseI3D: [1, 0, 0],
+    baseJ3D: [0, 1, 0],
+    baseK: [0, 0, 1],
     parametricPlots: [],
     implicitPlots: [],
     surfacePlots: [],

@@ -3,7 +3,7 @@ import { apply, reverse } from '../../src/core/math/affine'
 import type { CoordinateFrame, ViewportState } from '../../src/types'
 import { drawFrameAxes } from '../../src/utils/axesDrawing'
 import {
-  childrenToWorld, drawnRange, frameAt, frameCorners, frameToScreen, frameToWorld, gridPositions, gridRange3D,
+  basisOnBoard, childrenToWorld, drawnRange, frameAt, frameCorners, frameToScreen, frameToWorld, gridPositions, gridRange3D,
   pixelsPerUnit,
 } from '../../src/utils/frameSpace'
 import { drawFrameGrid } from '../../src/utils/gridDrawing'
@@ -21,8 +21,7 @@ const middle = makeFrame('middle', {
   parentFrameId: 'outer', origin: [1, 1], bounds: { x: 0, y: 0, width: 5, height: 5 }, viewport: view(0, 0, 3),
 })
 const inner = makeFrame('inner', {
-  parentFrameId: 'middle', origin: [1.5, 1.5],
-  bounds: { x: 1, y: 1, width: 1, height: 1, frameCoords: { minU: 0, maxU: 1, minV: 0, maxV: 1 } },
+  parentFrameId: 'middle', origin: [0.5, 0.5], bounds: { x: 0, y: 0, width: 1, height: 1 },
 })
 const nested = [outer, middle, inner]
 
@@ -39,12 +38,8 @@ describe('frames on the screen', () => {
   })
 
   it('uses the zoom of every parent for the border of a frame that is three deep', () => {
-    // By hand: [1, 1] is the origin of the middle frame and stays, [2, 2] goes to [4, 4]. The outer frame doubles both
-    const expected = [[420, 220], [480, 220], [480, 280], [420, 280]]
-    expect(cornersOf(inner, nested)).toEqual(expected)
-    // The same border without the coordinates in the parent
-    const { x, y, width, height } = inner.bounds
-    expect(cornersOf({ ...inner, bounds: { x, y, width, height } }, nested)).toEqual(expected)
+    // By hand: [0, 0] and [1, 1] of the middle frame are [1, 1] and [4, 4] of the outer one, which doubles both
+    expect(cornersOf(inner, nested)).toEqual([[420, 220], [480, 220], [480, 280], [420, 280]])
   })
 
   it('puts the content of a frame inside its border', () => {
@@ -54,11 +49,26 @@ describe('frames on the screen', () => {
 
   it('gives the border of a frame in a skewed parent as a parallelogram', () => {
     const parent = makeFrame('parent', { baseJ: [1, 1] })
-    const child = makeFrame('child', {
-      parentFrameId: 'parent',
-      bounds: { x: 0, y: 0, width: 4, height: 2, frameCoords: { minU: 0, maxU: 2, minV: 0, maxV: 2 } },
-    })
+    const child = makeFrame('child', { parentFrameId: 'parent', bounds: { x: 0, y: 0, width: 2, height: 2 } })
     expect(cornersOf(child, [parent, child])).toEqual([[420, 280], [440, 280], [420, 300], [400, 300]])
+  })
+
+  it('keeps the origin in the middle of the border when the base vectors of the parent change (M10)', () => {
+    const child = makeFrame('child', { parentFrameId: 'parent', origin: [3, 2], bounds: { x: 2, y: 1, width: 2, height: 2 } })
+    for (const [baseI, baseJ] of [[[1, 0], [0, 1]], [[2, 0], [1, 1]], [[0, 3], [-1, 0.5]]] as [[number, number], [number, number]][]) {
+      const frames = [makeFrame('parent', { baseI, baseJ, viewport: view(1, 1, 2) }), child]
+      const [topLeft, , bottomRight] = cornersOf(child, frames)
+      const [x, y] = apply(onScreen(child, frames), [0, 0])
+      expect(x).toBeCloseTo((topLeft[0] + bottomRight[0]) / 2, 10)
+      expect(y).toBeCloseTo((topLeft[1] + bottomRight[1]) / 2, 10)
+    }
+  })
+
+  it('gives a maximized frame the shape that it has on the board', () => {
+    const parent = makeFrame('parent', { baseI: [2, 0], baseJ: [1, 1], viewport: view(5, 5, 3) })
+    const child = makeFrame('child', { parentFrameId: 'parent', baseI: [0, 1], baseJ: [1, 0] })
+    // By hand: [0, 1] of the parent is its j, and [1, 0] its i. The zoom is not a part of the shape
+    expect(basisOnBoard(child, [parent, child])).toEqual([[1, 1], [2, 0]])
   })
 
   it('finds the innermost 2D frame under the pointer', () => {
@@ -142,9 +152,10 @@ describe('frames in a 3D view', () => {
   it('uses the full basis and the zoom of the parents (M2, M3)', () => {
     // By hand: [2, 3, 4] - [1, 0, 0] is [1, 3, 4], which is 1·i + 3·j + 4·k = [4, 7, 4], times 2, plus the origin
     expect(apply(frameToWorld(parent, frames), [2, 3, 4])).toEqual([8, 14, 9])
-    // [2, 0, 1] is [2, 0, 0] from the parent, minus the pan [1, 0, 0], times 2
-    expect(apply(frameToWorld(child, frames), [0, 0, 0])).toEqual([2, 0, 1])
-    expect(apply(frameToWorld(child, frames), [1, 1, 1])).toEqual([4, 2, 3])
+    // [2, 0, 1] of the parent, minus the pan, is 1·i + 1·k = [1, 1, 1], times 2, plus the origin
+    expect(apply(frameToWorld(child, frames), [0, 0, 0])).toEqual([2, 2, 3])
+    // [3, 1, 2] of the parent, minus the pan, is 2·i + 1·j + 2·k = [3, 3, 2]
+    expect(apply(frameToWorld(child, frames), [1, 1, 1])).toEqual([6, 6, 5])
   })
 
   it('does not depend on where the 3D view lies on the board', () => {

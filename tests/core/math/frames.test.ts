@@ -1,27 +1,32 @@
 import { describe, expect, it } from 'vitest'
 import { apply, compose, condition, isDegenerate, reverse, type Affine } from '../../../src/core/math/affine'
 import { boardToScreen } from '../../../src/core/math/camera'
-import { chainTransform, contentTransform, viewTransform, zoomAt, type Frame } from '../../../src/core/math/frames'
+import { chainTransform, contentTransform, zoomAt, type Frame } from '../../../src/core/math/frames'
 import { add, distance, length, subtract, type Vec, type Vec2, type Vec3 } from '../../../src/core/math/vec'
 import reference from '../../fixtures/math-reference.json'
 import { between, frameOf, identity, placement, randomVec, relativeError, seededRandom } from './helpers'
 
 /** Skewed, rotated and scaled, but not flat: no base vector is nearly a combination of the others. */
-function randomPlacement<V extends Vec>(random: () => number, dimension: number): Affine<V> {
+function randomPlacement<V extends Vec>(random: () => number, dimension: number, worst = 100, sizes = 2): Affine<V> {
   for (;;) {
     const result: Affine<V> = {
       origin: randomVec(random, dimension, 10),
       basis: Array.from({ length: dimension }, () => {
-        const size = 10 ** between(random, -2, 2)
+        const size = 10 ** between(random, -sizes, sizes)
         return randomVec<V>(random, dimension, 1).map(value => value * size) as V
       }),
     }
-    if (condition(result) < 100) return result
+    if (condition(result) < worst) return result
   }
 }
 
+/**
+ * A frame to put into others. Its distortion multiplies with that of the frames around it, so it is
+ * smaller than for one placement alone: four frames that each shrink one direction 10,000 times leave
+ * no digits of that direction in any number.
+ */
 const randomFrame = <V extends Vec>(random: () => number, dimension: number): Frame<V> => ({
-  placement: randomPlacement<V>(random, dimension),
+  placement: randomPlacement<V>(random, dimension, 10, 0.5),
   view: { center: randomVec(random, dimension, 10), zoom: 10 ** between(random, -1, 1) },
 })
 
@@ -115,8 +120,10 @@ describe('nested frames', () => {
 
   it('shows what is inside a flat parent, because no reverse is needed', () => {
     const flat: Frame<Vec2> = { placement: placement([1, 1], [[1, 1], [2, 2]]), view: { center: [1, 0], zoom: 3 } }
-    // [4, 1] is [3, 0] from the origin, minus the pan [1, 1], three times larger
-    expect(apply(viewTransform(flat), [4, 1])).toEqual([7, -2])
+    const child: Frame<Vec2> = { placement: placement([4, 0], [[1, 0], [0, 1]]), view: { center: [0, 0], zoom: 1 } }
+    // [0, 1] of the child is [4, 1] of the parent, which is [3, 1] from the centre of its view.
+    // 3·[1, 1] + 1·[2, 2] is [5, 5], three times larger, plus the origin
+    expect(apply(chainTransform([flat, child], identity<Vec2>(2)), [0, 1])).toEqual([16, 16])
   })
 
   it('keeps the point under the pointer when it zooms', () => {
