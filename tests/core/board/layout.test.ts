@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { frameAt, layoutOf, layoutOfMaximized, panned, placedFrame, zoomed } from '../../../src/core/board/layout'
+import { frameAt, layoutOf, layoutOfMaximized, panned, placedFrame, visibleArea, zoomed } from '../../../src/core/board/layout'
 import type { Frame, View } from '../../../src/core/board/schema'
 import { apply, reverse } from '../../../src/core/math/affine'
 import type { Vec2, Vec3 } from '../../../src/core/math/vec'
@@ -56,6 +56,24 @@ describe('where frames lie', () => {
     expect(placedIn(frames, 'child').clip).toEqual({ min: [450, 220], max: [500, 250] })
     expect(placedIn(frames, 'away').clip).toBeNull()
     expect(placedIn(frames, 'outer', { ...BOARD, x: 45 }).clip).toEqual({ min: [0, 200], max: [50, 400] })
+  })
+
+  it('cuts a frame with the slanted sides of the frames around it', () => {
+    // The parent turns by 45 degrees, so the middle frame is the diamond |x| + |y| <= 40 around the middle of the window
+    const frames = [
+      frame('parent', null, { basis: basis([1, 1], [-1, 1]), bounds: bounds(-20, -20, 40, 40) }),
+      frame('middle', 'parent', { bounds: bounds(-2, -2, 4, 4) }), frame('inner', 'middle', { bounds: bounds(0, 0, 9, 9) }),
+      frame('beside', 'middle', { basis: basis([1, -1], [1, 1]), bounds: bounds(2.1, 0, 1, 1) }),
+    ]
+    const areaOf = (id: string, board = BOARD) => visibleArea(placedIn(frames, id, board))
+    const inner = new Set(areaOf('inner').map(point => point.map(value => Math.round(value) + 0).join()))
+    // By hand: the upper corner of the diamond, a square from the middle up to 40 pixels above it
+    expect([...inner].sort()).toEqual(['380,280', '400,260', '400,300', '420,280'])
+    expect(areaOf('beside')).toEqual([])
+    // Only an empty corner of the rectangle around the diamond is left in the window
+    const away = { ...BOARD, x: 43, y: 33 }
+    expect(placedIn(frames, 'middle', away).clip).not.toBeNull()
+    expect(areaOf('middle', away)).toEqual([])
   })
 
   it('draws a frame after the ones around it, and has no place for what is inside a 3D frame', () => {

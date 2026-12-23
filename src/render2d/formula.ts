@@ -11,11 +11,15 @@ const MOST_LEVELS = 10
 /** 5,000 characters need up to about 20,000 elements. */
 const MOST_ELEMENTS = 30_000
 const MOST_CHARACTERS = 5_000
-/** Macros can make a short formula very long. */
-const MOST_EXPANDED = 20_000
+/** Usual commands such as `\,` and `\ne` need up to about ten steps each. */
+const MOST_STEPS = 10_000
 /** Rules and spaces, in the size of the text. */
 const LARGEST_SIZE = 20
 const MOST_KEPT = 300
+
+/** A formula may not define commands: a few that contain each other make a short text endless. No command of KaTeX copies its text. */
+const FORBIDDEN = Object.fromEntries(['def', 'gdef', 'edef', 'xdef', 'let', 'futurelet', 'newcommand', 'renewcommand', 'providecommand', 'global', 'long']
+  .map(name => [`\\${name}`, () => { throw new Error(`it uses \\${name}, and a formula cannot define commands`) }]))
 
 let katex: Katex | null = null
 let loading: Promise<void> | null = null
@@ -51,8 +55,7 @@ function write(formula: string, element: HTMLElement): string | null {
   if (formula.length > MOST_CHARACTERS) return `it has more than ${MOST_CHARACTERS.toLocaleString('en')} characters`
   try {
     katex!.render(formula, element, {
-      throwOnError: true, trust: false, strict: 'ignore', maxSize: LARGEST_SIZE,
-      maxExpand: Math.min(1000, Math.max(10, Math.floor(MOST_EXPANDED / Math.max(1, formula.length)))),
+      throwOnError: true, trust: false, strict: 'ignore', maxSize: LARGEST_SIZE, maxExpand: MOST_STEPS, macros: { ...FORBIDDEN },
     })
     if (element.getElementsByTagName('*').length > MOST_ELEMENTS) return 'it is too long'
     return levelsOf(element) > MOST_LEVELS ? `it has more than ${MOST_LEVELS} levels in each other` : null

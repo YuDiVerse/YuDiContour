@@ -57,6 +57,20 @@ describe('labels', () => {
   const pixelOf = ({ toScreen: { origin, basis } }: GridPlace, { axis, text }: Label): Vec2 =>
     [origin[0] + Number(text) * basis[axis!][0], origin[1] + Number(text) * basis[axis!][1]]
 
+  it('stay few with base vectors that are nearly on one line', () => {
+    for (const lean of [1e-1, 1e-3, 1e-5, 1e-8]) {
+      const place = skewed([50, 0], [50, 50 * lean])
+      const labels = labelsOf(place, widthOf)
+      expect(labels.length).toBeGreaterThan(4)
+      expect(labels.length).toBeLessThan(100)
+      for (const label of labels.filter(({ axis }) => axis !== null)) {
+        const [x, y] = pixelOf(place, label)
+        expect(Math.hypot(label.x - x, label.y - y)).toBeLessThan(40)
+      }
+      expect(gridLinesOf(place).length).toBeLessThan(400)
+    }
+  })
+
   it('say the coordinate of the place where they stand, at every zoom', () => {
     for (const zoom of ZOOMS) {
       const place = board(3.7, -1.2, zoom)

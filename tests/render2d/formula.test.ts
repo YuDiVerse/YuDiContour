@@ -19,6 +19,12 @@ describe('formulas', () => {
     }
   })
 
+  it('shows long derivations with many spaces and signs', () => {
+    expect(problemOf(String.raw`\int_0^1 f(x)\,dx + `.repeat(20) + '0')).toBeNull()
+    const line = String.raw`f(x) &\ne g(x)\,h(x) \implies x_1, \dots, x_n \iff a \not= b \\ `
+    expect(problemOf(String.raw`\begin{aligned}${line.repeat(60)}\end{aligned}`)).toBeNull()
+  })
+
   it('gives a new element each time, so that two frames can show the same formula', () => {
     expect(formulaElement('x+1')).not.toBe(formulaElement('x+1'))
     expect(formulaElement('x+1').isEqualNode(formulaElement('x+1'))).toBe(true)
@@ -42,10 +48,16 @@ describe('hostile formulas', () => {
     expect([...element.querySelectorAll<HTMLElement>('[style]')].filter(({ style }) => style.position === 'fixed')).toHaveLength(0)
   })
 
-  it('ends an endless or a very large expansion', () => {
-    expect(problemOf(String.raw`\def\a{\a\a}\a`)).toMatch(/Too many expansions/)
+  it.each([
+    String.raw`\def\a{\a\a}\a`, String.raw`\gdef\a{\a}\a`, String.raw`\newcommand{\a}[1]{#1#1}\a{\a{x}}`, String.raw`\renewcommand{\sin}{x}`,
+    String.raw`\providecommand{\a}{x}`, String.raw`\edef\a{x}`, String.raw`\global\let\a=\sin`, String.raw`\futurelet\a\b c`, String.raw`x \text{\def\a{b}}`,
+  ])('does not let %s define a command', formula => {
+    expect(problemOf(formula)).toMatch(/a formula cannot define commands/)
+  })
+
+  it('refuses short formulas that would become very large', () => {
     const billion = String.raw`\def\a{xxxxxxxxxx}\def\b{\a\a\a\a\a\a\a\a\a\a}\def\c{\b\b\b\b\b\b\b\b\b\b}\def\d{\c\c\c\c\c\c\c\c\c\c}\def\e{\d\d\d\d\d\d\d\d\d\d}\e\e\e`
-    expect(problemOf(billion)).toMatch(/Too many expansions/)
+    expect(problemOf(billion)).not.toBeNull()
     // Each use of a long macro is only one expansion
     expect(problemOf(String.raw`\def\a{${'x'.repeat(5000)}}${String.raw`\a`.repeat(90)}`)).not.toBeNull()
   })

@@ -27,6 +27,8 @@ export interface InputHost {
   layout(): Layout
   /** The step of the board. */
   gridStep(): number
+  /** False for the board while a maximized frame covers it. */
+  isInFront(): boolean
   /** The user pressed "Draw Frame". */
   isDrawing(): boolean
   endDrawing(): void
@@ -186,6 +188,8 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
     let bounds = frame.bounds
     /** The new two ends along one axis, when one of them moves. */
     const stretched = (low: number, high: number, which: number, way: number, step: TickStep): [number, number] => {
+      // A side that is not on a step stays there until the pointer really pulls it
+      if (snapToStep(way, step) === 0) return [low, high]
       const least = stepValue(step)
       if (which > 0) return [low, Math.max(low + least, snapToStep(high + way, step))]
       return which < 0 ? [Math.min(high - least, snapToStep(low + way, step)), high] : [low, high]
@@ -332,7 +336,7 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
   }
 
   const onKey = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || (!gesture && !host.isDrawing())) return
+    if (event.key !== 'Escape' || !host.isInFront() || (!gesture && !host.isDrawing())) return
     // Otherwise the same key would also close the maximized frame
     event.stopImmediatePropagation()
     gesture?.cancel()

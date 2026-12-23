@@ -1,5 +1,5 @@
 import { apply, reverse, type Affine } from '../core/math/affine'
-import { clipLine, cornersOf } from '../core/math/clip'
+import { clipLine, cornersOf, enlarged } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
 import { multiplesIn, niceStep, stepValue, ticks, type TickStep } from '../core/math/ticks'
 import { length, type Vec2 } from '../core/math/vec'
@@ -96,6 +96,14 @@ const isUpright = ({ basis: [i, j] }: Affine<Vec2>) => {
   return (isFlat(i[1], i[0]) && isFlat(j[0], j[1])) || (isFlat(i[0], i[1]) && isFlat(j[1], j[0]))
 }
 
+/** Between which numbers an axis is near the visible part. With base vectors that are nearly on one line that is far less than the range of the coordinates. */
+function numbersAlong({ origin, basis }: Affine<Vec2>, axis: 0 | 1, visible: Box<Vec2>): [min: number, max: number] | null {
+  const along = basis[axis]
+  const line = clipLine(origin, along, enlarged(visible, 100))
+  const numberAt = ([x, y]: Vec2) => ((x - origin[0]) * along[0] + (y - origin[1]) * along[1]) / (along[0] ** 2 + along[1] ** 2)
+  return line && [numberAt(line[0]), numberAt(line[1])]
+}
+
 /**
  * The numbers on both axes. When an axis is not visible, its numbers stand at the border of the
  * visible part, so that one always sees where one is.
@@ -112,7 +120,9 @@ export function labelsOf({ toScreen, visible, gridStep }: GridPlace, widthOf: (t
     const other = toScreen.basis[1 - axis]
     const size = length(along)
     if (!(size > 0)) continue
-    const [min, max] = [range[0][axis], range[1][axis]]
+    const numbers = isUpright(toScreen) ? [range[0][axis], range[1][axis]] : numbersAlong(toScreen, axis, visible)
+    if (!numbers) continue
+    const [min, max] = numbers
 
     // As near as the labels allow. How wide they are depends on the step, and the ends have the longest ones
     let width = 0

@@ -12,6 +12,7 @@ const { getState } = useApp
 let canvas: HTMLElement
 let stop: () => void
 let isDrawing: boolean
+let isInFront: boolean
 let preview: Preview | null
 let readout: string | null
 let layout: () => Layout
@@ -39,10 +40,10 @@ beforeEach(() => {
   useApp.setState({ selectedId: null })
   canvas = document.createElement('div')
   canvas.setPointerCapture = vi.fn()
-  ;[isDrawing, preview, readout] = [false, null, null]
+  ;[isDrawing, isInFront, preview, readout] = [false, true, null, null]
   layout = () => layoutIn(getState(), getState().maximized ? 'maximized' : 'board', SIZE)
   const host: InputHost = {
-    layout, gridStep: () => 1, isDrawing: () => isDrawing, endDrawing: () => { isDrawing = false },
+    layout, gridStep: () => 1, isInFront: () => isInFront, isDrawing: () => isDrawing, endDrawing: () => { isDrawing = false },
     preview: next => { preview = next }, readout: text => { readout = text },
   }
   stop = listenToPointers(canvas, host)
@@ -164,6 +165,16 @@ describe('moving and resizing a frame', () => {
     expect(frameNow('outer')!.bounds).toEqual({ x: 5, y: -5, width: 1, height: 8 })
   })
 
+  it('keeps a side that is not on a step until the pointer really pulls it', () => {
+    // The step is 1 here. The right side is at 2.5, which is x = 525
+    startWith(frameOf('uneven', { bounds: { x: 0, y: 0, width: 2.5, height: 0.5 } }))
+    useApp.setState({ selectedId: 'uneven' })
+    drag([525, 288], [526, 288], [540, 288])
+    expect(frameNow('uneven')!.bounds).toEqual({ x: 0, y: 0, width: 2.5, height: 0.5 })
+    drag([525, 288], [570, 288])
+    expect(frameNow('uneven')!.bounds).toEqual({ x: 0, y: 0, width: 3, height: 0.5 })
+  })
+
   it('moves along the skewed base vectors of its parent', () => {
     startWith(frameOf('parent', { basis: [[1, 0, 0] as Vec3, [1, 1, 0], [0, 0, 1]] }), frameOf('child', { parentId: 'parent', bounds: { x: 0, y: 0, width: 2, height: 2 } }))
     // The lower border goes from (400, 300) to (500, 300). One j of the parent is 50 pixels to the right and 50 up
@@ -191,6 +202,16 @@ describe('drawing a frame', () => {
     expect(isDrawing).toBe(true)
     escape()
     expect(isDrawing).toBe(false)
+  })
+
+  it('leaves Escape to the maximized frame while that covers the board', () => {
+    isInFront = false
+    const others = vi.fn()
+    window.addEventListener('keydown', others)
+    escape()
+    window.removeEventListener('keydown', others)
+    expect(isDrawing).toBe(true)
+    expect(others).toHaveBeenCalledOnce()
   })
 
   it('uses the frame around a frame whose base vectors are on one line', () => {

@@ -1,7 +1,7 @@
-import { isVisibleIn, type Layout, type PlacedFrame } from '../core/board/layout'
+import { isVisibleIn, visibleArea, type Layout, type PlacedFrame } from '../core/board/layout'
 import type { FormulaObject, Scene } from '../core/board/scene'
 import { apply } from '../core/math/affine'
-import { clipPolygon } from '../core/math/clip'
+import { cssPolygon } from './cssPolygon'
 import { length } from '../core/math/vec'
 import { canShowFormulas, formulaElement, isFormulaKept, loadFormulas } from './formula'
 
@@ -91,9 +91,9 @@ export function createFormulaLayer(container: HTMLElement, redraw: () => void): 
       const end = performance.now() + TIME_MS
       let isUnfinished = false
       for (const placed of needed) {
-        const { frame, toScreen, border, clip } = placed
+        const { frame, toScreen, clip } = placed
         const group = groupOf(frame.id, scenes[frame.id])
-        const path = `polygon(${clipPolygon(border, clip!).map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join()})`
+        const path = cssPolygon(visibleArea(placed), [0, 0])
         if (path !== group.clip) group.element.style.clipPath = group.clip = path
 
         const unit = (length(toScreen.basis[0]) + length(toScreen.basis[1])) / 2

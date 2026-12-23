@@ -110,6 +110,7 @@ export function startView({ canvas, formulas, readout }: ViewElements, shown: Sh
     listenToPointers(canvas, {
       layout,
       gridStep: () => useApp.getState().history.board.settings.gridStep,
+      isInFront: () => shown === 'maximized' || useApp.getState().maximized === null,
       isDrawing: callbacks.isDrawing,
       endDrawing: callbacks.endDrawing,
       preview(next) {

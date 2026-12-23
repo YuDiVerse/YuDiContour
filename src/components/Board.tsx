@@ -1,7 +1,8 @@
 import { useCallback, useState } from 'react'
 import { flushSync } from 'react-dom'
-import type { Layout } from '../core/board/layout'
+import { visibleArea, type Layout } from '../core/board/layout'
 import BoardCanvas from '../render2d/BoardCanvas'
+import { cssPolygon } from '../render2d/cssPolygon'
 import type { Shown } from '../store/layout'
 import Frame3D from './Frame3D'
 
@@ -21,11 +22,11 @@ const INSET = 3
 const SMALLEST = 12
 
 function boxesOf({ frames }: Layout): Box3D[] {
-  return frames.flatMap(({ frame, box: { min, max }, clip }) => {
+  return frames.flatMap(placed => {
+    const { frame, box: { min, max }, clip } = placed
     const [left, top, width, height] = [min[0] + INSET, min[1] + INSET, max[0] - min[0] - 2 * INSET, max[1] - min[1] - 2 * INSET]
     if (frame.mode !== '3d' || !clip || width < SMALLEST || height < SMALLEST) return []
-    const cut = [clip.min[1] - top, left + width - clip.max[0], top + height - clip.max[1], clip.min[0] - left]
-    return [{ id: frame.id, left, top, width, height, clipPath: `inset(${cut.map(value => `${Math.max(0, value)}px`).join(' ')})` }]
+    return [{ id: frame.id, left, top, width, height, clipPath: cssPolygon(visibleArea(placed), [left, top]) }]
   })
 }
 
