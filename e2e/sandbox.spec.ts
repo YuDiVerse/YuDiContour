@@ -164,20 +164,24 @@ test('asks no other server for anything, also when it loads packages', async ({ 
 })
 
 test('stops code that never ends, by hand and after ten seconds', async ({ board, page }) => {
+  test.setTimeout(90_000)
+  const opened = Date.now()
   await board.open()
+  // The second worker loads after the first one. It has time for that before a person presses Stop
+  const spareIsReady = () => page.waitForTimeout(Math.max(3000, 1.5 * loading))
+  const loading = Date.now() - opened
   await board.drawFrame()
   await board.run("draw([1, 1], color='#ff0000')")
   await expect(page.getByText('Code executed successfully')).toBeVisible()
   const stop = page.getByRole('button', { name: 'Stop', exact: true })
 
+  await spareIsReady()
   await board.run('while True: pass')
   await expect(stop).toBeVisible()
   // The page works as always
   await board.editor.fill('while True: a = 1')
   await page.getByRole('button', { name: 'Undo (Ctrl+Z)' }).click({ timeout: 1000 })
   await expect(board.editor).not.toHaveValue('while True: a = 1')
-  // The second worker had time to load, as it has when a person presses Stop
-  await page.waitForTimeout(3000)
   await stop.click()
   await expect(page.getByText('Stopped', { exact: true })).toBeVisible()
 
@@ -186,7 +190,7 @@ test('stops code that never ends, by hand and after ten seconds', async ({ board
   await expect(page.getByText('Code executed successfully')).toBeVisible()
   expect(Date.now() - started).toBeLessThan(1000)
 
-  await page.waitForTimeout(3000)
+  await spareIsReady()
   const loopStarted = Date.now()
   await board.run('while True: pass')
   await expect(page.getByText('The code was stopped after 10 seconds')).toBeVisible({ timeout: 12_000 })

@@ -1,5 +1,5 @@
 import { gridLines, valuesOf, type Function2, type Range } from './evaluate'
-import { clearNoise, findZeros } from './roots'
+import { clearNoise, EXACT, findZeros, ROUGH } from './roots'
 import { distance, type Vec2 } from './vec'
 
 export interface ContourOptions {
@@ -9,6 +9,8 @@ export interface ContourOptions {
   columns: number
   /** Cells in the direction of y. */
   rows: number
+  /** For a picture that is replaced soon. */
+  isRough?: boolean
 }
 
 export interface ContourLine {
@@ -25,10 +27,12 @@ export interface Contour {
   touches: boolean
 }
 
-/** Joins two crossings. The way can go through a point where two branches cross. */
-interface Link {
-  ends: [number, number]
-  through?: Vec2
+/** Pieces of lines from one numbered point to another. */
+interface Links {
+  from: number[]
+  to: number[]
+  /** By the number of the link: a point on the way, where two branches cross. */
+  through: Map<number, Vec2>
 }
 
 /** A place where the function is zero and flat. */
@@ -47,6 +51,15 @@ const FLAT_ZERO = 1e-6
 /** The smaller curvature compared with the larger one. Below this it is a valley and not a point. */
 const VALLEY = 1e-3
 
+/** The same on the grid, where derivatives are not exact. */
+const ROUGH_VALLEY = 0.2
+
+/** The nearest node to a point is at most half a cell away. The rest is for the error on the grid. */
+const NEAREST_NODE = 0.9
+
+/** The error of the value that is expected at a flat zero, compared with the change in one cell. */
+const ROUGHLY_ZERO = 0.4
+
 /** A point this near the border of the range lies on it, in cells. */
 const ON_BORDER = 1e-6
 
@@ -61,7 +74,7 @@ const MAX_REPAIR = 4
  * two branches cross, the cells near it only see that something is there, so that part is replaced
  * by the real crossing point.
  */
-export function traceContour(f: Function2, { x: xRange, y: yRange, columns, rows }: ContourOptions): Contour {
+export function traceContour(f: Function2, { x: xRange, y: yRange, columns, rows, isRough = false }: ContourOptions): Contour {
   const xs = gridLines(xRange, columns)
   const ys = gridLines(yRange, rows)
   const width = columns + 1
@@ -70,31 +83,29 @@ export function traceContour(f: Function2, { x: xRange, y: yRange, columns, rows
 
   const positionOf = (index: number): Vec2 => [xs[index % width], ys[Math.floor(index / width)]]
 
-  const evaluate = (points: Vec2[]) =>
-    valuesOf(f(Float64Array.from(points, p => p[0]), Float64Array.from(points, p => p[1])), points.length)
+  const evaluateAt = (x: Float64Array, y: Float64Array) => valuesOf(f(x, y), x.length)
+  const evaluate = (points: Vec2[]) => evaluateAt(Float64Array.from(points, p => p[0]), Float64Array.from(points, p => p[1]))
 
-  const values = evaluate(Array.from({ length: width * height }, (_, index) => positionOf(index)))
-  clearNoise(values, [xs, ys], ([x, y]) => valuesOf(f(x, y), x.length))
-  const isPositive = (index: number) => values[index] >= 0
+  const gridX = new Float64Array(width * height)
+  const gridY = new Float64Array(width * height)
+  for (let row = 0, at = 0; row < height; row++) {
+    for (let column = 0; column < width; column++, at++) {
+      gridX[at] = xs[column]
+      gridY[at] = ys[row]
+    }
+  }
+  const values = Float64Array.from(evaluateAt(gridX, gridY))
+  clearNoise(values, [xs, ys], ([x, y]) => evaluateAt(x, y))
   const isKnown = (index: number) => Number.isFinite(values[index])
 
   // An edge has the number of its first node: twice for the edge to the right, twice plus one for the edge up
   const right = (column: number, row: number) => 2 * node(column, row)
   const up = (column: number, row: number) => 2 * node(column, row) + 1
-  const nodesOf = (edge: number): [number, number] => {
-    const first = edge >> 1
-    return [first, edge % 2 === 0 ? first + 1 : first + width]
-  }
-  const pointOn = (edge: number, t: number): Vec2 => {
-    const first = edge >> 1
-    const [column, row] = [first % width, Math.floor(first / width)]
-    return edge % 2 === 0
-      ? [xs[column] + t * (xs[column + 1] - xs[column]), ys[row]]
-      : [xs[column], ys[row] + t * (ys[row + 1] - ys[row])]
-  }
+  const endOf = (edge: number) => (edge >> 1) + (edge % 2 === 0 ? 1 : width)
   const changesSign = (edge: number) => {
-    const [from, to] = nodesOf(edge)
-    return isKnown(from) && isKnown(to) && isPositive(from) !== isPositive(to)
+    const from = values[edge >> 1]
+    const to = values[endOf(edge)]
+    return from >= 0 !== to >= 0 && Number.isFinite(from) && Number.isFinite(to)
   }
 
   const edges: number[] = []
@@ -104,42 +115,55 @@ export function traceContour(f: Function2, { x: xRange, y: yRange, columns, rows
       if (row < rows && changesSign(up(column, row))) edges.push(up(column, row))
     }
   }
-  const positions = findZeros(
-    (segments, t) => evaluate(Array.from(segments, (segment, index) => pointOn(edges[segment], t[index]))),
-    edges.map(edge => values[nodesOf(edge)[0]]),
-    edges.map(edge => values[nodesOf(edge)[1]]),
-  )
-  const crossings = new Map<number, Vec2>()
-  edges.forEach((edge, index) => {
-    if (!Number.isNaN(positions[index])) crossings.set(edge, pointOn(edge, positions[index]))
-  })
 
-  const links = new Map<number, Link[]>()
-  const saddles: { cell: number; around: [number, number, number, number]; startsPositive: boolean; center: Vec2 }[] = []
+  /** Writes the point at the position `t` (0 to 1) of an edge. */
+  const place = (edge: number, t: number, x: Float64Array, y: Float64Array, at: number) => {
+    const from = edge >> 1
+    const to = endOf(edge)
+    x[at] = gridX[from] + t * (gridX[to] - gridX[from])
+    y[at] = gridY[from] + t * (gridY[to] - gridY[from])
+  }
+  const zeros = findZeros(
+    (segments, t) => {
+      const [x, y] = [new Float64Array(t.length), new Float64Array(t.length)]
+      for (let index = 0; index < t.length; index++) place(edges[segments[index]], t[index], x, y, index)
+      return evaluateAt(x, y)
+    },
+    Float64Array.from(edges, edge => values[edge >> 1]),
+    Float64Array.from(edges, edge => values[endOf(edge)]),
+    isRough ? ROUGH : EXACT,
+  )
+  // The crossing on each edge. NaN without one
+  const crossX = new Float64Array(2 * values.length).fill(NaN)
+  const crossY = new Float64Array(2 * values.length)
+  for (let index = 0; index < edges.length; index++) {
+    if (!Number.isNaN(zeros[index])) place(edges[index], zeros[index], crossX, crossY, edges[index])
+  }
+  const isCrossed = (edge: number) => !Number.isNaN(crossX[edge])
+  /** The function changes its sign on the edge and is not zero: at a pole or a jump. */
+  const isBreak = (edge: number) => changesSign(edge) && !isCrossed(edge)
+
+  // Up to two links for each cell, as pairs of edges. A cell has the number of its first node
+  const cellLinks = new Int32Array(4 * values.length).fill(-1)
+  const saddles: { corner: number; around: [number, number, number, number]; center: Vec2 }[] = []
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < columns; column++) {
-      const corners = [node(column, row), node(column + 1, row), node(column + 1, row + 1), node(column, row + 1)]
-      if (!corners.every(isKnown)) continue
-      // Bottom, right, top, left
-      const around = [right(column, row), up(column + 1, row), right(column, row + 1), up(column, row)] as [number, number, number, number]
-      const good = around.filter(edge => crossings.has(edge))
-      if (good.length === 2) {
-        links.set(corners[0], [{ ends: [good[0], good[1]] }])
-      } else if (good.length > 2) {
+      const corner = node(column, row)
+      const bottom = 2 * corner
+      const rightSide = 2 * corner + 3
+      const top = 2 * (corner + width)
+      const left = 2 * corner + 1
+      const good = Number(isCrossed(bottom)) + Number(isCrossed(rightSide)) + Number(isCrossed(top)) + Number(isCrossed(left))
+      if (good < 2 || !isKnown(corner) || !isKnown(corner + 1) || !isKnown(corner + width) || !isKnown(corner + width + 1)) continue
+      if (good === 2) {
+        cellLinks[4 * corner] = isCrossed(bottom) ? bottom : isCrossed(rightSide) ? rightSide : top
+        cellLinks[4 * corner + 1] = isCrossed(left) ? left : isCrossed(top) ? top : rightSide
+      } else {
         const center: Vec2 = [(xs[column] + xs[column + 1]) / 2, (ys[row] + ys[row + 1]) / 2]
-        saddles.push({ cell: corners[0], around, startsPositive: isPositive(corners[0]), center })
+        saddles.push({ corner, around: [bottom, rightSide, top, left], center })
       }
     }
   }
-
-  // Four crossings can be joined in two ways. The value in the middle tells which corners belong together
-  const middles = saddles.length > 0 ? evaluate(saddles.map(saddle => saddle.center)) : []
-  saddles.forEach(({ cell, around: [bottom, rightSide, top, left], startsPositive }, index) => {
-    const pairs: [number, number][] = middles[index] >= 0 === startsPositive
-      ? [[bottom, rightSide], [top, left]]
-      : [[bottom, left], [rightSide, top]]
-    links.set(cell, pairs.filter(pair => pair.every(edge => crossings.has(edge))).map(ends => ({ ends })))
-  })
 
   // Zero counts as positive, so a solution on the border has no change of sign when the inside is positive
   const alongBorder: [Vec2, Vec2][] = []
@@ -157,45 +181,53 @@ export function traceContour(f: Function2, { x: xRange, y: yRange, columns, rows
   }
 
   const flat = findFlatZeros()
+  const crossed: Links = { from: [], to: [], through: new Map() }
   for (const zero of flat) if (zero.kind === 'crossing') repair(zero)
+  for (let index = 0; index < cellLinks.length; index += 2) {
+    if (cellLinks[index] < 0) continue
+    crossed.from.push(cellLinks[index])
+    crossed.to.push(cellLinks[index + 1])
+  }
 
   return {
-    lines: [...joinLinks([...links.values()].flat(), crossings), ...joinBorder(alongBorder)],
+    lines: [...joinLinks(crossed, crossX, crossY), ...joinBorder(alongBorder)],
     isolated: flat.filter(zero => zero.kind === 'isolated').map(zero => zero.point),
     touches: flat.some(zero => zero.kind === 'touching'),
   }
 
-  /** Looks for points where the value and both derivatives are zero, with Newton's method on the derivatives. */
+  /**
+   * Four crossings can be joined in two ways. The value in the middle tells which corners belong together.
+   */
+  function joinSaddles(middles: Float64Array): void {
+    saddles.forEach(({ corner, around: [bottom, rightSide, top, left] }, index) => {
+      const pairs = middles[index] >= 0 === values[corner] >= 0
+        ? [[bottom, rightSide], [top, left]]
+        : [[bottom, left], [rightSide, top]]
+      cellLinks.set(pairs.filter(pair => pair.every(isCrossed)).flat(), 4 * corner)
+    })
+  }
+
+  /**
+   * Looks for points where the value and both derivatives are zero, with Newton's method on the
+   * derivatives. The first round also asks for the middles of the saddles, to save a call.
+   */
   function findFlatZeros(): FlatZero[] {
     const stepX = (xs[columns] - xs[0]) / columns
     const stepY = (ys[rows] - ys[0]) / rows
 
-    // Only cells where both derivatives can be zero, seen from the differences around their corners
-    const slopeSign = (index: number, position: number, last: number, stride: number) =>
-      Math.sign(values[position < last ? index + stride : index] - values[position > 0 ? index - stride : index])
-    const bothSigns = (signs: number[]) => signs.some(sign => sign <= 0) && signs.some(sign => sign >= 0)
-    let starts: { start: Vec2; at: Vec2 }[] = []
-    for (let row = 0; row < rows; row++) {
-      for (let column = 0; column < columns; column++) {
-        const corners: Vec2[] = [[column, row], [column + 1, row], [column + 1, row + 1], [column, row + 1]]
-        if (!corners.every(([c, r]) => isKnown(node(c, r)))) continue
-        if (!bothSigns(corners.map(([c, r]) => slopeSign(node(c, r), c, columns, 1)))) continue
-        if (!bothSigns(corners.map(([c, r]) => slopeSign(node(c, r), r, rows, width)))) continue
-        const start: Vec2 = [(xs[column] + xs[column + 1]) / 2, (ys[row] + ys[row + 1]) / 2]
-        starts.push({ start, at: start })
-      }
-    }
+    let starts = findCandidates(stepX, stepY)
 
     const [dx, dy] = [stepX * DERIVATIVE_STEP, stepY * DERIVATIVE_STEP]
     const stencil: Vec2[] = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]
     const found: FlatZero[] = []
-    for (let round = 0; round < 6 && starts.length > 0; round++) {
-      const around = evaluate(starts.flatMap(({ at }) => stencil.map(([i, j]): Vec2 => [at[0] + i * dx, at[1] + j * dy])))
+    for (let round = 0; round < 6 && (starts.length > 0 || (round === 0 && saddles.length > 0)); round++) {
+      const near = starts.flatMap(({ at }) => stencil.map(([i, j]): Vec2 => [at[0] + i * dx, at[1] + j * dy]))
       // The values one cell away are the measure for "zero"
-      const last = round === 5
-      const ring = last
-        ? evaluate(starts.flatMap(({ at }) => stencil.slice(1).map(([i, j]): Vec2 => [at[0] + i * stepX, at[1] + j * stepY])))
-        : null
+      const beside = round === 5 ? starts.flatMap(({ at }) => stencil.slice(1).map(([i, j]): Vec2 => [at[0] + i * stepX, at[1] + j * stepY])) : []
+      const middles = round === 0 ? saddles.map(({ center }) => center) : []
+      const around = evaluate([...near, ...beside, ...middles])
+      const ring = round === 5 ? around.subarray(near.length) : null
+      if (round === 0) joinSaddles(around.subarray(near.length))
       starts = starts.flatMap(({ start, at }, index) => {
         const [center, e, w, n, s, ne, sw, se, nw] = around.subarray(index * 9, index * 9 + 9)
         // Derivatives counted in stencil steps
@@ -236,11 +268,78 @@ export function traceContour(f: Function2, { x: xRange, y: yRange, columns, rows
           move = [((gy * xy - gx * yy) / determinant) * dx, ((gx * xy - gy * xx) / determinant) * dy]
         }
         const next: Vec2 = [at[0] + move[0], at[1] + move[1]]
-        const near = Math.abs(next[0] - start[0]) <= 1.5 * stepX && Math.abs(next[1] - start[1]) <= 1.5 * stepY
+        const near = Math.abs(next[0] - start[0]) <= 2 * stepX && Math.abs(next[1] - start[1]) <= 2 * stepY
         return near ? [{ start, at: next }] : []
       })
     }
     return found
+  }
+
+  /**
+   * The nodes that can have a flat zero beside them. The values on the grid allow a first step of
+   * Newton's method without a call: where the slope is zero, the value must be almost zero too. Beside
+   * a break the values say nothing about slopes.
+   */
+  function findCandidates(stepX: number, stepY: number): { start: Vec2; at: Vec2 }[] {
+    const found: { start: Vec2; at: Vec2 }[] = []
+    for (let row = 1; row < rows; row++) {
+      for (let column = 1; column < columns; column++) {
+        const at = node(column, row)
+        const center = values[at]
+        const e = values[at + 1]
+        const w = values[at - 1]
+        const n = values[at + width]
+        const s = values[at - width]
+        const xx = e - 2 * center + w
+        const yy = n - 2 * center + s
+        const xy = (values[at + width + 1] + values[at - width - 1] - values[at - width + 1] - values[at + width - 1]) / 4
+        // How much the function changes in one cell because of its curvature
+        const size = (Math.abs(xx) + Math.abs(yy)) / 2 + Math.abs(xy)
+        if (!(Math.abs(center) <= 2 * size) || size === 0) continue
+
+        // The way to the place where the slope is zero, along the two main directions of the curvature
+        const gx = (e - w) / 2
+        const gy = (n - s) / 2
+        const middle = (xx + yy) / 2
+        const radius = Math.sqrt((xx - yy) * (xx - yy) / 4 + xy * xy)
+        const largest = Math.abs(middle) + radius
+        // The direction (cos, sin) of the curvature `middle + radius`. The other one is at a right angle to it
+        const twice = radius > 0 ? (xx - yy) / 2 / radius : 1
+        const cos = Math.sqrt(Math.max(0, (1 + twice) / 2))
+        const sin = Math.sqrt(Math.max(0, (1 - twice) / 2)) * (xy < 0 ? -1 : 1)
+        let moveX = 0
+        let moveY = 0
+        let value = center
+        for (let index = 0; index < 2; index++) {
+          const curvature = index === 0 ? middle + radius : middle - radius
+          // Along a valley the place is not known
+          if (Math.abs(curvature) < ROUGH_VALLEY * largest) continue
+          const alongX = index === 0 ? cos : -sin
+          const alongY = index === 0 ? sin : cos
+          const slope = gx * alongX + gy * alongY
+          moveX -= (slope / curvature) * alongX
+          moveY -= (slope / curvature) * alongY
+          value -= slope * slope / curvature / 2
+        }
+        // Beside the border there is no node that is nearer
+        const farX = column === 1 || column === columns - 1 ? 1.5 : NEAREST_NODE
+        const farY = row === 1 || row === rows - 1 ? 1.5 : NEAREST_NODE
+        if (Math.abs(moveX) > farX || Math.abs(moveY) > farY || Math.abs(value) > ROUGHLY_ZERO * size) continue
+        if (isBesideBreak(column, row)) continue
+        const start: Vec2 = [xs[column], ys[row]]
+        found.push({ start, at: [start[0] + moveX * stepX, start[1] + moveY * stepY] })
+      }
+    }
+    return found
+  }
+
+  /** One of the twelve edges between the node and the eight around it is a break. */
+  function isBesideBreak(column: number, row: number): boolean {
+    for (let step = -1; step <= 1; step++) {
+      if (isBreak(right(column - 1, row + step)) || isBreak(right(column, row + step))) return true
+      if (isBreak(up(column + step, row - 1)) || isBreak(up(column + step, row))) return true
+    }
+    return false
   }
 
   /**
@@ -264,19 +363,20 @@ export function traceContour(f: Function2, { x: xRange, y: yRange, columns, rows
       for (let c = left; c < rightEnd; c++) border.push(right(c, bottom), right(c, topEnd))
       for (let r = bottom; r < topEnd; r++) border.push(up(left, r), up(rightEnd, r))
       const entries = border.filter(changesSign)
-      if (entries.some(edge => !crossings.has(edge))) return
+      if (!entries.every(isCrossed)) return
       const directions = entries.map(edge => {
-        const [px, py] = crossings.get(edge)!
+        const [px, py] = [crossX[edge], crossY[edge]]
         return { edge, angle: Math.atan2(py - point[1], px - point[0]), away: Math.hypot(px - point[0], py - point[1]) }
       })
       const tooNear = directions.some(({ away }) => away < 0.01 * Math.hypot(xs[1] - xs[0], ys[1] - ys[0]))
       if (entries.length !== (isOnBorder ? 2 : 4) || tooNear) continue
 
-      for (let r = bottom; r < topEnd; r++) for (let c = left; c < rightEnd; c++) links.delete(node(c, r))
+      for (let r = bottom; r < topEnd; r++) for (let c = left; c < rightEnd; c++) cellLinks.fill(-1, 4 * node(c, r), 4 * node(c, r) + 4)
       const [a, b, c, d] = directions.sort((p, q) => p.angle - q.angle).map(({ edge }) => edge)
-      links.set(node(column, row), isOnBorder
-        ? [{ ends: [a, b], through: point }]
-        : [{ ends: [a, c], through: point }, { ends: [b, d], through: point }])
+      for (const [from, to] of isOnBorder ? [[a, b]] : [[a, c], [b, d]]) {
+        crossed.through.set(crossed.from.push(from) - 1, point)
+        crossed.to.push(to)
+      }
       return
     }
   }
@@ -285,44 +385,53 @@ export function traceContour(f: Function2, { x: xRange, y: yRange, columns, rows
 /** Joins pieces between grid nodes into lines. */
 function joinBorder(pieces: [Vec2, Vec2][]): ContourLine[] {
   const numbers = new Map<string, number>()
-  const points = new Map<number, Vec2>()
+  const points: Vec2[] = []
   const numberOf = (point: Vec2) => {
     const key = point.join()
-    if (!numbers.has(key)) numbers.set(key, numbers.size)
-    points.set(numbers.get(key)!, point)
+    if (!numbers.has(key)) numbers.set(key, points.push(point) - 1)
     return numbers.get(key)!
   }
-  return joinLinks(pieces.map(([from, to]) => ({ ends: [numberOf(from), numberOf(to)] })), points)
+  const links = { from: pieces.map(([from]) => numberOf(from)), to: pieces.map(([, to]) => numberOf(to)), through: new Map() }
+  return joinLinks(links, Float64Array.from(points, p => p[0]), Float64Array.from(points, p => p[1]))
 }
 
-/** Joins links that share a crossing into lines. */
-function joinLinks(links: Link[], crossings: Map<number, Vec2>): ContourLine[] {
-  const at = new Map<number, Link[]>()
-  for (const link of links) {
-    for (const end of link.ends) at.set(end, [...(at.get(end) ?? []), link])
+/** Joins links that share a point into lines. A point has at most two links. */
+function joinLinks({ from, to, through }: Links, x: Float64Array, y: Float64Array): ContourLine[] {
+  const first = new Int32Array(x.length).fill(-1)
+  const second = new Int32Array(x.length).fill(-1)
+  for (let link = 0; link < from.length; link++) {
+    for (const end of [from[link], to[link]]) (first[end] < 0 ? first : second)[end] = link
   }
-  const used = new Set<Link>()
+  const used = new Uint8Array(from.length)
   const lines: ContourLine[] = []
 
-  const follow = (start: number, first: Link) => {
-    const points: Vec2[] = [crossings.get(start)!]
+  const follow = (start: number) => {
+    const points: Vec2[] = []
+    // A curve through a grid node has the same point on several edges
+    const add = (px: number, py: number) => {
+      const last = points[points.length - 1]
+      if (!last || last[0] !== px || last[1] !== py) points.push([px, py])
+    }
+    add(x[start], y[start])
     let end = start
-    for (let link: Link | undefined = first; link; link = at.get(end)!.find(next => !used.has(next))) {
-      used.add(link)
-      if (link.through) points.push(link.through)
-      end = link.ends[0] === end ? link.ends[1] : link.ends[0]
-      points.push(crossings.get(end)!)
+    for (;;) {
+      const link = first[end] >= 0 && !used[first[end]] ? first[end] : second[end]
+      if (link < 0 || used[link]) break
+      used[link] = 1
+      const middle = through.get(link)
+      if (middle) add(...middle)
+      end = from[link] === end ? to[link] : from[link]
+      add(x[end], y[end])
     }
     const closed = end === start
-    if (closed) points.pop()
-    // A curve through a grid node has the same point on several edges
-    const distinct = points.filter((p, index) => index === 0 || p[0] !== points[index - 1][0] || p[1] !== points[index - 1][1])
-    if (closed && distinct.length > 1 && distance(distinct[0], distinct[distinct.length - 1]) === 0) distinct.pop()
-    if (distinct.length > 1) lines.push({ points: distinct, closed: closed && distinct.length > 2 })
+    if (closed && points.length > 1 && distance(points[0], points[points.length - 1]) === 0) points.pop()
+    if (points.length > 1) lines.push({ points, closed: closed && points.length > 2 })
   }
 
   // Lines with two ends first, then what is left are closed lines
-  for (const [end, around] of at) if (around.length === 1 && !used.has(around[0])) follow(end, around[0])
-  for (const link of links) if (!used.has(link)) follow(link.ends[0], link)
+  for (let link = 0; link < from.length; link++) {
+    for (const end of [from[link], to[link]]) if (second[end] < 0 && !used[link]) follow(end)
+  }
+  for (let link = 0; link < from.length; link++) if (!used[link]) follow(from[link])
   return lines
 }

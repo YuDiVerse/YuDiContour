@@ -33,34 +33,33 @@ class Values:
         """Reads `count` inputs and writes the values. Gives False when the function has an error."""
         try:
             with np.errstate(all="ignore"):
-                # Copies, because the function may change its arguments
-                arguments = [row[:count].copy() for row in INPUTS[: self.variables]]
-                if self.one_by_one or not self._fill_at_once(arguments, count):
+                if self.one_by_one or not self._fill_at_once(count):
                     self.one_by_one = True
-                    self._fill_one_by_one(arguments)
+                    self._fill_one_by_one(count)
             return True
         except BaseException as error:  # SystemExit too: nothing may skip the code that called us
             self.error = error
             return False
 
-    def _fill_at_once(self, arguments, count):
+    def _fill_at_once(self, count):
         try:
-            rows = self._rows(self.function(*arguments), count)
+            # Copies, because the function may change its arguments
+            rows = self._rows(self.function(*(row[:count].copy() for row in INPUTS[: self.variables])), count)
         except Exception:
             return False
         if not self.checked:
             self.checked = True
-            if not self._agrees(arguments, rows, count):
+            if not self._agrees(rows, count):
                 return False
         for target, row in zip(OUTPUTS, rows):
             target[:count] = row
         return True
 
-    def _agrees(self, arguments, rows, count):
+    def _agrees(self, rows, count):
         """Compares with calls for single numbers. ``np.linalg.norm([x, 1])`` means something else for arrays."""
         for index in {count // 7, count // 2, count * 6 // 7}:
             try:
-                single = self._rows(self.function(*(row[index] for row in arguments)), 1)
+                single = self._rows(self.function(*INPUTS[: self.variables, index]), 1)
             except Exception:
                 return True
             for row, value in zip(rows, single):
@@ -72,8 +71,8 @@ class Values:
                     return False
         return True
 
-    def _fill_one_by_one(self, arguments):
-        for index, numbers in enumerate(zip(*arguments)):
+    def _fill_one_by_one(self, count):
+        for index, numbers in enumerate(INPUTS[: self.variables, :count].T):
             try:
                 rows = self._rows(self.function(*numbers), 1)
                 for target, row in zip(OUTPUTS, rows):

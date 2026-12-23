@@ -1,6 +1,6 @@
 import { gridLines, valuesOf, type Function3, type Range } from './evaluate'
 import { TRIANGLES } from './marchingCubesTable'
-import { clearNoise, findZeros } from './roots'
+import { clearNoise, EXACT, findZeros, ROUGH } from './roots'
 
 /** Triangles that share their corners. Three numbers for each corner and each triangle. */
 export interface Mesh {
@@ -17,6 +17,8 @@ export interface IsosurfaceOptions {
   z: Range
   /** Cells in the direction of x, y and z. */
   cells: readonly [number, number, number]
+  /** For a picture that is replaced soon. */
+  isRough?: boolean
 }
 
 /** The corners of a cube as steps in x, y and z, in the order of the table. */
@@ -34,7 +36,7 @@ const GRADIENT_STEP = 1e-4
  * Cubes use the same corner on a shared edge, so the surface is closed unless it leaves the range or
  * meets a pole. At a pole the function changes its sign without being zero, and nothing is drawn.
  */
-export function traceIsosurface(f: Function3, { x, y, z, cells }: IsosurfaceOptions): Mesh {
+export function traceIsosurface(f: Function3, { x, y, z, cells, isRough = false }: IsosurfaceOptions): Mesh {
   const lines = [gridLines(x, cells[0]), gridLines(y, cells[1]), gridLines(z, cells[2])]
   const strides = [1, cells[0] + 1, (cells[0] + 1) * (cells[1] + 1)]
   const count = strides[2] * (cells[2] + 1)
@@ -43,57 +45,82 @@ export function traceIsosurface(f: Function3, { x, y, z, cells }: IsosurfaceOpti
   const lineOf = (node: number, axis: number) => Math.floor(node / strides[axis]) % (cells[axis] + 1)
 
   const evaluate = (positions: Float64Array[]) => valuesOf(f(positions[0], positions[1], positions[2]), positions[0].length)
-  const values = evaluate(lines.map((line, axis) => Float64Array.from({ length: count }, (_, node) => line[lineOf(node, axis)])))
-
+  const [xs, ys, zs] = lines
+  const [columns, rows, layers] = cells
+  const grid = lines.map(() => new Float64Array(count))
+  for (let layer = 0, node = 0; layer <= layers; layer++) {
+    for (let row = 0; row <= rows; row++) {
+      for (let column = 0; column <= columns; column++, node++) {
+        grid[0][node] = xs[column]
+        grid[1][node] = ys[row]
+        grid[2][node] = zs[layer]
+      }
+    }
+  }
+  const values = Float64Array.from(evaluate(grid))
   clearNoise(values, lines, evaluate)
 
   // An edge has the number 3·node + axis, where the node is its lower end
   const edges: number[] = []
-  for (let node = 0; node < count; node++) {
-    if (!Number.isFinite(values[node])) continue
-    for (let axis = 0; axis < 3; axis++) {
-      if (lineOf(node, axis) === cells[axis]) continue
-      const other = values[node + strides[axis]]
-      if (Number.isFinite(other) && values[node] >= 0 !== other >= 0) edges.push(3 * node + axis)
+  const lookAt = (node: number, axis: number) => {
+    const [value, other] = [values[node], values[node + strides[axis]]]
+    if (value >= 0 !== other >= 0 && Number.isFinite(value) && Number.isFinite(other)) edges.push(3 * node + axis)
+  }
+  for (let layer = 0, node = 0; layer <= layers; layer++) {
+    for (let row = 0; row <= rows; row++) {
+      for (let column = 0; column <= columns; column++, node++) {
+        if (column < columns) lookAt(node, 0)
+        if (row < rows) lookAt(node, 1)
+        if (layer < layers) lookAt(node, 2)
+      }
     }
   }
 
-  const pointsOn = (which: ArrayLike<number>, t: Float64Array) => lines.map((line, axis) => Float64Array.from(t, (position, index) => {
-    const edge = edges[which[index]]
-    const at = lineOf(Math.floor(edge / 3), axis)
-    return edge % 3 === axis ? line[at] + position * (line[at + 1] - line[at]) : line[at]
-  }))
+  const pointsOn = (which: ArrayLike<number>, t: Float64Array) => {
+    const at = lines.map(() => new Float64Array(t.length))
+    for (let index = 0; index < t.length; index++) {
+      const edge = edges[which[index]]
+      const along = edge % 3
+      const node = (edge - along) / 3
+      for (let axis = 0; axis < 3; axis++) at[axis][index] = grid[axis][node]
+      const from = grid[along][node]
+      at[along][index] = from + t[index] * (grid[along][node + strides[along]] - from)
+    }
+    return at
+  }
   const zeros = findZeros(
     (segments, t) => evaluate(pointsOn(segments, t)),
-    edges.map(edge => values[Math.floor(edge / 3)]),
-    edges.map(edge => values[Math.floor(edge / 3) + strides[edge % 3]]),
+    Float64Array.from(edges, edge => values[Math.floor(edge / 3)]),
+    Float64Array.from(edges, edge => values[Math.floor(edge / 3) + strides[edge % 3]]),
+    isRough ? ROUGH : EXACT,
   )
 
   const vertexOf = new Int32Array(3 * count).fill(-1)
-  const kept = edges.map((_, index) => index).filter(index => !Number.isNaN(zeros[index]))
-  kept.forEach((index, vertex) => { vertexOf[edges[index]] = vertex })
+  const kept: number[] = []
+  for (let index = 0; index < edges.length; index++) {
+    if (!Number.isNaN(zeros[index])) vertexOf[edges[index]] = kept.push(index) - 1
+  }
   const crossings = pointsOn(kept, Float64Array.from(kept, index => zeros[index]))
 
+  const corners = CORNERS.map(steps => steps[0] * strides[0] + steps[1] * strides[1] + steps[2] * strides[2])
+  // From the lower corner of a cube to the number of each of its edges
+  const cubeEdges = EDGES.map(([start, axis]) => 3 * corners[start] + axis)
   const triangles: number[] = []
-  for (let node = 0; node < count; node++) {
-    if (lines.some((_, axis) => lineOf(node, axis) === cells[axis])) continue
-    const cornerNode = (corner: number) => node + CORNERS[corner].reduce<number>((sum, step, axis) => sum + step * strides[axis], 0)
-    let inside = 0
-    let known = true
-    for (let corner = 0; corner < 8; corner++) {
-      const value = values[cornerNode(corner)]
-      known &&= Number.isFinite(value)
-      if (value < 0) inside |= 1 << corner
-    }
-    if (!known) continue
-    const row = TRIANGLES[inside]
-    for (let index = 0; index < row.length; index += 3) {
-      // The table has the triangles anticlockwise when seen from the inside
-      const triangle = [2, 1, 0].map(corner => {
-        const [start, axis] = EDGES[row[index + corner]]
-        return vertexOf[3 * cornerNode(start) + axis]
-      })
-      if (triangle.every(vertex => vertex >= 0)) triangles.push(...triangle)
+  for (let layer = 0; layer < layers; layer++) {
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0, node = layer * strides[2] + row * strides[1]; column < columns; column++, node++) {
+        let inside = 0
+        for (let corner = 0; corner < 8; corner++) if (values[node + corners[corner]] < 0) inside |= 1 << corner
+        const row = TRIANGLES[inside]
+        if (row.length === 0 || !corners.every(corner => Number.isFinite(values[node + corner]))) continue
+        for (let index = 0; index < row.length; index += 3) {
+          // The table has the triangles anticlockwise when seen from the inside
+          const a = vertexOf[3 * node + cubeEdges[row[index + 2]]]
+          const b = vertexOf[3 * node + cubeEdges[row[index + 1]]]
+          const c = vertexOf[3 * node + cubeEdges[row[index]]]
+          if (a >= 0 && b >= 0 && c >= 0) triangles.push(a, b, c)
+        }
+      }
     }
   }
 
@@ -130,24 +157,49 @@ export function traceIsosurface(f: Function3, { x, y, z, cells }: IsosurfaceOpti
   }
 
   function gradientNormals(): Float64Array {
-    const gradient = (lines.map((line, axis) => {
-      const step = (line[line.length - 1] - line[0]) / cells[axis] * GRADIENT_STEP
-      const moved = (by: number) => points.map((values, index) => (index === axis ? values.map(value => value + by) : values))
-      const [after, before] = [evaluate(moved(step)), evaluate(moved(-step))]
-      return after.map((value, index) => (value - before[index]) / (2 * step))
-    }))
-    return interleave(normalizeAll(gradient))
+    const size = points[0].length
+    if (size === 0) return new Float64Array(0)
+    const steps = lines.map((line, axis) => (line[line.length - 1] - line[0]) / cells[axis] * GRADIENT_STEP)
+    // Forwards and backwards along each axis, in one call
+    const around = points.map((values, axis) => {
+      const moved = new Float64Array(6 * size)
+      for (let part = 0; part < 6; part++) moved.set(values, part * size)
+      for (let index = 0; index < size; index++) {
+        moved[2 * axis * size + index] += steps[axis]
+        moved[(2 * axis + 1) * size + index] -= steps[axis]
+      }
+      return moved
+    })
+    const found = evaluate(around)
+    return interleave(normalizeAll(points.map((_, axis) => {
+      const gradient = new Float64Array(size)
+      const [after, before] = [2 * axis * size, (2 * axis + 1) * size]
+      for (let index = 0; index < size; index++) gradient[index] = (found[after + index] - found[before + index]) / (2 * steps[axis])
+      return gradient
+    })))
   }
 }
 
 /** Scales the vectors to length 1. A vector without a direction becomes `[0, 0, 1]`. */
 export function normalizeAll([x, y, z]: Float64Array[]): Float64Array[] {
-  const size = x.map((value, index) => Math.hypot(value, y[index], z[index]))
-  const isGood = (index: number) => size[index] > 0 && Number.isFinite(size[index])
-  return [x, y, z].map((values, axis) => values.map((value, index) => (isGood(index) ? value / size[index] : axis === 2 ? 1 : 0)))
+  const result = [new Float64Array(x.length), new Float64Array(x.length), new Float64Array(x.length).fill(1)]
+  for (let index = 0; index < x.length; index++) {
+    const size = Math.hypot(x[index], y[index], z[index])
+    if (!(size > 0 && Number.isFinite(size))) continue
+    result[0][index] = x[index] / size
+    result[1][index] = y[index] / size
+    result[2][index] = z[index] / size
+  }
+  return result
 }
 
 /** Three arrays for x, y and z as one array of points. */
-export function interleave(axes: ArrayLike<number>[]): Float64Array {
-  return Float64Array.from({ length: 3 * axes[0].length }, (_, index) => axes[index % 3][Math.floor(index / 3)])
+export function interleave([x, y, z]: ArrayLike<number>[]): Float64Array {
+  const all = new Float64Array(3 * x.length)
+  for (let index = 0; index < x.length; index++) {
+    all[3 * index] = x[index]
+    all[3 * index + 1] = y[index]
+    all[3 * index + 2] = z[index]
+  }
+  return all
 }
