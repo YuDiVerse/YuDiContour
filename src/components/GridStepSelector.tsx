@@ -55,7 +55,7 @@ export default function GridStepSelector({
   }
 
   return (
-    <div className="flex flex-col items-start gap-1 p-3 bg-panel-bg/90 backdrop-blur-xs rounded-lg border border-border shadow-lg">
+    <div className="flex flex-col items-start gap-1 p-3 bg-panel-bg/90 rounded-lg border border-border shadow-lg">
       <div className="flex items-center gap-2 w-full">
         <label className="text-xs text-text-secondary whitespace-nowrap">
           Grid Step:

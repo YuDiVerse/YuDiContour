@@ -154,8 +154,8 @@ void main() {
 }`, `
 uniform vec4 colour; uniform float weak; uniform float isEndless; uniform float ratio;
 in vec2 grid; in vec2 corner;
-float lines(vec2 at) {
-  vec2 change = fwidth(at);
+/* The floor often fills the whole picture, so the change is only calculated once */
+float lines(vec2 at, vec2 change) {
   vec2 line = clamp(0.5 * ratio + 0.5 - abs(fract(at - 0.5) - 0.5) / max(change, vec2(1e-9)), 0.0, 1.0);
   /* Far away the lines are nearer than pixels. There they are only a shadow */
   line = mix(line, min(vec2(1.0), change * ratio), smoothstep(0.15, 0.5, change));
@@ -163,7 +163,9 @@ float lines(vec2 at) {
   return max(line.x, line.y);
 }
 void main() {
-  float strength = max(weak * lines(grid), isEndless * lines(grid / 10.0));
+  vec2 change = fwidth(grid);
+  float strength = weak * lines(grid, change);
+  if (isEndless > 0.0) strength = max(strength, lines(grid / 10.0, change / 10.0));
   strength *= mix(1.0, 1.0 - smoothstep(0.35, 1.0, length(corner)), isEndless);
   result = vec4(colour.rgb, colour.a * strength);
   if (result.a < 0.004) discard;

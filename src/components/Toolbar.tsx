@@ -63,7 +63,7 @@ const Tray = () => <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
 
 export default function Toolbar(props: ToolbarProps) {
   return (
-    <div className="bg-panel-bg/95 backdrop-blur-md border border-border/50 rounded-xl shadow-2xl p-3 flex items-center gap-2">
+    <div className="bg-panel-bg/95 border border-border/50 rounded-xl shadow-2xl p-3 flex items-center gap-2">
       <GridStepSelector gridStep={props.gridStep} onGridStepChange={props.onGridStepChange} />
       <Divider />
 

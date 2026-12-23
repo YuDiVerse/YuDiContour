@@ -15,7 +15,7 @@ export function countResults() {
       this.port1.addEventListener('message', ({ data }) => {
         if (data?.type !== 'result') return
         page.results++
-        for (const { points, dimension } of data.scene) if (points) page.points += points.length / dimension
+        for (const { points, positions, dimension = 3 } of data.scene) page.points += (points ?? positions ?? []).length / dimension
       })
     }
   }

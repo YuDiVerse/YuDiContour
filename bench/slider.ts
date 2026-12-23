@@ -1,5 +1,4 @@
 import { expect, type Browser } from '@playwright/test'
-import { readFile } from 'node:fs/promises'
 import { Board } from '../e2e/fixtures.ts'
 import { countResults } from './count.ts'
 
@@ -23,24 +22,6 @@ export const SLIDER_CASES: SliderCase[] = [
 export const FEWEST_UPDATES = { '2d': 20, '3d': 10 }
 
 const SECONDS = 2
-/** Until phase 6 only a frame inside a 3D frame shows its plots. The user gets one with a board file. */
-async function openWithInnerFrame({ page }: Board) {
-  const downloading = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export Board' }).click()
-  const file = JSON.parse(await readFile(await (await downloading).path(), 'utf8'))
-  const [outer] = file.frames
-  file.frames.push({ ...outer, id: 'inner', parentId: outer.id, origin: [0, 0, 0], parameters: [{ name: 't1', value: 1 }] })
-  await page.getByLabel('Board file').setInputFiles({ name: 'inner.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) })
-  await page.getByRole('button', { name: 'Open as a new board' }).click()
-  await page.waitForTimeout(500)
-  // Only the inner frame has the slider t1, so this shows which of the two was hit
-  for (const [x, y] of [[525, 375], [540, 390], [510, 390], [525, 350], [500, 370], [550, 370], [470, 320]]) {
-    await page.mouse.click(x, y)
-    await page.waitForTimeout(300)
-    if (await page.getByLabel('t1', { exact: true }).isVisible()) return
-  }
-  throw new Error('The inner frame cannot be selected')
-}
 
 export async function dragSlider(browser: Browser, url: string, { name, mode, code }: SliderCase): Promise<number> {
   const page = await browser.newPage({ baseURL: url, viewport: { width: 1400, height: 900 } })
@@ -49,11 +30,8 @@ export async function dragSlider(browser: Browser, url: string, { name, mode, co
     const board = new Board(page)
     await board.open()
     await board.drawFrame()
-    if (mode === '3d') {
-      await page.getByRole('button', { name: '3D', exact: true }).click()
-      await openWithInnerFrame(board)
-    }
-    else await page.getByRole('button', { name: '+ Add' }).click()
+    if (mode === '3d') await page.getByRole('button', { name: '3D', exact: true }).click()
+    await page.getByRole('button', { name: '+ Add' }).click()
     await board.run(code)
     await expect(page.getByText('Code executed successfully')).toBeVisible()
     if (process.env.BENCH_PICTURES) await page.screenshot({ path: `${process.env.BENCH_PICTURES}/${name.replace(/\W+/g, '_')}.png` })

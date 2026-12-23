@@ -3,7 +3,7 @@ import { Board } from '../e2e/fixtures.ts'
 import { countResults, resultsOf } from './count.ts'
 
 /**
- * Moves the board in the real app and measures the time between two pictures. The browser runs without
+ * Moves the board or turns 3D frames in the real app and measures the time between two pictures. The browser runs without
  * its limit of 60 pictures a second, so the time contains the work of the page and of the graphics card.
  */
 
@@ -12,12 +12,16 @@ export interface DrawCase {
   /** Milliseconds for one picture. */
   target: number
   frames: BenchFrame[]
-  move: 'pan' | 'zoom'
+  /** `turn` turns every frame for each picture. */
+  move: 'pan' | 'zoom' | 'turn'
   /** At least so many points must be in the picture. */
   points: number
 }
 
-interface BenchFrame { x: number; y: number; size: number; code: string }
+interface BenchFrame { x: number; y: number; size: number; code: string; mode?: '3d' }
+
+/** Two triangles for each cell, so 224 cells across are 100,352 triangles. */
+const surface = (resolution: number, more = '') => `plot_surface('sin(x)*cos(y)', -5, 5, -5, 5, resolution=${resolution}${more})`
 
 const CURVES = [
   "plot('sin(x)', -5, 5, color='#ef4444')",
@@ -38,17 +42,29 @@ export const DRAW_CASES: DrawCase[] = [
     name: 'zoom on an implicit curve', target: 16, move: 'zoom', points: 25_000,
     frames: [{ x: -10, y: -8, size: 16, code: "plot_implicit('sin(x*y)', -10, 10, -10, 10, resolution=400)" }],
   },
+  {
+    name: 'turn a surface with 100,000 triangles', target: 16, move: 'turn', points: 225 ** 2,
+    frames: [{ x: -8, y: -8, size: 16, mode: '3d', code: surface(224) }],
+  },
+  {
+    name: 'turn 4 frames with 100,000 triangles', target: 16, move: 'turn', points: 4 * 113 ** 2,
+    frames: [[-8.5, 0.2], [0.2, 0.2], [-8.5, -8.5], [0.2, -8.5]].map(([x, y]) => ({ x, y, size: 8.3, mode: '3d', code: surface(112) })),
+  },
+  {
+    name: 'turn 100,000 transparent triangles', target: 16, move: 'turn', points: 225 ** 2,
+    frames: [{ x: -8, y: -8, size: 16, mode: '3d', code: surface(224, ", color='#3b82f680'") }],
+  },
 ]
 
 const boardFile = (frames: BenchFrame[]) => JSON.stringify({
   format: 'yudimath-board', version: 1, id: 'bench',
   settings: { name: 'Bench', gridStep: 1 },
   view: { x: 0, y: 0, zoom: 50 },
-  frames: frames.map(({ x, y, size, code }, index) => ({
-    id: `frame${index}`, parentId: null, mode: '2d',
+  frames: frames.map(({ x, y, size, code, mode = '2d' }, index) => ({
+    id: `frame${index}`, parentId: null, mode,
     origin: [x + size / 2, y + size / 2, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
     bounds: { x, y, width: size, height: size }, gridStep: 1, view: { x: 0, y: 0, zoom: 1 },
-    camera: { position: [5, 5, 5], target: [0, 0, 0] }, code, parameters: [],
+    camera: { position: [12, 7, 8], target: [0, 0, 0] }, code, parameters: [],
   })),
 })
 
@@ -75,9 +91,10 @@ export async function measureDrawing(browser: Browser, url: string, { name, fram
     if (drawn < points) throw new Error(`${name} has only ${drawn} points instead of ${points}`)
     // Beside the frames, so that the board moves
     const start = move === 'pan' ? { x: 1380, y: 450 } : { x: 700, y: 450 }
+    const centers = frames.map(({ x, y, size }) => ({ x: 700 + 50 * (x + size / 2), y: 450 - 50 * (y + size / 2) }))
     await page.mouse.move(start.x, start.y)
     if (move === 'pan') await page.mouse.down()
-    const times = await page.locator('canvas').first().evaluate(async (canvas: HTMLCanvasElement, { move, start, seconds }) => {
+    const times = await page.locator('canvas').first().evaluate(async (canvas: HTMLCanvasElement, { move, start, centers, seconds }) => {
       // A picture is there when the app has drawn a line on its canvas
       let drawings = 0
       const stroke = CanvasRenderingContext2D.prototype.stroke
@@ -96,15 +113,23 @@ export async function measureDrawing(browser: Browser, url: string, { name, fram
         gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4))
       }
 
+      // The browser knows no pointer behind these events
+      canvas.setPointerCapture = () => {}
+      const point = (type: string, x: number, y: number) =>
+        canvas.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, bubbles: true, cancelable: true, buttons: 1, pointerId: 1, pointerType: 'mouse', isPrimary: true }))
       const times: number[] = []
       const begin = performance.now()
       for (let started = begin; started - begin < seconds * 1000; started = performance.now()) {
         const angle = (started - begin) / 400
         const before = drawings
         if (move === 'pan') {
-          const at = { clientX: start.x + 120 * Math.sin(angle), clientY: start.y + 90 * Math.sin(0.7 * angle), bubbles: true, cancelable: true, buttons: 1 }
-          canvas.dispatchEvent(new PointerEvent('pointermove', { ...at, pointerId: 1, pointerType: 'mouse', isPrimary: true }))
-          canvas.dispatchEvent(new MouseEvent('mousemove', at))
+          point('pointermove', start.x + 120 * Math.sin(angle), start.y + 90 * Math.sin(0.7 * angle))
+        } else if (move === 'turn') {
+          for (const { x, y } of centers) {
+            point('pointerdown', x, y)
+            point('pointermove', x + 4, y + 3 * Math.sin(angle))
+            point('pointerup', x + 4, y + 3 * Math.sin(angle))
+          }
         } else {
           canvas.dispatchEvent(new WheelEvent('wheel', { clientX: start.x, clientY: start.y, deltaY: 40 * Math.cos(angle), bubbles: true, cancelable: true }))
         }
@@ -115,7 +140,7 @@ export async function measureDrawing(browser: Browser, url: string, { name, fram
       }
       CanvasRenderingContext2D.prototype.stroke = stroke
       return times
-    }, { move, start, seconds: SECONDS })
+    }, { move, start, centers, seconds: SECONDS })
     if (move === 'pan') await page.mouse.up()
     if (process.env.BENCH_PICTURES) await page.screenshot({ path: `${process.env.BENCH_PICTURES}/${name.replace(/\W+/g, '_')}.png` })
     const sorted = times.slice(5).sort((a, b) => a - b)

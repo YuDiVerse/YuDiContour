@@ -45,7 +45,7 @@ export default function BoardMenu() {
   const [isDeleting, setIsDeleting] = useState(false)
 
   return (
-    <div className="absolute top-4 left-4 z-10 w-64 bg-panel-bg/90 backdrop-blur-xs border border-border rounded-lg px-4 py-2 shadow-lg space-y-2">
+    <div className="absolute top-4 left-4 z-10 w-64 bg-panel-bg/90 border border-border rounded-lg px-4 py-2 shadow-lg space-y-2">
       <div>
         <h1 className="text-xl font-bold text-text-primary">YuDiMath</h1>
         <p className="text-xs text-text-secondary">Linear Algebra & Calculus Visualizer</p>

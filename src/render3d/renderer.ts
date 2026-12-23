@@ -60,8 +60,10 @@ interface Space {
 }
 
 const GAP = 2
-/** Growing takes time and empties the canvas, so it grows in large steps. */
-const GROWTH = 256
+/** Another size takes time and empties the canvas, so it changes in steps. But every pixel costs time in each picture. */
+const SIZE_STEP = 64
+/** The canvas gets smaller when less than this part of it is used, for example after a large frame is gone. */
+const LEAST_USED = 0.5
 /** The lines of the floor are at least this many pixels apart, as on the board. */
 const NEAREST_LINES = 8
 /** The floor and the axes go this many times farther than the camera is away. */
@@ -151,9 +153,11 @@ export class SpaceRenderer {
       })
       const bottom = top + rowHeight
       if ((right - GAP > this.mostPixels || bottom > this.mostPixels) && shrink > 1 / 64) continue
-      const grown = (now: number, needed: number) => (needed <= now ? now : Math.min(this.mostPixels, Math.ceil(needed / GROWTH) * GROWTH))
-      const [width, height] = [grown(this.canvas.width, right - GAP), grown(this.canvas.height, bottom)]
-      if (width !== this.canvas.width || height !== this.canvas.height) {
+      const stepped = (needed: number) => Math.min(this.mostPixels, Math.ceil(Math.max(1, needed) / SIZE_STEP) * SIZE_STEP)
+      const { width: oldWidth, height: oldHeight } = this.canvas
+      let [width, height] = [stepped(right - GAP), stepped(bottom)]
+      if (width * height >= LEAST_USED * oldWidth * oldHeight) [width, height] = [Math.max(width, oldWidth), Math.max(height, oldHeight)]
+      if (width !== oldWidth || height !== oldHeight) {
         this.gl.setSize(width, height, false)
         this.forgetPictures()
       }
