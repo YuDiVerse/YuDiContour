@@ -188,7 +188,7 @@ function App() {
     workspace.removeFrame(frameId)
   }, [workspace])
 
-  // Handle keyboard events and prevent browser zoom
+  // Delete the selected frame with the keyboard
   useKeyboardHandlers({
     selectedFrameId: workspace.selectedFrameId,
     onFrameDelete: handleFrameDelete,
