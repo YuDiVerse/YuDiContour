@@ -1,12 +1,10 @@
 import { placedFrame } from '../core/board/layout'
 import type { Frame } from '../core/board/schema'
+import { FIELD_OF_VIEW, rootOf, spaceOf } from '../core/board/space'
 import { apply, compose, reverse, type Affine } from '../core/math/affine'
 import type { Box } from '../core/math/curve'
 import { distance, length, scale, type Vec, type Vec2, type Vec3 } from '../core/math/vec'
 import type { Seen, SeenIn } from '../runtime/protocol'
-import type { CoordinateFrame } from '../types'
-import { frameToWorld, parentOf } from '../utils/frameSpace'
-import { coordinateFrames } from './coordinateFrames'
 import { layoutIn, shownIn } from './layout'
 import type { AppState } from './state'
 
@@ -34,23 +32,29 @@ function seen2D(state: AppState, id: string, [width, height]: Vec2): Seen<Vec2> 
   return { toScreen, visible: visiblePart(box, clip, [width, height]) }
 }
 
-function seen3D(frame: CoordinateFrame, frames: CoordinateFrame[], size: Vec2): Seen<Vec3> {
-  // The outermost 3D frame shows all the others with its camera. It can lie in a 2D frame
-  let view: CoordinateFrame = frame
-  for (let next = parentOf(frame, frames); next?.mode === '3d'; next = parentOf(next, frames)) view = next
-  const camera = view.viewport.camera3D!
-  // Pixels for one unit at the target of the camera
-  const pixels = Math.max(...size) / (2 * distance(camera.position, camera.target) * Math.tan((camera.fov * Math.PI) / 360))
-  const toPixels: Affine<Vec3> = { origin: scale(camera.target, -pixels), basis: [[pixels, 0, 0], [0, pixels, 0], [0, 0, pixels]] }
-  // A view with perspective shows far more in the distance than around the target
-  const half = camera.far * pixels
-  return { toScreen: compose(toPixels, frameToWorld(frame, frames)), visible: { min: [-half, -half, -half], max: [half, half, half] } }
+/** A curve goes on until this many times the distance between the camera and what it looks at. */
+const DEPTH = 50
+/** What is nearer to the camera than its target is larger. */
+const NEARER = 2
+
+function seen3D(state: AppState, frame: Frame, [width, height]: Vec2): Seen<Vec3> {
+  const { frames } = state.history.board
+  const root = rootOf(frames, frame)!
+  const { min, max } = placedFrame(layoutIn(state, shownIn(state, root.id), { width, height }), root.id)!.box
+  const target = root.camera.target as Vec3
+  const away = distance(root.camera.position, target)
+  // Pixels for one unit at the target. The same from every side, so turning the camera needs no new curves
+  const pixels = (NEARER * (max[1] - min[1])) / (2 * away * Math.tan((FIELD_OF_VIEW * Math.PI) / 360))
+  const toPixels: Affine<Vec3> = { origin: scale(target, -pixels), basis: [[pixels, 0, 0], [0, pixels, 0], [0, 0, pixels]] }
+  const half = DEPTH * away * pixels
+  const { toWorld } = spaceOf(frames, root).find(one => one.frame.id === frame.id)!
+  return { toScreen: compose(toPixels, toWorld), visible: { min: [-half, -half, -half], max: [half, half, half] } }
 }
 
-export function seenIn(state: AppState, { id, mode }: Frame, width = window.innerWidth, height = window.innerHeight): SeenIn {
-  if (mode === '2d') return { mode, seen: seen2D(state, id, [width, height]) }
-  const frames = coordinateFrames(state)
-  return { mode, seen: seen3D(frames.find(one => one.id === id)!, frames, [width, height]) }
+export function seenIn(state: AppState, frame: Frame, width = window.innerWidth, height = window.innerHeight): SeenIn {
+  return frame.mode === '2d'
+    ? { mode: '2d', seen: seen2D(state, frame.id, [width, height]) }
+    : { mode: '3d', seen: seen3D(state, frame, [width, height]) }
 }
 
 /** True when curves that were sampled for one view are also good for another one. */

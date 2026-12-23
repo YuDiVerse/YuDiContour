@@ -1,0 +1,308 @@
+import * as THREE from 'three'
+import type { Draft } from '../core/board/draft'
+import type { Scene } from '../core/board/scene'
+import type { Camera, Frame } from '../core/board/schema'
+import { cameraFor, longestOf, upVector, viewOf, type SpaceFrame, type UpAxis } from '../core/board/space'
+import type { Affine } from '../core/math/affine'
+import type { Camera as SpaceCamera } from '../core/math/camera'
+import { dot, length, scale, subtract, type Vec3 } from '../core/math/vec'
+import type { Colours } from '../render2d/colours'
+import { draftObjects } from './draftObjects'
+import { PICTURE } from './materials'
+import { floorObject, frameObjects, free, Glass, place, sceneObjects, segments, setFloor, type Area } from './objects'
+
+/**
+ * One WebGL canvas for the pictures of all 3D frames, because a browser allows only about 16 of them.
+ * It is never in the page. Each frame has a cell there, and the board canvas copies its picture from the
+ * cell. So frames can lie on each other, and a picture that did not change is only copied again.
+ */
+
+/** A 3D frame of the board that is visible. All sizes are whole pixels of the screen. */
+export interface WantedPicture {
+  root: Frame
+  /** The root and the frames inside it. */
+  frames: readonly SpaceFrame[]
+  /** The whole frame. */
+  size: { width: number; height: number }
+  /** The part of it that is visible. */
+  part: { left: number; top: number; width: number; height: number }
+  /** What the user is drawing in this space. */
+  draft: Draft | null
+}
+
+export interface PictureSettings {
+  /** All of the board. */
+  frames: readonly Frame[]
+  scenes: Readonly<Record<string, Scene>>
+  selectedId: string | null
+  colours: Colours
+  up: UpAxis
+  pixelRatio: number
+}
+
+/** Where the picture of a frame is on the canvas. It is smaller than the part of the frame when the graphics card has no room for all pixels. */
+export interface PictureCell { x: number; y: number; width: number; height: number }
+
+/** The objects for one result of the code, or for the look of one frame. */
+interface Part { key: readonly unknown[]; toWorld: Affine<Vec3>; objects: THREE.Object3D[]; glass: Area[] }
+
+/** Everything of one root on the graphics card. */
+interface Space {
+  scene: THREE.Scene
+  /** By the id of the frame: what the code drew, and the frame itself. */
+  drawn: Map<string, Part>
+  looks: Map<string, Part>
+  glass: { areas: readonly Area[]; sorted: Glass } | null
+  endless: { colours: Colours; floor: ReturnType<typeof floorObject>; axes: THREE.Object3D[] } | null
+  draft: { of: Draft; objects: THREE.Object3D[] } | null
+  /** What the last picture showed. The same again needs no drawing. */
+  last: readonly unknown[]
+}
+
+const GAP = 2
+/** Growing takes time and empties the canvas, so it grows in large steps. */
+const GROWTH = 256
+/** The lines of the floor are at least this many pixels apart, as on the board. */
+const NEAREST_LINES = 8
+/** The floor and the axes go this many times farther than the camera is away. */
+const FLOOR_REACH = 5
+const AXIS_REACH = 60
+
+const isSame = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((one, index) => Object.is(one, b[index]))
+const numbersOf = ({ origin, basis }: Affine<Vec3>) => [...origin, ...basis.flat()]
+
+function removeAll(objects: readonly THREE.Object3D[]) {
+  objects.forEach(free)
+}
+
+export class SpaceRenderer {
+  readonly canvas = document.createElement('canvas')
+  private readonly gl: THREE.WebGLRenderer
+  private readonly spaces = new Map<string, Space>()
+  private readonly mostPixels: number
+  private readonly perspective = new THREE.PerspectiveCamera()
+  private readonly flat = new THREE.OrthographicCamera()
+  private frames: readonly Frame[] = []
+
+  /** Throws when the browser has no WebGL. `onChange` is called when the graphics card stops, and when it works again. */
+  constructor(onChange: (isWorking: boolean) => void) {
+    const settings = { alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' } as const
+    const context = this.canvas.getContext('webgl2', { ...settings, antialias: true, failIfMajorPerformanceCaveat: true })
+      // The processor does the work of the graphics card. Smooth borders would take too long
+      ?? this.canvas.getContext('webgl2', { ...settings, antialias: false })
+    if (!context) throw new Error('There is no WebGL')
+    this.gl = new THREE.WebGLRenderer({ canvas: this.canvas, context })
+    this.gl.setPixelRatio(1)
+    this.gl.autoClear = false
+    this.mostPixels = Math.min(8192, context.getParameter(context.MAX_TEXTURE_SIZE) as number, context.getParameter(context.MAX_RENDERBUFFER_SIZE) as number)
+    // Three.js itself allows the restart and sends everything to the graphics card again
+    this.canvas.addEventListener('webglcontextlost', () => onChange(false))
+    this.canvas.addEventListener('webglcontextrestored', () => {
+      this.forgetPictures()
+      onChange(true)
+    })
+  }
+
+  private forgetPictures() {
+    for (const space of this.spaces.values()) space.last = []
+  }
+
+  /** Frees everything of frames that are gone or have become 2D. */
+  private clean(frames: readonly Frame[]) {
+    if (frames === this.frames) return
+    this.frames = frames
+    const roots = new Set(frames.filter(({ mode }) => mode === '3d').map(({ id }) => id))
+    for (const [id, space] of this.spaces) {
+      if (roots.has(id)) continue
+      this.release(space)
+      this.spaces.delete(id)
+    }
+  }
+
+  private release({ drawn, looks, glass, endless, draft }: Space) {
+    for (const { objects } of [...drawn.values(), ...looks.values()]) removeAll(objects)
+    if (glass) free(glass.sorted.object)
+    if (endless) removeAll([endless.floor, ...endless.axes])
+    if (draft) removeAll(draft.objects)
+  }
+
+  /** Draws the pictures that changed, and tells where they all are. */
+  draw(wanted: readonly WantedPicture[], settings: PictureSettings): Map<string, PictureCell> {
+    this.clean(settings.frames)
+    const cells = this.arrange(wanted)
+    wanted.forEach((one, index) => this.drawPicture(one, cells[index], settings))
+    return new Map(wanted.map(({ root }, index) => [root.id, cells[index]]))
+  }
+
+  /** Gives every picture a place. When there are too many pixels for the graphics card, all pictures get smaller. */
+  private arrange(wanted: readonly WantedPicture[]): PictureCell[] {
+    const area = wanted.reduce((sum, { part }) => sum + part.width * part.height, 0)
+    for (let shrink = 1; ; shrink /= 2) {
+      let [left, top, rowHeight, right] = [0, 0, 0, 0]
+      const widest = Math.max(this.canvas.width, 1.1 * shrink * Math.sqrt(area), ...wanted.map(({ part }) => Math.ceil(part.width * shrink)))
+      const cells = wanted.map(({ part }) => {
+        const [width, height] = [Math.ceil(part.width * shrink), Math.ceil(part.height * shrink)]
+        if (left > 0 && left + width > widest) [left, top, rowHeight] = [0, top + rowHeight + GAP, 0]
+        const cell = { x: left, y: top, width, height }
+        left += width + GAP
+        right = Math.max(right, left)
+        rowHeight = Math.max(rowHeight, height)
+        return cell
+      })
+      const bottom = top + rowHeight
+      if ((right - GAP > this.mostPixels || bottom > this.mostPixels) && shrink > 1 / 64) continue
+      const grown = (now: number, needed: number) => (needed <= now ? now : Math.min(this.mostPixels, Math.ceil(needed / GROWTH) * GROWTH))
+      const [width, height] = [grown(this.canvas.width, right - GAP), grown(this.canvas.height, bottom)]
+      if (width !== this.canvas.width || height !== this.canvas.height) {
+        this.gl.setSize(width, height, false)
+        this.forgetPictures()
+      }
+      return cells
+    }
+  }
+
+  private spaceFor(id: string): Space {
+    let space = this.spaces.get(id)
+    if (!space) {
+      space = { scene: new THREE.Scene(), drawn: new Map(), looks: new Map(), glass: null, endless: null, draft: null, last: [] }
+      this.spaces.set(id, space)
+    }
+    return space
+  }
+
+  /** Makes the objects again whose reason changed, and nothing else. True when there was one. */
+  private update(space: Space, frames: readonly SpaceFrame[], { scenes, selectedId, colours }: PictureSettings, draft: Draft | null): boolean {
+    let isChanged = false
+    const ids = new Set(frames.map(({ frame }) => frame.id))
+    const renew = (parts: Map<string, Part>, id: string, key: readonly unknown[], toWorld: Affine<Vec3>, make: () => Pick<Part, 'objects' | 'glass'>) => {
+      const old = parts.get(id)
+      if (old && isSame(old.key, key)) return
+      if (old) removeAll(old.objects)
+      const part = { key, toWorld, ...make() }
+      if (part.objects.length > 0) space.scene.add(...part.objects)
+      parts.set(id, part)
+      isChanged = true
+    }
+    for (const parts of [space.drawn, space.looks]) {
+      for (const [id, { objects }] of parts) {
+        if (ids.has(id)) continue
+        removeAll(objects)
+        parts.delete(id)
+        isChanged = true
+      }
+    }
+    const levels = new Map<SpaceFrame, number>()
+    for (const one of frames) {
+      const { frame: { id, gridStep }, parent, toWorld } = one
+      const level = parent ? levels.get(parent)! + 1 : 0
+      levels.set(one, level)
+      const lies = numbersOf(toWorld)
+      renew(space.drawn, id, [scenes[id], ...lies], toWorld, () => sceneObjects(scenes[id] ?? [], toWorld))
+      renew(space.looks, id, [colours, gridStep, id === selectedId, level, ...lies], toWorld, () =>
+        ({ objects: frameObjects(one, colours, level, id === selectedId), glass: [] }))
+    }
+
+    const areas = frames.flatMap(({ frame }) => space.drawn.get(frame.id)!.glass)
+    if (!isSame(space.glass?.areas ?? [], areas)) {
+      if (space.glass) free(space.glass.sorted.object)
+      space.glass = areas.length > 0 ? { areas, sorted: new Glass(areas) } : null
+      if (space.glass) space.scene.add(space.glass.sorted.object)
+      isChanged = true
+    }
+
+    if (space.endless?.colours !== colours) {
+      if (space.endless) removeAll([space.endless.floor, ...space.endless.axes])
+      const none: Affine<Vec3> = { origin: [0, 0, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }
+      const axes = [colours.baseI, colours.baseJ, colours.baseK].map(colour => segments([{ from: [-1, 0, 0], to: [1, 0, 0], colour: `${colour}c0` }], none))
+      space.endless = { colours, floor: floorObject(colours.grid), axes }
+      space.scene.add(space.endless.floor, ...axes)
+      isChanged = true
+    }
+
+    if (space.draft?.of !== (draft ?? undefined)) {
+      if (space.draft) removeAll(space.draft.objects)
+      space.draft = draft && { of: draft, objects: draftObjects(draft, frames, colours) }
+      if (space.draft && space.draft.objects.length > 0) space.scene.add(...space.draft.objects)
+      isChanged = true
+    }
+    return isChanged
+  }
+
+  private drawPicture({ root, frames, size, part, draft }: WantedPicture, cell: PictureCell, settings: PictureSettings) {
+    const { up, pixelRatio } = settings
+    const space = this.spaceFor(root.id)
+    const isChanged = this.update(space, frames, settings, draft)
+    const { camera: { position, target, isOrthographic } } = root
+    const now = [
+      ...position, ...target, isOrthographic, up, pixelRatio, size.width, size.height, part.left, part.top, part.width, part.height,
+      cell.x, cell.y, cell.width, cell.height, root.gridStep,
+    ]
+    if (!isChanged && isSame(space.last, now)) return
+    space.last = now
+
+    const camera = cameraFor(root.camera, up, size)
+    this.placeEndless(space, root, camera, up, pixelRatio)
+    space.glass?.sorted.sort(camera.axes[2])
+
+    const pixels = Math.tan((viewOf(root.camera).fov * Math.PI) / 360) * 2 / size.height
+    PICTURE.pixel.value = pixelRatio * pixels * (isOrthographic ? length(subtract(position as Vec3, target as Vec3)) : 1)
+    PICTURE.ratio.value = (pixelRatio * cell.height) / part.height
+    // Three.js counts from the bottom
+    const bottom = this.canvas.height - cell.y - cell.height
+    this.gl.setScissorTest(true)
+    this.gl.setScissor(cell.x, bottom, cell.width, cell.height)
+    this.gl.setViewport(cell.x, bottom, cell.width, cell.height)
+    // Three.js starts with black, also after a loss, and changes that only while it draws the first picture
+    this.gl.setClearColor(0, 0)
+    this.gl.clear()
+    this.gl.render(space.scene, this.threeCamera(root.camera, up, size, part))
+  }
+
+  private threeCamera(camera: Camera, up: UpAxis, size: WantedPicture['size'], part: WantedPicture['part']): THREE.Camera {
+    const { position, target, fov, near, far } = viewOf(camera)
+    const half = Math.tan((fov * Math.PI) / 360) * length(subtract(position, target))
+    const one = camera.isOrthographic ? this.flat : this.perspective
+    if (one instanceof THREE.PerspectiveCamera) Object.assign(one, { fov, aspect: size.width / size.height })
+    else Object.assign(one, { left: (-half * size.width) / size.height, right: (half * size.width) / size.height, top: half, bottom: -half })
+    Object.assign(one, { near, far })
+    one.up.set(...upVector(up))
+    one.position.set(...position)
+    one.lookAt(...target)
+    one.setViewOffset(size.width, size.height, part.left, part.top, part.width, part.height)
+    return one
+  }
+
+  /** The axes and the floor of the root have no end. They are moved to the part that the camera sees. */
+  private placeEndless(space: Space, root: Frame, camera: SpaceCamera, up: UpAxis, pixelRatio: number) {
+    const { floor, axes } = space.endless!
+    const target = root.camera.target as Vec3
+    const away = length(subtract(root.camera.position as Vec3, target))
+    const basis = root.basis as Vec3[]
+    const toWorld: Affine<Vec3> = { origin: [0, 0, 0], basis }
+    /** The place along a base vector that is nearest to the target. */
+    const nearest = (vector: Vec3) => dot(target, vector) / dot(vector, vector)
+
+    axes.forEach((axis, index) => {
+      const vector = basis[index]
+      axis.visible = length(vector) > 0
+      if (axis.visible) place(axis, { origin: scale(vector, nearest(vector)), basis: [scale(vector, (AXIS_REACH * away) / length(vector)), [0, 0, 0], [0, 0, 0]] }, axis.renderOrder)
+    })
+
+    // The floor is the plane of the two axes that do not go up
+    const [first, second] = up === 'z' ? [0, 1] : [0, 2]
+    const [i, j] = [basis[first], basis[second]]
+    const pixels = (camera.pixelsAt(target) / pixelRatio) * Math.min(length(i), length(j))
+    const { gridStep } = root
+    floor.visible = pixels > 0 && Number.isFinite(pixels) && longestOf(toWorld) > 0
+    if (!floor.visible) return
+    const finest = NEAREST_LINES / pixels / gridStep
+    const step = gridStep * 10 ** Math.ceil(Math.log10(finest) - 1e-9)
+    const along = (vector: Vec3, axis: number): Vec3 => [0, 1, 2].map(one => (one === axis ? (FLOOR_REACH * away) / length(vector) : 0)) as Vec3
+    // Where the target is above the floor. For skewed base vectors this is only near it, which is enough
+    const center = [0, 1, 2].map(axis => (axis === first ? nearest(i) : axis === second ? nearest(j) : 0)) as Vec3
+    setFloor(floor, {
+      toWorld, center, u: along(i, first), v: along(j, second), step,
+      endless: { weak: Math.min(1, Math.max(0, Math.log10((step * pixels) / NEAREST_LINES))) },
+    })
+  }
+}

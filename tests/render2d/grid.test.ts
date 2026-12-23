@@ -76,7 +76,7 @@ describe('labels', () => {
       const place = board(3.7, -1.2, zoom)
       const labels = labelsOf(place, widthOf).filter(({ axis }) => axis !== null)
       expect(labels.length).toBeGreaterThan(4)
-      for (const label of labels) expect(Math.abs(pixelOf(place, label)[label.axis!] - (label.axis === 0 ? label.x : label.y))).toBeLessThan(0.02)
+      for (const label of labels) expect(Math.abs(pixelOf(place, label)[label.axis as 0 | 1] - (label.axis === 0 ? label.x : label.y))).toBeLessThan(0.02)
     }
   })
 

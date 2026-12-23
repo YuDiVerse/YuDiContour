@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Layout } from '../../src/core/board/layout'
 import type { Vec3 } from '../../src/core/math/vec'
 import { listenToPointers, type InputHost, type Preview } from '../../src/render2d/input'
+import { screenSpace } from '../../src/render3d/screen'
+import { useDraft } from '../../src/store/draft'
 import { layoutIn } from '../../src/store/layout'
 import { currentBoard, useApp } from '../../src/store/state'
 import { frameNow, frameOf, startWith } from '../store/helpers'
@@ -18,8 +20,8 @@ let readout: string | null
 let layout: () => Layout
 
 /** jsdom has no pointer events with these fields. */
-function send(type: string, x: number, y: number, { pointerId = 1, pointerType = 'mouse', button = 0 } = {}) {
-  canvas.dispatchEvent(Object.assign(new MouseEvent(type, { clientX: x, clientY: y, button, bubbles: true, cancelable: true }), { pointerId, pointerType }))
+function send(type: string, x: number, y: number, { pointerId = 1, pointerType = 'mouse', button = 0, shiftKey = false } = {}) {
+  canvas.dispatchEvent(Object.assign(new MouseEvent(type, { clientX: x, clientY: y, button, shiftKey, bubbles: true, cancelable: true }), { pointerId, pointerType }))
 }
 const finger = (pointerId: number) => ({ pointerId, pointerType: 'touch' })
 const wheel = (x: number, y: number, deltaY: number, more: WheelEventInit = {}) => {
@@ -43,7 +45,7 @@ beforeEach(() => {
   ;[isDrawing, isInFront, preview, readout] = [false, true, null, null]
   layout = () => layoutIn(getState(), getState().maximized ? 'maximized' : 'board', SIZE)
   const host: InputHost = {
-    layout, gridStep: () => 1, isInFront: () => isInFront, isDrawing: () => isDrawing, endDrawing: () => { isDrawing = false },
+    layout, space: placed => screenSpace(placed, currentBoard().frames, 'z', 1), gridStep: () => 1, isInFront: () => isInFront, isDrawing: () => isDrawing, endDrawing: () => { isDrawing = false },
     preview: next => { preview = next }, readout: text => { readout = text },
   }
   stop = listenToPointers(canvas, host)
@@ -231,4 +233,90 @@ it('shows the coordinates in the system under the pointer', () => {
   expect(readout).toBeNull()
   send('pointermove', 525, 200, finger(1))
   expect(readout).toBeNull()
+})
+
+describe('a 3D frame', () => {
+  const inner = () => frameNow('inner')!
+  const cameraNow = () => frameNow('outer')!.camera
+  // From above, with x to the right: 500 pixels show 40·tan(22.5°)·2 = 33.1 units
+  const PIXELS = 500 / (80 * Math.tan(Math.PI / 8))
+  const at = (x: number, y: number): [number, number] => [400 + PIXELS * x, 300 - PIXELS * y]
+  beforeEach(() => {
+    startWith(
+      frameOf('outer', { mode: '3d', camera: { position: [0, -0.004, 40], target: [0, 0, 0] } }),
+      frameOf('inner', { mode: '3d', parentId: 'outer', basis: [[3, 2, 0], [1, 1, 0], [0, 0, 1]] }))
+    useApp.setState({ selectedId: null })
+  })
+
+  it('selects what is under a click, and not a frame whose box is there', () => {
+    drag(at(8.5, 6))
+    expect(getState().selectedId).toBe('inner')
+    drag(at(-9, 6))
+    expect(getState().selectedId).toBe('outer')
+  })
+
+  it('turns with the left button, pans with the others and with Shift', () => {
+    drag(at(-9, 6), at(-9, 3))
+    expect(getState().selectedId).toBe('outer')
+    expect(cameraNow().target).toEqual([0, 0, 0])
+    expect(cameraNow().position[1]).toBeCloseTo(-0.004, 1)
+    drag(at(-9, 3), at(-9, 6))
+    expect(cameraNow().position[1]).toBeLessThan(-5)
+
+    startWith(frameOf('outer', { mode: '3d', camera: { position: [0, -0.004, 40], target: [0, 0, 0] } }))
+    for (const [index, options] of [{ button: 2 }, { button: 1 }, { shiftKey: true }].entries()) {
+      send('pointerdown', ...at(0, 0), options)
+      send('pointermove', ...at(3, 2))
+      send('pointerup', ...at(3, 2))
+      expect(cameraNow().target).toEqual([expect.closeTo(-3 * (index + 1), 2), expect.closeTo(-2 * (index + 1), 2), expect.closeTo(0, 2)])
+    }
+    expect(frameNow('outer')!.origin).toEqual([0, 0, 0])
+  })
+
+  it('zooms when it or a frame inside is selected, and otherwise the board does', () => {
+    wheel(...at(0, 0), -100)
+    expect(currentBoard().view.zoom).toBeGreaterThan(51)
+    expect(cameraNow().position[2]).toBe(40)
+    useApp.setState({ selectedId: 'inner' })
+    wheel(400, 300, -100)
+    expect(cameraNow().position[2]).toBeCloseTo(40 / Math.exp(0.18), 3)
+  })
+
+  it('opens no menu, but the board does', () => {
+    const menu = (x: number, y: number) => {
+      const event = new MouseEvent('contextmenu', { clientX: x, clientY: y, cancelable: true })
+      canvas.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect(menu(...at(0, 0))).toBe(true)
+    expect(menu(20, 20)).toBe(false)
+  })
+
+  it('gets a frame inside the selected one with four clicks', () => {
+    useApp.setState({ selectedId: 'outer' })
+    isDrawing = true
+    send('pointermove', ...at(5, -4.8))
+    expect(useDraft.getState().draft).toMatchObject({ parentId: 'outer', points: [], next: [4, -4, 0] })
+    drag(at(5, -5))
+    drag(at(5, -5))
+    expect(useDraft.getState().problem).toMatch(/needs a length/)
+    drag(at(9, -5))
+    drag(at(5, -1))
+    expect(isDrawing).toBe(true)
+    expect(currentBoard().frames).toHaveLength(2)
+    // Turning the view in between sets no point
+    drag(at(0, 0), at(0, 5))
+    expect(useDraft.getState().draft!.points).toHaveLength(3)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
+    expect(isDrawing).toBe(false)
+    expect(frameNow(getState().selectedId!)).toMatchObject({ parentId: 'outer', mode: '3d' })
+    expect(useDraft.getState().draft).toBeNull()
+    expect(inner()).toBeDefined()
+  })
+
+  it('gets a 2D frame above it when nothing in it is selected', () => {
+    isDrawing = true
+    drag([200, 500], [300, 400])
+    expect(frameNow(getState().selectedId!)).toMatchObject({ parentId: null, mode: '2d' })
+  })
 })

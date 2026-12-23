@@ -1,7 +1,16 @@
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
+import type { Frame } from '../core/board/schema'
 import { findFrame, useApp } from '../store/state'
 import CodePanel from './CodePanel'
 import PropertiesPanel from './PropertiesPanel'
+
+/** Looking around changes the frame for every picture of the screen, and the panels show nothing of that. */
+const looksSame = ({ frame: a }: { frame: Frame }, { frame: b }: { frame: Frame }) => {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof Frame>
+  return [...keys].every(key => key === 'view' || key === 'camera' || a[key] === b[key])
+}
+const Properties = memo(PropertiesPanel, looksSame)
+const Code = memo(CodePanel, looksSame)
 
 type Tab = 'properties' | 'code'
 
@@ -62,8 +71,8 @@ export default function FrameEditorPanel() {
 
       {/* Another frame gets new panels, so that nothing typed for one frame reaches another */}
       <div key={frame.id} className="flex-1 overflow-hidden min-h-0 relative">
-        <div className={content('properties')} inert={tab !== 'properties'}><PropertiesPanel frame={frame} /></div>
-        <div className={content('code')} inert={tab !== 'code'}><CodePanel frame={frame} /></div>
+        <div className={content('properties')} inert={tab !== 'properties'}><Properties frame={frame} /></div>
+        <div className={content('code')} inert={tab !== 'code'}><Code frame={frame} /></div>
       </div>
     </div>
   )

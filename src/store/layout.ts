@@ -4,7 +4,7 @@ import { findFrame, type AppState } from './state'
 
 /** Where the frames lie for a state of the app. */
 
-/** The board, or the 2D frame that fills the window. */
+/** The board, or the frame that fills the window. */
 export type Shown = 'board' | 'maximized'
 
 type Looked = Pick<AppState, 'history' | 'maximized'>

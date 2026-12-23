@@ -78,8 +78,8 @@ export interface Label {
   y: number
   width: number
   height: number
-  /** The axis it belongs to. The zero of both axes has none. */
-  axis: 0 | 1 | null
+  /** The axis it belongs to. The zero of all axes has none. */
+  axis: 0 | 1 | 2 | null
 }
 
 const LABEL_HEIGHT = 12

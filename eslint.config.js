@@ -18,9 +18,6 @@ export default defineConfig(
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'error',
 
-      // Existing violations. The --max-warnings number in package.json may only go down.
-      '@typescript-eslint/no-explicit-any': 'warn',
-
       'no-new-func': 'error',
       'no-eval': 'error',
       'no-implied-eval': 'error',

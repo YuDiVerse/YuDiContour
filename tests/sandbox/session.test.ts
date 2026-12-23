@@ -188,7 +188,10 @@ describe('the other plots', () => {
   })
 
   it('draws a surface and a sphere', () => {
-    const { positions } = mesh("plot_surface('x*y', -1, 1, -1, 1, resolution=10)")
+    const { positions, color, grid } = mesh("plot_surface('x*y', -1, 1, -1, 1, resolution=10)")
+    // Without a colour the picture shows the height
+    expect({ color, grid }).toEqual({ color: undefined, grid: true })
+    expect(mesh("plot_implicit_3d('x + y + z', -1, 1, -1, 1, -1, 1, resolution=5, color='#f00', grid=False)")).toMatchObject({ color: '#ff0000', grid: false })
     expect(positions.length).toBe(3 * 121)
     for (let index = 0; index < positions.length; index += 3) expect(positions[index + 2]).toBeCloseTo(positions[index] * positions[index + 1], 12)
     const sphere = mesh("plot_implicit_3d(lambda x, y, z: x**2 + y**2 + z**2 - 1, -2, 2, -2, 2, -2, 2, resolution=12)").positions

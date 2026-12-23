@@ -8,7 +8,7 @@ import type { Frame, View } from './schema'
 
 /**
  * Where every frame of the board lies on the screen. Drawing, picking with the mouse, sampling and the
- * position of the 3D views all use this one calculation.
+ * position of the 3D pictures all use this one calculation.
  *
  * The origin, the base vectors and the bounds of a frame are in the coordinates of its parent, so a
  * frame moves with its parent.
@@ -86,7 +86,7 @@ export function layoutOf(frames: readonly Frame[], view: View, size: Size): Layo
 }
 
 /**
- * One 2D frame that fills the window, and what is inside it. Only its own view pans and zooms, with
+ * One frame that fills the window, and what is inside it. Only its own view pans and zooms, with
  * the zoom in pixels per unit. The base vectors of the frames around it still give it its shape.
  */
 export function layoutOfMaximized(frames: readonly Frame[], id: string, view: View, size: Size): Layout {

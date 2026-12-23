@@ -13,6 +13,8 @@ export const LIMITS = {
   boardZoom: [1e-6, 1e6],
   /** How much larger a frame shows its content */
   frameZoom: [1e-6, 1e6],
+  /** From a 3D camera to the point it looks at, in units */
+  cameraDistance: [1e-6, 1e9],
   gridStep: [0.25, 20],
   objectsPerRun: 2000,
   pointsPerRun: 500_000,

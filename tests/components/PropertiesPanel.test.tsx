@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import PropertiesPanel from '../../src/components/PropertiesPanel'
 import { undoChange } from '../../src/store/actions'
@@ -97,12 +97,35 @@ describe('3D', () => {
     expect(basis()).toEqual([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
   })
 
-  it('looks at the origin from the same direction and distance', () => {
+  it('looks from the sides and back, with its own projection', () => {
     show(frameOf('a', { mode: '3d', camera: { position: [4, 5, 6], target: [1, 1, 1] } }))
-    click('Move to Origin')
-    expect(frameNow('a')!.camera).toEqual({ position: [3, 4, 5], target: [0, 0, 0] })
-    click('Reset Zoom')
-    expect(frameNow('a')!.camera).toEqual({ position: [5, 5, 5], target: [0, 0, 0] })
+    click('Parallel')
+    click('Front')
+    const away = Math.sqrt(9 + 16 + 25)
+    expect(frameNow('a')!.camera).toEqual({ position: [1, expect.closeTo(1 - away, 10), 1], target: [1, 1, 1], isOrthographic: true })
+    click('Reset View')
+    expect(frameNow('a')!.camera).toEqual({ position: [12, 7, 8], target: [0, 0, 0], isOrthographic: true })
+    click('Perspective')
+    expect(frameNow('a')!.camera.isOrthographic).toBeUndefined()
+  })
+
+  it('has the camera of the frame around it, and shows everything there', () => {
+    show(frameOf('outer', { mode: '3d' }), frameOf('a', { mode: '3d', parentId: 'outer', origin: [100, 0, 0] }))
+    click('Fit')
+    expect(frameNow('outer')!.camera.target).toEqual([100, 0, 0])
+    expect(frameNow('a')!.camera.target).toEqual([0, 0, 0])
+  })
+
+  it('has one up axis for all frames, which this browser remembers', () => {
+    show(frameOf('a', { mode: '3d' }))
+    const up = within(screen.getByRole('group', { name: 'Up axis' }))
+    expect(up.getByRole('button', { name: 'z' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(up.getByRole('button', { name: 'y' }))
+    expect(up.getByRole('button', { name: 'y' })).toHaveAttribute('aria-pressed', 'true')
+    expect(localStorage.getItem('yudimath-up-axis')).toBe('y')
+    click('Top')
+    expect(frameNow('a')!.camera.position[1]).toBeGreaterThan(16)
+    fireEvent.click(up.getByRole('button', { name: 'z' }))
   })
 
   it('has no 2D form and no maximized view inside another 3D frame', () => {

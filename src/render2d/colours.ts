@@ -9,6 +9,7 @@ export interface Colours {
   warning: string
   baseI: string
   baseJ: string
+  baseK: string
   /** For the frames on the board, the frames in those, and so on. */
   levels: readonly string[]
 }
@@ -28,6 +29,7 @@ export function readColours(element: Element): Colours {
     warning: colour('warning'),
     baseI: colour('base-i'),
     baseJ: colour('base-j'),
+    baseK: colour('base-k'),
     levels: Array.from({ length: LEVELS }, (_, level) => colour(`level-${level}`)),
   }
 }

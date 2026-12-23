@@ -4,6 +4,9 @@ import { apply, reverse, type Affine } from '../core/math/affine'
 import { clipLine, clipPolygon, clipSegment, cornersOf, enlarged } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
 import { length, scale, type Vec2 } from '../core/math/vec'
+import { spaceLabels } from '../render3d/labels'
+import type { SpacePictures } from '../render3d/layer'
+import type { ScreenSpace } from '../render3d/screen'
 import type { Colours } from './colours'
 import { axisLine, gridLinesOf, labelsOf, TakenPlaces, type GridPlace, type Label } from './grid'
 import { lineLayer, type Cell } from './lines'
@@ -15,6 +18,9 @@ export interface Picture {
   /** Of the board. A frame has its own. */
   gridStep: number
   selectedId: string | null
+  /** The 3D frames, and their pictures. */
+  spaces: readonly ScreenSpace[]
+  pictures: SpacePictures
   /** The border of a frame that the user is drawing. */
   outline: readonly Vec2[] | null
   colours: Colours
@@ -55,7 +61,7 @@ function measureIn(ctx: Context) {
   }
 }
 
-export function paint(ctx: Context, { layout, scenes, gridStep, selectedId, outline, colours, pixelRatio }: Picture): void {
+export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep, selectedId, outline, colours, pixelRatio }: Picture): void {
   const { size, board, frames } = layout
   const pixel = 1 / pixelRatio
   const all: Box<Vec2> = { min: [0, 0], max: [size.width, size.height] }
@@ -70,7 +76,7 @@ export function paint(ctx: Context, { layout, scenes, gridStep, selectedId, outl
 
   const shown = frames.filter(({ clip }) => clip !== null)
   const curves = drawCurvesAside(shown, scenes, size, pixelRatio)
-  const labels = chooseLabels(ctx, board && { toScreen: board, visible: all, gridStep }, shown)
+  const labels = chooseLabels(ctx, board && { toScreen: board, visible: all, gridStep }, shown, pictures.canvas ? spaces : [])
 
   if (board) {
     const place = { toScreen: board, visible: all, gridStep }
@@ -131,7 +137,8 @@ export function paint(ctx: Context, { layout, scenes, gridStep, selectedId, outl
     const isWhole = isWholeWindow(placed)
     if (!isWhole) {
       traceBorder(placed)
-      ctx.globalAlpha = COVER
+      // The space behind a 3D picture has a depth of its own, and the grid of the board would disturb it
+      ctx.globalAlpha = frame.mode === '3d' ? 1 : COVER
       ctx.fillStyle = colours.background
       ctx.fill()
       ctx.globalAlpha = 0.08
@@ -150,7 +157,7 @@ export function paint(ctx: Context, { layout, scenes, gridStep, selectedId, outl
         if (frame.showsBasis) drawParentGrid(ctx, placed, colours, pixel)
         drawAxes(ctx, place, colours.axis, pixel)
       } else drawFlat(ctx, toScreen, visible, colours.warning)
-      drawLabels(ctx, labels.get(placed) ?? [], axis => (axis === null ? colours.label : axis === 0 ? colours.baseI : colours.baseJ), pixel)
+      drawLabels(ctx, labels.get(placed) ?? [], colourOfAxis, pixel)
       if (frame.showsBasis) {
         ctx.globalAlpha = 0.3
         drawParallelogram(ctx, [[1, 0], [0, 1]], colours.primary, { toScreen, visible, pixel })
@@ -163,6 +170,9 @@ export function paint(ctx: Context, { layout, scenes, gridStep, selectedId, outl
       if (aside) copyCurves(ctx, aside, pixelRatio)
       else drawObjects(ctx, scene, 'curves', { toScreen, visible, pixel })
       drawObjects(ctx, scene, 'rest', { toScreen, visible, pixel })
+    } else {
+      copySpace(placed)
+      drawLabels(ctx, labels.get(placed) ?? [], colourOfAxis, pixel)
     }
     if (!isWhole) {
       // Inside its own clipping only the inner half would be there, so the border is wider and drawn in it
@@ -170,6 +180,25 @@ export function paint(ctx: Context, { layout, scenes, gridStep, selectedId, outl
       ctx.strokeStyle = frame.id === selectedId ? colours.primary : colours.border
       ctx.lineWidth = 2 * BORDER_WIDTH
       ctx.stroke()
+    }
+  }
+
+  function colourOfAxis(axis: Label['axis']) {
+    return axis === null ? colours.label : [colours.baseI, colours.baseJ, colours.baseK][axis]
+  }
+
+  /** The picture of a 3D frame, or why there is none. */
+  function copySpace({ frame, box, clip }: PlacedFrame) {
+    const cell = pictures.cells.get(frame.id)
+    const space = spaces.find(({ placed }) => placed.frame.id === frame.id)
+    if (pictures.canvas && cell && space) {
+      const { left, top, width, height } = visiblePart(space, pixelRatio)
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.drawImage(pictures.canvas, cell.x, cell.y, cell.width, cell.height, Math.round(space.corner[0] * pixelRatio) + left, Math.round(space.corner[1] * pixelRatio) + top, width, height)
+      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+    } else if (pictures.message && clip) {
+      ctx.fillStyle = colours.label
+      writeLines(ctx, pictures.message, [(clip.min[0] + clip.max[0]) / 2, (clip.min[1] + clip.max[1]) / 2], 0.85 * (box.max[0] - box.min[0]))
     }
   }
 
@@ -195,6 +224,31 @@ export function paint(ctx: Context, { layout, scenes, gridStep, selectedId, outl
     }
     ctx.restore()
   }
+}
+
+/** The visible part of the picture of a 3D frame, in pixels of the screen from its corner. */
+export function visiblePart({ placed: { clip }, corner, size }: ScreenSpace, pixelRatio: number): { left: number; top: number; width: number; height: number } {
+  const range = (axis: 0 | 1, most: number): [number, number] => {
+    const [from, to] = [clip!.min[axis], clip!.max[axis]].map(value => (value - corner[axis]) * pixelRatio)
+    const low = Math.min(most - 1, Math.max(0, Math.floor(from + 1e-6)))
+    return [low, Math.max(1, Math.min(most, Math.ceil(to - 1e-6)) - low)]
+  }
+  const [left, width] = range(0, Math.round(size.width * pixelRatio))
+  const [top, height] = range(1, Math.round(size.height * pixelRatio))
+  return { left, top, width, height }
+}
+
+const LINE_HEIGHT = 18
+
+/** A text around a point, in as many lines as it needs. */
+function writeLines(ctx: Context, text: string, [x, y]: Vec2, width: number) {
+  const lines: string[] = []
+  for (const word of text.split(' ')) {
+    const longer = lines.length > 0 ? `${lines[lines.length - 1]} ${word}` : word
+    if (lines.length > 0 && ctx.measureText(longer).width <= width) lines[lines.length - 1] = longer
+    else lines.push(word)
+  }
+  lines.forEach((line, index) => ctx.fillText(line, x, y + (index - (lines.length - 1) / 2) * LINE_HEIGHT))
 }
 
 /** The curves of a frame on the line layer, and where they belong on the screen. */
@@ -335,7 +389,7 @@ function drawParentGrid(ctx: Context, { frame, outer, toScreen, clip }: PlacedFr
  * The labels that are drawn. The frame on top chooses first. A label is left out when it would lie on
  * another one, or when a border would cut it.
  */
-function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly PlacedFrame[]): Map<PlacedFrame | null, Label[]> {
+function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly PlacedFrame[], spaces: readonly ScreenSpace[]): Map<PlacedFrame | null, Label[]> {
   const widthOf = measureIn(ctx)
   const taken = new TakenPlaces()
   const chosen = new Map<PlacedFrame | null, Label[]>()
@@ -347,16 +401,25 @@ function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly Pla
 
   for (let index = shown.length - 1; index >= -1; index--) {
     const placed = index < 0 ? null : shown[index]
-    if (placed && (placed.frame.mode === '3d' || Math.min(...sizeOf(placed.clip!)) < 40)) continue
+    if (placed && Math.min(...sizeOf(placed.clip!)) < 40) continue
+    const space = spaces.find(one => one.placed === placed)
+    if (placed?.frame.mode === '3d' && !space) continue
     const place = placed ? { toScreen: placed.toScreen, visible: placed.clip!, gridStep: placed.frame.gridStep } : board
     if (!place) continue
     // Its own border, those around it, and those drawn on top of it
     const own = cornersOf(place.visible)
     const borders = [own, ...(placed && !isRectangle(placed.border) ? [placed.border] : []), ...shown.slice(index + 1).map(({ border }) => border)]
-    chosen.set(placed, labelsOf(place, widthOf).filter(label => !borders.some(border => isCut(label, border)) && isIn(label, place.visible) && taken.take(label)))
+    const labels = space ? labelsInSpace(space, widthOf) : labelsOf(place, widthOf)
+    chosen.set(placed, labels.filter(label => !borders.some(border => isCut(label, border)) && isIn(label, place.visible) && taken.take(label)))
   }
   if (!board) chosen.set(null, [])
   return chosen
+}
+
+function labelsInSpace({ frames: [root], camera, corner: [left, top], size, placed }: ScreenSpace, widthOf: (text: string) => number): Label[] {
+  const { min, max } = placed.clip!
+  const visible: Box<Vec2> = { min: [min[0] - left, min[1] - top], max: [max[0] - left, max[1] - top] }
+  return spaceLabels(root, camera, size, visible, widthOf).map(label => ({ ...label, x: label.x + left, y: label.y + top }))
 }
 
 const sizeOf = ({ min, max }: Box<Vec2>): Vec2 => [max[0] - min[0], max[1] - min[1]]

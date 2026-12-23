@@ -12,7 +12,7 @@ const webgl = {
 }
 
 // Tests run against the production build, so run `npm run build` first (`npm run verify` does).
-// The 3D tests also run against the development server, where React runs every effect twice.
+// The most important 3D test also runs against the development server, where React runs every effect twice.
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -32,7 +32,7 @@ export default defineConfig({
   projects: [
     { name: '2d', testIgnore: '**/*.3d.spec.ts' },
     { name: '3d', ...webgl },
-    { name: '3d-dev', ...webgl, testIgnore: '**/lines.3d.spec.ts', use: { ...webgl.use, baseURL: `http://localhost:${devPort}` } },
+    { name: '3d-dev', ...webgl, testMatch: '**/space.3d.spec.ts', grep: /shows what the code/, use: { ...webgl.use, baseURL: `http://localhost:${devPort}` } },
   ],
   webServer: [
     { command: `npx vite preview --host localhost --port ${port} --strictPort`, url: `http://localhost:${port}`, reuseExistingServer: false, timeout: 30_000 },

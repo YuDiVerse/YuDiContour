@@ -116,15 +116,8 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
 
   function addToScene(object: SceneObject): string | undefined {
     const { scene, view, state } = current!
-    const dimension = object.type === 'vector' ? object.end.length : object.type === 'determinant' ? object.dimension : null
-    if (view.mode === '3d' && object.type === 'vector' && dimension === 2) {
-      state.warnings.push({ index: null, text: 'draw() needs three components in a 3D frame, so this vector is not shown' })
-    }
-    if (view.mode === '2d' && object.type === 'determinant' && dimension === 3) {
+    if (view.mode === '2d' && object.type === 'determinant' && object.dimension === 3) {
       state.warnings.push({ index: null, text: 'fill_determinant() of a 3x3 matrix is not shown in a 2D frame' })
-    }
-    if (view.mode === '3d' && object.type === 'points') {
-      state.warnings.push({ index: null, text: 'draw_points() is not shown in a 3D frame yet' })
     }
     current!.points += pointCount(object)
     current!.characters += formulaLength(object)

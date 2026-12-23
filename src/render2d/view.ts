@@ -1,13 +1,17 @@
-import type { Layout } from '../core/board/layout'
+import type { Layout, PlacedFrame } from '../core/board/layout'
 import type { Size } from '../core/math/camera'
 import type { Vec2 } from '../core/math/vec'
+import { createSpaceLayer } from '../render3d/layer'
+import { screenSpace } from '../render3d/screen'
+import { useDraft } from '../store/draft'
 import { layoutIn, type Shown } from '../store/layout'
 import { useApp, type AppState } from '../store/state'
 import { onThemeChange } from '../store/theme'
+import { onUpAxisChange, upAxis } from '../store/upAxis'
 import { readColours, type Colours } from './colours'
 import { createFormulaLayer } from './formulas'
 import { listenToPointers, type Preview } from './input'
-import { paint } from './paint'
+import { paint, visiblePart } from './paint'
 
 /**
  * Draws the board and keeps it right, without React. A picture is drawn when something in it changed,
@@ -25,8 +29,6 @@ export interface ViewElements {
 export interface ViewCallbacks {
   isDrawing(): boolean
   endDrawing(): void
-  /** After each picture. The 3D views lie above the canvas and follow it. */
-  onLayout(layout: Layout): void
 }
 
 const sameParts = (a: AppState, b: AppState) =>
@@ -50,21 +52,30 @@ export function startView({ canvas, formulas, readout }: ViewElements, shown: Sh
     return layoutIn({ ...state, history: { ...state.history, board: { ...board, frames } } }, shown, size)
   }
 
+  const spaceIn = (placed: PlacedFrame) => screenSpace(placed, useApp.getState().history.board.frames, upAxis(), pixelRatio)
+
   const redraw = () => { request ||= requestAnimationFrame(draw) }
 
   const layer = createFormulaLayer(formulas, redraw)
+  const space = createSpaceLayer(redraw)
 
   function draw() {
     request = 0
     if (!(size.width > 0 && size.height > 0)) return
-    const { scenes, selectedId, history: { board: { settings } } } = useApp.getState()
+    const { scenes, selectedId, history: { board: { settings, frames } } } = useApp.getState()
     const now = layout()
+    const { draft } = useDraft.getState()
+    const spaces = now.frames.filter(({ frame, clip }) => frame.mode === '3d' && clip).map(spaceIn)
+    const pictures = space.draw(spaces.map(one => ({
+      root: one.placed.frame, frames: one.frames, part: visiblePart(one, pixelRatio),
+      size: { width: Math.round(one.size.width * pixelRatio), height: Math.round(one.size.height * pixelRatio) },
+      draft: draft && one.frames.some(({ frame }) => frame.id === draft.parentId) ? draft : null,
+    })), { frames, scenes, selectedId, colours, up: upAxis(), pixelRatio })
     paint(ctx, {
-      layout: now, scenes, selectedId, colours, pixelRatio, gridStep: settings.gridStep,
+      layout: now, scenes, spaces, pictures, selectedId, colours, pixelRatio, gridStep: settings.gridStep,
       outline: preview?.kind === 'outline' ? preview.border : null,
     })
-    layer.update(now, scenes)
-    callbacks.onLayout(now)
+    layer.update(now, spaces, scenes)
   }
 
   /** `whole` is the size in pixels of the screen, when the browser tells it. Otherwise text can be blurred by half a pixel. */
@@ -107,8 +118,11 @@ export function startView({ canvas, formulas, readout }: ViewElements, shown: Sh
       colours = readColours(canvas)
       redraw()
     }),
+    onUpAxisChange(redraw),
+    useDraft.subscribe(redraw),
     listenToPointers(canvas, {
       layout,
+      space: spaceIn,
       gridStep: () => useApp.getState().history.board.settings.gridStep,
       isInFront: () => shown === 'maximized' || useApp.getState().maximized === null,
       isDrawing: callbacks.isDrawing,
@@ -127,6 +141,7 @@ export function startView({ canvas, formulas, readout }: ViewElements, shown: Sh
       },
     }),
     () => layer.remove(),
+    () => space.remove(),
     () => cancelAnimationFrame(request),
   ]
   return () => stops.forEach(stop => stop())

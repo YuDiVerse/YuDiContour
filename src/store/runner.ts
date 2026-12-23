@@ -148,20 +148,14 @@ async function runFrame(id: string, { isByUser, isDraft }: Wanted) {
   if (waiting.get(id)?.isByUser) return
   if (result.type === 'stopped') return setRun(id, { status: 'stopped', message: result.message })
   if (result.error) return setRun(id, { status: 'failed', error: result.error, output: result.output })
-  setRun(id, { status: 'done', output: result.output, warnings: [...warningsOf(frame, result.scene, result.warnings), ...result.warnings] })
+  setRun(id, { status: 'done', output: result.output, warnings: warningsOf(result.scene, result.warnings) })
   // The view can have changed since the run started
   followView()
 }
 
-/** What only the app knows about the picture. */
-function warningsOf(frame: Frame, scene: Scene, warnings: string[]): string[] {
-  if (scene.length === 0) return warnings.length > 0 ? [] : ['The code ran, but it did not draw anything']
-  const isInside3D = findFrame(useApp.getState(), frame.parentId)?.mode === '3d'
-  // Phase 6 draws them here too
-  return frame.mode === '3d' && !isInside3D
-    ? ['The code ran, but its drawings are not shown: this version draws in 3D only inside a nested frame. Draw a frame inside this one and put the code there.']
-    : []
-}
+/** What the run said. A picture without anything in it gets a reason. */
+const warningsOf = (scene: Scene, warnings: string[]) =>
+  scene.length === 0 && warnings.length === 0 ? ['The code ran, but it did not draw anything'] : warnings
 
 async function sampleFrame(id: string) {
   const state = useApp.getState()
@@ -184,7 +178,7 @@ async function sampleFrame(id: string) {
   useApp.setState(({ scenes }) => ({ scenes: { ...scenes, [id]: next } }))
   if (useApp.getState().runs[id]?.status === 'done') {
     const { output } = useApp.getState().runs[id] as Extract<Run, { status: 'done' }>
-    setRun(id, { status: 'done', output, warnings: [...warningsOf(frame, next, result.warnings), ...result.warnings] })
+    setRun(id, { status: 'done', output, warnings: warningsOf(next, result.warnings) })
   }
 }
 

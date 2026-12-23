@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import Board from './components/Board'
 import BoardMenu from './components/BoardMenu'
 import BoardTools from './components/BoardTools'
+import DrawingGuide from './components/DrawingGuide'
 import ErrorBoundary from './components/ErrorBoundary'
 import FrameEditorPanel from './components/FrameEditorPanel'
 import LoadingOverlay from './components/LoadingOverlay'
@@ -25,6 +26,7 @@ export default function App() {
         <BoardMenu />
         <BoardTools isDrawing={isDrawing} onDrawingToggle={() => setIsDrawing(!isDrawing)} />
         <FrameEditorPanel />
+        {isDrawing && <DrawingGuide onDrawingEnd={endDrawing} />}
         <Notices />
       </div>
     </ErrorBoundary>

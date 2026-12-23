@@ -64,23 +64,30 @@ def plot_implicit(equation, x_min=None, x_max=None, y_min=None, y_max=None, colo
     _host.plot(thing, Values(_function(equation, "xy", name), 2, 1, name))
 
 
-def plot_surface(formula, x_min=None, x_max=None, y_min=None, y_max=None, color=None, resolution=None):
-    """Plot the surface ``z = f(x, y)``, for example ``plot_surface('sin(x)*cos(y)', -5, 5, -5, 5)``."""
+def plot_surface(formula, x_min=None, x_max=None, y_min=None, y_max=None, color=None, resolution=None, grid=True):
+    """Plot the surface ``z = f(x, y)``, for example ``plot_surface('sin(x)*cos(y)', -5, 5, -5, 5)``.
+
+    Without a color the height gives the color. ``grid=False`` leaves out the lines on the surface.
+    """
     name = "plot_surface"
     thing = {
         "type": "surface",
         "x": _check.span(x_min, x_max, "x", name),
         "y": _check.span(y_min, y_max, "y", name),
         "cells": _check.resolution(resolution, SURFACE_CELLS, SURFACE_MOST, name),
-        "color": _check.colour(color),
+        "color": _check.colour(color, None),
+        "grid": bool(grid),
     }
     _host.plot(thing, Values(_function(formula, "xy", name), 2, 1, name))
 
 
 def plot_implicit_3d(
-    formula, x_min=None, x_max=None, y_min=None, y_max=None, z_min=None, z_max=None, color=None, resolution=None
+    formula, x_min=None, x_max=None, y_min=None, y_max=None, z_min=None, z_max=None, color=None, resolution=None, grid=True
 ):
-    """Plot ``f(x, y, z) = 0``, for example ``plot_implicit_3d('x**2 + y**2 + z**2 - 4', -3, 3, -3, 3, -3, 3)``."""
+    """Plot ``f(x, y, z) = 0``, for example ``plot_implicit_3d('x**2 + y**2 + z**2 - 4', -3, 3, -3, 3, -3, 3)``.
+
+    Without a color the height gives the color. ``grid=False`` leaves out the lines on the surface.
+    """
     name = "plot_implicit_3d"
     thing = {
         "type": "implicit3d",
@@ -88,7 +95,8 @@ def plot_implicit_3d(
         "y": _check.span(y_min, y_max, "y", name),
         "z": _check.span(z_min, z_max, "z", name),
         "cells": _check.resolution(resolution, IMPLICIT_3D_CELLS, IMPLICIT_3D_MOST, name),
-        "color": _check.colour(color),
+        "color": _check.colour(color, None),
+        "grid": bool(grid),
     }
     _host.plot(thing, Values(_function(formula, "xyz", name), 3, 1, name))
 

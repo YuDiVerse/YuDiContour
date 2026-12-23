@@ -204,7 +204,7 @@ function show(board: Board, { updatedAt = 0, finished = [], foreign = [] }: Part
   setState(({ boards, notices }) => ({
     ...emptyState(), boards, history: startHistory(board),
     // The others are about the board that was open
-    notices: notices.filter(({ key }) => key === 'saving' || key === 'file'),
+    notices: notices.filter(({ key }) => key === 'saving' || key === 'file' || key === '3d'),
   }))
   if (foreign.length > 0) markForeign(foreign)
   for (const frame of board.frames) {

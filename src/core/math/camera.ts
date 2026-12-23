@@ -20,12 +20,13 @@ export function boardToScreen({ x, y, zoom }: BoardView, { width, height }: Size
   return { origin: [width / 2 - x * zoom, height / 2 + y * zoom], basis: [[zoom, 0], [0, -zoom]] }
 }
 
-/** A perspective camera with the same meaning as in Three.js. `fov` is the vertical angle in degrees. */
-export interface PerspectiveView {
+/** Where a camera is and what it sees, with the same meaning as in Three.js. */
+export interface SpaceView {
   readonly position: Vec3
   readonly target: Vec3
   /** z is up when this is missing. */
   readonly up?: Vec3
+  /** The vertical angle in degrees. Without perspective it is the angle at which the target would look as large. */
   readonly fov: number
   readonly near: number
   readonly far: number
@@ -39,17 +40,21 @@ export interface ScreenPoint {
 }
 
 export interface Camera {
+  /** To the right, up and to the viewer, each with the length 1. */
+  readonly axes: readonly [right: Vec3, up: Vec3, back: Vec3]
   /** Null when the point is not in front of the camera. It has no place on the screen then. */
   project(point: Vec3): ScreenPoint | null
   unproject(point: ScreenPoint): Vec3
   /** The line of sight through a pixel. */
   ray(x: number, y: number): Ray
+  /** How many pixels a unit has at this point, when it is seen from the side. Not positive behind the camera. */
+  pixelsAt(point: Vec3): number
 }
 
 export const UP: Vec3 = [0, 0, 1]
 
 /** The camera's right, up and backward directions, calculated like `Matrix4.lookAt` in Three.js. */
-function cameraAxes({ position, target, up = UP }: PerspectiveView): [Vec3, Vec3, Vec3] {
+function cameraAxes({ position, target, up = UP }: SpaceView): [Vec3, Vec3, Vec3] {
   let back = subtract(position, target)
   if (length(back) === 0) back = [0, 0, 1]
   let right = cross(up, back)
@@ -64,9 +69,10 @@ function cameraAxes({ position, target, up = UP }: PerspectiveView): [Vec3, Vec3
   return [right, cross(back, right), back]
 }
 
-export function perspectiveCamera(view: PerspectiveView, { width, height }: Size): Camera {
+export function perspectiveCamera(view: SpaceView, { width, height }: Size): Camera {
   const { position, near, far } = view
-  const [right, up, back] = cameraAxes(view)
+  const axes = cameraAxes(view)
+  const [right, up, back] = axes
   const halfHeight = Math.tan((view.fov * Math.PI) / 360)
   const halfWidth = (halfHeight * width) / height
 
@@ -75,6 +81,7 @@ export function perspectiveCamera(view: PerspectiveView, { width, height }: Size
     subtract(add(scale(right, ((2 * x) / width - 1) * halfWidth), scale(up, (1 - (2 * y) / height) * halfHeight)), back)
 
   return {
+    axes,
     project(point) {
       const offset = subtract(point, position)
       const distance = -dot(offset, back)
@@ -90,5 +97,33 @@ export function perspectiveCamera(view: PerspectiveView, { width, height }: Size
       return add(position, scale(direction(x, y), distance))
     },
     ray: (x, y) => ({ origin: position, direction: normalize(direction(x, y)) }),
+    pixelsAt: point => height / (2 * halfHeight * -dot(subtract(point, position), back)),
+  }
+}
+
+/** A camera without perspective. What lies at the target is as large as with `perspectiveCamera`. */
+export function orthographicCamera(view: SpaceView, { width, height }: Size): Camera {
+  const { position, target, near, far } = view
+  const axes = cameraAxes(view)
+  const [right, up, back] = axes
+  const pixels = height / (2 * Math.tan((view.fov * Math.PI) / 360) * length(subtract(position, target)))
+
+  /** The point behind a pixel, this far in front of the camera. */
+  const at = (x: number, y: number, distance: number) =>
+    add(add(position, scale(right, (x - width / 2) / pixels)), add(scale(up, (height / 2 - y) / pixels), scale(back, -distance)))
+
+  return {
+    axes,
+    project(point) {
+      const offset = subtract(point, position)
+      return {
+        x: width / 2 + pixels * dot(offset, right),
+        y: height / 2 - pixels * dot(offset, up),
+        depth: (-2 * dot(offset, back) - far - near) / (far - near),
+      }
+    },
+    unproject: ({ x, y, depth }) => at(x, y, (depth * (far - near) + far + near) / 2),
+    ray: (x, y) => ({ origin: at(x, y, near), direction: scale(back, -1) }),
+    pixelsAt: () => pixels,
   }
 }

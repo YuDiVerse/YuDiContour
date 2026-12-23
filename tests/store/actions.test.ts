@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { LIMITS } from '../../src/core/board/limits'
+import { distance } from '../../src/core/math/vec'
 import { runPython } from '../../src/runtime/python'
 import {
   addFramesOf, clearBoard, currentZoom, dispatch, duplicateFrame, markForeign, maximize, minimize, redoChange, resetZoom,
-  runByUser, select, setBoardView, setFrameView, undoChange, zoomBy,
+  runByUser, setBoardView, setFrameView, undoChange, zoomBy,
 } from '../../src/store/actions'
-import { coordinateFrames } from '../../src/store/coordinateFrames'
 import { currentBoard, useApp } from '../../src/store/state'
 import { frameNow, frameOf, startWith } from './helpers'
 
@@ -153,33 +154,12 @@ describe('looking around', () => {
     maximize('a')
     expect(currentZoom(getState()).zoom).toBeCloseTo(1, 12)
     zoomBy(2)
-    expect(frameNow('a')!.camera).toEqual({ target: [0, 0, 0], position: [2.5, 2.5, 2.5] })
+    expect(frameNow('a')!.camera).toEqual({ target: [0, 0, 0], position: [6, 3.5, 4] })
     expect(currentZoom(getState()).zoom).toBeCloseTo(2, 12)
-    zoomBy(1e9)
-    expect(currentZoom(getState()).zoom).toBeCloseTo(50, 9)
+    zoomBy(1e12)
+    const { position, target } = frameNow('a')!.camera
+    expect(distance(position, target)).toBeCloseTo(LIMITS.cameraDistance[0], 12)
     resetZoom()
-    expect(frameNow('a')!.camera.position).toEqual([5, 5, 5])
-  })
-})
-
-describe('frames for the old drawing code', () => {
-  it('stay the same objects when they do not change', () => {
-    const before = coordinateFrames(getState())
-    select('a')
-    expect(coordinateFrames(getState())).toBe(before)
-    dispatch({ type: 'changeFrame', id: 'a', changes: { gridStep: 2 } })
-    const after = coordinateFrames(getState())
-    expect(after[0]).not.toBe(before[0])
-    expect(after[0].viewport.gridStep).toBe(2)
-    expect(after[1]).toBe(before[1])
-  })
-
-  it('knows a 3D view on the board from a 3D frame inside it', () => {
-    dispatch({ type: 'setMode', id: 'a', mode: '3d' })
-    dispatch({ type: 'addFrames', frames: [frameOf('inner', { parentId: 'a', mode: '3d', origin: [1, 2, 3] })] })
-    const [outer, , inner] = coordinateFrames(getState())
-    expect(outer.frameType).toBe('3d-viewport')
-    expect(outer.viewport.camera3D).toMatchObject({ position: [5, 5, 5], up: [0, 1, 0] })
-    expect(inner).toMatchObject({ frameType: '3d', parentFrameId: 'a', origin3D: [1, 2, 3] })
+    expect(frameNow('a')!.camera.position).toEqual([12, 7, 8])
   })
 })

@@ -2,7 +2,8 @@ import { isVisibleIn, visibleArea, type Layout, type PlacedFrame } from '../core
 import type { FormulaObject, Scene } from '../core/board/scene'
 import { apply } from '../core/math/affine'
 import { cssPolygon } from './cssPolygon'
-import { length } from '../core/math/vec'
+import { length, type Vec, type Vec2 } from '../core/math/vec'
+import type { ScreenSpace } from '../render3d/screen'
 import { canShowFormulas, formulaElement, isFormulaKept, loadFormulas } from './formula'
 
 /**
@@ -13,6 +14,8 @@ import { canShowFormulas, formulaElement, isFormulaKept, loadFormulas } from './
 const DEFAULT_SIZE = 16
 /** Below this many pixels for a unit the text shrinks with the frame. */
 const FULL_SIZE_FROM = 50
+/** The same for a 3D frame, whose height is less than this. */
+const SMALL_SPACE = 250
 const SMALLEST_TEXT = 4
 /** New formulas may take this long in one picture. The rest follows in the next one. */
 const TIME_MS = 8
@@ -33,8 +36,40 @@ interface Group {
 }
 
 export interface FormulaLayer {
-  update(layout: Layout, scenes: Readonly<Record<string, Scene>>): void
+  update(layout: Layout, spaces: readonly ScreenSpace[], scenes: Readonly<Record<string, Scene>>): void
   remove(): void
+}
+
+/** A frame with formulas, on the board or in space. */
+interface Writer {
+  id: string
+  /** The frame on the board. In space it is the root. */
+  placed: PlacedFrame
+  /** Where a point of the frame is on the screen. */
+  at(position: Vec): Vec2 | null
+  /** The text gets this much smaller. */
+  shrink: number
+}
+
+function writersOf({ frames }: Layout, spaces: readonly ScreenSpace[]): Writer[] {
+  const shrinkFor = (unit: number) => Math.min(1, Math.sqrt(unit / FULL_SIZE_FROM))
+  return frames.filter(({ clip }) => clip).flatMap((placed): Writer[] => {
+    const { frame, toScreen } = placed
+    if (frame.mode === '2d') {
+      const unit = (length(toScreen.basis[0]) + length(toScreen.basis[1])) / 2
+      return [{ id: frame.id, placed, at: ([x, y]) => apply(toScreen, [x, y]), shrink: shrinkFor(unit) }]
+    }
+    const space = spaces.find(one => one.placed === placed)
+    return (space?.frames ?? []).map(({ frame: { id }, toWorld }) => ({
+      id, placed,
+      at(position) {
+        const point = space!.camera.project(apply(toWorld, [position[0], position[1], position[2] ?? 0]))
+        return point && [space!.corner[0] + point.x, space!.corner[1] + point.y]
+      },
+      // A picture in space keeps its text, unless the whole frame is small
+      shrink: Math.min(1, Math.sqrt(space!.size.height / SMALL_SPACE)),
+    }))
+  })
 }
 
 /** `redraw` is called when more formulas can be shown. */
@@ -68,10 +103,9 @@ export function createFormulaLayer(container: HTMLElement, redraw: () => void): 
   }
 
   return {
-    update(layout, scenes) {
-      const needed = layout.frames.filter(({ frame, clip }) =>
-        frame.mode === '2d' && clip && scenes[frame.id]?.some(({ type }) => type === 'formula'))
-      const ids = new Set(needed.map(({ frame }) => frame.id))
+    update(layout, spaces, scenes) {
+      const needed = writersOf(layout, spaces).filter(({ id }) => scenes[id]?.some(({ type }) => type === 'formula'))
+      const ids = new Set(needed.map(({ id }) => id))
       for (const [id, { element }] of groups) {
         if (ids.has(id)) continue
         element.remove()
@@ -90,14 +124,12 @@ export function createFormulaLayer(container: HTMLElement, redraw: () => void): 
 
       const end = performance.now() + TIME_MS
       let isUnfinished = false
-      for (const placed of needed) {
-        const { frame, toScreen, clip } = placed
-        const group = groupOf(frame.id, scenes[frame.id])
+      for (const { id, placed, at, shrink } of needed) {
+        const { clip } = placed
+        const group = groupOf(id, scenes[id])
         const path = cssPolygon(visibleArea(placed), [0, 0])
         if (path !== group.clip) group.element.style.clipPath = group.clip = path
 
-        const unit = (length(toScreen.basis[0]) + length(toScreen.basis[1])) / 2
-        const shrink = Math.min(1, Math.sqrt(unit / FULL_SIZE_FROM))
         const above = framesAbove(layout, placed)
         group.objects.forEach((object, index) => {
           const { formula, position, color, size = DEFAULT_SIZE } = object
@@ -110,7 +142,9 @@ export function createFormulaLayer(container: HTMLElement, redraw: () => void): 
             item = group.items[index] = { object, element: hasFailed ? plainText(formula) : formulaElement(formula), style: '' }
             group.element.append(item.element)
           }
-          const [x, y] = apply(toScreen, [position[0], position[1]])
+          const point = at(position)
+          if (!point) return setStyle(item, 'display:none')
+          const [x, y] = point
           const text = Math.min(200, size) * shrink
           // Text ends below and right of its point, so nothing of it is visible from here on
           if (text < SMALLEST_TEXT || x > clip!.max[0] || y > clip!.max[1] || !(x > -1e5 && y > -1e5)) return setStyle(item, 'display:none')

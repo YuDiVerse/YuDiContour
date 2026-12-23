@@ -53,9 +53,13 @@ export interface CurveObject extends Drawn, Lines {
   source: 'plot' | 'plot_parametric' | 'plot_implicit'
 }
 
-export interface MeshObject extends Drawn, Mesh {
+export interface MeshObject extends Mesh {
   type: 'mesh'
   source: 'plot_surface' | 'plot_implicit_3d'
+  /** Without a colour it is coloured by height. */
+  color?: string
+  /** Lines at round coordinates. */
+  grid: boolean
 }
 
 export type SceneObject = VectorObject | DeterminantObject | FormulaObject | PointsObject | CurveObject | MeshObject
@@ -108,7 +112,8 @@ function isPoints({ dimension, points, size }: Record<string, unknown>): boolean
     points instanceof Float64Array && points.length % dimension === 0 && areFinite(points)
 }
 
-function isMesh({ source, positions, normals, triangles }: Record<string, unknown>): boolean {
+function isMesh({ source, positions, normals, triangles, grid }: Record<string, unknown>): boolean {
+  if (typeof grid !== 'boolean') return false
   if (source !== 'plot_surface' && source !== 'plot_implicit_3d') return false
   if (!(positions instanceof Float64Array && normals instanceof Float64Array && triangles instanceof Uint32Array)) return false
   if (positions.length % 3 !== 0 || normals.length !== positions.length || triangles.length % 3 !== 0) return false
@@ -121,7 +126,7 @@ function isMesh({ source, positions, normals, triangles }: Record<string, unknow
 
 function isSceneObject(value: unknown): value is SceneObject {
   if (!isObject(value)) return false
-  const hasNoColour = value.type === 'formula' && value.color === undefined
+  const hasNoColour = (value.type === 'formula' || value.type === 'mesh') && value.color === undefined
   if (!hasNoColour && (typeof value.color !== 'string' || parseColour(value.color) !== value.color)) return false
   switch (value.type) {
     case 'vector':

@@ -1,11 +1,11 @@
 import { copyFrame, withDescendants, type Command } from '../core/board/commands'
-import { DEFAULT_BOARD_VIEW, DEFAULT_CAMERA, newId } from '../core/board/create'
+import { DEFAULT_BOARD_VIEW, newId } from '../core/board/create'
 import { renewFrames } from '../core/board/file'
 import { allowedView, execute, lookAtBoard, lookIntoFrame, redo, undo, type History } from '../core/board/history'
 import { placedFrame } from '../core/board/layout'
 import { LIMITS } from '../core/board/limits'
-import type { Board, Camera, Frame, View } from '../core/board/schema'
-import { add, distance, scale, subtract } from '../core/math/vec'
+import type { Board, Frame, View } from '../core/board/schema'
+import { CAMERA_ZOOM, resetCamera, zoomCamera, zoomOfCamera } from './cameras'
 import { layoutIn } from './layout'
 import { hasFinished, hasFinishedOnce, requestRun } from './runner'
 import { currentBoard, findFrame, useApp, type AppState, type Notice } from './state'
@@ -131,16 +131,16 @@ export const clearBoard = () => dispatch({ type: 'deleteFrames', ids: currentBoa
 export const setBoardView = (view: View) => setState(({ history }) => ({ history: lookAtBoard(history, view) }))
 
 /** The view is the one on the screen, so for a maximized frame it is the maximized view. */
-export function setFrameView(id: string, view: View, camera?: Camera): void {
+export function setFrameView(id: string, view: View): void {
   const { history, maximized } = getState()
   if (maximized?.id !== id) {
-    setState({ history: lookIntoFrame(history, id, { view, camera }) })
+    setState({ history: lookIntoFrame(history, id, { view }) })
     return
   }
   const allowed = allowedView(view, LIMITS.boardZoom)
   if (!allowed) return
   setState({
-    history: lookIntoFrame(history, id, { view: { ...allowed, zoom: allowed.zoom * maximized.zoomRatio }, camera }),
+    history: lookIntoFrame(history, id, { view: { ...allowed, zoom: allowed.zoom * maximized.zoomRatio } }),
     maximized: { ...maximized, view: allowed },
   })
 }
@@ -165,11 +165,6 @@ export function maximize(id: string): void {
   })
 }
 
-/** How much the toolbar can zoom: pixels per unit, or how near a 3D camera is. */
-const CAMERA_ZOOM = [0.05, 50] as const
-const zoomOfCamera = ({ position, target }: Camera) =>
-  distance(DEFAULT_CAMERA.position, DEFAULT_CAMERA.target) / distance(position, target)
-
 /** The zoom of what fills the window: the board or the maximized frame. */
 export function currentZoom(state: AppState): { zoom: number; limits: readonly [number, number] } {
   const { maximized, history: { board } } = state
@@ -185,10 +180,7 @@ function zoomTo(zoom: number) {
   if (!maximized || !frame) {
     setBoardView({ ...board.view, zoom })
   } else if (frame.mode === '3d') {
-    const { position, target } = frame.camera
-    const allowed = Math.min(CAMERA_ZOOM[1], Math.max(CAMERA_ZOOM[0], zoom))
-    const away = scale(subtract(position, target), zoomOfCamera(frame.camera) / allowed)
-    setFrameView(frame.id, maximized.view, { target, position: add(target, away) })
+    zoomCamera(frame, zoom)
   } else {
     setFrameView(frame.id, { ...maximized.view, zoom })
   }
@@ -199,7 +191,7 @@ export const zoomBy = (factor: number) => zoomTo(currentZoom(getState()).zoom * 
 export function resetZoom(): void {
   const state = getState()
   const frame = findFrame(state, state.maximized?.id ?? null)
-  if (frame?.mode === '3d') setFrameView(frame.id, state.maximized!.view, DEFAULT_CAMERA)
+  if (frame?.mode === '3d') resetCamera(frame.id)
   else zoomTo(DEFAULT_BOARD_VIEW.zoom)
 }
 

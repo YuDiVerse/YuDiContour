@@ -1,8 +1,41 @@
 import { describe, expect, it } from 'vitest'
-import { rayLine, rayParallelepiped, rayPlane, raySegment, rayTriangle } from '../../../src/core/math/picking'
-import { add, distance, scale, type Vec3 } from '../../../src/core/math/vec'
+import { rayLine, rayMesh, rayParallelepiped, rayPlane, raySegment, rayTriangle } from '../../../src/core/math/picking'
+import { add, distance, scale, subtract, type Vec3 } from '../../../src/core/math/vec'
 import reference from '../../fixtures/math-reference.json'
 import { between, placement, randomVec, seededRandom } from './helpers'
+
+describe('many triangles', () => {
+  const random = seededRandom(20)
+  const soup = (count: number) => ({ positions: Float64Array.from({ length: 9 * count }, () => between(random, -5, 5)), triangles: Uint32Array.from({ length: 3 * count }, (_, index) => index) })
+  const from = (): Vec3 => randomVec(random, 3, 12)
+
+  it('give the same nearest hit as one after the other', () => {
+    const mesh = soup(60)
+    const corner = (index: number) => Array.from(mesh.positions.subarray(3 * index, 3 * index + 3)) as Vec3
+    let hits = 0
+    for (let index = 0; index < 300; index++) {
+      const origin = from()
+      const ray = { origin, direction: subtract(randomVec<Vec3>(random, 3, 4), origin) }
+      const all = Array.from({ length: 60 }, (_, one) => rayTriangle(ray, corner(3 * one), corner(3 * one + 1), corner(3 * one + 2))?.t ?? Infinity)
+      const nearest = Math.min(...all)
+      if (nearest < Infinity) hits++
+      expect(rayMesh(ray, mesh) ?? Infinity).toBe(nearest)
+    }
+    expect(hits).toBeGreaterThan(100)
+  })
+
+  it('take so little time that a click is not felt', () => {
+    const mesh = soup(100_000)
+    const times = Array.from({ length: 12 }, () => {
+      const start = performance.now()
+      rayMesh({ origin: from(), direction: [1, 0.2, 0.1] }, mesh)
+      return performance.now() - start
+    })
+    // About 11 ms. Other work on the computer must not fail this
+    expect(Math.min(...times)).toBeLessThan(40)
+    if (process.env.SHOW_TIMES) console.warn('rayMesh ms', times.map(time => time.toFixed(1)).join(' '))
+  })
+})
 
 describe('picking', () => {
   it('gives the coordinates of a hit on a skewed plane', () => {

@@ -28,7 +28,11 @@ const parameterSchema = z.strictObject({
 const viewSchema = (zoom: readonly [number, number]) =>
   z.strictObject({ x: coordinate, y: coordinate, zoom: between(...zoom) })
 
-export const cameraSchema = z.strictObject({ position: point3, target: point3 }).check(
+export const cameraSchema = z.strictObject({
+  position: point3, target: point3,
+  /** Without perspective: parallel lines stay parallel. */
+  isOrthographic: z.optional(z.boolean()),
+}).check(
   z.refine(({ position, target }) => Math.hypot(...position.map((value, index) => value - target[index])) > 1e-9,
     'must not have its position at its target'))
 

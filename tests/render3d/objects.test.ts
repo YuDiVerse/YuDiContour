@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest'
+import type { Mesh as ThreeMesh, Object3D } from 'three'
+import type { Scene } from '../../src/core/board/scene'
+import { spaceOf } from '../../src/core/board/space'
+import { apply, type Affine } from '../../src/core/math/affine'
+import { dot, type Vec3 } from '../../src/core/math/vec'
+import { Glass, matrixOf, sceneObjects } from '../../src/render3d/objects'
+import { frame } from '../core/board/helpers'
+import { randomVec, seededRandom } from '../core/math/helpers'
+
+const NONE: Affine<Vec3> = { origin: [0, 0, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }
+const attribute = (object: Object3D, name: string) => (object as ThreeMesh).geometry.getAttribute(name)
+
+describe('transparent triangles', () => {
+  it('are painted from far to near, for every direction', () => {
+    const random = seededRandom(5)
+    const count = 500
+    const areas = [0, 1].map(which => ({
+      toWorld: which ? { origin: [3, 0, 1], basis: [[1, 1, 0], [0, 2, 0], [0, 0, 1]] } as Affine<Vec3> : NONE,
+      positions: Float64Array.from({ length: 9 * count }, () => 10 * random()), normals: new Float64Array(9 * count).fill(1),
+      triangles: Uint32Array.from({ length: 3 * count }, (_, index) => index), colours: new Uint8Array(12 * count), cells: new Float32Array(9 * count),
+    }))
+    const glass = new Glass(areas)
+    const points = attribute(glass.object, 'position')
+    for (let turn = 0; turn < 10; turn++) {
+      const back = randomVec<Vec3>(random, 3, 1)
+      glass.sort(back)
+      const index = glass.object.geometry.getIndex()!
+      const depths = Array.from({ length: 2 * count }, (_, triangle) => [0, 1, 2].reduce((sum, corner) => {
+        const at = index.getX(3 * triangle + corner)
+        return sum + dot([points.getX(at), points.getY(at), points.getZ(at)], back) / 3
+      }, 0))
+      depths.slice(1).forEach((depth, at) => expect(depth).toBeGreaterThan(depths[at] - 0.001))
+      // All of them are still there
+      expect(new Set(index.array).size).toBe(6 * count)
+    }
+  })
+})
+
+describe('the objects of a scene', () => {
+  const points = (object: Object3D, name: string) => {
+    const values = attribute(object, name)
+    return Array.from({ length: values.count }, (_, at) => [values.getX(at), values.getY(at), values.getZ(at)] as Vec3)
+  }
+  const placed = (object: Object3D, point: Vec3) => {
+    const e = object.matrix.elements
+    return [0, 1, 2].map(row => e[row] * point[0] + e[4 + row] * point[1] + e[8 + row] * point[2] + e[12 + row]) as Vec3
+  }
+
+  it('lie where the frame puts them, also far from zero', () => {
+    const root = frame('root', null, { mode: '3d' })
+    const inner = frame('inner', 'root', { mode: '3d', origin: [1, 2, 3], basis: [[1, 1, 0], [0, 1, 0], [0, 0, 2]] })
+    const { toWorld } = spaceOf([root, inner], root)[1]
+    const corners: Vec3[] = [[1e7, 0, 0], [1e7 + 0.25, 0, 0], [1e7, 0.5, 0]]
+    const scene: Scene = [{ type: 'mesh', source: 'plot_surface', positions: Float64Array.from(corners.flat()), normals: new Float64Array(9), triangles: Uint32Array.of(0, 1, 2), color: '#ff0000', grid: false }]
+    const { objects: [mesh], glass } = sceneObjects(scene, toWorld)
+    expect(glass).toEqual([])
+    points(mesh, 'position').forEach((point, index) => placed(mesh, point).forEach((value, axis) => expect(value).toBeCloseTo(apply(toWorld, corners[index])[axis], 6)))
+    expect([...attribute(mesh, 'colour').array.slice(0, 4)]).toEqual([255, 0, 0, 255])
+  })
+
+  it('leave a gap between the parts of a curve', () => {
+    const scene: Scene = [
+      { type: 'curve', source: 'plot', points: Float64Array.of(0, 0, 1, 0, 5, 5, 6, 5, 7, 5), dimension: 2, ends: Uint32Array.of(2, 5), color: '#00ff00' },
+      { type: 'curve', source: 'plot_parametric', points: Float64Array.of(0, 0, 1, 0, 0, 2), dimension: 3, ends: Uint32Array.of(2), color: '#0000ff' },
+    ]
+    const { objects: [lines] } = sceneObjects(scene, NONE)
+    const colours = attribute(lines, 'colour')
+    const opacity = Array.from({ length: colours.count }, (_, at) => colours.getW(at))
+    expect(opacity).toEqual([1, 0, 1, 1, 0, 1])
+  })
+
+  it('share no transparent and opaque areas, and draw a vector without a length as a point', () => {
+    const scene: Scene = [
+      { type: 'determinant', vectors: [[1, 0], [0, 1]], dimension: 2, determinant: 1, color: '#ff000040' },
+      { type: 'vector', start: [1, 1, 1], end: [1, 1, 1], color: '#ff0000' },
+    ]
+    const { objects, glass } = sceneObjects(scene, NONE)
+    expect(glass).toHaveLength(1)
+    expect(objects.map(({ type }) => type)).toEqual(['Mesh', 'Points'])
+  })
+
+  it('use the matrix of the transform', () => {
+    const lies: Affine<Vec3> = { origin: [1, 2, 3], basis: [[4, 5, 6], [7, 8, 9], [10, 11, 13]] }
+    expect(matrixOf(lies).toArray()).toEqual([4, 5, 6, 0, 7, 8, 9, 0, 10, 11, 13, 0, 1, 2, 3, 1])
+  })
+})

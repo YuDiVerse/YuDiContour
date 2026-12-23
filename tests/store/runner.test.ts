@@ -108,7 +108,7 @@ describe('warnings', () => {
     ['a frame that draws nothing', frameOf('b'), [], [], [/did not draw anything/]],
     ['a plot that shows nothing', frameOf('b'), [], ['Line 1: why'], [/Line 1/]],
     ['a 3D frame inside another', frameOf('b', { mode: '3d', parentId: 'outer' }), [vector], [], []],
-    ['a 3D frame on the board', frameOf('b', { mode: '3d' }), [vector], ['Line 1: why'], [/only inside a nested frame/, /Line 1/]],
+    ['a 3D frame on the board', frameOf('b', { mode: '3d' }), [vector], ['Line 1: why'], [/Line 1/]],
   ])('are right for %s', async (_, frame, scene, warnings, expected) => {
     startWith(frameOf('outer', { mode: '3d' }), frame)
     runs.mockResolvedValue(done(scene, { warnings }))

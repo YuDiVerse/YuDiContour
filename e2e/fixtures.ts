@@ -37,6 +37,16 @@ export class Board {
     await this.page.getByRole('button', { name: 'Run', exact: true }).click()
   }
 
+  /** Opens a board as a file from the user. Its code waits for `runAll`. */
+  async openFile(file: object) {
+    await this.page.getByLabel('Board file').setInputFiles({ name: 'board.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) })
+    await this.page.getByRole('button', { name: 'Open as a new board' }).click()
+  }
+
+  runAll() {
+    return this.page.getByRole('button', { name: 'Run all frames' }).click({ timeout: 45_000 })
+  }
+
   /** The boards in the database, last changed first. */
   stored() {
     return this.page.evaluate(() => new Promise<StoredBoard[]>((resolve, reject) => {
@@ -76,6 +86,23 @@ export class Board {
     }, ['red', 'green', 'blue'].indexOf(channel))
   }
 }
+
+/** Counts how often the app draws, from now on. */
+export const countPictures = (page: Page) => page.evaluate(() => {
+  const counts = { pictures: 0, requests: 0 }
+  Object.assign(globalThis, { counts })
+  const { stroke } = CanvasRenderingContext2D.prototype
+  CanvasRenderingContext2D.prototype.stroke = function (this: CanvasRenderingContext2D, ...path: unknown[]) {
+    counts.pictures++
+    return stroke.apply(this, path as [Path2D])
+  }
+  const request = window.requestAnimationFrame
+  window.requestAnimationFrame = callback => {
+    counts.requests++
+    return request.call(window, callback)
+  }
+})
+export const countsOf = (page: Page) => page.evaluate(() => (globalThis as unknown as { counts: { pictures: number; requests: number } }).counts)
 
 export const test = base.extend<{ board: Board }, { profile: BrowserContext }>({
   // One browser profile per worker, kept between runs. Pyodide is about 19 MB, and this way

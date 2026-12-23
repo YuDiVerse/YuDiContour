@@ -1,8 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect } from 'react'
 import { minimize } from '../store/actions'
 import { findFrame, useApp } from '../store/state'
 import Board from './Board'
-import Frame3D from './Frame3D'
 
 interface MaximizedFrameViewProps {
   isDrawing: boolean
@@ -13,24 +12,10 @@ interface MaximizedFrameViewProps {
 export default function MaximizedFrameView(props: MaximizedFrameViewProps) {
   const id = useApp(state => state.maximized?.id)
   const mode = useApp(state => findFrame(state, state.maximized?.id ?? null)?.mode)
-  return id === undefined || mode === undefined ? null : <Window key={id} id={id} mode={mode} {...props} />
+  return id === undefined || mode === undefined ? null : <Window key={id} mode={mode} {...props} />
 }
 
-function Window({ id, mode, isDrawing, onDrawingEnd }: MaximizedFrameViewProps & { id: string; mode: '2d' | '3d' }) {
-  const area = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ width: 0, height: 0 })
-
-  useLayoutEffect(() => {
-    const measure = () => {
-      const { width, height } = area.current!.getBoundingClientRect()
-      setSize(old => (old.width === width && old.height === height ? old : { width, height }))
-    }
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(area.current!)
-    return () => observer.disconnect()
-  }, [])
-
+function Window({ mode, ...props }: MaximizedFrameViewProps & { mode: '2d' | '3d' }) {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'F11' && event.key !== 'Escape') return
@@ -55,10 +40,8 @@ function Window({ id, mode, isDrawing, onDrawingEnd }: MaximizedFrameViewProps &
             Minimize
           </button>
         </div>
-        <div ref={area} className="flex-1 relative overflow-hidden">
-          {mode === '2d'
-            ? <Board shown="maximized" isDrawing={isDrawing} onDrawingEnd={onDrawingEnd} />
-            : size.width > 0 && size.height > 0 && <Frame3D id={id} {...size} isDrawing={isDrawing} onDrawingEnd={onDrawingEnd} />}
+        <div className="flex-1 relative overflow-hidden">
+          <Board shown="maximized" {...props} />
         </div>
       </div>
     </div>

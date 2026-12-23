@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
 import { apply } from '../../../src/core/math/affine'
-import { boardToScreen, perspectiveCamera, type PerspectiveView } from '../../../src/core/math/camera'
-import { distance, dot, length, subtract, type Vec3 } from '../../../src/core/math/vec'
+import { boardToScreen, orthographicCamera, perspectiveCamera, type SpaceView } from '../../../src/core/math/camera'
+import { add, distance, dot, length, scale, subtract, type Vec3 } from '../../../src/core/math/vec'
 import { between, randomVec, seededRandom, unit } from './helpers'
 
-function threeCamera(view: PerspectiveView, width: number, height: number) {
+function threeCamera(view: SpaceView, width: number, height: number) {
   const camera = new THREE.PerspectiveCamera(view.fov, width / height, view.near, view.far)
   camera.up.set(...(view.up ?? [0, 0, 1]))
   camera.position.set(...view.position)
@@ -20,7 +20,7 @@ function threeProject(camera: THREE.Camera, point: Vec3, width: number, height: 
   return { x: ((x + 1) / 2) * width, y: ((1 - y) / 2) * height, depth: z }
 }
 
-const randomView = (random: () => number, index: number): PerspectiveView => ({
+const randomView = (random: () => number, index: number): SpaceView => ({
   position: randomVec(random, 3, 20),
   target: randomVec(random, 3, 5),
   // Every third camera has z up from the default, the others any direction
@@ -38,7 +38,46 @@ describe('board to screen', () => {
   })
 })
 
+describe('camera without perspective', () => {
+  it('agrees with Three.js, and shows the target as large as with perspective', () => {
+    const random = seededRandom(12)
+    for (let index = 0; index < 100; index++) {
+      const view = randomView(random, index)
+      const [width, height] = [between(random, 300, 2000), between(random, 300, 1200)]
+      const half = Math.tan((view.fov * Math.PI) / 360) * distance(view.position, view.target)
+      const other = new THREE.OrthographicCamera((-half * width) / height, (half * width) / height, half, -half, view.near, view.far)
+      other.up.set(...(view.up ?? [0, 0, 1]))
+      other.position.set(...view.position)
+      other.lookAt(...view.target)
+      other.updateMatrixWorld()
+      const camera = orthographicCamera(view, { width, height })
+      for (let k = 0; k < 10; k++) {
+        const point = randomVec<Vec3>(random, 3, 8)
+        const expected = threeProject(other, point, width, height)
+        const actual = camera.project(point)!
+        expect(Math.hypot(actual.x - expected.x, actual.y - expected.y)).toBeLessThan(1e-6)
+        expect(actual.depth).toBeCloseTo(expected.depth, 9)
+        expect(distance(camera.unproject(actual), point)).toBeLessThan(1e-9)
+        const { origin, direction } = camera.ray(actual.x, actual.y)
+        const way = subtract(point, origin)
+        expect(length(subtract(way, scale(direction, dot(way, direction))))).toBeLessThan(1e-9)
+      }
+      expect(camera.pixelsAt(view.target)).toBeCloseTo(perspectiveCamera(view, { width, height }).pixelsAt(view.target), 6)
+    }
+  })
+})
+
 describe('perspective camera', () => {
+  it('says how many pixels a unit has at a point', () => {
+    const random = seededRandom(13)
+    for (let index = 0; index < 50; index++) {
+      const camera = perspectiveCamera(randomView(random, index), { width: 900, height: 700 })
+      const point = camera.unproject({ x: between(random, 0, 900), y: between(random, 0, 700), depth: 0.98 })
+      const [here, beside] = [camera.project(point)!, camera.project(add(point, scale(camera.axes[0], 1e-3)))!]
+      expect((beside.x - here.x) / 1e-3 / camera.pixelsAt(point)).toBeCloseTo(1, 6)
+    }
+  })
+
   it('agrees with Three.js to 1e-6 pixels for 100 random cameras', () => {
     const random = seededRandom(10)
     let worst = 0
@@ -63,7 +102,7 @@ describe('perspective camera', () => {
   })
 
   it('agrees with Three.js when it looks straight down', () => {
-    const view: PerspectiveView = { position: [1, 2, 10], target: [1, 2, 0], fov: 50, near: 0.1, far: 100 }
+    const view: SpaceView = { position: [1, 2, 10], target: [1, 2, 0], fov: 50, near: 0.1, far: 100 }
     const expected = threeProject(threeCamera(view, 800, 600), [2, 3, 1], 800, 600)
     const actual = perspectiveCamera(view, { width: 800, height: 600 }).project([2, 3, 1])!
     expect(actual.x).toBeCloseTo(expected.x, 6)

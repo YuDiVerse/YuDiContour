@@ -1,14 +1,12 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
-import type { Layout } from '../core/board/layout'
 import type { Shown } from '../store/layout'
-import { isPagePinched, onPagePinchChange } from '../utils/pageZoom'
+import { isPagePinched, onPagePinchChange } from './pageZoom'
 import { startView } from './view'
 
 interface BoardCanvasProps {
   shown: Shown
   isDrawing: boolean
   onDrawingEnd: () => void
-  onLayout: (layout: Layout) => void
 }
 
 /** The elements for `startView`, which does the work. React only makes them once. */
@@ -23,7 +21,6 @@ export default function BoardCanvas({ shown, ...callbacks }: BoardCanvasProps) {
   useEffect(() => startView({ canvas: canvas.current!, formulas: formulas.current!, readout: readout.current! }, shown, {
     isDrawing: () => latest.current.isDrawing,
     endDrawing: () => latest.current.onDrawingEnd(),
-    onLayout: layout => latest.current.onLayout(layout),
   }), [shown])
 
   return (

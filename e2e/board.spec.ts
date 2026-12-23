@@ -1,24 +1,6 @@
-import type { Page } from '@playwright/test'
-import { test, expect } from './fixtures'
+import { countPictures, countsOf, test, expect } from './fixtures'
 
 /** How the board draws and answers to the pointer. The maths behind it has its own tests in `tests/core`. */
-
-/** Counts how often the app draws, from now on. */
-const countPictures = (page: Page) => page.evaluate(() => {
-  const counts = { pictures: 0, requests: 0 }
-  Object.assign(globalThis, { counts })
-  const { stroke } = CanvasRenderingContext2D.prototype
-  CanvasRenderingContext2D.prototype.stroke = function (this: CanvasRenderingContext2D, ...path: unknown[]) {
-    counts.pictures++
-    return stroke.apply(this, path as [Path2D])
-  }
-  const request = window.requestAnimationFrame
-  window.requestAnimationFrame = callback => {
-    counts.requests++
-    return request.call(window, callback)
-  }
-})
-const countsOf = (page: Page) => page.evaluate(() => (globalThis as unknown as { counts: { pictures: number; requests: number } }).counts)
 
 test('draws nothing while the board is still, and one picture after a change', async ({ board, page }) => {
   await board.open()
@@ -38,7 +20,7 @@ test('draws nothing while the board is still, and one picture after a change', a
   expect((await countsOf(page)).requests).toBe(1)
 })
 
-test('puts a point of a skewed frame in another frame where the calculation by hand says', async ({ board, page }) => {
+test('puts a point of a skewed frame in another frame where the calculation by hand says', async ({ board }) => {
   const frame = { gridStep: 1, camera: { position: [5, 5, 5], target: [0, 0, 0] }, parameters: [], mode: '2d' }
   const file = {
     format: 'yudimath-board', version: 1, id: 'skewed', settings: { name: 'Skewed', gridStep: 1 }, view: { x: 1, y: 0, zoom: 40 },
@@ -54,9 +36,8 @@ test('puts a point of a skewed frame in another frame where the calculation by h
     ],
   }
   await board.open()
-  await page.getByLabel('Board file').setInputFiles({ name: 'skewed.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) })
-  await page.getByRole('button', { name: 'Open as a new board' }).click()
-  await page.getByRole('button', { name: 'Run all frames' }).click({ timeout: 45_000 })
+  await board.openFile(file)
+  await board.runAll()
   await expect.poll(async () => (await board.drawnIn('red')).count, { timeout: 45_000 }).toBeGreaterThan(20)
 
   // By hand. In the inner frame: ([1, 0.75] - [0, 0.5]) · 2 = [2, 0.5], which is 2·i + 0.5·j + the origin

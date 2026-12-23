@@ -115,3 +115,21 @@ test('loads less than 200 kB of its own compressed JavaScript at the start', asy
   expect(sizes.length).toBeGreaterThan(0)
   expect(sizes.reduce((sum, size) => sum + size, 0)).toBeLessThan(200_000)
 })
+
+test('says when the browser has no WebGL, and everything else works', async ({ board, page }) => {
+  await page.addInitScript(() => {
+    const { getContext } = HTMLCanvasElement.prototype
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: object) {
+      return type.startsWith('webgl') ? null : getContext.call(this, type as '2d', options)
+    } as typeof getContext
+  })
+  await board.open()
+  await board.drawFrame()
+  await page.getByRole('button', { name: '3D', exact: true }).click()
+  await board.run("draw([1, 2], color='#ff0000')")
+  await expect(page.getByRole('alert')).toContainText('This browser cannot draw in 3D')
+  await page.getByLabel('Close this message').click()
+  await page.getByRole('button', { name: 'Frame Properties' }).click()
+  await page.getByRole('button', { name: '2D', exact: true }).click()
+  await expect.poll(async () => (await board.drawnIn('red')).count).toBeGreaterThan(50)
+})

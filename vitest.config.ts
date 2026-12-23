@@ -16,7 +16,7 @@ export default defineConfig({
           environment: 'jsdom',
           setupFiles: './tests/setup.ts',
           include: ['tests/**/*.test.{ts,tsx}'],
-          exclude: ['tests/core/**', 'tests/utils/**', 'tests/sandbox/**'],
+          exclude: ['tests/core/**', 'tests/sandbox/**'],
         },
       },
       {
@@ -28,7 +28,7 @@ export default defineConfig({
           environment: 'node',
           // Some contour tests calculate for seconds, and the other checks use the processor at the same time
           testTimeout: 30_000,
-          include: ['tests/core/**/*.test.ts', 'tests/utils/**/*.test.ts', 'tests/sandbox/**/*.test.ts'],
+          include: ['tests/core/**/*.test.ts', 'tests/sandbox/**/*.test.ts'],
         },
       },
     ],

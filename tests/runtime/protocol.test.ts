@@ -5,7 +5,7 @@ import { readReply, readRequest } from '../../src/runtime/protocol'
 
 const curve = { type: 'curve', source: 'plot', dimension: 2, color: '#ff0000', points: Float64Array.of(0, 0, 1, 1, 2, 2), ends: Uint32Array.of(2, 3) }
 const mesh = {
-  type: 'mesh', source: 'plot_surface', color: '#ff0000', positions: new Float64Array(9), normals: new Float64Array(9), triangles: Uint32Array.of(0, 1, 2),
+  type: 'mesh', source: 'plot_surface', color: '#ff0000', positions: new Float64Array(9), normals: new Float64Array(9), triangles: Uint32Array.of(0, 1, 2), grid: true,
 }
 const vector = { type: 'vector', color: '#ff000080', start: [0, 0], end: [1, 2] }
 const determinant = { type: 'determinant', color: '#ff0000', dimension: 2, vectors: [[1, 0], [0, 1]], determinant: 1 }
@@ -16,7 +16,7 @@ describe('messages from the worker', () => {
   it.each([
     ['progress', { type: 'progress', step: 1, of: 3, text: 'x' }],
     ['ready', { type: 'ready' }],
-    ['a scene with everything', result([curve, mesh, vector, determinant, formula])],
+    ['a scene with everything', result([curve, mesh, { ...mesh, color: undefined }, vector, determinant, formula])],
     ['an error', result([], { error: { message: 'x', line: null, details: '' } })],
     ['new curves', { type: 'sampled', id: 1, curves: [{ index: 0, curve }], warnings: [] }],
   ])('accepts %s', (_, message) => expect(readReply(message)).toBe(message))
