@@ -16,8 +16,6 @@ coverage
 *~
 .DS_Store
 README.md
-INSTRUCTIONS.md
-.cursorrules
 docker-compose.yml
 docker/docker-compose.yml
 
