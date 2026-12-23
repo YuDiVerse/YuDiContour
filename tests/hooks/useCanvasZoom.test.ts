@@ -32,8 +32,8 @@ vi.mock('../../src/utils/frameTransforms', () => ({
 }))
 
 describe('useCanvasZoom', () => {
-  let canvasRef: React.RefObject<HTMLCanvasElement>
-  let containerRef: React.RefObject<HTMLDivElement>
+  let canvasRef: React.RefObject<HTMLCanvasElement | null>
+  let containerRef: React.RefObject<HTMLDivElement | null>
   let mockOnViewportChange: Mock<(viewport: ViewportState) => void>
   let mockOnFrameViewportChange: Mock<(frameId: string, viewport: ViewportState) => void>
   let defaultViewport: ViewportState

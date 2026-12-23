@@ -10,7 +10,7 @@ interface UseCanvasPanningProps {
   height?: number
   onViewportChange?: (viewport: ViewportState) => void
   onFrameViewportChange?: (frameId: string, viewport: ViewportState) => void
-  containerRef: React.RefObject<HTMLDivElement>
+  containerRef: React.RefObject<HTMLDivElement | null>
 }
 
 export function useCanvasPanning({

@@ -6,24 +6,24 @@ import type { ViewportState, CoordinateFrame, CameraState } from '../types'
 import * as THREE from 'three'
 
 interface UseCanvas3DEventsProps {
-  canvasRef: React.RefObject<HTMLCanvasElement>
-  sceneRef: React.RefObject<THREE.Scene>
-  hoveredFrameIdRef: React.MutableRefObject<string | null>
-  isDraggingRef: React.MutableRefObject<boolean>
-  lastMousePosRef: React.MutableRefObject<{ x: number; y: number } | null>
-  initialMousePosRef: React.MutableRefObject<{ x: number; y: number } | null>
-  draggingFrameIdRef: React.MutableRefObject<string | null>
-  isRotatingRef: React.MutableRefObject<boolean>
-  isPanningRef: React.MutableRefObject<boolean>
-  initialCameraStateRef: React.MutableRefObject<CameraState | null>
-  mouseDownPosRef: React.MutableRefObject<{ x: number; y: number } | null>
-  mouseDownFrameIdRef: React.MutableRefObject<string | null>
-  touchStateRef: React.MutableRefObject<{
+  canvasRef: React.RefObject<HTMLCanvasElement | null>
+  sceneRef: React.RefObject<THREE.Scene | null>
+  hoveredFrameIdRef: React.RefObject<string | null>
+  isDraggingRef: React.RefObject<boolean>
+  lastMousePosRef: React.RefObject<{ x: number; y: number } | null>
+  initialMousePosRef: React.RefObject<{ x: number; y: number } | null>
+  draggingFrameIdRef: React.RefObject<string | null>
+  isRotatingRef: React.RefObject<boolean>
+  isPanningRef: React.RefObject<boolean>
+  initialCameraStateRef: React.RefObject<CameraState | null>
+  mouseDownPosRef: React.RefObject<{ x: number; y: number } | null>
+  mouseDownFrameIdRef: React.RefObject<string | null>
+  touchStateRef: React.RefObject<{
     touches: TouchList | null
     initialDistance: number | null
     initialCamera: CameraState | null
   }>
-  propsRef: React.MutableRefObject<{
+  propsRef: React.RefObject<{
     viewport: ViewportState
     frames: CoordinateFrame[]
     isDrawing: boolean
@@ -37,7 +37,7 @@ interface UseCanvas3DEventsProps {
     selectedFrameId: string | null
   } | null>
   renderFrames: (scene: THREE.Scene, frames: CoordinateFrame[], selectedId: string | null) => void
-  listenersAttachedRef: React.MutableRefObject<boolean>
+  listenersAttachedRef: React.RefObject<boolean>
 }
 
 export function useCanvas3DEvents({

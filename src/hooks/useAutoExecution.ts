@@ -6,7 +6,7 @@ import type { CoordinateFrame, Vector, FunctionPlot, ParametricPlot, ImplicitPlo
 interface UseAutoExecutionProps {
   autoExecuteCode: string | null
   autoExecuteFrameId: string | null
-  isSliderTriggeredRef: React.MutableRefObject<boolean>
+  isSliderTriggeredRef: React.RefObject<boolean>
   workspaceViewport: ViewportState
   frames: CoordinateFrame[]
   onVectorsUpdate: (frameId: string, vectors: Vector[], replace?: boolean) => void

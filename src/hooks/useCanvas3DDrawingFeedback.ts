@@ -13,8 +13,8 @@ interface DrawingStateData {
 }
 
 interface UseCanvas3DDrawingFeedbackProps {
-  sceneRef: React.RefObject<THREE.Scene>
-  canvasRef: React.RefObject<HTMLCanvasElement>
+  sceneRef: React.RefObject<THREE.Scene | null>
+  canvasRef: React.RefObject<HTMLCanvasElement | null>
   isDrawing: boolean
   drawingState: DrawingStateData
   viewport: ViewportState

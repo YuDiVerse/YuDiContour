@@ -10,7 +10,7 @@ interface UseFrameUpdatesProps {
   updateFrame: (frameId: string, updates: Partial<CoordinateFrame>) => void
   setAutoExecuteCode: (code: string | null) => void
   setAutoExecuteFrameId: (frameId: string | null) => void
-  isSliderTriggeredRef: React.MutableRefObject<boolean>
+  isSliderTriggeredRef: React.RefObject<boolean>
 }
 
 export function useFrameUpdates({

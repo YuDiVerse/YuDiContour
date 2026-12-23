@@ -5,8 +5,8 @@ import { screenToFrame, screenToNestedFrame } from '../utils/frameTransforms'
 import { MIN_ZOOM, MAX_ZOOM, ZOOM_SENSITIVITY, FRAME_MIN_ZOOM, FRAME_MAX_ZOOM, FRAME_ZOOM_SENSITIVITY } from '../utils/constants'
 
 interface UseCanvasZoomProps {
-  canvasRef: React.RefObject<HTMLCanvasElement>
-  containerRef: React.RefObject<HTMLDivElement>
+  canvasRef: React.RefObject<HTMLCanvasElement | null>
+  containerRef: React.RefObject<HTMLDivElement | null>
   viewport: ViewportState
   frames: CoordinateFrame[]
   selectedFrameId: string | null

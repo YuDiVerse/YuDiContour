@@ -14,23 +14,23 @@ import { getFrameFormulas3D, type Formula3DElement } from '../utils/formulaDrawi
 import type { ViewportState, CoordinateFrame } from '../types'
 
 interface UseCanvas3DRenderingProps {
-  rendererRef: React.RefObject<THREE.WebGLRenderer>
-  sceneRef: React.RefObject<THREE.Scene>
-  cameraRef: React.RefObject<THREE.PerspectiveCamera>
-  gridRef: React.MutableRefObject<THREE.Group | null>
-  axesRef: React.MutableRefObject<THREE.Group | null>
-  frameGridsRef: React.MutableRefObject<THREE.Group[]>
-  frameAxesRef: React.MutableRefObject<THREE.Group[]>
-  frameVectorsRef: React.MutableRefObject<THREE.Group[]>
-  frameDeterminantFillsRef: React.MutableRefObject<THREE.Group[]>
-  frameSurfacesRef: React.MutableRefObject<THREE.Group[]>
-  hoveredFrameIdRef: React.MutableRefObject<string | null>
+  rendererRef: React.RefObject<THREE.WebGLRenderer | null>
+  sceneRef: React.RefObject<THREE.Scene | null>
+  cameraRef: React.RefObject<THREE.PerspectiveCamera | null>
+  gridRef: React.RefObject<THREE.Group | null>
+  axesRef: React.RefObject<THREE.Group | null>
+  frameGridsRef: React.RefObject<THREE.Group[]>
+  frameAxesRef: React.RefObject<THREE.Group[]>
+  frameVectorsRef: React.RefObject<THREE.Group[]>
+  frameDeterminantFillsRef: React.RefObject<THREE.Group[]>
+  frameSurfacesRef: React.RefObject<THREE.Group[]>
+  hoveredFrameIdRef: React.RefObject<string | null>
   viewport: ViewportState
   frames: CoordinateFrame[]
   selectedFrameId: string | null
   width?: number
   height?: number
-  containerRef: React.RefObject<HTMLDivElement>
+  containerRef: React.RefObject<HTMLDivElement | null>
   setFormulaElements: (elements: Formula3DElement[]) => void
 }
 

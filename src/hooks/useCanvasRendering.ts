@@ -7,8 +7,8 @@ import { setFormulaRedrawCallback } from '../utils/formulaDrawing'
 import type { ViewportState, CoordinateFrame, Point2D } from '../types'
 
 interface UseCanvasRenderingProps {
-  canvasRef: React.RefObject<HTMLCanvasElement>
-  containerRef: React.RefObject<HTMLDivElement>
+  canvasRef: React.RefObject<HTMLCanvasElement | null>
+  containerRef: React.RefObject<HTMLDivElement | null>
   viewport: ViewportState
   width?: number
   height?: number
