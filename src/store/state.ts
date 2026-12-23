@@ -4,11 +4,14 @@ import { startHistory, type History } from '../core/board/history'
 import type { Frame, SceneObject, View } from '../core/board/schema'
 
 /** What the last run of a frame did. Only a run that the user started shows that it is working. */
-export type Run = { status: 'working' | 'done' } | { status: 'failed'; error: string }
+export type Run =
+  | { status: 'working' }
+  | { status: 'done'; /** What the user does not see, and why */ warning?: string }
+  | { status: 'failed'; error: string }
 
 /** A message for the user that stays until it is closed or its cause is gone. One message for each `key`. */
 export interface Notice {
-  key: 'change' | 'file' | 'saving' | 'tab' | 'foreign'
+  key: 'change' | 'file' | 'saving' | 'tab' | 'foreign' | 'leave'
   kind: 'error' | 'info'
   text: string
   action?: { label: string; run: () => void }

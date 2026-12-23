@@ -66,6 +66,23 @@ describe('runner', () => {
     expect(getState().scenes.a).toEqual([])
   })
 
+  const curve: NewSceneObject = { type: 'function', expression: 'x', xMin: 0, xMax: 1, color: '#ff0000' }
+  const surface: NewSceneObject = { type: 'surface', formula: 'x', xMin: 0, xMax: 1, yMin: 0, yMax: 1, color: '#ff0000' }
+  it.each([
+    ['a 2D frame', frameOf('b'), [vector, curve], undefined],
+    ['a 2D frame', frameOf('b'), [vector, surface], /2D frame cannot show plot_surface\(\)/],
+    ['a 3D frame inside another', frameOf('b', { mode: '3d', parentId: 'outer' }), [vector, curve], /3D frame cannot show draw\(\) with two components, plot\(\)/],
+    ['a 3D frame inside another', frameOf('b', { mode: '3d', parentId: 'outer' }), [surface], undefined],
+    ['a 3D frame on the board', frameOf('b', { mode: '3d' }), [surface], /only inside a nested frame/],
+  ])('says what %s cannot show', async (_, frame, objects, warning) => {
+    startWith(frameOf('outer', { mode: '3d' }), frame)
+    python((_code, emit) => objects.forEach(emit))
+    runByUser('b')
+    await vi.waitFor(() => expect(status('b')).toBe('done'))
+    const run = getState().runs.b
+    expect(run).toEqual({ status: 'done', ...(warning && { warning: expect.stringMatching(warning) }) })
+  })
+
   it('runs only the newest position of a slider that moved while Python was busy', async () => {
     let finish = () => {}
     const values: (string | undefined)[] = []

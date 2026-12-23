@@ -38,8 +38,9 @@ export default function CodePanel({ frame: { id, code } }: { frame: Frame }) {
 
       <div aria-live="polite">
         {isWorking && <div className={`${MESSAGE} bg-primary/10 border-primary/30 text-primary`}>Running the code...</div>}
-        {run?.status === 'done' && (
-          <div className={`${MESSAGE} bg-success/20 border-success/50 text-success`}>Code executed successfully</div>
+        {run?.status === 'done' && (run.warning
+          ? <div className={`${MESSAGE} bg-warning/20 border-warning/50 text-warning`}>{run.warning}</div>
+          : <div className={`${MESSAGE} bg-success/20 border-success/50 text-success`}>Code executed successfully</div>
         )}
         {run?.status === 'failed' && (
           <div className={`${MESSAGE} bg-error/20 border-error/50 text-error`}>

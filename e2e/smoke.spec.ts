@@ -54,7 +54,12 @@ test('undoes, redoes, reloads, exports and imports a board', async ({ board, pag
 
   // The code ran before, so the picture comes back by itself
   await page.getByLabel('Name of the board').fill('Waves')
-  await page.getByLabel('Name of the board').press('Enter')
+  // A click on the canvas takes the focus from the field, so Delete is about the frame again
+  await page.mouse.click(600, 450)
+  await page.keyboard.press('Delete')
+  await expect.poll(async () => (await board.drawnIn('red')).count).toBe(0)
+  await page.keyboard.press('Control+Z')
+  await expect.poll(async () => (await board.drawnIn('red')).count).toBeGreaterThan(50)
   await board.saved()
   await page.reload()
   await expect.poll(async () => (await board.drawnIn('red')).count, { timeout: 45_000 }).toBeGreaterThan(50)

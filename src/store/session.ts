@@ -61,6 +61,7 @@ async function save(): Promise<void> {
       saving: hasUnsavedChanges ? 'pending' : 'saved',
     }))
     dismiss('saving')
+    dismiss('leave')
   } catch (error) {
     console.error('[session] Saving failed:', error)
     hasUnsavedChanges = true
@@ -82,14 +83,18 @@ function saveSoon() {
   timer = setTimeout(() => void inOrder(save), SAVE_AFTER_MS)
 }
 
-/** Saves the open board before another one replaces it. False when changes would be lost. */
-async function isSafeToLeave(): Promise<boolean> {
+/** Runs `next`, which replaces the open board, after saving it. When that is not possible, the user decides. */
+async function leaveFor(next: () => Promise<void>): Promise<void> {
   await save()
-  if (!hasUnsavedChanges) return true
+  // The board can change while it is being written, for example because a run ended
+  while (hasUnsavedChanges && ownsBoard && getState().saving !== 'failed') await save()
   // Only looking around in a second tab is no loss
-  if (!ownsBoard && getState().history.past.length === 0) return true
-  if (!ownsBoard) tellAboutOtherTab()
-  return false
+  if (!hasUnsavedChanges || (!ownsBoard && getState().history.past.length === 0)) return next()
+  notify({
+    key: 'leave', kind: 'error',
+    text: 'The changes on this board are not saved, and you would lose them. Export it first if you want to keep it.',
+    action: { label: 'Leave without saving', run: () => void inOrder(next) },
+  })
 }
 
 // The lock
@@ -113,12 +118,12 @@ async function takeBoard(id: string): Promise<void> {
   let end = () => {}
   const held = new Promise<void>(resolve => { end = resolve })
   releaseLock = () => { waiting.abort(); end() }
-  let isLate = false
+  let [isGranted, isLate] = [false, false]
   const granted = new Promise<void>(resolve => {
     navigator.locks.request(`yudimath-board-${id}`, { signal: waiting.signal }, () => {
       if (waiting.signal.aborted) return
+      isGranted = true
       if (isLate) void inOrder(() => takeOver(id))
-      else ownsBoard = true
       resolve()
       return held
     }).catch(() => {
@@ -126,16 +131,20 @@ async function takeBoard(id: string): Promise<void> {
     })
   })
   await Promise.race([granted, new Promise(resolve => setTimeout(resolve, LOCK_WAIT_MS))])
-  if (ownsBoard) return
+  if (isGranted) return takeOver(id)
   isLate = true
   setState({ saving: 'off' })
   tellAboutOtherTab()
 }
 
-/** The other tab is gone. This one goes on with its version, or with the newer one when it has no changes. */
+/**
+ * This tab has the lock now. Another tab can have saved since this one read the board. Then this one
+ * shows the newer version, unless it has changes of its own.
+ */
 async function takeOver(id: string): Promise<void> {
   if (currentBoard().id !== id) return
-  const stored = await readStored(id)
+  // Without an answer there is nothing to protect. Saving tells the user when the database does not work
+  const stored = await readStored(id).catch(() => null)
   const isNewer = stored !== null && stored.updatedAt !== savedAt
   if (isNewer && getState().history.past.length > 0) {
     notify({
@@ -205,29 +214,35 @@ function show(board: Board, { updatedAt = 0, finished = [], foreign = [] }: Part
   }
 }
 
-async function openStored(id: string): Promise<boolean> {
-  let stored: Stored | null
+/** The stored board, or null after telling the user why there is none. */
+async function findStored(id: string): Promise<Stored | null> {
   try {
-    stored = await readStored(id)
-  } catch (error) {
-    notify({ key: 'file', kind: 'error', text: `This board cannot be opened. ${error instanceof Error ? error.message : ''}` })
-    return false
-  }
-  if (!stored) {
+    const stored = await readStored(id)
+    if (stored) return stored
     setState(({ boards }) => ({ boards: boards.filter(board => board.id !== id) }))
     notify({ key: 'file', kind: 'error', text: 'This board does not exist any more.' })
-    return false
+  } catch (error) {
+    notify({ key: 'file', kind: 'error', text: `This board cannot be opened. ${error instanceof Error ? error.message : ''}` })
   }
-  if (!await isSafeToLeave()) return false
+  return null
+}
+
+async function openStored(stored: Stored): Promise<void> {
   show(stored.board, stored)
-  await takeBoard(id)
-  return true
+  await takeBoard(stored.board.id)
 }
 
 export const openBoard = (id: string) => inOrder(async () => {
   dismiss('file')
-  if (id !== currentBoard().id) await openStored(id)
+  const stored = id === currentBoard().id ? null : await findStored(id)
+  if (stored) await leaveFor(() => openStored(stored))
 })
+
+/** Opens the board with this id, or a new one when that is not possible. */
+async function openOrNew(id: string | undefined) {
+  const stored = id === undefined ? null : await findStored(id)
+  await (stored ? openStored(stored) : openNew())
+}
 
 async function openNew() {
   const names = new Set(getState().boards.map(({ name }) => name))
@@ -238,26 +253,23 @@ async function openNew() {
   await takeBoard(board.id)
 }
 
-export const createBoard = () => inOrder(async () => {
-  if (await isSafeToLeave()) await openNew()
-})
+export const createBoard = () => inOrder(() => leaveFor(openNew))
 
 /** Opens a board from a file next to the ones that are there. */
-export const openImported = (imported: Board) => inOrder(async () => {
-  if (!await isSafeToLeave()) return
+export const openImported = (imported: Board) => inOrder(() => leaveFor(async () => {
   const board = renewBoard(imported, newId)
   show(board, { foreign: board.frames.map(({ id }) => id) })
   isWorthSaving = true
   await takeBoard(board.id)
   saveSoon()
-})
+}))
 
 /** This cannot be undone, so the interface asks first. */
 export const deleteBoard = () => inOrder(async () => {
   if (!ownsBoard) return tellAboutOtherTab()
   const { id } = currentBoard()
   try {
-    await removeStored(id)
+    if (savedAt > 0) await removeStored(id)
   } catch (error) {
     console.error('[session] Deleting failed:', error)
     notify({ key: 'saving', kind: 'error', text: 'This browser could not delete the board.' })
@@ -268,8 +280,7 @@ export const deleteBoard = () => inOrder(async () => {
   isWorthSaving = false
   hasUnsavedChanges = false
   setState(({ boards }) => ({ boards: boards.filter(board => board.id !== id) }))
-  const [next] = getState().boards
-  if (!next || !await openStored(next.id)) await openNew()
+  await openOrNew(getState().boards[0]?.id)
 })
 
 /** Starts Python and opens the last board. Called once, before React. */
@@ -298,7 +309,6 @@ export function startSession(): Promise<void> {
     }
     const { boards } = getState()
     const lastId = sessionStorage.getItem(OPEN_BOARD_KEY)
-    const next = boards.find(({ id }) => id === lastId) ?? boards[0]
-    if (!next || !await openStored(next.id)) await openNew()
+    await openOrNew((boards.find(({ id }) => id === lastId) ?? boards[0])?.id)
   })
 }

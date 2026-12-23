@@ -62,7 +62,10 @@ export default function App() {
     <ErrorBoundary>
       <div className="h-full bg-bg-primary text-text-primary relative overflow-hidden">
         <LoadingOverlay />
-        <BoardView isDrawing={isDrawing} onDrawingModeChange={setIsDrawing} />
+        {/* The canvas does not take the focus by itself, and then a field would still get the keys */}
+        <div className="contents" onPointerDownCapture={() => (document.activeElement as HTMLElement | null)?.blur()}>
+          <BoardView isDrawing={isDrawing} onDrawingModeChange={setIsDrawing} />
+        </div>
         <BoardMenu />
         <BoardTools isDrawing={isDrawing} onDrawingToggle={() => setIsDrawing(!isDrawing)} />
         <FrameEditorPanel />

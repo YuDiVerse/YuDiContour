@@ -86,6 +86,17 @@ describe('3D', () => {
     expect(screen.getByRole('status')).toHaveTextContent('must not be zero or lie in one plane')
   })
 
+  it('lets the user out of a flat basis that came from 2D', () => {
+    show(frameOf('a', { basis: [[0, 0, 0], [0, 0, 0], [0, 0, 1]] }))
+    click('3D')
+    expect(screen.getByRole('status')).toHaveTextContent('so the frame is flat')
+    set('Base I X', '1')
+    expect(screen.getByRole('status')).toHaveTextContent('so the frame is flat')
+    set('Base J Y', '1')
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    expect(basis()).toEqual([[1, 0, 0], [0, 1, 0], [0, 0, 1]])
+  })
+
   it('looks at the origin from the same direction and distance', () => {
     show(frameOf('a', { mode: '3d', camera: { position: [4, 5, 6], target: [1, 1, 1] } }))
     click('Move to Origin')

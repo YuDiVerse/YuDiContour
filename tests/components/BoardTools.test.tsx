@@ -78,12 +78,12 @@ describe('the tools', () => {
 })
 
 describe('the boards', () => {
-  it('get another name when the user leaves the field, and never an empty one', () => {
+  it('get another name while the user types, and never an empty one', () => {
     const field = screen.getByLabelText('Name of the board')
     fireEvent.change(field, { target: { value: 'My ' } })
     expect(field).toHaveValue('My ')
+    expect(currentBoard().settings.name).toBe('My')
     fireEvent.change(field, { target: { value: 'My waves' } })
-    fireEvent.blur(field)
     expect(currentBoard().settings.name).toBe('My waves')
     fireEvent.change(field, { target: { value: ' ' } })
     fireEvent.blur(field)

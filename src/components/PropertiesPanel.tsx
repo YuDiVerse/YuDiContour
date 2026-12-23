@@ -28,9 +28,9 @@ export default function PropertiesPanel({ frame }: { frame: Frame }) {
 
   return (
     <div className="h-full px-4 pt-4 pb-0 flex flex-col min-h-0">
-      <div className="flex items-center justify-between mb-4 shrink-0">
-        <h2 className="text-lg font-semibold text-text-primary">Frame Properties</h2>
-        <div className="flex gap-1">
+      <div className="mb-4 shrink-0">
+        <h2 className="sr-only">Frame Properties</h2>
+        <div className="flex justify-end gap-1">
           <button onClick={() => duplicateFrame(id)} className={SMALL_BUTTON}>Duplicate</button>
           {!(mode === '3d' && isInside3D) && (
             <button

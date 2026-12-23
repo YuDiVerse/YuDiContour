@@ -61,19 +61,26 @@ const HELP_3D = String.raw`
 /** The code of a new frame. */
 export const newFrameCode = (frame: Frame) => header(frame) + HELP + (frame.mode === '3d' ? HELP_3D : '')
 
-/**
- * The code of the frame with a new part above the marker. Without a marker, which the user may have
- * deleted, nothing says where the user's code starts, so all of it stays.
- */
-export function updateFrameCode(frame: Frame): string {
-  const { code } = frame
-  if (!code.trim()) return newFrameCode(frame)
-  const marker = code.indexOf(MARKER)
-  return header(frame) + (marker < 0 ? `\n${code}` : code.slice(marker + MARKER.length))
-}
+/** The lines that `header` writes and that would hide the ones above them. They end in its own comments. */
+const GENERATED = new RegExp([
+  '^# (Coordinate frame definition|Base vectors matrix|Parameter sliders)$',
+  '^origin = .*  # Frame origin in parent coordinate system$',
+  '^base_[ijk] = .*  # Base [ijk] vector$',
+  '^basis_matrix = np\\.column_stack\\(\\[base_i, base_j(, base_k)?\\]\\)$',
+  '^\\w+ = \\S+  # Parameter slider value$',
+].join('|'))
 
-/** The part that belongs to the user. Two codes with the same part differ only in what the app wrote. */
+/**
+ * The part that belongs to the user. Two codes with the same part differ only in what the app wrote.
+ * The user may have deleted the marker. Then nothing says where their code starts, so all of it is
+ * theirs, except the old lines of the app: they would come after the new ones and win.
+ */
 export function userPart(code: string): string {
   const marker = code.indexOf(MARKER)
-  return marker < 0 ? code : code.slice(marker + MARKER.length)
+  if (marker >= 0) return code.slice(marker + MARKER.length)
+  return `\n${code.split('\n').filter(line => !GENERATED.test(line.trimEnd())).join('\n')}`
 }
+
+/** The code of the frame with a new part above the marker. */
+export const updateFrameCode = (frame: Frame): string =>
+  (frame.code.trim() ? header(frame) + userPart(frame.code) : newFrameCode(frame))

@@ -20,8 +20,11 @@ const replaced = <T extends readonly unknown[]>(list: T, index: number, value: T
 const flat = ([i, j]: Basis): Basis => [[i[0], i[1], 0], [j[0], j[1], 0], [0, 0, 1]]
 const withFlat = ([i, j, k]: Basis, [a, b]: Basis): Basis => [[a[0], a[1], i[2]], [b[0], b[1], j[2]], k]
 
-function warningFor({ mode, basis: [i, j] }: Frame): string | null {
-  if (mode === '3d') return null
+const isFlat = (basis: Basis) => isDegenerate<Vec3>({ origin: [0, 0, 0], basis })
+
+function warningFor({ mode, basis }: Frame): string | null {
+  if (mode === '3d') return isFlat(basis) ? 'The base vectors are zero or lie in one plane, so the frame is flat.' : null
+  const [i, j] = basis
   const plane = [i, j].map(([x, y]): Vec2 => [x, y])
   if (plane.every(vector => length(vector) === 0)) return 'Both base vectors are zero, so the frame is only a point.'
   return isDegenerate({ origin: [0, 0], basis: plane }) ? 'The base vectors are on one line, so the frame is only a line.' : null
@@ -37,7 +40,8 @@ export function FramePropertiesEditor({ frame }: { frame: Frame }) {
   /** `calculate` gets the vectors as the frame uses them, and gives null when there is no answer. */
   const changeBasis = (wanted: Basis, calculate: (basis: Basis) => Basis | null = same => same) => {
     const result = calculate(size === 3 ? wanted : flat(wanted))
-    if (!result || (size === 3 && isDegenerate<Vec3>({ origin: [0, 0, 0], basis: result }))) {
+    // A flat frame can come from 2D. The way out has flat steps, because a slider changes one number
+    if (!result || (size === 3 && isFlat(result) && !isFlat(basis))) {
       setRefused(size === 3 ? 'The three base vectors must not be zero or lie in one plane.' : 'A zero vector cannot get the length 1.')
       return false
     }

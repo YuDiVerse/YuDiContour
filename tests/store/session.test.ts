@@ -107,11 +107,30 @@ describe('saving', () => {
     const { id } = tab.board()
     await tab.createBoard()
     expect(tab.board().id).toBe(id)
+    expect(tab.notice('leave')?.text).toContain('you would lose them')
 
     put.mockRestore()
     draw(tab, 'b')
     await tab.saved()
-    expect(tab.notice('saving')).toBeUndefined()
+    expect(tab.state().notices).toEqual([])
+  })
+
+  it('goes on saving while the board changes during the writing', async () => {
+    const tab = await openTab()
+    draw(tab, 'a')
+    const { id } = tab.board()
+    const original = IDBObjectStore.prototype.put
+    let changes = 0
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value) {
+      // Like a run that ends while the board is being written
+      if (changes++ < 2) tab.dispatch({ type: 'setCode', id: 'a', code: `change ${changes}` })
+      return original.call(this, value)
+    })
+    await tab.createBoard()
+    vi.restoreAllMocks()
+    expect(tab.board().id).not.toBe(id)
+    await tab.openBoard(id)
+    expect(tab.board().frames[0].code).toBe('change 2')
   })
 
   it('works without a database, and says so', async () => {
@@ -121,6 +140,14 @@ describe('saving', () => {
     expect(tab.notice('saving')?.text).toContain('does not let the app save')
     draw(tab, 'a')
     expect(tab.board().frames).toHaveLength(1)
+    // The user can still get another board, when they say so
+    await tab.createBoard()
+    expect(tab.board().frames).toHaveLength(1)
+    tab.notice('leave')!.action!.run()
+    await vi.waitFor(() => expect(tab.board().frames).toEqual([]))
+    draw(tab, 'b')
+    await tab.deleteBoard()
+    expect(tab.board().frames).toEqual([])
   })
 })
 
@@ -206,6 +233,31 @@ describe('two tabs', () => {
     expect(second.board().frames.map(({ id }) => id)).toEqual(['a', 'late'])
     draw(second, 'mine')
     await second.saved()
+  })
+
+  it('shows the newest version when the first one saves while the second one opens', async () => {
+    const first = await openTab()
+    draw(first, 'a')
+    await first.saved()
+    draw(first, 'late')
+    // The second tab reads the board, and then the first one saves and gives the lock back at once
+    const opening = openTab()
+    await vi.waitFor(() => expect([...locks.values()].some(queue => queue.length === 2)).toBe(true), { interval: 1 })
+    await close(first)
+    const second = await opening
+    await vi.waitFor(() => expect(second.board().frames.map(({ id }) => id)).toEqual(['a', 'late']))
+    expect(second.notice('tab')).toBeUndefined()
+    draw(second, 'mine')
+    await second.saved()
+    expect(second.board().frames).toHaveLength(3)
+  })
+
+  it('shows the result of a run after the board became a copy', async () => {
+    const { second } = await twoTabs()
+    second.runByUser('a')
+    second.notice('tab')!.action!.run()
+    await vi.waitFor(() => expect(second.state().saving).toBe('saved'))
+    await vi.waitFor(() => expect(second.state().runs.a.status).toBe('done'))
   })
 
   it('never saves over the changes of the first one', async () => {

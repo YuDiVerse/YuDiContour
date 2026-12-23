@@ -78,6 +78,20 @@ describe('code and parameters', () => {
     expect(code.endsWith(`${MARKER}\ndraw([1, 2])`)).toBe(true)
   })
 
+  it('does not let its own old lines win when only the marker is gone', () => {
+    const parameters = [{ name: 't1', value: 0 }]
+    const before = updateFrameCode({ ...frame('a', null, { parameters }), code: `${MARKER}\ndraw([t1, 2])\nt2 = 5  # mine` })
+    for (const code of [before.replace(`${MARKER}\n`, ''), before.replace(`${MARKER}\n`, '').replaceAll('\n', '\r\n')]) {
+      const board = boardOf(frame('a', null, { parameters, code }))
+      const after = get(run(board, { type: 'setParameters', id: 'a', parameters: [{ name: 't1', value: 3 }] }), 'a').code
+      expect(after.match(/^t1 = .*/gm)).toEqual(['t1 = 3  # Parameter slider value'])
+      expect(after.match(/^origin = /gm)).toHaveLength(1)
+      expect(after.match(/^basis_matrix = /gm)).toHaveLength(1)
+      expect(after).toContain('draw([t1, 2])')
+      expect(after).toContain('t2 = 5  # mine')
+    }
+  })
+
   it.each(['1k', 'a b', '', 'x\nimport os', 'lambda', 'np', 'é'])('refuses the parameter name %j', name => {
     expect(refusal(family(), { type: 'setParameters', id: 'a', parameters: [{ name, value: 1 }] })).toMatch(/^parameters\[0\]\.name /)
   })

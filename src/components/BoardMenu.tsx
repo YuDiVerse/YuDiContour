@@ -9,28 +9,28 @@ const FIELD = 'px-2 py-1 bg-bg-primary border border-border rounded-sm text-sm t
 const BUTTON = 'px-2 py-1 text-xs font-medium rounded-sm border border-border text-text-primary hover:bg-hover'
 const SAVING = { saved: 'Saved in this browser', pending: 'Saving...', failed: 'Not saved', off: 'Not saved' }
 
-/** The name counts when the user leaves the field, because an empty name on the way is no name. */
+/** Every name on the way counts, except an empty one. The field keeps what the user types, also a space at the end. */
 function BoardName({ name }: { name: string }) {
   const [text, setText] = useState(name)
   const [last, setLast] = useState(name)
   if (last !== name) {
     setLast(name)
-    setText(name)
+    if (text.trim() !== name) setText(name)
   }
   return (
     <input
       aria-label="Name of the board"
       value={text}
       maxLength={LIMITS.nameLength}
-      onChange={({ target }) => setText(target.value)}
+      onChange={({ target }) => {
+        setText(target.value)
+        const next = target.value.trim()
+        if (next) dispatch({ type: 'changeSettings', changes: { name: next } })
+      }}
       onKeyDown={({ key, currentTarget }) => {
         if (key === 'Enter') currentTarget.blur()
       }}
-      onBlur={() => {
-        const next = text.trim()
-        if (next) dispatch({ type: 'changeSettings', changes: { name: next } })
-        setText(next || name)
-      }}
+      onBlur={() => setText(name)}
       className={`w-full ${FIELD}`}
     />
   )
