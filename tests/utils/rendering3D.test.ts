@@ -18,7 +18,8 @@ describe('3D Rendering Utilities', () => {
   describe('createArrow3D', () => {
     it('creates a 3D arrow', () => {
       const arrow = createArrow3D([0, 0, 0], [1, 0, 0])
-      expect(arrow).toBeInstanceOf(THREE.ArrowHelper)
+      expect(arrow).toBeInstanceOf(THREE.Group)
+      expect(arrow.children).toHaveLength(2) // shaft + head
     })
 
     it('creates arrow with correct start and end points', () => {
@@ -37,7 +38,8 @@ describe('3D Rendering Utilities', () => {
 
     it('handles zero-length vector', () => {
       const arrow = createArrow3D([0, 0, 0], [0, 0, 0])
-      expect(arrow).toBeInstanceOf(THREE.ArrowHelper)
+      expect(arrow).toBeInstanceOf(THREE.Group)
+      expect(arrow.children).toHaveLength(0)
     })
   })
 

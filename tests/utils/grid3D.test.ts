@@ -6,7 +6,7 @@ describe('3D Grid Utilities', () => {
   describe('createGrid3D', () => {
     it('creates a grid helper', () => {
       const grid = createGrid3D()
-      expect(grid).toBeInstanceOf(THREE.GridHelper)
+      expect(grid).toBeInstanceOf(THREE.Group)
     })
 
     it('creates grid with default parameters', () => {
@@ -16,12 +16,12 @@ describe('3D Grid Utilities', () => {
 
     it('creates grid with custom size and divisions', () => {
       const grid = createGrid3D(20, 10, 0xffffff)
-      expect(grid).toBeInstanceOf(THREE.GridHelper)
+      expect(grid).toBeInstanceOf(THREE.Group)
     })
 
     it('creates grid with custom color', () => {
       const grid = createGrid3D(10, 10, 0xff0000)
-      expect(grid).toBeInstanceOf(THREE.GridHelper)
+      expect(grid).toBeInstanceOf(THREE.Group)
     })
   })
 

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { getFrameVertices, selectFrame3D } from '../../src/utils/frameSelection3D'
+import { selectFrame3D } from '../../src/utils/frameSelection3D'
 import type { CoordinateFrame, CameraState } from '../../src/types'
 
 describe('3D Frame Selection Utilities', () => {
@@ -32,23 +32,6 @@ describe('3D Frame Selection Utilities', () => {
     near: 0.1,
     far: 1000,
   }
-
-  describe('getFrameVertices', () => {
-    it('calculates 8 vertices for a 3D frame', () => {
-      const frame = createTestFrame('test-frame', '3d')
-      const vertices = getFrameVertices(frame)
-      expect(vertices.length).toBe(8)
-      vertices.forEach(v => {
-        expect(v).toHaveLength(3)
-      })
-    })
-
-    it('calculates vertices for a 2D frame (converts to 3D)', () => {
-      const frame = createTestFrame('test-frame', '2d')
-      const vertices = getFrameVertices(frame)
-      expect(vertices.length).toBe(8)
-    })
-  })
 
   describe('selectFrame3D', () => {
     it('selects frame at screen position', () => {

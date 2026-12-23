@@ -146,7 +146,6 @@ function CodePanel({
       // Same frame, just update code if it changed (but don't clear execution result)
       setLocalCode(selectedFrame.code || DEFAULT_CODE)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedFrame])
 
   // DO NOT update local code when autoExecuteCode changes

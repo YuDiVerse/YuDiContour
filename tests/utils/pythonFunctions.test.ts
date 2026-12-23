@@ -578,15 +578,14 @@ describe('pythonFunctions', () => {
       const customWrapper = createPythonFunctionWrapper('customFunction')
       customWrapper('arg1', 'arg2')
       
-      expect(customImplementation).toHaveBeenCalledWith(
-        ['arg1', 'arg2'],
-        'test-frame-1',
-        mockStoreVector,
-        mockStoreFunction,
-        undefined, // storeParametricPlot (optional)
-        undefined,  // storeImplicitPlot (optional)
-        undefined  // storeDeterminantFill (optional)
-      )
+      expect(customImplementation).toHaveBeenCalledTimes(1)
+      // The remaining arguments are the optional store callbacks, unset here
+      const [args, frameId, storeVector, storeFunction, ...optionalStores] = customImplementation.mock.calls[0]
+      expect(args).toEqual(['arg1', 'arg2'])
+      expect(frameId).toBe('test-frame-1')
+      expect(storeVector).toBe(mockStoreVector)
+      expect(storeFunction).toBe(mockStoreFunction)
+      expect(optionalStores.every((store: unknown) => store === undefined)).toBe(true)
     })
   })
 
@@ -619,6 +618,7 @@ describe('pythonFunctions', () => {
         yMax: 10,
         color: '#3b82f6',
         numPoints: expect.any(Number),
+        cacheKey: expect.any(String),
       })
     })
 

@@ -251,7 +251,7 @@ describe('FrameEditorPanel', () => {
     fireEvent.click(screen.getByText('Code Editor'))
     
     const panel = container.firstChild as HTMLElement
-    expect(panel.className).toContain('w-[500px]')
+    expect(panel.style.width).toBe('500px')
   })
 })
 
