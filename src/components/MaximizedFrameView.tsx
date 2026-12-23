@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useMemo } from 'react'
 import type { CoordinateFrame, ViewportState } from '../types'
 import { screenToWorld } from '../utils/coordinates'
 import CanvasRenderer from './CanvasRenderer'
-import Canvas3D from './Canvas3D'
+import LazyCanvas3D from './LazyCanvas3D'
 
 interface MaximizedFrameViewProps {
   frame: CoordinateFrame
@@ -149,7 +149,7 @@ function MaximizedFrameView({
         >
           {frameType === '3d-viewport' ? (
             // For 3D viewport frames, render using Canvas3D directly
-            <Canvas3D
+            <LazyCanvas3D
               viewport={frameViewport}
               onViewportChange={(newViewport: ViewportState) => {
                 // Update frame viewport when maximized

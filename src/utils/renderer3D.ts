@@ -18,7 +18,7 @@ export function createRenderer3D(canvas: HTMLCanvasElement): THREE.WebGLRenderer
   
   // Enable shadow maps (for future use)
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap
+  renderer.shadowMap.type = THREE.PCFShadowMap
   
   // Set clear color (transparent background)
   renderer.setClearColor(0x000000, 0)

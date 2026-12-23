@@ -8,9 +8,6 @@ import {
   parentToFrame3D,
 } from './frameTransforms'
 import { worldToScreen3D } from './coordinates3D'
-import katex from 'katex'
-import 'katex/dist/katex.min.css'
-import domtoimage from 'dom-to-image'
 
 /**
  * Transform a 3D point from frame coordinates to world coordinates
@@ -108,6 +105,13 @@ async function renderFormulaToImage(
   // Use dom-to-image to render KaTeX HTML directly to an image
   // This is more reliable than html2canvas for complex CSS layouts like KaTeX
   try {
+    // These load with the first formula, because most boards have none
+    const [{ default: katex }, { default: domtoimage }] = await Promise.all([
+      import('katex'),
+      import('dom-to-image'),
+      import('katex/dist/katex.min.css'),
+    ])
+
     // Create a temporary container with KaTeX rendered HTML
     // Position it off-screen but keep it visible for dom-to-image to capture it
     // We'll use a container that's positioned off-screen but still in the document flow

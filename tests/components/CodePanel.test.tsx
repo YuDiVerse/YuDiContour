@@ -58,7 +58,7 @@ describe('CodePanel', () => {
     expect(container.firstChild).toBeNull()
   })
 
-  it('displays selected frame code', () => {
+  it('displays selected frame code', async () => {
     render(
       <CodePanel
         selectedFrame={testFrame}
@@ -67,11 +67,11 @@ describe('CodePanel', () => {
       />
     )
 
-    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    const textarea = await screen.findByRole('textbox') as HTMLTextAreaElement
     expect(textarea.value).toBe('print("Hello")')
   })
 
-  it('displays default code when frame has no code', () => {
+  it('displays default code when frame has no code', async () => {
     const frameWithoutCode: CoordinateFrame = {
       ...testFrame,
       code: '',
@@ -85,12 +85,12 @@ describe('CodePanel', () => {
       />
     )
 
-    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    const textarea = await screen.findByRole('textbox') as HTMLTextAreaElement
     expect(textarea.value).toContain('import numpy as np')
     expect(textarea.value).toContain('from scipy import linalg')
   })
 
-  it('updates code on frame selection change', () => {
+  it('updates code on frame selection change', async () => {
     const { rerender } = render(
       <CodePanel
         selectedFrame={testFrame}
@@ -113,7 +113,7 @@ describe('CodePanel', () => {
       />
     )
 
-    const textarea = screen.getByRole('textbox') as HTMLTextAreaElement
+    const textarea = await screen.findByRole('textbox') as HTMLTextAreaElement
     expect(textarea.value).toBe('print("New code")')
   })
 
@@ -126,7 +126,7 @@ describe('CodePanel', () => {
       />
     )
 
-    const textarea = screen.getByRole('textbox')
+    const textarea = await screen.findByRole('textbox')
     fireEvent.change(textarea, { target: { value: 'new code' } })
 
     await waitFor(() => {

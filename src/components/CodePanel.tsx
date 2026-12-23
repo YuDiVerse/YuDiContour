@@ -1,10 +1,11 @@
-import { useState, useEffect, useRef, memo } from 'react'
+import { useState, useEffect, useRef, memo, lazy, Suspense } from 'react'
 import { usePyScript } from '../hooks/usePyScript'
 import { useCodeExecution } from '../hooks/useCodeExecution'
-import { CodeEditor } from './CodeEditor'
 import { ExecutionResult } from './ExecutionResult'
 import { ExecutionControls } from './ExecutionControls'
 import type { CoordinateFrame, Vector, FunctionPlot, ParametricPlot, ImplicitPlot, SurfacePlot, ImplicitSurface3D, DeterminantFill, FormulaLabel } from '../types'
+
+const CodeEditor = lazy(() => import('./CodeEditor').then(module => ({ default: module.CodeEditor })))
 
 interface CodePanelProps {
   selectedFrame: CoordinateFrame | null
@@ -184,11 +185,13 @@ function CodePanel({
         <label className="block text-sm font-medium text-text-secondary mb-2 shrink-0">
           Python Code
         </label>
-        <CodeEditor
-          code={localCode}
-          onCodeChange={handleCodeChange}
-          placeholder={DEFAULT_CODE}
-        />
+        <Suspense fallback={<div role="status" className="flex-1 border border-border rounded-sm bg-bg-primary p-2 text-sm text-text-secondary">Loading editor...</div>}>
+          <CodeEditor
+            code={localCode}
+            onCodeChange={handleCodeChange}
+            placeholder={DEFAULT_CODE}
+          />
+        </Suspense>
       </div>
 
       {/* Status messages - below code editor, above Run button */}

@@ -43,3 +43,12 @@ test('keeps the board after a reload', async ({ board, page }) => {
   await page.reload()
   await expect.poll(async () => (await board.frame())?.code).toContain('draw([1, 1])')
 })
+
+test('loads less than 200 kB of its own compressed JavaScript at the start', async ({ page }) => {
+  await page.goto('/')
+  const sizes = await page.evaluate(() => performance.getEntriesByType('resource')
+    .filter(entry => entry.name.startsWith(location.origin) && entry.name.endsWith('.js'))
+    .map(entry => (entry as PerformanceResourceTiming).encodedBodySize))
+  expect(sizes.length).toBeGreaterThan(0)
+  expect(sizes.reduce((sum, size) => sum + size, 0)).toBeLessThan(200_000)
+})

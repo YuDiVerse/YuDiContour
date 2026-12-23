@@ -8,7 +8,7 @@ import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
 import { useCanvasPanning } from '../hooks/useCanvasPanning'
 import { useCanvasRendering } from '../hooks/useCanvasRendering'
 import { MIN_ZOOM, MAX_ZOOM, FRAME_MIN_ZOOM, FRAME_MAX_ZOOM } from '../utils/constants'
-import Canvas3D from './Canvas3D'
+import LazyCanvas3D from './LazyCanvas3D'
 
 interface CanvasProps {
   viewport: ViewportState
@@ -667,7 +667,7 @@ function Canvas({
               zIndex: 1,
             }}
           >
-            <Canvas3D
+            <LazyCanvas3D
               viewport={frame.viewport}
               onViewportChange={(newViewport) => {
                 if (onFrameViewportChange) {

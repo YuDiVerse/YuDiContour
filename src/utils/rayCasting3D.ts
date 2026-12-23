@@ -1,5 +1,5 @@
-import * as THREE from 'three'
 import type { Point3D, CameraState } from '../types'
+import { add3D, cross3D, dot3D, magnitude3D, normalize3D, scale3D, subtract3D } from './vector3D'
 
 /**
  * Create a ray from camera through screen point
@@ -21,14 +21,10 @@ export function createRayFromScreen(
   
   // For perspective projection, create ray from camera position
   // through the point on the near plane
-  const cameraPos = new THREE.Vector3(camera.position[0], camera.position[1], camera.position[2])
-  const target = new THREE.Vector3(camera.target[0], camera.target[1], camera.target[2])
-  const up = new THREE.Vector3(camera.up[0], camera.up[1], camera.up[2])
-  
   // Calculate camera direction and right vectors
-  const forward = new THREE.Vector3().subVectors(target, cameraPos).normalize()
-  const right = new THREE.Vector3().crossVectors(forward, up).normalize()
-  const cameraUp = new THREE.Vector3().crossVectors(right, forward).normalize()
+  const forward = normalize3D(subtract3D(camera.target, camera.position))
+  const right = normalize3D(cross3D(forward, camera.up))
+  const cameraUp = normalize3D(cross3D(right, forward))
   
   // Calculate FOV and aspect ratio
   const fov = (camera.fov * Math.PI) / 180
@@ -39,18 +35,15 @@ export function createRayFromScreen(
   const nearHeight = 2 * Math.tan(fov / 2) * near
   const nearWidth = nearHeight * aspect
   
-  const nearPoint = new THREE.Vector3()
-    .addScaledVector(right, x * nearWidth / 2)
-    .addScaledVector(cameraUp, y * nearHeight / 2)
-    .addScaledVector(forward, near)
-    .add(cameraPos)
-  
-  // Ray direction
-  const direction = new THREE.Vector3().subVectors(nearPoint, cameraPos).normalize()
+  // From the camera to the point on the near plane
+  const toNearPoint = add3D(
+    add3D(scale3D(right, x * nearWidth / 2), scale3D(cameraUp, y * nearHeight / 2)),
+    scale3D(forward, near)
+  )
   
   return {
     origin: camera.position,
-    direction: [direction.x, direction.y, direction.z]
+    direction: normalize3D(toNearPoint)
   }
 }
 
@@ -153,53 +146,40 @@ export function intersectRayWithPlane(
   planeSize: number = 5
 ): Point3D | null {
   // Calculate plane normal using cross product
-  const v1 = new THREE.Vector3(vec1[0], vec1[1], vec1[2])
-  const v2 = new THREE.Vector3(vec2[0], vec2[1], vec2[2])
-  const normal = new THREE.Vector3().crossVectors(v1, v2).normalize()
-  
-  // Ray direction vector
-  const rayDir = new THREE.Vector3(rayDirection[0], rayDirection[1], rayDirection[2])
+  const normal = normalize3D(cross3D(vec1, vec2))
   
   // Check if ray is parallel to plane
-  const denom = normal.dot(rayDir)
+  const denom = dot3D(normal, rayDirection)
   if (Math.abs(denom) < 1e-6) {
     return null // Ray is parallel to plane
   }
   
-  // Calculate intersection point
-  const planePointVec = new THREE.Vector3(planePoint[0], planePoint[1], planePoint[2])
-  const rayOriginVec = new THREE.Vector3(rayOrigin[0], rayOrigin[1], rayOrigin[2])
-  const toPlane = new THREE.Vector3().subVectors(planePointVec, rayOriginVec)
-  const t = toPlane.dot(normal) / denom
+  const t = dot3D(subtract3D(planePoint, rayOrigin), normal) / denom
   
   if (t < 0) {
     return null // Intersection is behind ray origin
   }
   
-  // Calculate intersection point
-  const intersection = new THREE.Vector3(rayOriginVec.x, rayOriginVec.y, rayOriginVec.z)
-    .addScaledVector(rayDir, t)
-  const intersectionPoint: Point3D = [intersection.x, intersection.y, intersection.z]
+  const intersection = add3D(rayOrigin, scale3D(rayDirection, t))
   
   // Check if intersection is within plane bounds
   // Project intersection onto plane coordinate system (vec1, vec2)
-  const toIntersection = new THREE.Vector3().subVectors(intersection, planePointVec)
+  const toIntersection = subtract3D(intersection, planePoint)
   
-  // Calculate coordinates in plane space
-  const v1Norm = v1.length()
-  const v2Norm = v2.length()
+  const v1Norm = magnitude3D(vec1)
+  const v2Norm = magnitude3D(vec2)
   
   if (v1Norm < 1e-6 || v2Norm < 1e-6) {
     return null // Invalid plane vectors
   }
   
   // Project onto vec1 and vec2
-  const coord1 = toIntersection.dot(v1) / (v1Norm * v1Norm)
-  const coord2 = toIntersection.dot(v2) / (v2Norm * v2Norm)
+  const coord1 = dot3D(toIntersection, vec1) / (v1Norm * v1Norm)
+  const coord2 = dot3D(toIntersection, vec2) / (v2Norm * v2Norm)
   
   // Check if within bounds (using planeSize as radius)
   if (Math.abs(coord1) <= planeSize && Math.abs(coord2) <= planeSize) {
-    return intersectionPoint
+    return intersection
   }
   
   return null
