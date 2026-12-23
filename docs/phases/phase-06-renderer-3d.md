@@ -26,11 +26,11 @@ Animation over time, VR and export of models.
 
 ## Done when
 
-- [ ] `plot_surface`, `plot_implicit_3d`, `draw`, `plot_parametric` and `show_formula` are visible in a root 3D frame, in development and in production. You looked at the pictures.
-- [ ] With the default camera, z points up on the screen.
-- [ ] An idle 3D board draws 0 frames in 3 seconds.
-- [ ] The 3D drawing targets in `docs/speed.md` are met on a real graphics card, and `npm run bench` measures them from now on.
-- [ ] `tan(x+y)`, `tan(x)*cot(y)` and the implicit surface `z = tan(x)` have no walls at their poles. You looked at the pictures.
-- [ ] Creating and deleting 50 frames returns Three.js `info.memory` to its starting values.
-- [ ] 20 3D frames on one board all show their contents.
-- [ ] A click beside a skewed frame, but inside its bounding box, does not select it.
+- [x] `plot_surface`, `plot_implicit_3d`, `draw`, `plot_parametric` and `show_formula` are visible in a root 3D frame, in development and in production. You looked at the pictures.
+- [x] With the default camera, z points up on the screen.
+- [x] An idle 3D board draws 0 frames in 3 seconds.
+- [x] The 3D drawing targets in `docs/speed.md` are met on a real graphics card, and `npm run bench` measures them from now on.
+- [x] `tan(x+y)`, `tan(x)*cot(y)` and the implicit surface `z = tan(x)` have no walls at their poles. You looked at the pictures.
+- [x] Creating and deleting 50 frames returns Three.js `info.memory` to its starting values.
+- [x] 20 3D frames on one board all show their contents.
+- [x] A click beside a skewed frame, but inside its bounding box, does not select it.

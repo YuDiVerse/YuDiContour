@@ -9,10 +9,10 @@ It is a proof of concept being rebuilt in 15 phases. Start at [docs/README.md](d
 | Command | What it does |
 |---|---|
 | `npm run dev` | Development server on port 3000 |
-| `npm run verify` | Every check: types, lint, unused files, unit tests, build, browser tests. About one minute |
-| `npm run test:unit -- tests/utils/grid3D.test.ts` | One unit test file |
+| `npm run verify` | Every check: types, lint, unused files, unit tests, build, browser tests. One to two minutes |
+| `npm run test:unit -- tests/core/math/camera.test.ts` | One unit test file |
 | `npm run build:app && npm run test:e2e` | Browser tests. They need a fresh build |
-| `npm run bench` | Speed of the plots, their breaks and the drawing, about 80 seconds. Nothing else may use the computer. `node bench/run.ts tan` runs some cases |
+| `npm run bench` | Speed of the plots, their breaks and the drawing, about 100 seconds. Nothing else may use the computer. `node bench/run.ts tan` runs some cases |
 
 Browser tests need Chromium once per machine: `npx playwright install chromium`. The development server needs ports 3000 and 3001.
 
@@ -46,7 +46,7 @@ Browser tests need Chromium once per machine: `npx playwright install chromium`.
 - `src/storage`: boards in IndexedDB and in files. `src/runtime`: starts, stops and asks Python, and checks its answers
 - `sandbox`: the page and worker on the second origin. `sandbox/python/yudimath` has the drawing functions, `sandbox/plots.ts` connects them to `src/core/math`, `sandbox/headers.ts` has the policies of both origins
 - `src/render2d`: draws the board. `objects.ts` has one renderer for each type of a scene, `lines.ts` draws curves with WebGL, `view.ts` decides when to draw, `input.ts` has mouse, touch and pen
-- `src/utils`, `src/hooks/useCanvas3D*`: older 3D drawing code. Phase 6 replaces it
-- `tests`: unit tests (Vitest). `tests/core` and `tests/utils` run without a DOM, `tests/sandbox` with the real Python. `e2e`: browser tests (Playwright). `bench`: speed cases and targets
+- `src/render3d`: draws what is in 3D frames. One hidden WebGL canvas (`renderer.ts`) has a picture of each frame, and `src/render2d` copies it onto the board. `objects.ts` has one renderer for each type of a scene, `labels.ts` the numbers and formulas, `input.ts` the camera and the pointer. The maths is in `src/core/board/space.ts` and `pick.ts`
+- `tests`: unit tests (Vitest). `tests/core` runs without a DOM, `tests/sandbox` with the real Python. `e2e`: browser tests (Playwright). `bench`: speed cases and targets
 - `.claude/agents`: `principal-architect` for design and review, `principal-web-developer` for building
 - `docs/review.md`: known defects, with evidence. Read the relevant part before you change an area

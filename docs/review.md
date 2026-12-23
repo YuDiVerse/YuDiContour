@@ -6,9 +6,9 @@ Reviewed on 23 December 2026 at commit `74a1111`, about 21,600 lines of componen
 
 ## Verdict
 
-The idea works: frames with their own base vectors, driven by Python, are a good way to teach linear algebra and calculus. The review found four problems that had to be solved before anyone else uses it. Phases 2 to 4 solved three: code of a board could reach the whole page, several calculations were wrong, and an endless loop froze the page. One is left: 3D does not show what the code draws (G1).
+The idea works: frames with their own base vectors, driven by Python, are a good way to teach linear algebra and calculus. The review found four problems that had to be solved before anyone else uses it. All four are solved: code of a board could reach the whole page, several calculations were wrong, an endless loop froze the page, and 3D did not show what the code draws.
 
-The 3D drawing and the panels are still old code, so the plan rebuilds them and keeps the concept, the function names and the look.
+The panels are still old code. Phase 7 rebuilds them and keeps the concept, the function names and the look.
 
 ## Security
 
@@ -22,12 +22,7 @@ Correct when tested: all kinds of plots with their breaks, see [speed.md](speed.
 
 ## Graphics
 
-| # | Problem | Evidence |
-|---|---|---|
-| G1 | **Critical.** Code written in a 3D viewport frame is never drawn. Only frames nested inside it reach the renderer. Since phase 3 the app says so after the run, instead of reporting success | Tested in the production build |
-| G3 | **High.** The 3D loop never stops, and it sets React state on every frame | Read |
-| G4 | **High.** Moving the camera rebuilds the geometry of every frame | Read |
-| G5 | Medium. y is up in 3D, but z is up in textbooks and in the drawing functions | Tested, seen on screen |
+Nothing is open.
 
 ## Python
 
@@ -37,7 +32,7 @@ Nothing is open.
 
 | # | Problem | Evidence |
 |---|---|---|
-| A6 | Low. Five uses of `any`, and exported code that nothing uses. `npx knip --include exports` lists it. Remove it together with the layer that a phase replaces. Phase 7 removes the rest | Tested |
+| A6 | Low. Ten exports that only their own file uses. `npx knip --include exports` lists them. Phase 7 removes them | Tested |
 
 ## Interface
 
@@ -54,4 +49,4 @@ The unit tests hid real defects because many of them only check that something e
 
 ## Not checked
 
-Phones, and more than one frame in 3D. Touch was only checked with simulated fingers in Chromium, not on a real device. In Firefox and WebKit, the engine of Safari, only starting, stopping and isolating Python was checked, by hand.
+Phones, and 3D on another graphics card than the Intel Arc of the development computer. Touch was only checked with simulated fingers in Chromium, not on a real device. In Firefox and WebKit, the engine of Safari, only starting, stopping and isolating Python was checked, by hand.

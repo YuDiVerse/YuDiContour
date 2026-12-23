@@ -5,7 +5,7 @@ The code of a frame has these functions without an import. It also has NumPy as 
 | Function | Draws |
 |---|---|
 | `draw([2, 1])` | A vector from the origin, in 2D or 3D |
-| `draw_points([[1, 2], [3, 1]])` | Points. `size` is the diameter in pixels. Only in 2D for now |
+| `draw_points([[1, 2], [3, 1]])` | Points. `size` is the diameter in pixels. In 2D or 3D |
 | `plot('sin(x)', -5, 5)` | The graph `y = f(x)` |
 | `plot_parametric('cos(t)', 'sin(t)', 0, 2*np.pi)` | A curve with the parameter t. A third function makes it a curve in 3D |
 | `plot_implicit('x**2 + y**2 - 4', -3, 3, -3, 3)` | The curve `f(x, y) = 0` |
@@ -16,6 +16,10 @@ The code of a frame has these functions without an import. It also has NumPy as 
 | `draw_matrix([[1, 2], [3, 4]], [0, 0])` | A matrix at a point |
 
 Every function takes `color`, for example `'#ff0000'`, or `'#ff000080'` for a transparent one. `show_formula` and `draw_matrix` take `size`, the height of the text in pixels. Without a colour they use the one of the theme.
+
+`plot_surface` and `plot_implicit_3d` show the height by colour when they have no `color`. `grid=False` leaves out the lines on the surface.
+
+In a 3D frame, z points up. Things with two coordinates, such as `draw([2, 1])` or `plot('sin(x)')`, lie in the plane z = 0. A 2D frame shows points, vectors and curves with three coordinates from above. Surfaces need a 3D frame, and are an error with a message in a 2D one.
 
 A formula can have up to 5,000 characters and 10 levels, such as fractions in fractions. It cannot define commands with `\newcommand` or `\def`.
 

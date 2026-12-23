@@ -25,3 +25,4 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 - Import and export of Jupyter notebooks
 - A paid plan, once the costs and the demand are known
 - Autocorrection of formulas: `2x` to `2*x` and `^` to `**`, with a hint
+- A legend for the height colours of a surface

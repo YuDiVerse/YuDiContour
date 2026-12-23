@@ -28,5 +28,5 @@ Everything runs on the developer's machine. `npm run verify` is the gate, and th
 - Import `test` from `e2e/fixtures.ts`. It gives a `board` helper, keeps Pyodide in the browser cache and fails on uncaught page errors.
 - Name tests that need WebGL `*.3d.spec.ts`. Software WebGL slows the whole page, so only those files turn it on.
 - Do not turn on tracing. It buffers the WebAssembly files and stalls the browser for about a minute.
-- For pictures, assert a few pixels or the scene data. Full-page screenshots break on font differences. A screenshot of a 3D canvas can take over 20 seconds with software WebGL, so read the pixels as `e2e/smoke.3d.spec.ts` does.
+- For pictures, assert a few pixels or the scene data. Full-page screenshots break on font differences. A screenshot of a 3D canvas can take over 20 seconds with software WebGL, so read the pixels of the board as `e2e/space.3d.spec.ts` does.
 - Never call a real AI provider or a real cloud service. Fake the network at the edge.

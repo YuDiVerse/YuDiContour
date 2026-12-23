@@ -55,7 +55,7 @@ A scene is one list of objects with a `type` field. A new drawing function adds 
 | 4 | Stop Python by ending the worker, with a warm spare | Works everywhere. The alternative needs headers that break sign-in pop-ups | The spare uses memory. Test on phones |
 | 5 | Pyodide is served from our own static files | Free on Cloudflare, no third party, works with a strict policy | We update it ourselves |
 | 6 | z is up, and a user setting can change it | Same as textbooks | Three.js defaults to y |
-| 7 | One WebGL renderer for all 3D frames | Browsers limit the number of WebGL contexts | Drawing order needs care |
+| 7 | One WebGL renderer for all 3D frames | Browsers limit the number of WebGL contexts | Every picture is copied once more. If the graphics card stops, all frames lose their picture until it is back |
 | 8 | One schema for import, API, AI and MCP, with limits | A single place to check untrusted boards | Schema changes affect everything, so it has a version number |
 | 9 | Every change is a command | Gives undo, AI proposals and safe tools with one mechanism | More structure than direct state changes |
 | 10 | Local first. IndexedDB holds the board, the cloud is a copy | Works without an account and during an outage | Two devices can conflict. The user chooses which version to keep |
@@ -83,6 +83,11 @@ A scene is one list of objects with a `type` field. A new drawing function adds 
 | 32 | A formula cannot define commands (`\def`, `\newcommand`) | This is the only way in which a short formula gets endless. A Python string does the same job | Copied LaTeX with its own commands must be written out |
 | 33 | `src/core/board/layout.ts` calculates once where every frame lies. Drawing, the mouse, sampling and the 3D pictures use it | Before, each had its own calculation, and they differed for nested frames | Frames inside a 3D frame are not in it, because they are a part of its picture |
 | 34 | The theme follows the system until the user chooses one with the button in the toolbar | Works without a setting | The choice stays on one device |
+| 35 | The 3D canvas is never on the page. Each 3D frame has a place on it, and the board copies the picture from there | Frames can lie on each other in any order, 2D and 3D mixed. A picture that did not change is copied and not drawn again | Uses memory for the pictures of all visible frames |
+| 36 | Transparent triangles of one 3D frame are sorted from back to front for each position of the camera | Correct when surfaces cross or fold. Sorting 100,000 triangles takes about 1 ms | Two triangles that cut each other still show one order |
+| 37 | A surface without a colour gets its colours from the height, with the viridis colours. The range leaves out the extreme values near poles | The shape is easier to see, and the colours are clear for people who are colour-blind | The colours have no legend yet |
+| 38 | In a 3D frame on the board its own base vectors apply, but its origin and its 2D view do not | The picture is a window into a space of its own, and the camera decides what it shows | The origin means something else for a frame on the board than for a nested one |
+| 39 | The up axis is a setting of the device. The projection, perspective or parallel, belongs to the camera and is saved with the board | The up axis is a habit of the reader. The projection is a part of the picture that the author made | Two people can see one board with different axes up |
 
 Decision 12 reads "Firebase as one provider" as sign-in only, because Cloudflare was chosen for hosting and storage. If Firestore or Firebase Storage was meant too, say so before phase 9.
 

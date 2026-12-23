@@ -7,8 +7,8 @@ description: 2D canvas and Three.js rendering in YuDiMath, covering cameras, the
 
 ## Rendering
 
-- Draw on demand. Request a frame when the scene, the camera or the size changes. An idle board must use no CPU. The old 3D loop never stops.
-- Keep React out of the frame loop. Do not call `setState` for each frame. Labels move by changing `transform` on existing elements.
+- Draw on demand. Request a frame when the scene, the camera or the size changes. An idle board must use no CPU.
+- Keep React out of the frame loop. Do not call `setState` for each frame. Numbers are text on the canvas, and formulas move by changing `transform` on existing elements.
 - Moving the camera changes the camera only. Do not rebuild geometry for it.
 - Budget: 16 ms per frame while dragging with 20 frames on the board, on a mid-range laptop.
 
@@ -20,12 +20,14 @@ description: 2D canvas and Three.js rendering in YuDiMath, covering cameras, the
 
 ## Three.js
 
-- Set `camera.up` to z **before** `lookAt`. Orbit controls read `up` when they are created. `GridHelper` lies in the xz-plane, so rotate it.
-- The camera is the only source of projection. Use `Vector3.project`, `unproject` and `Raycaster`. Do not write projection code by hand.
-- Dispose of geometries, materials and textures when they leave the scene. Browsers allow only about 16 WebGL contexts, so share one renderer and draw frames with scissor rectangles.
-- Create and remove the canvas in the same effect, and clear the ref in the cleanup. React runs effects twice in development, and a stale ref left 3D blank there.
+- The camera of `src/core/math/camera.ts` is the only source of projection. Labels, picking and the mouse use it, and the renderer sets the camera of Three.js from the same view (`viewOf` in `src/core/board/space.ts`). Do not use the controls or the `Raycaster` of Three.js.
+- Code from a board is in units of up to 1e12. Subtract a middle in double precision before numbers go to the graphics card.
+- Dispose of geometries, materials and textures when they leave the scene. Browsers allow only about 16 WebGL contexts, so all 3D frames share one renderer that is not in the page. `space.3d.spec.ts` compares `info.memory` before and after.
+- Set the clear colour before every `clear`. Three.js starts with opaque black and corrects it only in the first `render`, also after a lost context.
+- Changing `material` or geometry for each picture is slow. Moving the camera may change uniforms and the order of transparent triangles, nothing else.
 - Handle `webglcontextlost`, and show a message when WebGL is missing.
-- Transparent surfaces need a drawing order. Turn off `depthWrite` for them and draw them last.
+- Transparent triangles need a drawing order: `Glass` in `objects.ts` sorts them. Turn off `depthWrite` for them and draw them last.
+- `backdrop-filter` above the canvas costs 2 to 3 ms for every picture. Do not use it.
 
 ## Reading a picture
 

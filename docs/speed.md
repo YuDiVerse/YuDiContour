@@ -20,19 +20,19 @@ Time from the start of the run until the scene is ready, with Python, on the dev
 | Case | Before, without Python | Rounds before | Now | Rounds now | Target, full quality |
 |---|---|---|---|---|---|
 | `tan(x)`, `cot(x)`, 1200 pixels wide | 4 ms | 35 | 3 ms | 10 | 30 ms |
-| `tan(10x)`, 65 parts | 22 ms | 35 | 7 ms | 10 | 40 ms |
-| `tan(50x)`, 319 parts | 20 ms, wrong | 6 | 36 ms | 10 | 80 ms |
-| Parametric `(tan t, cot t)` | 3 ms | 36 | 2 ms | 10 | 30 ms |
-| Implicit circle, grid 200 | 54 ms | 16 | 6 ms | 6 | 50 ms |
-| Implicit `y = tan(x)`, `y = cot(x)`, grid 200 | 122 to 148 ms | 105 | 10 to 12 ms | 8 | 100 ms |
-| Implicit `sin(x*y) = 0`, grid 400 | 1,140 ms | 113 | 44 ms | 11 | 300 ms |
-| Implicit `tan(x*y) = 1`, grid 400 | 2,170 ms | 112 | 99 ms | 11 | 500 ms |
-| Surface `sin(x)*cos(y)`, grid 100 | 126 ms | 5 | 8 ms | 2 | 80 ms |
-| Surface `tan(x+y)`, grid 100 | 208 ms | 45 | 21 ms | 17 | 100 ms |
+| `tan(10x)`, 65 parts | 22 ms | 35 | 8 ms | 10 | 40 ms |
+| `tan(50x)`, 319 parts | 20 ms, wrong | 6 | 35 ms | 10 | 80 ms |
+| Parametric `(tan t, cot t)` | 3 ms | 36 | 3 ms | 10 | 30 ms |
+| Implicit circle, grid 200 | 54 ms | 16 | 9 ms | 6 | 50 ms |
+| Implicit `y = tan(x)`, `y = cot(x)`, grid 200 | 122 to 148 ms | 105 | 12 to 13 ms | 8 | 100 ms |
+| Implicit `sin(x*y) = 0`, grid 400 | 1,140 ms | 113 | 46 ms | 11 | 300 ms |
+| Implicit `tan(x*y) = 1`, grid 400 | 2,170 ms | 112 | 101 ms | 11 | 500 ms |
+| Surface `sin(x)*cos(y)`, grid 100 | 126 ms | 5 | 9 ms | 2 | 80 ms |
+| Surface `tan(x+y)`, grid 100 | 208 ms | 45 | 22 ms | 17 | 100 ms |
 | Surface `sin(x)*cos(y)`, grid 200 | 500 ms | 5 | 30 ms | 2 | 250 ms |
-| Implicit surface, sphere, grid 50 | 392 ms | 17 | 26 ms | 6 | 150 ms |
-| Implicit surface `z = tan(x)`, grid 50 | 1,453 ms | 111 | 45 ms | 7 | 300 ms |
-| Implicit surface, gyroid, grid 80 | 2,540 ms | 111 | 228 ms | 7 | 600 ms |
+| Implicit surface, sphere, grid 50 | 392 ms | 17 | 33 ms | 6 | 150 ms |
+| Implicit surface `z = tan(x)`, grid 50 | 1,453 ms | 111 | 52 ms | 7 | 300 ms |
+| Implicit surface, gyroid, grid 80 | 2,540 ms | 111 | 248 ms | 7 | 600 ms |
 
 No case may need more than 20 rounds.
 
@@ -44,13 +44,14 @@ At most 16 ms per frame on the development computer, with its real graphics card
 
 | Case | Phase | Before | Now | Slow ones now |
 |---|---|---|---|---|
-| Panning a board with 20 frames and 100 curves | 5 | 39 ms | 7.7 ms | 9.8 ms |
-| Zooming on an implicit curve with 25,000 points | 5 | 13 ms | 6.0 ms | 7.6 ms |
-| Orbiting a surface with 100,000 triangles | 6 | | | |
-| Orbiting four 3D frames with 100,000 triangles in total | 6 | | | |
+| Panning a board with 20 frames and 100 curves | 5 | 39 ms | 8.2 ms | 10.8 ms |
+| Zooming on an implicit curve with 25,000 points | 5 | 13 ms | 5.7 ms | 8.2 ms |
+| Orbiting a surface with 100,000 triangles | 6 | – | 7.0 ms | 8.5 ms |
+| Orbiting four 3D frames with 100,000 triangles in total | 6 | – | 10.1 ms | 12.1 ms |
+| Orbiting 100,000 transparent triangles | 6 | – | 9.5 ms | 11.1 ms |
 | Panning and orbiting 100,000 points | 14 | | | |
 
-The time is from one picture to the next in the real app, at a pixel ratio of 2 and without the limit of 60 pictures a second. "Now" is the median. "Slow ones" is the 95th percentile. "Before" is the renderer of phase 4.
+The time is from one picture to the next in the real app, at a pixel ratio of 2 and without the limit of 60 pictures a second. "Now" is the median. "Slow ones" is the 95th percentile. "Before" is the renderer of phase 4. It did not draw the code of a 3D frame, so those cases have no value.
 
 An idle board draws 0 frames.
 
@@ -72,9 +73,11 @@ The number of parts is known for each of these, so the benchmark checks it. No l
 - **Quick checks on the grid** find the few cells that need more work.
 - **Curves are drawn with WebGL.** All curves of a picture go to the graphics card at once. Grid lines are rectangles on whole pixels, because strokes are slow.
 - **Only what the screen can show is drawn.** Curves are cut to the visible part, and points nearer than a part of a pixel are left out.
-- **Shaders are kept.** The old 3D renderer removed every object for each picture, so the graphics card compiled its programs again. Objects are now removed two pictures later. Phase 6 replaces this.
+- **Turning a 3D frame changes only the camera.** Geometry stays on the graphics card. Only the order of transparent triangles changes, by counting instead of comparing, which takes about 1 ms for 100,000.
+- **3D pictures are kept.** All 3D frames share one hidden canvas. A picture that did not change is copied to the board and not drawn again.
+- **No blur above the board.** The blurred background of the toolbar and the panels cost 2 to 3 ms for every picture.
 
-Nearest to their targets are `tan(50x)` (48% of the time allowed) and the slider of `tan(x*y) = t` on a grid of 400 (24 pictures a second, 20 are needed). Measure again before changing code.
+Nearest to their targets are the slider of `tan(x*y) = t` on a grid of 400 (25 pictures a second, 20 are needed) and orbiting four 3D frames (63% of the time allowed, and 76% for the slow ones). Measure again before changing code.
 
 ## History
 
@@ -84,3 +87,4 @@ One row for each phase from phase 4 on: date, commit, the slowest case compared 
 |---|---|---|---|---|
 | 4 | 23 December 2026 | `74209f3` | `tan(50x)`: 36 ms of 80 ms | First row. New search for breaks, flat arrays, Python in a worker. At most 17 rounds. Drafts at most 31 ms in 2D and 59 ms in 3D |
 | 5 | 23 December 2026 | `6228d59` | `tan(50x)`: 38 ms of 80 ms | First drawing cases, both at less than half of the target. The circle (7.9 ms) and the sphere (33 ms) were over 25% slower than in phase 4. The code of phase 4, measured in turns with the new one, was as slow that day (medians 12.3 and 11.6 ms, 36.8 and 38.0 ms), so the computer was the reason |
+| 6 | 23 December 2026 | `9c4466f` | Orbiting four 3D frames: 10.1 ms of 16 ms | First 3D drawing cases. `tan(x)` and `tan(10x)` were over 25% slower in the full run (5.2 and 10.9 ms), because they came first and the computer was not quiet yet. Alone, in three more runs, they took at most 2.9 and 7.9 ms, and the table has these. The circle (8.8 ms) and the sphere (33 ms) are as in phase 5 |
