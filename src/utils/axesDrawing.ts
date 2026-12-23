@@ -1,11 +1,6 @@
 import type { CoordinateFrame, ViewportState, Point2D } from '../types'
-import { worldToScreen, screenToWorld } from '../utils/coordinates'
-import {
-  frameToScreen,
-  nestedFrameToScreen,
-  parentToFrame,
-  screenToFrame,
-} from './frameTransforms'
+import { apply } from '../core/math/affine'
+import { drawnRange, frameToScreen, pixelsPerUnit } from './frameSpace'
 
 /**
  * Draw axes for a frame with labels
@@ -19,7 +14,7 @@ export function drawFrameAxes(
   canvasHeight: number,
   allFrames: CoordinateFrame[] = []
 ): void {
-  const { bounds, viewport: frameViewport, baseI, baseJ } = frame
+  const { baseI, baseJ } = frame
   
   // Check if base vectors are zero - skip labels for zero vectors individually
   const baseIMag = Math.sqrt(baseI[0] ** 2 + baseI[1] ** 2)
@@ -31,138 +26,15 @@ export function drawFrameAxes(
   // Grid spacing is 1.0 (integer intervals) in frame coordinates, matching the grid
   const gridStep = 1.0
 
-  const topLeft = worldToScreen(bounds.x, bounds.y + bounds.height, viewport, canvasWidth, canvasHeight)
-  const bottomRight = worldToScreen(bounds.x + bounds.width, bounds.y, viewport, canvasWidth, canvasHeight)
+  const toScreen = frameToScreen(frame, allFrames, viewport, canvasWidth, canvasHeight)
+  const transformToScreen = (point: Point2D): Point2D => apply(toScreen, point)
 
-  const frameZoom = frameViewport.zoom
-  const framePanX = frameViewport.x
-  const framePanY = frameViewport.y
+  const { minU: expandedMinU, maxU: expandedMaxU, minV: expandedMinV, maxV: expandedMaxV } =
+    drawnRange(frame, allFrames, viewport, canvasWidth, canvasHeight)
 
-  // Use the same approach as drawFrameGrid to calculate visible frame coordinate range
-  // Sample multiple points along the frame bounds and transform them to frame coordinates
-  const samplePoints: Point2D[] = [
-    topLeft,
-    [bottomRight[0], topLeft[1]], // top-right
-    bottomRight,
-    [topLeft[0], bottomRight[1]], // bottom-left
-    [(topLeft[0] + bottomRight[0]) / 2, topLeft[1]], // top-mid
-    [(topLeft[0] + bottomRight[0]) / 2, bottomRight[1]], // bottom-mid
-    [topLeft[0], (topLeft[1] + bottomRight[1]) / 2], // left-mid
-    [bottomRight[0], (topLeft[1] + bottomRight[1]) / 2], // right-mid
-  ]
-  
-  let minU = Infinity
-  let maxU = -Infinity
-  let minV = Infinity
-  let maxV = -Infinity
-
-  // Transform each sample point to frame coordinates
-  for (const screenPoint of samplePoints) {
-    let pointInFrameCoords: Point2D
-    
-    if (frame.parentFrameId) {
-      // For nested frames, transform through parent chain
-      const worldPoint = screenToWorld(screenPoint[0], screenPoint[1], viewport, canvasWidth, canvasHeight)
-      const parentFrame = allFrames.find(f => f.id === frame.parentFrameId)
-      
-      if (parentFrame) {
-        // Transform world -> parent frame coords (raw, no viewport)
-        const parentFrameCoordsRaw = parentToFrame(worldPoint, parentFrame)
-        
-        // Apply parent frame viewport to get visible parent frame coords
-        const parentFrameU = (parentFrameCoordsRaw[0] - parentFrame.viewport.x) * parentFrame.viewport.zoom
-        const parentFrameV = (parentFrameCoordsRaw[1] - parentFrame.viewport.y) * parentFrame.viewport.zoom
-        
-        // Transform parent frame coords back to parent world
-        const [parentOriginX, parentOriginY] = parentFrame.origin
-        const [parentIX, parentIY] = parentFrame.baseI
-        const [parentJX, parentJY] = parentFrame.baseJ
-        
-        const parentWorldX = parentOriginX + parentFrameU * parentIX + parentFrameV * parentJX
-        const parentWorldY = parentOriginY + parentFrameU * parentIY + parentFrameV * parentJY
-        
-        // Transform to this frame's coordinates (raw, no viewport)
-        const [originX, originY] = frame.origin
-        const dx = parentWorldX - originX
-        const dy = parentWorldY - originY
-        const [iX, iY] = frame.baseI
-        const [jX, jY] = frame.baseJ
-        
-        const det = iX * jY - iY * jX
-        if (Math.abs(det) > 1e-10) {
-          const u = (dx * jY - dy * jX) / det
-          const v = (dy * iX - dx * iY) / det
-          // Account for frame viewport to get visible frame coordinates
-          pointInFrameCoords = [
-            (u / frameZoom) + framePanX,
-            (v / frameZoom) + framePanY
-          ]
-        } else {
-          pointInFrameCoords = [0, 0]
-        }
-      } else {
-        pointInFrameCoords = [0, 0]
-      }
-    } else {
-      // For top-level frames, use screenToFrame which handles all transformations
-      pointInFrameCoords = screenToFrame(screenPoint, frame, viewport, canvasWidth, canvasHeight)
-    }
-    
-    minU = Math.min(minU, pointInFrameCoords[0])
-    maxU = Math.max(maxU, pointInFrameCoords[0])
-    minV = Math.min(minV, pointInFrameCoords[1])
-    maxV = Math.max(maxV, pointInFrameCoords[1])
-  }
-  
-  // Calculate padding using the same approach as drawFrameGrid
-  const transformToScreen = frame.parentFrameId
-    ? (point: Point2D): Point2D => nestedFrameToScreen(point, frame, allFrames, viewport, canvasWidth, canvasHeight)
-    : (point: Point2D): Point2D => frameToScreen(point, frame, viewport, canvasWidth, canvasHeight)
-  
-  const originScreen = transformToScreen([0, 0])
-  const oneUnitUScreen = transformToScreen([1, 0])
-  const oneUnitVScreen = transformToScreen([0, 1])
-  
-  const screenUnitsPerU = Math.abs(oneUnitUScreen[0] - originScreen[0])
-  const screenUnitsPerV = Math.abs(oneUnitVScreen[1] - originScreen[1])
-  const avgScreenUnitsPerFrameUnit = (screenUnitsPerU + screenUnitsPerV) / 2
-  
-  const frameScreenWidth = Math.abs(bottomRight[0] - topLeft[0])
-  const frameScreenHeight = Math.abs(bottomRight[1] - topLeft[1])
-  const maxScreenDimension = Math.max(frameScreenWidth, frameScreenHeight)
-  
-  const frameUnitsForScreen = avgScreenUnitsPerFrameUnit > 0 
-    ? maxScreenDimension / avgScreenUnitsPerFrameUnit 
-    : 10
-  
-  const frameRangeU = maxU - minU
-  const frameRangeV = maxV - minV
-  const maxRange = Math.max(frameRangeU, frameRangeV, frameUnitsForScreen)
-  
-  // Use generous padding: at least 3x the range or 20 units, whichever is larger
-  const padding = Math.max(maxRange * 3, 20)
-  
-  const expandedMinU = minU - padding
-  const expandedMaxU = maxU + padding
-  const expandedMinV = minV - padding
-  const expandedMaxV = maxV + padding
-  
-  // Use expanded range for labels (matching grid range)
-  const minFrameX = expandedMinU
-  const maxFrameX = expandedMaxU
-  const minFrameY = expandedMinV
-  const maxFrameY = expandedMaxV
-
-  const originScreenAxes = frame.parentFrameId
-    ? nestedFrameToScreen([0, 0], frame, allFrames, viewport, canvasWidth, canvasHeight)
-    : frameToScreen([0, 0], frame, viewport, canvasWidth, canvasHeight)
-  
-  const iAxisEndScreen = frame.parentFrameId
-    ? nestedFrameToScreen([1, 0], frame, allFrames, viewport, canvasWidth, canvasHeight)
-    : frameToScreen([1, 0], frame, viewport, canvasWidth, canvasHeight)
-  const jAxisEndScreen = frame.parentFrameId
-    ? nestedFrameToScreen([0, 1], frame, allFrames, viewport, canvasWidth, canvasHeight)
-    : frameToScreen([0, 1], frame, viewport, canvasWidth, canvasHeight)
+  const originScreenAxes = transformToScreen([0, 0])
+  const iAxisEndScreen = transformToScreen([1, 0])
+  const jAxisEndScreen = transformToScreen([0, 1])
   
   // Calculate axis directions in screen space
   const baseIDirX = iAxisEndScreen[0] - originScreenAxes[0]
@@ -386,14 +258,8 @@ export function drawFrameAxes(
   // We need to determine how many frame coordinate units fit in minLabelSpacingPx pixels
   const minLabelSpacingPx = 40
   
-  // Reuse transformToScreen and originScreen from padding calculation above
-  const oneUnitXScreen = transformToScreen([1, 0])
-  const oneUnitYScreen = transformToScreen([0, 1])
-  
-  const screenSpacingX = Math.abs(oneUnitXScreen[0] - originScreen[0])
-  const screenSpacingY = Math.abs(oneUnitYScreen[1] - originScreen[1])
-  const avgScreenSpacing = (screenSpacingX + screenSpacingY) / 2
-  
+  const avgScreenSpacing = pixelsPerUnit(toScreen)
+
   let labelSpacingMultiplier = 1
   if (avgScreenSpacing > 0 && avgScreenSpacing < minLabelSpacingPx) {
     labelSpacingMultiplier = Math.ceil(minLabelSpacingPx / avgScreenSpacing)
@@ -415,8 +281,8 @@ export function drawFrameAxes(
   if (!baseIIsZero) {
     ctx.fillStyle = '#f97316' // Orange-500 for X-axis labels (more contrasting than blue)
     ctx.textAlign = 'center'
-    const startXLabel = Math.floor(minFrameX / labelSpacing) * labelSpacing
-    const endXLabel = Math.ceil(maxFrameX / labelSpacing) * labelSpacing
+    const startXLabel = Math.floor(expandedMinU / labelSpacing) * labelSpacing
+    const endXLabel = Math.ceil(expandedMaxU / labelSpacing) * labelSpacing
     for (let x = startXLabel; x <= endXLabel; x += labelSpacing) {
       if (Math.abs(x) < 0.001) continue
       
@@ -432,8 +298,8 @@ export function drawFrameAxes(
   if (!baseJIsZero) {
     ctx.fillStyle = '#10b981' // Emerald-500 for Y-axis labels
     ctx.textAlign = 'right'
-    const startYLabel = Math.floor(minFrameY / labelSpacing) * labelSpacing
-    const endYLabel = Math.ceil(maxFrameY / labelSpacing) * labelSpacing
+    const startYLabel = Math.floor(expandedMinV / labelSpacing) * labelSpacing
+    const endYLabel = Math.ceil(expandedMaxV / labelSpacing) * labelSpacing
     for (let y = startYLabel; y <= endYLabel; y += labelSpacing) {
       if (Math.abs(y) < 0.001) continue
       

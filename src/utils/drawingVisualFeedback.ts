@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Point3D, CameraState, CoordinateFrame } from '../types'
 import { createArrow3D } from './rendering3D'
-import { magnitude3D, subtract3D } from './vector3D'
+import { distance as distanceBetween } from '../core/math/vec'
 
 /**
  * Calculate scale factor to maintain fixed screen size regardless of camera distance
@@ -18,8 +18,7 @@ function calculateScreenSpaceScale(
   canvasHeight: number = 600
 ): number {
   // Calculate distance from camera to position
-  const cameraToPoint = subtract3D(position, camera.position)
-  const distance = magnitude3D(cameraToPoint)
+  const distance = distanceBetween(position, camera.position)
   
   if (distance < 0.001) {
     return 1.0 // Avoid division by zero
@@ -106,15 +105,7 @@ export function createBaseVectorPreview(
 ): THREE.Group {
   const group = new THREE.Group()
   
-  // Calculate vector from origin to end point
-  const vector: Point3D = [
-    endPoint[0] - origin[0],
-    endPoint[1] - origin[1],
-    endPoint[2] - origin[2]
-  ]
-  const length = magnitude3D(vector)
-  
-  if (length < 0.001) {
+  if (distanceBetween(origin, endPoint) < 0.001) {
     // Vector too small, don't draw
     return group
   }

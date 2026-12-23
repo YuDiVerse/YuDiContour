@@ -1,33 +1,9 @@
 import * as THREE from 'three'
 import type { CoordinateFrame, DeterminantFill, Point3D, CameraState } from '../types'
 import { isPoint3D } from '../types'
-import { frameToParent3D, parentToFrame3D } from './frameTransforms'
+import { apply } from '../core/math/affine'
+import { frameToWorld } from './frameSpace'
 import { createMaterial3D } from './rendering3D'
-
-/**
- * Transform a 3D point from frame coordinates to world coordinates
- * Recursively transforms through all parent frames for nested frames
- */
-function frameToWorld3D(point: Point3D, frame: CoordinateFrame, allFrames: CoordinateFrame[]): Point3D {
-  // If this frame has a parent, transform through the parent first
-  if (frame.parentFrameId) {
-    const parentFrame = allFrames.find(f => f.id === frame.parentFrameId)
-    if (parentFrame) {
-      // Transform point from this frame's coordinate system to parent's coordinate system
-      // Step 1: Convert from this frame's coordinates to parent's world coordinates
-      const parentWorldPoint = frameToParent3D(point, frame)
-      
-      // Step 2: Convert from parent's world coordinates to parent's frame coordinates
-      const parentFramePoint = parentToFrame3D(parentWorldPoint, parentFrame)
-      
-      // Step 3: Recursively transform through parent
-      return frameToWorld3D(parentFramePoint, parentFrame, allFrames)
-    }
-  }
-  
-  // No parent (or parent not found), transform directly to world coordinates
-  return frameToParent3D(point, frame)
-}
 
 /**
  * Calculate the 8 vertices of a parallelepiped formed by three vectors
@@ -126,6 +102,8 @@ export function drawFrameDeterminantFills3D(
     return group
   }
   
+  const toWorld = frameToWorld(frame, allFrames)
+
   // Draw each determinant fill
   frame.determinantFills.forEach((fill: DeterminantFill) => {
     try {
@@ -165,7 +143,7 @@ export function drawFrameDeterminantFills3D(
         const mesh = new THREE.Mesh(geometry, material)
         
         // Transform to world coordinate system (handles nested frames)
-        const transformedVertices = vertices.map(v => frameToWorld3D(v, frame, allFrames))
+        const transformedVertices = vertices.map(v => apply(toWorld, v))
         mesh.position.set(0, 0, 0)
         // Note: We need to transform the vertices themselves, not just position
         // For now, we'll create the mesh in world coordinates directly
@@ -200,7 +178,7 @@ export function drawFrameDeterminantFills3D(
         const vertices = calculateParallelepipedVertices(vector1, vector2, vector3)
         
         // Transform vertices to world coordinates (handles nested frames)
-        const worldVertices = vertices.map(v => frameToWorld3D(v, frame, allFrames))
+        const worldVertices = vertices.map(v => apply(toWorld, v))
         
         // Create mesh with transformed vertices
         const geometry = new THREE.BufferGeometry()

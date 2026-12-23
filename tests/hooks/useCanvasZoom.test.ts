@@ -4,33 +4,6 @@ import { useCanvasZoom } from '../../src/hooks/useCanvasZoom'
 import type { ViewportState, CoordinateFrame } from '../../src/types'
 import { FRAME_DEFAULTS } from '../utils/frameDefaults'
 
-// Mock the utility functions
-vi.mock('../../src/utils/coordinates', () => ({
-  screenToWorld: vi.fn((x, y, viewport) => [x / viewport.zoom + viewport.x, y / viewport.zoom + viewport.y]),
-}))
-
-vi.mock('../../src/utils/frameTransforms', () => ({
-  parentToFrame: vi.fn((point, frame) => {
-    const [px, py] = point
-    const [ox, oy] = frame.origin
-    return [px - ox, py - oy]
-  }),
-  screenToFrame: vi.fn((point, frame, _viewport, canvasWidth, canvasHeight) => {
-    // Simple mock: convert screen to frame coordinates
-    const [sx, sy] = point
-    const frameX = (sx / canvasWidth - 0.5) * frame.bounds.width / frame.viewport.zoom + frame.viewport.x
-    const frameY = (0.5 - sy / canvasHeight) * frame.bounds.height / frame.viewport.zoom + frame.viewport.y
-    return [frameX, frameY]
-  }),
-  screenToNestedFrame: vi.fn((point, frame, _frames, _viewport, canvasWidth, canvasHeight) => {
-    // Simple mock: convert screen to nested frame coordinates
-    const [sx, sy] = point
-    const frameX = (sx / canvasWidth - 0.5) * frame.bounds.width / frame.viewport.zoom + frame.viewport.x
-    const frameY = (0.5 - sy / canvasHeight) * frame.bounds.height / frame.viewport.zoom + frame.viewport.y
-    return [frameX, frameY]
-  }),
-}))
-
 describe('useCanvasZoom', () => {
   let canvasRef: React.RefObject<HTMLCanvasElement | null>
   let containerRef: React.RefObject<HTMLDivElement | null>

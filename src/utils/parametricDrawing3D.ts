@@ -1,33 +1,9 @@
 import * as THREE from 'three'
 import type { CoordinateFrame, CameraState, ParametricPlot } from '../types'
-import { frameToParent3D, parentToFrame3D } from './frameTransforms'
+import { apply } from '../core/math/affine'
+import { frameToWorld } from './frameSpace'
 import { evaluateParametricExpression } from './expressionEvaluator'
 import type { Point3D } from '../types'
-
-/**
- * Transform a 3D point from frame coordinates to world coordinates
- * Recursively transforms through all parent frames for nested frames
- */
-function frameToWorld3D(point: Point3D, frame: CoordinateFrame, allFrames: CoordinateFrame[]): Point3D {
-  // If this frame has a parent, transform through the parent first
-  if (frame.parentFrameId) {
-    const parentFrame = allFrames.find(f => f.id === frame.parentFrameId)
-    if (parentFrame) {
-      // Transform point from this frame's coordinate system to parent's coordinate system
-      // Step 1: Convert from this frame's coordinates to parent's world coordinates
-      const parentWorldPoint = frameToParent3D(point, frame)
-      
-      // Step 2: Convert from parent's world coordinates to parent's frame coordinates
-      const parentFramePoint = parentToFrame3D(parentWorldPoint, parentFrame)
-      
-      // Step 3: Recursively transform through parent
-      return frameToWorld3D(parentFramePoint, parentFrame, allFrames)
-    }
-  }
-  
-  // No parent (or parent not found), transform directly to world coordinates
-  return frameToParent3D(point, frame)
-}
 
 /**
  * Draw 3D parametric curves for a frame
@@ -45,6 +21,8 @@ export function drawFrameParametricCurves3D(
   if (!frame.parametricPlots || frame.parametricPlots.length === 0) {
     return
   }
+
+  const toWorld = frameToWorld(frame, allFrames)
 
   // Draw each 3D parametric curve
   frame.parametricPlots.forEach((plot: ParametricPlot) => {
@@ -214,7 +192,7 @@ export function drawFrameParametricCurves3D(
         // Valid point - transform to world coordinates and add to current segment
         const [x, y, z] = point
         if (isFinite(x) && isFinite(y) && isFinite(z)) {
-          const worldPoint = frameToWorld3D([x, y, z], frame, allFrames)
+          const worldPoint = apply(toWorld, [x, y, z])
           currentSegment.push(new THREE.Vector3(worldPoint[0], worldPoint[1], worldPoint[2]))
         }
       }

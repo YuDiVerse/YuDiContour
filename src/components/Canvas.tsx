@@ -1,13 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useCallback, useState, useSyncExternalStore, memo, useMemo } from 'react'
-import type { ViewportState, CoordinateFrame, Point2D } from '../types'
-import { worldToScreen, screenToWorld, isPointInPolygon } from '../utils/coordinates'
-import { parentToFrame, nestedFrameToScreen } from './CoordinateFrame'
-import { frameToScreen, screenToFrame, screenToNestedFrame } from '../utils/frameTransforms'
+import type { ViewportState, CoordinateFrame } from '../types'
+import { worldToScreen } from '../utils/coordinates'
+import { frameAt } from '../utils/frameSpace'
+import { zoomBoard, zoomFrame } from '../utils/viewZoom'
 import { useCanvasZoom } from '../hooks/useCanvasZoom'
 import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
 import { useCanvasPanning } from '../hooks/useCanvasPanning'
 import { useCanvasRendering } from '../hooks/useCanvasRendering'
-import { MIN_ZOOM, MAX_ZOOM, FRAME_MIN_ZOOM, FRAME_MAX_ZOOM } from '../utils/constants'
 import { isPagePinched, onPagePinchChange } from '../utils/pageZoom'
 import LazyCanvas3D from './LazyCanvas3D'
 
@@ -183,6 +182,13 @@ function Canvas({
   })
 
 
+  /** Selects the 2D frame at a point, or nothing, and starts panning there. A 3D view handles its own events. */
+  const pressFrame = useCallback((screenX: number, screenY: number, canvasWidth: number, canvasHeight: number) => {
+    const frame = frameAt([screenX, screenY], ['2d'], frames, viewport, canvasWidth, canvasHeight)
+    onFrameSelected?.(frame?.id ?? null)
+    startPanning(screenX, screenY, frame, canvasWidth, canvasHeight)
+  }, [frames, viewport, onFrameSelected, startPanning])
+
   // Pan and drawing handlers
   const handleMouseDown = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     if (e.button !== 0) return
@@ -199,126 +205,16 @@ function Canvas({
     const screenY = e.clientY - rect.top
 
     if (isDrawing) {
-      // Check if clicking inside a 3D viewport frame - if so, don't handle drawing here
-      // (Canvas3D will handle it)
-      const clicked3DViewportFrame = frames.find(f => {
-        if (f.frameType !== '3d-viewport') return false
-        // Check if click is inside the 3D viewport frame bounds
-        const topLeft = worldToScreen(f.bounds.x, f.bounds.y + f.bounds.height, viewport, canvasWidth, canvasHeight)
-        const bottomRight = worldToScreen(f.bounds.x + f.bounds.width, f.bounds.y, viewport, canvasWidth, canvasHeight)
-        const minX = Math.min(topLeft[0], bottomRight[0])
-        const maxX = Math.max(topLeft[0], bottomRight[0])
-        const minY = Math.min(topLeft[1], bottomRight[1])
-        const maxY = Math.max(topLeft[1], bottomRight[1])
-        return screenX >= minX && screenX <= maxX && screenY >= minY && screenY <= maxY
-      })
-      
-      // If clicking inside a 3D viewport frame, don't handle drawing in 2D canvas
-      if (clicked3DViewportFrame) {
-        return
-      }
+      // Canvas3D handles the drawing inside a 3D view
+      if (frameAt([screenX, screenY], ['3d-viewport'], frames, viewport, canvasWidth, canvasHeight)) return
       
       handleDrawingMouseDown(screenX, screenY, canvasWidth, canvasHeight)
       return
     }
 
-    {
-      // Check if clicking on a frame (for selection)
-      // We need to check in screen space, accounting for each frame's viewport
-      // Skip 3D viewport frames here - they're handled by Canvas3D
-      let clickedFrame: CoordinateFrame | null = null
-      let smallestArea = Infinity
-      
-      // Check each frame by converting its bounds to screen coordinates
-      // and checking if the click point is inside
-      // Exclude 3D viewport frames - they're rendered as Canvas3D and handle their own selection
-      for (const frame of frames) {
-        // Skip 3D viewport frames - they're handled separately by Canvas3D
-        if (frame.frameType === '3d-viewport') {
-          continue
-        }
-        // Get all 4 corners of the frame in screen coordinates
-        let cornersScreen: Point2D[]
-        
-        if (frame.parentFrameId) {
-          // Nested frame - use stored frame coordinates if available, otherwise convert from world bounds
-          const parentFrameForCheck = frames.find(f => f.id === frame.parentFrameId)
-          if (!parentFrameForCheck) {
-            continue
-          }
-          
-          const bounds = frame.bounds
-          
-          if (bounds.frameCoords) {
-            // Use stored frame coordinates (the actual rectangle in frame space)
-            const { minU, maxU, minV, maxV } = bounds.frameCoords
-            cornersScreen = [
-              frameToScreen([minU, maxV], parentFrameForCheck, viewport, canvasWidth, canvasHeight), // top-left
-              frameToScreen([maxU, maxV], parentFrameForCheck, viewport, canvasWidth, canvasHeight), // top-right
-              frameToScreen([maxU, minV], parentFrameForCheck, viewport, canvasWidth, canvasHeight), // bottom-right
-              frameToScreen([minU, minV], parentFrameForCheck, viewport, canvasWidth, canvasHeight), // bottom-left
-            ]
-          } else {
-            // Fallback: convert world bounds corners (may not form perfect rectangle)
-            const topLeftWorld: Point2D = [bounds.x, bounds.y + bounds.height]
-            const topRightWorld: Point2D = [bounds.x + bounds.width, bounds.y + bounds.height]
-            const bottomRightWorld: Point2D = [bounds.x + bounds.width, bounds.y]
-            const bottomLeftWorld: Point2D = [bounds.x, bounds.y]
-            
-            const topLeftFrame = parentToFrame(topLeftWorld, parentFrameForCheck)
-            const topRightFrame = parentToFrame(topRightWorld, parentFrameForCheck)
-            const bottomRightFrame = parentToFrame(bottomRightWorld, parentFrameForCheck)
-            const bottomLeftFrame = parentToFrame(bottomLeftWorld, parentFrameForCheck)
-            
-            cornersScreen = [
-              nestedFrameToScreen(topLeftFrame, parentFrameForCheck, frames, viewport, canvasWidth, canvasHeight),
-              nestedFrameToScreen(topRightFrame, parentFrameForCheck, frames, viewport, canvasWidth, canvasHeight),
-              nestedFrameToScreen(bottomRightFrame, parentFrameForCheck, frames, viewport, canvasWidth, canvasHeight),
-              nestedFrameToScreen(bottomLeftFrame, parentFrameForCheck, frames, viewport, canvasWidth, canvasHeight),
-            ]
-          }
-        } else {
-          // Top-level frame - rectangular bounds
-          const topLeft = worldToScreen(frame.bounds.x, frame.bounds.y + frame.bounds.height, viewport, canvasWidth, canvasHeight)
-          const topRight = worldToScreen(frame.bounds.x + frame.bounds.width, frame.bounds.y + frame.bounds.height, viewport, canvasWidth, canvasHeight)
-          const bottomRight = worldToScreen(frame.bounds.x + frame.bounds.width, frame.bounds.y, viewport, canvasWidth, canvasHeight)
-          const bottomLeft = worldToScreen(frame.bounds.x, frame.bounds.y, viewport, canvasWidth, canvasHeight)
-          cornersScreen = [topLeft, topRight, bottomRight, bottomLeft]
-        }
-        
-        // Check if click point is inside the frame using point-in-polygon test
-        const screenPoint: Point2D = [screenX, screenY]
-        if (isPointInPolygon(screenPoint, cornersScreen)) {
-          // Calculate approximate area for selecting smallest frame when overlapping
-          const minX = Math.min(...cornersScreen.map(c => c[0]))
-          const maxX = Math.max(...cornersScreen.map(c => c[0]))
-          const minY = Math.min(...cornersScreen.map(c => c[1]))
-          const maxY = Math.max(...cornersScreen.map(c => c[1]))
-          const frameArea = (maxX - minX) * (maxY - minY)
-          
-          if (frameArea < smallestArea) {
-            smallestArea = frameArea
-            clickedFrame = frame
-          }
-        }
-      }
-      
-      // Handle frame selection (but don't prevent panning)
-      // IMPORTANT: In maximized view, if the maximized frame itself is clicked, we might want to select it
-      // But nested frames should also be selectable
-      if (clickedFrame && onFrameSelected) {
-        // Select the clicked frame (could be maximized frame or nested frame)
-        onFrameSelected(clickedFrame.id)
-      } else if (onFrameSelected) {
-        // Clicked on background, deselect
-        onFrameSelected(null)
-      }
-      
-      // Start panning
-      startPanning(screenX, screenY, clickedFrame, canvasWidth, canvasHeight)
-    }
+    pressFrame(screenX, screenY, canvasWidth, canvasHeight)
     e.preventDefault()
-  }, [isDrawing, viewport, width, height, frames, onFrameSelected, handleDrawingMouseDown, startPanning])
+  }, [isDrawing, viewport, width, height, frames, handleDrawingMouseDown, pressFrame])
 
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current
@@ -333,24 +229,8 @@ function Canvas({
     const screenY = e.clientY - rect.top
 
     if (isDrawing) {
-      // Check if mouse is inside a 3D viewport frame - if so, don't handle drawing here
-      // (Canvas3D will handle it)
-      const clicked3DViewportFrame = frames.find(f => {
-        if (f.frameType !== '3d-viewport') return false
-        // Check if mouse is inside the 3D viewport frame bounds
-        const topLeft = worldToScreen(f.bounds.x, f.bounds.y + f.bounds.height, viewport, canvasWidth, canvasHeight)
-        const bottomRight = worldToScreen(f.bounds.x + f.bounds.width, f.bounds.y, viewport, canvasWidth, canvasHeight)
-        const minX = Math.min(topLeft[0], bottomRight[0])
-        const maxX = Math.max(topLeft[0], bottomRight[0])
-        const minY = Math.min(topLeft[1], bottomRight[1])
-        const maxY = Math.max(topLeft[1], bottomRight[1])
-        return screenX >= minX && screenX <= maxX && screenY >= minY && screenY <= maxY
-      })
-      
-      // If mouse is inside a 3D viewport frame, don't handle drawing in 2D canvas
-      if (clicked3DViewportFrame) {
-        return
-      }
+      // Canvas3D handles the drawing inside a 3D view
+      if (frameAt([screenX, screenY], ['3d-viewport'], frames, viewport, canvasWidth, canvasHeight)) return
       
       handleDrawingMouseMove(screenX, screenY, canvasWidth, canvasHeight)
       return
@@ -430,79 +310,7 @@ function Canvas({
       const screenX = touch.clientX - rect.left
       const screenY = touch.clientY - rect.top
 
-      // Check if touching on a frame (same logic as mouse handler)
-      let clickedFrame: CoordinateFrame | null = null
-      let smallestArea = Infinity
-      
-      for (const frame of frames) {
-        let cornersScreen: Point2D[]
-        
-        if (frame.parentFrameId) {
-          const parentFrameForCheck = frames.find(f => f.id === frame.parentFrameId)
-          if (!parentFrameForCheck) {
-            continue
-          }
-          
-          const bounds = frame.bounds
-          
-          if (bounds.frameCoords) {
-            const { minU, maxU, minV, maxV } = bounds.frameCoords
-            cornersScreen = [
-              frameToScreen([minU, maxV], parentFrameForCheck, viewport, canvasWidth, canvasHeight),
-              frameToScreen([maxU, maxV], parentFrameForCheck, viewport, canvasWidth, canvasHeight),
-              frameToScreen([maxU, minV], parentFrameForCheck, viewport, canvasWidth, canvasHeight),
-              frameToScreen([minU, minV], parentFrameForCheck, viewport, canvasWidth, canvasHeight),
-            ]
-          } else {
-            const topLeftWorld: Point2D = [bounds.x, bounds.y + bounds.height]
-            const topRightWorld: Point2D = [bounds.x + bounds.width, bounds.y + bounds.height]
-            const bottomRightWorld: Point2D = [bounds.x + bounds.width, bounds.y]
-            const bottomLeftWorld: Point2D = [bounds.x, bounds.y]
-            
-            const topLeftFrame = parentToFrame(topLeftWorld, parentFrameForCheck)
-            const topRightFrame = parentToFrame(topRightWorld, parentFrameForCheck)
-            const bottomRightFrame = parentToFrame(bottomRightWorld, parentFrameForCheck)
-            const bottomLeftFrame = parentToFrame(bottomLeftWorld, parentFrameForCheck)
-            
-            cornersScreen = [
-              nestedFrameToScreen(topLeftFrame, parentFrameForCheck, frames, viewport, canvasWidth, canvasHeight),
-              nestedFrameToScreen(topRightFrame, parentFrameForCheck, frames, viewport, canvasWidth, canvasHeight),
-              nestedFrameToScreen(bottomRightFrame, parentFrameForCheck, frames, viewport, canvasWidth, canvasHeight),
-              nestedFrameToScreen(bottomLeftFrame, parentFrameForCheck, frames, viewport, canvasWidth, canvasHeight),
-            ]
-          }
-        } else {
-          const topLeft = worldToScreen(frame.bounds.x, frame.bounds.y + frame.bounds.height, viewport, canvasWidth, canvasHeight)
-          const topRight = worldToScreen(frame.bounds.x + frame.bounds.width, frame.bounds.y + frame.bounds.height, viewport, canvasWidth, canvasHeight)
-          const bottomRight = worldToScreen(frame.bounds.x + frame.bounds.width, frame.bounds.y, viewport, canvasWidth, canvasHeight)
-          const bottomLeft = worldToScreen(frame.bounds.x, frame.bounds.y, viewport, canvasWidth, canvasHeight)
-          cornersScreen = [topLeft, topRight, bottomRight, bottomLeft]
-        }
-        
-        const screenPoint: Point2D = [screenX, screenY]
-        if (isPointInPolygon(screenPoint, cornersScreen)) {
-          const minX = Math.min(...cornersScreen.map(c => c[0]))
-          const maxX = Math.max(...cornersScreen.map(c => c[0]))
-          const minY = Math.min(...cornersScreen.map(c => c[1]))
-          const maxY = Math.max(...cornersScreen.map(c => c[1]))
-          const frameArea = (maxX - minX) * (maxY - minY)
-          
-          if (frameArea < smallestArea) {
-            smallestArea = frameArea
-            clickedFrame = frame
-          }
-        }
-      }
-      
-      // Handle frame selection
-      if (clickedFrame && onFrameSelected) {
-        onFrameSelected(clickedFrame.id)
-      } else if (onFrameSelected) {
-        onFrameSelected(null)
-      }
-      
-      // Start panning
-      startPanning(screenX, screenY, clickedFrame, canvasWidth, canvasHeight)
+      pressFrame(screenX, screenY, canvasWidth, canvasHeight)
     } else if (e.touches.length === 2) {
       // Two touches - prepare for pinch zoom
       const touch1 = e.touches[0]
@@ -518,7 +326,7 @@ function Canvas({
       stopPanning()
     }
     e.preventDefault()
-  }, [isDrawing, width, height, handleDrawingMouseDown, frames, viewport, onFrameSelected, startPanning, stopPanning])
+  }, [isDrawing, width, height, handleDrawingMouseDown, pressFrame, stopPanning])
 
   const handleTouchMove = useCallback((e: React.TouchEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current
@@ -538,8 +346,6 @@ function Canvas({
       e.preventDefault()
       return
     }
-
-    if (!onViewportChange) return
 
     if (e.touches.length === 1) {
       // Single touch - panning
@@ -566,54 +372,11 @@ function Canvas({
         : null
 
       if (zoomingFrame && onFrameViewportChange) {
-        // Zooming the selected frame
-        // Use screenToNestedFrame for nested frames, screenToFrame for top-level frames
-        const framePoint = zoomingFrame.parentFrameId
-          ? screenToNestedFrame([centerX, centerY], zoomingFrame, frames, viewport, canvasWidth, canvasHeight)
-          : screenToFrame([centerX, centerY], zoomingFrame, viewport, canvasWidth, canvasHeight)
-        
-        const zoomFactor = scale
-        const newZoom = Math.max(FRAME_MIN_ZOOM, Math.min(FRAME_MAX_ZOOM, zoomingFrame.viewport.zoom * zoomFactor))
-        
-        if (Math.abs(newZoom - zoomingFrame.viewport.zoom) < 0.001) {
-          touchStartRef.current.distance = distance
-          e.preventDefault()
-          return
-        }
-        
-        const oldZoom = zoomingFrame.viewport.zoom
-        const oldPanX = zoomingFrame.viewport.x
-        const oldPanY = zoomingFrame.viewport.y
-        
-        const newPanX = framePoint[0] - (framePoint[0] - oldPanX) * (oldZoom / newZoom)
-        const newPanY = framePoint[1] - (framePoint[1] - oldPanY) * (oldZoom / newZoom)
-        
-        onFrameViewportChange(zoomingFrame.id, {
-          ...zoomingFrame.viewport,
-          zoom: newZoom,
-          x: newPanX,
-          y: newPanY,
-        })
+        const newViewport = zoomFrame([centerX, centerY], scale, zoomingFrame, frames, viewport, canvasWidth, canvasHeight)
+        if (newViewport) onFrameViewportChange(zoomingFrame.id, newViewport)
       } else if (onViewportChange) {
-        // Zooming background
-        const worldBefore = screenToWorld(centerX, centerY, viewport, canvasWidth, canvasHeight)
-
-        const newZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, viewport.zoom * scale))
-
-        if (newZoom !== viewport.zoom) {
-          const newViewport: ViewportState = {
-            ...viewport,
-            zoom: newZoom,
-          }
-
-          const worldAfter = screenToWorld(centerX, centerY, newViewport, canvasWidth, canvasHeight)
-
-          onViewportChange({
-            ...newViewport,
-            x: viewport.x + (worldBefore[0] - worldAfter[0]),
-            y: viewport.y + (worldBefore[1] - worldAfter[1]),
-          })
-        }
+        const newViewport = zoomBoard([centerX, centerY], viewport.zoom * scale, viewport, canvasWidth, canvasHeight)
+        if (newViewport) onViewportChange(newViewport)
       }
 
       touchStartRef.current.distance = distance

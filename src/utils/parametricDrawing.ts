@@ -1,8 +1,6 @@
 import type { CoordinateFrame, ViewportState, Point2D, ParametricPlot } from '../types'
-import {
-  frameToScreen,
-  nestedFrameToScreen,
-} from './frameTransforms'
+import { apply } from '../core/math/affine'
+import { frameToScreen } from './frameSpace'
 import { drawSmoothCurve } from './curveDrawing'
 import { checkDiscontinuity, calculatePixelsPerUnit } from './discontinuityDetection'
 import { evaluateParametricExpression } from './expressionEvaluator'
@@ -23,10 +21,8 @@ export function drawFrameParametricPlots(
     return
   }
 
-  // Transform function for converting frame coordinates to screen coordinates
-  const transformToScreen = frame.parentFrameId
-    ? (point: Point2D): Point2D => nestedFrameToScreen(point, frame, allFrames, viewport, canvasWidth, canvasHeight)
-    : (point: Point2D): Point2D => frameToScreen(point, frame, viewport, canvasWidth, canvasHeight)
+  const toScreen = frameToScreen(frame, allFrames, viewport, canvasWidth, canvasHeight)
+  const transformToScreen = (point: Point2D): Point2D => apply(toScreen, point)
 
   // Draw each parametric plot
   frame.parametricPlots.forEach((plot: ParametricPlot) => {

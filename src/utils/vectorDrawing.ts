@@ -1,10 +1,8 @@
 import type { CoordinateFrame, ViewportState, Point2D, Vector } from '../types'
 import { isPoint3D } from '../types'
 import { drawArrow } from '../utils/arrows'
-import {
-  frameToScreen,
-  nestedFrameToScreen,
-} from './frameTransforms'
+import { apply } from '../core/math/affine'
+import { frameToScreen } from './frameSpace'
 
 /**
  * Draw vectors defined in a frame
@@ -23,10 +21,8 @@ export function drawFrameVectors(
     return
   }
 
-  // Transform function for converting frame coordinates to screen coordinates
-  const transformToScreen = frame.parentFrameId
-    ? (point: Point2D): Point2D => nestedFrameToScreen(point, frame, allFrames, viewport, canvasWidth, canvasHeight)
-    : (point: Point2D): Point2D => frameToScreen(point, frame, viewport, canvasWidth, canvasHeight)
+  const toScreen = frameToScreen(frame, allFrames, viewport, canvasWidth, canvasHeight)
+  const transformToScreen = (point: Point2D): Point2D => apply(toScreen, point)
 
   // Draw each vector as an arrow
   frame.vectors.forEach((vector: Vector) => {

@@ -30,7 +30,7 @@ describe('3D Frame Grid Utilities', () => {
   describe('createFrameGrid3D', () => {
     it('creates three grid groups for a 3D frame (one for each plane)', () => {
       const frame = createTestFrame('3d')
-      const grids = createFrameGrid3D(frame)
+      const grids = createFrameGrid3D(frame, [frame])
       expect(grids).toBeInstanceOf(Array)
       expect(grids.length).toBe(3) // Should create three grids: baseI-baseJ, baseI-baseK, baseJ-baseK
       grids.forEach(grid => {
@@ -40,14 +40,14 @@ describe('3D Frame Grid Utilities', () => {
 
     it('creates grids for 2D frame (converts to 3D)', () => {
       const frame = createTestFrame('2d')
-      const grids = createFrameGrid3D(frame)
+      const grids = createFrameGrid3D(frame, [frame])
       expect(grids.length).toBe(3) // Should still create three grids
     })
 
     it('positions grids at frame origin', () => {
       const frame = createTestFrame('3d')
       frame.origin3D = [5, 10, 15]
-      const grids = createFrameGrid3D(frame)
+      const grids = createFrameGrid3D(frame, [frame])
       // Grids should be positioned at origin
       expect(grids.length).toBe(3)
       // Each grid should be a Group containing LineSegments
@@ -64,7 +64,7 @@ describe('3D Frame Grid Utilities', () => {
       frame.baseI = [2, 0]
       frame.baseJ = [0, 2]
       frame.baseK = [0, 0, 2]
-      const grids = createFrameGrid3D(frame)
+      const grids = createFrameGrid3D(frame, [frame])
       expect(grids.length).toBe(3)
       // Each grid should have LineSegments with geometry
       grids.forEach(grid => {

@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { vectorMagnitude, normalizeVector, areVectorsCollinear } from '../../src/utils/vectorUtils'
-import type { Point2D } from '../../src/types'
+import { vectorMagnitude, normalizeVector } from '../../src/utils/vectorUtils'
 
 describe('vectorUtils', () => {
   describe('vectorMagnitude', () => {
@@ -50,42 +49,4 @@ describe('vectorUtils', () => {
       expect(vectorMagnitude(normalized)).toBeCloseTo(1, 5)
     })
   })
-
-  describe('areVectorsCollinear', () => {
-    it('returns true for parallel vectors', () => {
-      expect(areVectorsCollinear([1, 0], [2, 0])).toBe(true)
-      expect(areVectorsCollinear([0, 1], [0, 3])).toBe(true)
-      expect(areVectorsCollinear([1, 1], [2, 2])).toBe(true)
-    })
-
-    it('returns true for anti-parallel vectors', () => {
-      expect(areVectorsCollinear([1, 0], [-2, 0])).toBe(true)
-      expect(areVectorsCollinear([0, 1], [0, -3])).toBe(true)
-    })
-
-    it('returns false for non-parallel vectors', () => {
-      expect(areVectorsCollinear([1, 0], [0, 1])).toBe(false)
-      expect(areVectorsCollinear([1, 0], [1, 1])).toBe(false)
-      expect(areVectorsCollinear([1, 1], [1, -1])).toBe(false)
-    })
-
-    it('returns true for zero vectors', () => {
-      expect(areVectorsCollinear([0, 0], [0, 0])).toBe(true)
-      expect(areVectorsCollinear([0, 0], [1, 0])).toBe(true)
-      expect(areVectorsCollinear([1, 0], [0, 0])).toBe(true)
-    })
-
-    it('handles custom threshold', () => {
-      // Vectors that are almost but not quite collinear
-      const v1: Point2D = [1, 0]
-      const v2: Point2D = [1, 0.0001]
-      
-      // With default threshold, should be false
-      expect(areVectorsCollinear(v1, v2)).toBe(false)
-      
-      // With larger threshold, should be true
-      expect(areVectorsCollinear(v1, v2, 0.01)).toBe(true)
-    })
-  })
 })
-

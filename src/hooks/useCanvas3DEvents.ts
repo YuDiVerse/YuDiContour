@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { selectFrame3D } from '../utils/frameSelection3D'
 import { rotateCameraAroundPoint, zoomCameraDistance, panCamera } from '../utils/camera3D'
-import { subtract3D, normalize3D, magnitude3D } from '../utils/vector3D'
+import { length, normalize, subtract } from '../core/math/vec'
 import { isPagePinched, onPagePinchChange } from '../utils/pageZoom'
 import type { ViewportState, CoordinateFrame, CameraState } from '../types'
 import * as THREE from 'three'
@@ -259,11 +259,11 @@ export function useCanvas3DEvents({
       }
       
       const currentCamera = props.viewport.camera3D
-      const forward = subtract3D(currentCamera.target, currentCamera.position)
-      const forwardDist = magnitude3D(forward)
+      const forward = subtract(currentCamera.target, currentCamera.position)
+      const forwardDist = length(forward)
       let zoomDir: [number, number, number]
       if (forwardDist > 0.001) {
-        zoomDir = normalize3D(forward) as [number, number, number]
+        zoomDir = normalize(forward) as [number, number, number]
       } else {
         zoomDir = [0, 0, 1]
       }
@@ -429,11 +429,11 @@ export function useCanvas3DEvents({
           const totalPixelDelta = touchStateRef.current.initialDistance - distance
           const zoomDelta = -totalPixelDelta * linearZoomSpeed
 
-          const initialForward = subtract3D(currentCamera.target, currentCamera.position)
-          const initialForwardDist = magnitude3D(initialForward)
+          const initialForward = subtract(currentCamera.target, currentCamera.position)
+          const initialForwardDist = length(initialForward)
           let zoomDir: [number, number, number]
           if (initialForwardDist > 0.001) {
-            zoomDir = normalize3D(initialForward) as [number, number, number]
+            zoomDir = normalize(initialForward) as [number, number, number]
           } else {
             zoomDir = [0, 0, 1]
           }
@@ -459,11 +459,11 @@ export function useCanvas3DEvents({
           if (isZoomGesture && touchStateRef.current.initialDistance && touchStateRef.current.initialDistance > 0) {
             const totalPixelDelta = touchStateRef.current.initialDistance - distance
             const zoomDelta = -totalPixelDelta * 0.1
-            const initialForward = subtract3D(pannedCamera.target, pannedCamera.position)
-            const initialForwardDist = magnitude3D(initialForward)
+            const initialForward = subtract(pannedCamera.target, pannedCamera.position)
+            const initialForwardDist = length(initialForward)
             let zoomDir: [number, number, number]
             if (initialForwardDist > 0.001) {
-              zoomDir = normalize3D(initialForward) as [number, number, number]
+              zoomDir = normalize(initialForward) as [number, number, number]
             } else {
               zoomDir = [0, 0, 1]
             }

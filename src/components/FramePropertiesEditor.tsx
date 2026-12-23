@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import type { CoordinateFrame, Point2D, Point3D } from '../types'
 import { is3DMode } from '../types'
-import { areVectorsCollinear, normalizeVector, vectorMagnitude, orthogonalVector } from '../utils/vectorUtils'
-import { checkBaseVectors3D } from '../utils/vector3D'
+import { normalizeVector, vectorMagnitude, orthogonalVector } from '../utils/vectorUtils'
+import { isDegenerate } from '../core/math/affine'
 import { point2DTo3D } from '../utils/modeCompatibility'
 
 interface FramePropertiesEditorProps {
@@ -102,7 +102,7 @@ export function FramePropertiesEditor({
       if (newBaseKX !== undefined && newBaseKY !== undefined && newBaseKZ !== undefined) {
         baseK = [newBaseKX, newBaseKY, newBaseKZ]
         
-        if (!checkBaseVectors3D(baseI3D, baseJ3D, baseK)) {
+        if (isDegenerate({ origin: [0, 0, 0], basis: [baseI3D, baseJ3D, baseK] })) {
           onErrorChange('Base vectors must form a valid 3D basis (not coplanar, non-zero)')
           return
         }
@@ -162,7 +162,7 @@ export function FramePropertiesEditor({
     const baseIMagnitude = Math.sqrt(baseI[0] ** 2 + baseI[1] ** 2)
     const baseJMagnitude = Math.sqrt(baseJ[0] ** 2 + baseJ[1] ** 2)
     const areZero = baseIMagnitude < 1e-10 && baseJMagnitude < 1e-10
-    const areCollinear = !areZero && areVectorsCollinear(baseI, baseJ)
+    const areCollinear = !areZero && isDegenerate({ origin: [0, 0], basis: [baseI, baseJ] })
     
     if (areZero) {
       onErrorChange('Warning: Base vectors are zero - grid will collapse to a point')

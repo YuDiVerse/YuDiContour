@@ -1,6 +1,6 @@
 import { useState, memo } from 'react'
 import type { CoordinateFrame, ViewportState } from '../types'
-import { areVectorsCollinear } from '../utils/vectorUtils'
+import { isDegenerate as hasFlatBasis } from '../core/math/affine'
 import ParameterSliders from './ParameterSliders'
 import Modal from './Modal'
 import { FramePropertiesEditor } from './FramePropertiesEditor'
@@ -43,7 +43,7 @@ function PropertiesPanel({
   const baseIMagnitude = Math.sqrt(selectedFrame.baseI[0] ** 2 + selectedFrame.baseI[1] ** 2)
   const baseJMagnitude = Math.sqrt(selectedFrame.baseJ[0] ** 2 + selectedFrame.baseJ[1] ** 2)
   const areZero = baseIMagnitude < 1e-10 && baseJMagnitude < 1e-10
-  const areCollinear = !areZero && areVectorsCollinear(selectedFrame.baseI, selectedFrame.baseJ)
+  const areCollinear = !areZero && hasFlatBasis({ origin: [0, 0], basis: [selectedFrame.baseI, selectedFrame.baseJ] })
   const isDegenerate = areZero || areCollinear
   
   let degenerateStatus: string | null = null

@@ -1,32 +1,8 @@
 import * as THREE from 'three'
 import type { CoordinateFrame, ImplicitSurface3D, Point3D, CameraState } from '../types'
-import { frameToParent3D, parentToFrame3D } from './frameTransforms'
+import { apply } from '../core/math/affine'
+import { frameToWorld } from './frameSpace'
 import { extractImplicitSurface } from './marchingCubes'
-
-/**
- * Transform a 3D point from frame coordinates to world coordinates
- * Recursively transforms through all parent frames for nested frames
- */
-function frameToWorld3D(point: Point3D, frame: CoordinateFrame, allFrames: CoordinateFrame[]): Point3D {
-  // If this frame has a parent, transform through the parent first
-  if (frame.parentFrameId) {
-    const parentFrame = allFrames.find(f => f.id === frame.parentFrameId)
-    if (parentFrame) {
-      // Transform point from this frame's coordinate system to parent's coordinate system
-      // Step 1: Convert from this frame's coordinates to parent's world coordinates
-      const parentWorldPoint = frameToParent3D(point, frame)
-      
-      // Step 2: Convert from parent's world coordinates to parent's frame coordinates
-      const parentFramePoint = parentToFrame3D(parentWorldPoint, parentFrame)
-      
-      // Step 3: Recursively transform through parent
-      return frameToWorld3D(parentFramePoint, parentFrame, allFrames)
-    }
-  }
-  
-  // No parent (or parent not found), transform directly to world coordinates
-  return frameToParent3D(point, frame)
-}
 
 /**
  * Create a Three.js mesh from implicit surface vertices and faces
@@ -109,6 +85,8 @@ export function drawFrameImplicitSurfaces3D(
     return group
   }
   
+  const toWorld = frameToWorld(frame, allFrames)
+
   // Draw each implicit surface
   frame.implicitSurfaces3D.forEach((surface: ImplicitSurface3D) => {
     // Use pre-computed vertices and faces if available, otherwise extract from formula
@@ -165,7 +143,7 @@ export function drawFrameImplicitSurfaces3D(
     // Transform vertices to world coordinates
     for (let i = 0; i < positions.length; i += 3) {
       const framePoint: Point3D = [positions[i], positions[i + 1], positions[i + 2]]
-      const worldPoint = frameToWorld3D(framePoint, frame, allFrames)
+      const worldPoint = apply(toWorld, framePoint)
       positions[i] = worldPoint[0]
       positions[i + 1] = worldPoint[1]
       positions[i + 2] = worldPoint[2]

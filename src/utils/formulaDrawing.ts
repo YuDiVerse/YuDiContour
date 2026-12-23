@@ -1,33 +1,6 @@
-import type { CoordinateFrame, ViewportState, Point2D, Point3D, CameraState } from '../types'
-import { isPoint3D } from '../types'
-import {
-  frameToScreen,
-  nestedFrameToScreen,
-  frameToScreen3D,
-  frameToParent3D,
-  parentToFrame3D,
-} from './frameTransforms'
-import { worldToScreen3D } from './coordinates3D'
-
-/**
- * Transform a 3D point from frame coordinates to world coordinates
- * Recursively transforms through all parent frames for nested frames
- */
-function frameToWorld3DForFormula(point: Point3D, frame: CoordinateFrame, allFrames: CoordinateFrame[]): Point3D {
-  // If this frame has a parent, transform through the parent first
-  if (frame.parentFrameId) {
-    const parentFrame = allFrames.find(f => f.id === frame.parentFrameId)
-    if (parentFrame) {
-      // Transform point from this frame's coordinate system to parent's coordinate system
-      const parentWorldPoint = frameToParent3D(point, frame)
-      const parentFramePoint = parentToFrame3D(parentWorldPoint, parentFrame)
-      // Recursively transform through parent
-      return frameToWorld3DForFormula(parentFramePoint, parentFrame, allFrames)
-    }
-  }
-  // No parent (or parent not found), transform directly to world coordinates
-  return frameToParent3D(point, frame)
-}
+import type { CoordinateFrame, ViewportState, Point2D } from '../types'
+import { apply } from '../core/math/affine'
+import { frameToScreen } from './frameSpace'
 
 /**
  * Formula cache key - combines formula, size, and color
@@ -396,10 +369,8 @@ export function drawFrameFormulas(
     return
   }
 
-  // Transform function for converting frame coordinates to screen coordinates
-  const transformToScreen = frame.parentFrameId
-    ? (point: Point2D): Point2D => nestedFrameToScreen(point, frame, allFrames, viewport, canvasWidth, canvasHeight)
-    : (point: Point2D): Point2D => frameToScreen(point, frame, viewport, canvasWidth, canvasHeight)
+  const toScreen = frameToScreen(frame, allFrames, viewport, canvasWidth, canvasHeight)
+  const transformToScreen = (point: Point2D): Point2D => apply(toScreen, point)
 
   // Calculate effective zoom levels
   const mainZoom = viewport.zoom
@@ -412,35 +383,9 @@ export function drawFrameFormulas(
       const baseSize = formula.size || 2  // Default size is 2
       const effectiveSize = calculateEffectiveFontSize(baseSize, mainZoom, frameZoom)
 
-      // Transform formula position to screen coordinates
-      // Handle both 2D and 3D positions
-      let screenPos: Point2D
-      if (isPoint3D(formula.position)) {
-        // 3D position: project to screen using 3D camera
-        // For 3D mode, we need camera state - get from viewport if available
-        if (frame.mode === '3d' && (viewport as any).camera3D) {
-          const camera = (viewport as any).camera3D as CameraState
-          // Transform 3D position through frame coordinate system
-          if (frame.parentFrameId) {
-            // Nested frame - need recursive transformation
-            // For now, use simplified approach: transform to world, then project
-            // Import frameToWorld3D function
-            // For nested frames, we need to transform recursively
-            const worldPos = frameToWorld3DForFormula(formula.position, frame, allFrames)
-            screenPos = worldToScreen3D(worldPos, camera, canvasWidth, canvasHeight)
-          } else {
-            // Top-level frame - use frameToScreen3D
-            screenPos = frameToScreen3D(formula.position, frame, viewport, camera, canvasWidth, canvasHeight)
-          }
-        } else {
-          // Fallback: project 3D to 2D by dropping z coordinate
-          screenPos = transformToScreen([formula.position[0], formula.position[1]])
-        }
-      } else {
-        // 2D position: use existing 2D transformation
-        screenPos = transformToScreen(formula.position)
-      }
-      
+      // A frame on the board shows a 3D position from above, without z
+      const screenPos = transformToScreen([formula.position[0], formula.position[1]])
+
       // Clamp screen position to canvas bounds to prevent drawing off-screen
       const clampedX = Math.max(0, Math.min(canvasWidth, screenPos[0]))
       const clampedY = Math.max(0, Math.min(canvasHeight, screenPos[1]))

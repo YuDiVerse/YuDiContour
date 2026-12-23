@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import type { CoordinateFrame, ViewportState } from '../../src/types'
-import { drawCoordinateFrame } from '../../src/components/CoordinateFrame'
+import { drawCoordinateFrame } from '../../src/utils/frameDrawing'
 import { FRAME_DEFAULTS } from '../utils/frameDefaults'
 
 describe('CoordinateFrame', () => {

@@ -4,7 +4,6 @@ import {
   screenToWorld,
   snapToGrid,
   snapPointToGrid,
-  calculateViewportMatrix,
   getVisibleBounds,
 } from '../../src/utils/coordinates'
 import type { ViewportState } from '../../src/types'
@@ -110,7 +109,7 @@ describe('Coordinate Transformation Utilities', () => {
         canvasHeight
       )
       expect(worldX).toBe(0)
-      expect(worldY).toBe(0)
+      expect(worldY).toBeCloseTo(0, 12) // It is -0, which is equal but not identical
     })
 
     it('converts screen coordinates with viewport offset', () => {
@@ -241,34 +240,6 @@ describe('Coordinate Transformation Utilities', () => {
       const snapped = snapPointToGrid(point, 0.5)
       expect(snapped[0]).toBe(1.5)
       expect(snapped[1]).toBe(2.5)
-    })
-  })
-
-  describe('calculateViewportMatrix', () => {
-    it('calculates correct transformation parameters', () => {
-      const viewport: ViewportState = {
-        x: 10,
-        y: 20,
-        zoom: 2.0,
-        gridStep: 1,
-      }
-      const matrix = calculateViewportMatrix(viewport, canvasWidth, canvasHeight)
-
-      expect(matrix.centerX).toBe(canvasWidth / 2)
-      expect(matrix.centerY).toBe(canvasHeight / 2)
-      expect(matrix.scale).toBe(2.0)
-      expect(matrix.offsetX).toBe(10)
-      expect(matrix.offsetY).toBe(20)
-    })
-
-    it('handles different canvas sizes', () => {
-      const matrix = calculateViewportMatrix(
-        defaultViewport,
-        1920,
-        1080
-      )
-      expect(matrix.centerX).toBe(960)
-      expect(matrix.centerY).toBe(540)
     })
   })
 

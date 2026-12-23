@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, useMemo } from 'react'
 import type { CoordinateFrame, ViewportState } from '../types'
-import { screenToWorld } from '../utils/coordinates'
 import CanvasRenderer from './CanvasRenderer'
 import LazyCanvas3D from './LazyCanvas3D'
 
@@ -81,22 +80,15 @@ function MaximizedFrameView({
   const frameType = frame.frameType
   const frameTypeLabel = frameType === '3d-viewport' ? '3D Viewport' : frameType === '3d' ? '3D' : '2D'
 
-  // Get frame viewport (use maximized viewport if available, otherwise use frame viewport)
-  // For 2D frames, when maximized, we want to show the frame's content using its own viewport
-  // The frame's viewport controls what's visible inside the frame (pan/zoom within the frame)
+  // The maximized view has its own zoom, which is the number of pixels per unit
   const frameViewport = frame.maximizedViewport || frame.viewport
-  
-  // For 2D frames, when maximized, we use the frame's viewport directly (just like 3D viewport frames)
-  // The frame's viewport (frameViewport) controls what's visible inside the frame
-  // When we treat the frame as root at (0,0), we use its viewport as the root viewport
-  const maximizedRootViewport = useMemo(() => {
-    // Use the frame's viewport directly for both 2D and 3D viewport frames
-    // This preserves the current pan/zoom state exactly as the user had it
-    return {
-      ...frameViewport,
-      mode: frameType === '3d-viewport' ? '3d' as const : '2d' as const,
-    }
-  }, [frameType, frameViewport])
+
+  // A 2D frame lies on a board with one pixel per unit and its origin in the middle. Its origin, its
+  // children and their bounds stay as they are stored, and only the frame's own view pans and zooms
+  const board = useMemo<ViewportState>(
+    () => ({ x: frame.origin[0], y: frame.origin[1], zoom: 1, gridStep: 1, mode: '2d' }),
+    [frame.origin]
+  )
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center">
@@ -214,19 +206,8 @@ function MaximizedFrameView({
             />
           ) : (
             // For 2D frames, use CanvasRenderer
-            // When maximized, we show the frame's internal coordinate system
-            // The frame's viewport controls what's visible inside the frame (pan/zoom within the frame)
-            // We use the frame's own viewport, and the frame is drawn as a root frame at origin
             <CanvasRenderer
-              viewport={maximizedRootViewport}
-              onViewportChange={(newViewport) => {
-                // Update frame viewport when maximized
-                // In maximized view, the frame IS the root, so zoom/pan should update the root viewport
-                // which is the frame's viewport
-                if (onFrameViewportChange) {
-                  onFrameViewportChange(frame.id, newViewport)
-                }
-              }}
+              viewport={board}
               width={canvasSize.width || undefined}
               height={canvasSize.height || undefined}
               frames={(() => {
@@ -254,84 +235,26 @@ function MaximizedFrameView({
                 // Get all nested 2D frames
                 const nestedFrames = getDescendant2DFrames(frame.id, allFrames)
                 
-                // Create the root frame (maximized frame, modified to be root)
                 const canvasWidth = canvasSize.width || 800
                 const canvasHeight = canvasSize.height || 600
-                
-                // Convert screen corners to world coordinates
-                const topLeftWorld = screenToWorld(0, 0, frameViewport, canvasWidth, canvasHeight)
-                const bottomRightWorld = screenToWorld(canvasWidth, canvasHeight, frameViewport, canvasWidth, canvasHeight)
-                
-                const worldWidth = Math.abs(bottomRightWorld[0] - topLeftWorld[0])
-                const worldHeight = Math.abs(topLeftWorld[1] - bottomRightWorld[1])
-                
                 const rootFrame: CoordinateFrame = {
                   ...frame,
-                  origin: [0, 0], // Set origin to (0, 0) when treating as root
+                  // The frame fills the view
                   bounds: {
-                    x: Math.min(topLeftWorld[0], bottomRightWorld[0]),
-                    y: Math.min(topLeftWorld[1], bottomRightWorld[1]),
-                    width: worldWidth,
-                    height: worldHeight,
+                    x: frame.origin[0] - canvasWidth / 2,
+                    y: frame.origin[1] - canvasHeight / 2,
+                    width: canvasWidth,
+                    height: canvasHeight,
                   },
                   parentFrameId: null, // Treat as root frame in maximized view
                   isMaximized: true, // Mark as maximized to skip background/border drawing
-                  // Use the frame's actual viewport - this controls what's visible inside the frame
-                  // For root frames, frameToScreen applies frame viewport then root viewport
-                  // Since root viewport = frameViewport, we'd get double application
-                  // But we want the frame's zoom to be preserved, so we use it directly
-                  // The frame's content will be drawn with the correct zoom via frameToScreen
                   viewport: frameViewport,
                 }
                 
-                // Nested frames: their origin is in parent frame coordinates (u, v), which is correct
-                // Their bounds are in parent world coordinates
-                // When parent is maximized, its origin becomes [0, 0]
-                // The nested frame's origin (in parent frame coords) doesn't need adjustment
-                // But the bounds (in parent world coords) need to be adjusted to be relative to [0, 0]
-                // However, if the nested frame has frameCoords, those are already in parent frame coords
-                // and will be used directly, so bounds adjustment might not be needed
-                // 
-                // Actually, the real issue is that parentToFrame uses frame.origin, which is now [0, 0]
-                // So when we convert nested frame bounds from world to frame coords, it should work correctly
-                // But we still need to adjust the bounds to account for the parent's origin change
-                const originalParentOrigin = frame.origin
-                
-                const adjustedNestedFrames = nestedFrames.map(nestedFrame => {
-                  // Nested frame bounds are in parent world coordinates
-                  // Parent's original origin was at originalParentOrigin
-                  // Parent's new origin is at [0, 0]
-                  // So we need to adjust nested frame bounds by subtracting the original parent origin
-                  // This ensures that when parentToFrame converts bounds to parent frame coords,
-                  // it uses the correct origin [0, 0]
-                  const adjustedBounds = {
-                    ...nestedFrame.bounds,
-                    x: nestedFrame.bounds.x - originalParentOrigin[0],
-                    y: nestedFrame.bounds.y - originalParentOrigin[1],
-                  }
-                  
-                  // IMPORTANT: The nested frame's origin is in parent frame coordinates (u, v)
-                  // This is relative to the parent's coordinate system, not world coordinates
-                  // So it doesn't need adjustment - it's already correct
-                  // The bounds adjustment ensures that when we convert bounds from world to frame coords,
-                  // we get the correct frame coordinates
-                  
-                  return {
-                    ...nestedFrame,
-                    bounds: adjustedBounds,
-                    // Keep parentFrameId pointing to the maximized frame (by ID)
-                    // This ensures nestedFrameToScreen can find the parent correctly
-                    // The nested frame's origin is already in parent frame coords, so it's correct
-                  }
-                })
-                
-                // Return root frame + all adjusted nested frames
-                return [rootFrame, ...adjustedNestedFrames]
+                return [rootFrame, ...nestedFrames]
               })()}
-              selectedFrameId={selectedFrameId}
-              // Allow nested frames to be selected and zoomed
-              // If the maximized frame itself is selected, zoom/pan will work on the root viewport
-              // If a nested frame is selected, zoom/pan will work on that nested frame
+              // The wheel zooms the selected frame, or the maximized one when nothing is selected
+              selectedFrameId={selectedFrameId ?? frame.id}
               onFrameSelected={onFrameSelected}
               onFrameViewportChange={onFrameViewportChange}
               isDrawing={isDrawing}

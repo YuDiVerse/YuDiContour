@@ -1,72 +1,49 @@
-import { describe, it, expect } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import type { CameraState, CoordinateFrame, Point3D } from '../../src/types'
 import { selectFrame3D } from '../../src/utils/frameSelection3D'
-import type { CoordinateFrame, CameraState } from '../../src/types'
-import { FRAME_DEFAULTS } from './frameDefaults'
+import { makeFrame } from './frameDefaults'
 
-describe('3D Frame Selection Utilities', () => {
-  const createTestFrame = (id: string, mode: '2d' | '3d' = '3d'): CoordinateFrame => ({
-    ...FRAME_DEFAULTS,
-    id,
-    origin: [0, 0],
-    origin3D: mode === '3d' ? [0, 0, 0] : undefined,
-    baseI: [1, 0],
-    baseJ: [0, 1],
-    baseK: mode === '3d' ? [0, 0, 1] : undefined,
-    bounds: { x: -1, y: -1, width: 2, height: 2 },
-    viewport: { x: 0, y: 0, zoom: 1, gridStep: 1 },
-    mode,
-    vectors: [],
-    functions: [],
-    parametricPlots: [],
-    implicitPlots: [],
-    determinantFills: [],
-    formulas: [],
-    code: '',
-    parentFrameId: null,
-    childFrameIds: [],
+const frame3D = (id: string, origin3D: Point3D, parts: Partial<CoordinateFrame> = {}) =>
+  makeFrame(id, { frameType: '3d', mode: '3d', origin3D, ...parts })
+
+const camera: CameraState = { position: [5, 5, 5], target: [0, 0, 0], up: [0, 1, 0], fov: 75, near: 0.1, far: 1000 }
+
+/** What is in the middle of the screen. */
+const select = (frames: CoordinateFrame[], view = camera) => selectFrame3D(400, 300, frames, view, 800, 600)
+
+describe('selecting a 3D frame', () => {
+  it('selects the frame under the pointer', () => {
+    expect(select([frame3D('a', [0, 0, 0])])).toBe('a')
   })
 
-  const defaultCamera: CameraState = {
-    position: [5, 5, 5],
-    target: [0, 0, 0],
-    up: [0, 1, 0],
-    fov: 75,
-    near: 0.1,
-    far: 1000,
-  }
+  it('selects nothing beside a frame, or when there are only 2D frames', () => {
+    expect(select([frame3D('a', [100, -100, 100])])).toBeNull()
+    expect(select([makeFrame('a')])).toBeNull()
+  })
 
-  describe('selectFrame3D', () => {
-    it('selects frame at screen position', () => {
-      const frame = createTestFrame('frame-1', '3d')
-      const selectedId = selectFrame3D(400, 300, [frame], defaultCamera, 800, 600)
-      // May or may not select depending on camera position and frame location
-      expect(selectedId === 'frame-1' || selectedId === null).toBe(true)
-    })
+  it('selects the nearest of two frames, in any order', () => {
+    // The camera sees the plane z = 1 of the second frame before the origin
+    const [far, near] = [frame3D('far', [0, 0, 0]), frame3D('near', [0, 0, 1])]
+    expect(select([far, near])).toBe('near')
+    expect(select([near, far])).toBe('near')
+  })
 
-    it('returns null when no frames are in 3D mode', () => {
-      const frame = createTestFrame('frame-1', '2d')
-      const selectedId = selectFrame3D(400, 300, [frame], defaultCamera, 800, 600)
-      expect(selectedId).toBeNull()
-    })
+  it('knows the edges of a skewed grid', () => {
+    const skewed = frame3D('a', [0, 0, 0], { baseI3D: [1, 0, 0], baseJ3D: [3, 1, 0], baseK: [0, 0, 1] })
+    const above = (x: number, y: number): CameraState => ({ ...camera, position: [x, y, 30], target: [x, y, 0] })
+    // The grid goes to 7 in both directions. 5·i + 5·j is inside, and 0·i + 9·j is outside
+    expect(select([skewed], above(20, 5))).toBe('a')
+    expect(select([skewed], above(27, 9))).toBeNull()
+  })
 
-    it('selects closest frame when overlapping', () => {
-      const frame1 = createTestFrame('frame-1', '3d')
-      frame1.origin3D = [0, 0, 0]
-      const frame2 = createTestFrame('frame-2', '3d')
-      frame2.origin3D = [0, 0, 1] // Closer to camera
-      
-      const selectedId = selectFrame3D(400, 300, [frame1, frame2], defaultCamera, 800, 600)
-      // Should select the closest frame (or null if neither is hit)
-      expect(selectedId === 'frame-1' || selectedId === 'frame-2' || selectedId === null).toBe(true)
-    })
-
-    it('returns null when clicking on empty space', () => {
-      const frame = createTestFrame('frame-1', '3d')
-      frame.origin3D = [100, 100, 100] // Far away
-      const selectedId = selectFrame3D(400, 300, [frame], defaultCamera, 800, 600)
-      // May be null if ray doesn't intersect
-      expect(selectedId === 'frame-1' || selectedId === null).toBe(true)
-    })
+  it('selects a nested frame where its zoomed parent shows it', () => {
+    const parent = frame3D('parent', [0, 0, 0], { viewport: { x: 0, y: 0, zoom: 20, gridStep: 1 } })
+    const child = frame3D('child', [5, 0, 0], { parentFrameId: 'parent' })
+    const above = (x: number): CameraState => ({ ...camera, position: [x, 0.5, 30], target: [x, 0.5, 0], up: [0, 1, 0] })
+    const at = (x: number) => select([child], above(x))
+    // Without the parent it is at x = 5
+    expect(at(5)).toBe('child')
+    expect(at(100)).toBeNull()
+    expect(selectFrame3D(400, 300, [child, { ...parent, mode: '2d' }], above(100), 800, 600)).toBe('child')
   })
 })
-

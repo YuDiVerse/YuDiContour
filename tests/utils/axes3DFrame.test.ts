@@ -36,27 +36,21 @@ describe('3D Frame Axes Utilities', () => {
   describe('drawFrameAxes3D', () => {
     it('creates axes group for a 3D frame', () => {
       const frame = createTestFrame('3d')
-      const axes = drawFrameAxes3D(scene, frame)
+      const axes = drawFrameAxes3D(scene, frame, [frame])
       expect(axes).toBeInstanceOf(THREE.Group)
       expect(axes.children.length).toBe(3) // X, Y, Z axes
     })
 
     it('creates axes for 2D frame (converts to 3D)', () => {
       const frame = createTestFrame('2d')
-      const axes = drawFrameAxes3D(scene, frame)
-      expect(axes).toBeInstanceOf(THREE.Group)
-    })
-
-    it('creates axes with custom length', () => {
-      const frame = createTestFrame('3d')
-      const axes = drawFrameAxes3D(scene, frame, 10)
+      const axes = drawFrameAxes3D(scene, frame, [frame])
       expect(axes).toBeInstanceOf(THREE.Group)
     })
 
     it('positions axes at frame origin', () => {
       const frame = createTestFrame('3d')
       frame.origin3D = [5, 10, 15]
-      const axes = drawFrameAxes3D(scene, frame)
+      const axes = drawFrameAxes3D(scene, frame, [frame])
       expect(axes).toBeInstanceOf(THREE.Group)
     })
   })

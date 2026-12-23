@@ -151,11 +151,11 @@ export function useCanvas3DRendering({
     
     for (const frame of framesToRender) {
       if (frame.mode === '3d') {
-        const grids = createFrameGrid3D(frame, selectedId, hoveredFrameIdRef.current)
+        const grids = createFrameGrid3D(frame, framesToRender, selectedId, hoveredFrameIdRef.current)
         frameGridsRef.current.push(...grids)
         grids.forEach(grid => scene.add(grid))
         
-        const axes = drawFrameAxes3D(scene, frame)
+        const axes = drawFrameAxes3D(scene, frame, framesToRender)
         frameAxesRef.current.push(axes)
         
         if (viewport.camera3D) {
@@ -200,13 +200,7 @@ export function useCanvas3DRendering({
         return
       }
 
-      const threeCamera = cameraRef.current
-      if (!threeCamera) {
-        setFormulaElements([])
-        return
-      }
-
-      const elements = getFrameFormulas3D(frames, viewport.camera3D, canvasWidth, canvasHeight, viewport, threeCamera)
+      const elements = getFrameFormulas3D(frames, viewport.camera3D, canvasWidth, canvasHeight, viewport)
       setFormulaElements(elements)
     }
   }, [viewport, frames, width, height, containerRef, cameraRef, setFormulaElements])

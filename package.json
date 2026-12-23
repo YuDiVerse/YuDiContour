@@ -12,7 +12,7 @@
     "build:app": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint . --max-warnings 80",
+    "lint": "eslint . --max-warnings 76",
     "unused": "knip",
     "test": "node scripts/vitest.mjs",
     "test:unit": "node scripts/vitest.mjs run",

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useCallback } from 'react'
 import { worldToScreen } from '../utils/coordinates'
-import { frameToScreen, parentToFrame } from '../utils/frameTransforms'
+import { rectangleInFrame } from '../utils/frameSpace'
 import { drawGrid, drawAxes } from '../utils/canvasDrawing'
-import { drawCoordinateFrame } from '../components/CoordinateFrame'
+import { drawCoordinateFrame } from '../utils/frameDrawing'
 import { setFormulaRedrawCallback } from '../utils/formulaDrawing'
 import type { ViewportState, CoordinateFrame, Point2D } from '../types'
 
@@ -102,34 +102,8 @@ export function useCanvasRendering({
         : null
       
       if (parentFrame) {
-        // For nested frames, start and end are in parent world coordinates
-        // But they represent a rectangle in parent frame coordinates
-        // So we need to:
-        // 1. Convert start and end to frame coordinates
-        // 2. Create rectangle in frame coordinates
-        // 3. Convert all 4 corners to world coordinates
-        // 4. Transform to screen
-        
-        const startFrame = drawingRect ? parentToFrame(drawingRect.start, parentFrame) : null
-        const endFrame = drawingRect ? parentToFrame(drawingRect.end, parentFrame) : null
-        
-        if (!startFrame || !endFrame) return
-        
-        // Create rectangle in frame coordinates
-        const [u1, v1] = startFrame
-        const [u2, v2] = endFrame
-        const minU = Math.min(u1, u2)
-        const maxU = Math.max(u1, u2)
-        const minV = Math.min(v1, v2)
-        const maxV = Math.max(v1, v2)
-        
-        // Transform each corner: frame coordinates -> apply viewport -> screen
-        const cornersScreen: Point2D[] = [
-          frameToScreen([minU, maxV], parentFrame, viewport, canvasWidth, canvasHeight), // top-left
-          frameToScreen([maxU, maxV], parentFrame, viewport, canvasWidth, canvasHeight), // top-right
-          frameToScreen([maxU, minV], parentFrame, viewport, canvasWidth, canvasHeight), // bottom-right
-          frameToScreen([minU, minV], parentFrame, viewport, canvasWidth, canvasHeight), // bottom-left
-        ]
+        // Inside a frame, start and end are in the coordinates of that frame
+        const cornersScreen = rectangleInFrame([minX, minY], [maxX, maxY], parentFrame, frames, viewport, canvasWidth, canvasHeight)
         
         // Draw parallelogram outline using all 4 corners
         ctx.strokeStyle = '#3b82f6' // primary color

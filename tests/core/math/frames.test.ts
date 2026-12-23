@@ -4,7 +4,7 @@ import { boardToScreen } from '../../../src/core/math/camera'
 import { chainTransform, contentTransform, viewTransform, zoomAt, type Frame } from '../../../src/core/math/frames'
 import { add, distance, length, subtract, type Vec, type Vec2, type Vec3 } from '../../../src/core/math/vec'
 import reference from '../../fixtures/math-reference.json'
-import { between, frameOf, placement, randomVec, relativeError, seededRandom } from './helpers'
+import { between, frameOf, identity, placement, randomVec, relativeError, seededRandom } from './helpers'
 
 /** Skewed, rotated and scaled, but not flat: no base vector is nearly a combination of the others. */
 function randomPlacement<V extends Vec>(random: () => number, dimension: number): Affine<V> {
@@ -66,7 +66,7 @@ describe('transforms', () => {
 describe('nested frames', () => {
   it.each([['2D', reference.chains2D], ['3D', reference.chains3D]])('puts points where NumPy puts them, in %s', (_, chains) => {
     for (const { frames, points, board } of chains) {
-      const transform = chainTransform(frames.map(frameOf))
+      const transform = chainTransform(frames.map(frameOf), identity<Vec>(points[0].length))
       points.forEach((p, index) => {
         expect(relativeError(apply(transform, p as Vec), board[index] as Vec)).toBeLessThan(1e-9)
       })
@@ -77,7 +77,7 @@ describe('nested frames', () => {
     const parent: Frame<Vec2> = { placement: placement([0, 0], [[1, 0], [0, 1]]), view: { center: [1, -1], zoom: 2 } }
     const child: Frame<Vec2> = { placement: placement([3, 1], [[1, 0], [1, 1]]), view: { center: [0, 0], zoom: 1 } }
     // By hand: [1, 2] is [6, 3] around the child. The parent shows that at 2·([6, 3] - [1, -1]) = [10, 8]
-    const transform = chainTransform([parent, child])
+    const transform = chainTransform([parent, child], identity<Vec2>(2))
     expect(apply(transform, [1, 2])).toEqual([10, 8])
     expect(reverse(transform)!.point([10, 8])).toEqual([1, 2])
   })
@@ -87,7 +87,7 @@ describe('nested frames', () => {
     let worst = 0
     for (let index = 0; index < 2000; index++) {
       const frames = Array.from({ length: 1 + (index % 4) }, () => randomFrame<Vec>(random, dimension))
-      const transform = chainTransform(frames)
+      const transform = chainTransform(frames, identity<Vec>(dimension))
       const p = randomVec(random, dimension, 10)
       worst = Math.max(worst, relativeError(reverse(transform)!.point(apply(transform, p)), p))
     }
@@ -100,7 +100,7 @@ describe('nested frames', () => {
     for (let index = 0; index < 2000; index++) {
       const frames = Array.from({ length: 1 + (index % 4) }, () => randomFrame<Vec2>(random, 2))
       const view = { x: between(random, -50, 50), y: between(random, -50, 50), zoom: between(random, 5, 500) }
-      const toScreen = compose(boardToScreen(view, { width: 1280, height: 800 }), chainTransform(frames))
+      const toScreen = chainTransform(frames, boardToScreen(view, { width: 1280, height: 800 }))
       const p = randomVec<Vec2>(random, 2, 10)
       worst = Math.max(worst, relativeError(reverse(toScreen)!.point(apply(toScreen, p)), p))
     }

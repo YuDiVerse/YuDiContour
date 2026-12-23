@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import type { CoordinateFrame, Vector, Point3D, CameraState } from '../types'
 import { isPoint3D, isVector3D } from '../types'
 import { createArrow3D } from './rendering3D'
-import { frameToParent3D } from './frameTransforms'
+import { apply } from '../core/math/affine'
+import { frameToWorld } from './frameSpace'
 
 /**
  * Draw 3D vectors defined in a frame
@@ -17,7 +18,7 @@ export function drawFrameVectors3D(
   scene: THREE.Scene,
   frame: CoordinateFrame,
   _camera: CameraState,
-  _allFrames: CoordinateFrame[] = []
+  allFrames: CoordinateFrame[] = []
 ): THREE.Group {
   const group = new THREE.Group()
   
@@ -30,6 +31,8 @@ export function drawFrameVectors3D(
     return group
   }
   
+  const toWorld = frameToWorld(frame, allFrames)
+
   // Draw each vector as a 3D arrow
   frame.vectors.forEach((vector: Vector) => {
     // Skip 2D vectors (they should be handled by 2D rendering)
@@ -42,8 +45,8 @@ export function drawFrameVectors3D(
     const end3D: Point3D = isPoint3D(vector.end) ? vector.end : [vector.end[0], vector.end[1], 0]
     
     // Transform from frame coordinates to world coordinates
-    const startWorld = frameToParent3D(start3D, frame)
-    const endWorld = frameToParent3D(end3D, frame)
+    const startWorld = apply(toWorld, start3D)
+    const endWorld = apply(toWorld, end3D)
     
     // Calculate arrow thickness based on vector magnitude
     // Note: Cylinders appear much thicker than lines, so we use very small values

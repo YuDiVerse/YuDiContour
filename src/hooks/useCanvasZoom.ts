@@ -1,8 +1,7 @@
 import { useEffect } from 'react'
 import type { ViewportState, CoordinateFrame } from '../types'
-import { screenToWorld } from '../utils/coordinates'
-import { screenToFrame, screenToNestedFrame } from '../utils/frameTransforms'
-import { MIN_ZOOM, MAX_ZOOM, ZOOM_SENSITIVITY, FRAME_MIN_ZOOM, FRAME_MAX_ZOOM, FRAME_ZOOM_SENSITIVITY } from '../utils/constants'
+import { ZOOM_SENSITIVITY, FRAME_ZOOM_SENSITIVITY } from '../utils/constants'
+import { zoomBoard, zoomFrame } from '../utils/viewZoom'
 import { isPagePinched } from '../utils/pageZoom'
 
 interface UseCanvasZoomProps {
@@ -52,55 +51,18 @@ export function useCanvasZoom({
         : null
 
       if (zoomingFrame && onFrameViewportChange) {
-        // Zooming the selected frame
-        // Use screenToNestedFrame for nested frames, screenToFrame for top-level frames
-        const framePoint = zoomingFrame.parentFrameId
-          ? screenToNestedFrame([mouseX, mouseY], zoomingFrame, frames, viewport, canvasWidth, canvasHeight)
-          : screenToFrame([mouseX, mouseY], zoomingFrame, viewport, canvasWidth, canvasHeight)
-        
         // More granular zoom when CTRL is pressed (reduce sensitivity by 3x)
         const sensitivity = e.ctrlKey ? FRAME_ZOOM_SENSITIVITY / 3 : FRAME_ZOOM_SENSITIVITY
         const zoomFactor = Math.exp(-e.deltaY * sensitivity)
-        const newZoom = Math.max(FRAME_MIN_ZOOM, Math.min(FRAME_MAX_ZOOM, zoomingFrame.viewport.zoom * zoomFactor))
-        
-        if (Math.abs(newZoom - zoomingFrame.viewport.zoom) < 0.001) return
-        
-        const oldZoom = zoomingFrame.viewport.zoom
-        const oldPanX = zoomingFrame.viewport.x
-        const oldPanY = zoomingFrame.viewport.y
-        
-        const newPanX = framePoint[0] - (framePoint[0] - oldPanX) * (oldZoom / newZoom)
-        const newPanY = framePoint[1] - (framePoint[1] - oldPanY) * (oldZoom / newZoom)
-        
-        onFrameViewportChange(zoomingFrame.id, {
-          ...zoomingFrame.viewport,
-          zoom: newZoom,
-          x: newPanX,
-          y: newPanY,
-        })
+        const newViewport = zoomFrame([mouseX, mouseY], zoomFactor, zoomingFrame, frames, viewport, canvasWidth, canvasHeight)
+        if (newViewport) onFrameViewportChange(zoomingFrame.id, newViewport)
       } else if (onViewportChange) {
         // Zooming background
-        const worldBefore = screenToWorld(mouseX, mouseY, viewport, canvasWidth, canvasHeight)
-
         // More granular zoom when CTRL is pressed (reduce sensitivity by 3x)
         const sensitivity = e.ctrlKey ? ZOOM_SENSITIVITY / 3 : ZOOM_SENSITIVITY
-        const zoomDelta = -e.deltaY * sensitivity
-        const newZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, viewport.zoom + zoomDelta))
-
-        if (newZoom === viewport.zoom) return
-
-        const newViewport: ViewportState = {
-          ...viewport,
-          zoom: newZoom,
-        }
-
-        const worldAfter = screenToWorld(mouseX, mouseY, newViewport, canvasWidth, canvasHeight)
-
-        onViewportChange({
-          ...newViewport,
-          x: viewport.x + (worldBefore[0] - worldAfter[0]),
-          y: viewport.y + (worldBefore[1] - worldAfter[1]),
-        })
+        const newZoom = viewport.zoom - e.deltaY * sensitivity
+        const newViewport = zoomBoard([mouseX, mouseY], newZoom, viewport, canvasWidth, canvasHeight)
+        if (newViewport) onViewportChange(newViewport)
       }
     }
 

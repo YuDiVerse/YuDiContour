@@ -1,28 +1,9 @@
-import * as THREE from 'three'
 import type { CoordinateFrame, FormulaLabel, Point2D, Point3D, CameraState, ViewportState } from '../types'
 import { isPoint3D } from '../types'
-import { frameToParent3D, parentToFrame3D } from './frameTransforms'
-import { subtract3D, magnitude3D } from './vector3D'
-
-/**
- * Transform a 3D point from frame coordinates to world coordinates
- * Recursively transforms through all parent frames for nested frames
- */
-function frameToWorld3DForFormula(point: Point3D, frame: CoordinateFrame, allFrames: CoordinateFrame[]): Point3D {
-  // If this frame has a parent, transform through the parent first
-  if (frame.parentFrameId) {
-    const parentFrame = allFrames.find(f => f.id === frame.parentFrameId)
-    if (parentFrame) {
-      // Transform point from this frame's coordinate system to parent's coordinate system
-      const parentWorldPoint = frameToParent3D(point, frame)
-      const parentFramePoint = parentToFrame3D(parentWorldPoint, parentFrame)
-      // Recursively transform through parent
-      return frameToWorld3DForFormula(parentFramePoint, parentFrame, allFrames)
-    }
-  }
-  // No parent (or parent not found), transform directly to world coordinates
-  return frameToParent3D(point, frame)
-}
+import { apply } from '../core/math/affine'
+import { frameToWorld } from './frameSpace'
+import { perspectiveCamera } from '../core/math/camera'
+import { distance as distanceBetween } from '../core/math/vec'
 
 /**
  * Formula element for 3D rendering - contains formula and its projected screen position
@@ -41,7 +22,6 @@ export interface Formula3DElement {
  * @param canvasWidth Canvas width in pixels
  * @param canvasHeight Canvas height in pixels
  * @param viewport Viewport state (for zoom calculations)
- * @param threeCamera Three.js camera for accurate projection
  * @returns Array of formula elements with screen positions
  */
 export function getFrameFormulas3D(
@@ -49,10 +29,10 @@ export function getFrameFormulas3D(
   camera: CameraState,
   canvasWidth: number,
   canvasHeight: number,
-  viewport: ViewportState,
-  threeCamera: THREE.PerspectiveCamera
+  viewport: ViewportState
 ): Formula3DElement[] {
   const elements: Formula3DElement[] = []
+  const view = perspectiveCamera(camera, { width: canvasWidth, height: canvasHeight })
   
   // Process all frames
   for (const frame of frames) {
@@ -69,39 +49,23 @@ export function getFrameFormulas3D(
     const mainZoom = viewport.zoom
     const frameZoom = frame.viewport.zoom
     
+    const toWorld = frameToWorld(frame, frames)
+
     frame.formulas.forEach((formula) => {
       try {
         // Transform formula position to world coordinates first
-        let worldPos: Point3D
-        if (isPoint3D(formula.position)) {
-          worldPos = frameToWorld3DForFormula(formula.position, frame, frames)
-        } else {
-          // 2D position in 3D mode: project to frame plane (z=0)
-          const position3D: Point3D = [formula.position[0], formula.position[1], 0]
-          worldPos = frameToWorld3DForFormula(position3D, frame, frames)
-        }
+        // A 2D position lies in the plane of the frame (z = 0)
+        const { position } = formula
+        const position3D: Point3D = isPoint3D(position) ? position : [position[0], position[1], 0]
+        const worldPos = apply(toWorld, position3D)
         
         // Calculate distance from camera to formula position for size scaling
-        const cameraToPoint = subtract3D(worldPos, camera.position)
-        const distance = magnitude3D(cameraToPoint)
+        const distance = distanceBetween(worldPos, camera.position)
         
-        // Project to screen using Three.js camera
-        const worldVector = new THREE.Vector3(worldPos[0], worldPos[1], worldPos[2])
-        worldVector.project(threeCamera)
-        
-        // Check if formula is visible (in front of camera and within view frustum)
-        // worldVector.z is in normalized device coordinates: -1 (near) to 1 (far)
-        // Values outside this range or behind camera should be skipped
-        if (worldVector.z < -1 || worldVector.z > 1) {
-          // Behind camera or outside view frustum
-          return
-        }
-        
-        // Convert from normalized device coordinates [-1, 1] to screen pixels
-        const screenPos: Point2D = [
-          (worldVector.x * 0.5 + 0.5) * canvasWidth,
-          (worldVector.y * -0.5 + 0.5) * canvasHeight  // Flip Y axis
-        ]
+        // Skip what is behind the camera, too near or too far
+        const projected = view.project(worldPos)
+        if (!projected || projected.depth < -1 || projected.depth > 1) return
+        const screenPos: Point2D = [projected.x, projected.y]
         
         // Calculate base font size - respect user-specified size
         const baseSize = formula.size || 2  // Default size is 2px if not specified
@@ -113,8 +77,7 @@ export function getFrameFormulas3D(
         
         // Scale font size based on distance from camera
         // Use distance from camera to target as reference distance for consistent scaling
-        const cameraToTarget = subtract3D(camera.target, camera.position)
-        const referenceDistance = magnitude3D(cameraToTarget)
+        const referenceDistance = distanceBetween(camera.target, camera.position)
         
         // If reference distance is too small or zero, use a reasonable default
         const effectiveReferenceDistance = referenceDistance > 0.1 ? referenceDistance : 5.0

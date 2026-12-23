@@ -1,6 +1,7 @@
 import { useRef, useCallback } from 'react'
 import { screenToWorld } from '../utils/coordinates'
-import { screenToFrame, screenToNestedFrame } from '../utils/frameTransforms'
+import { reverse } from '../core/math/affine'
+import { frameToScreen } from '../utils/frameSpace'
 import type { ViewportState, CoordinateFrame, Point2D } from '../types'
 
 interface UseCanvasPanningProps {
@@ -32,29 +33,19 @@ export function useCanvasPanning({
     canvasWidth: number,
     canvasHeight: number
   ) => {
-    // Start panning - check if inside a frame for frame-level panning
-    // BUT: if frame is maximized, treat it as root panning (frame IS the root in maximized view)
-    // Nested frames inside maximized frame should still pan normally
-    if (clickedFrame && onFrameViewportChange && !clickedFrame.isMaximized) {
-      // Panning inside a frame - will update frame viewport
-      panningFrameRef.current = clickedFrame.id
-    } else {
-      // Panning background (or maximized frame, which IS the root)
-      panningFrameRef.current = null
-    }
+    // Panning inside a frame moves what the frame shows, and panning beside it moves the board
+    const panningFrame = onFrameViewportChange ? clickedFrame : null
+    panningFrameRef.current = panningFrame?.id ?? null
     isPanningRef.current = true
     lastPanPointRef.current = { x: screenX, y: screenY }
     
     // Store the world/frame point under cursor when panning starts (before viewport changes)
-    // BUT: if frame is maximized, treat it as root panning (frame IS the root in maximized view)
-    if (clickedFrame && onFrameViewportChange && !clickedFrame.isMaximized) {
-      // Store frame point (only for non-maximized frames)
-      startFramePointRef.current = clickedFrame.parentFrameId
-        ? screenToNestedFrame([screenX, screenY], clickedFrame, frames, viewport, canvasWidth, canvasHeight)
-        : screenToFrame([screenX, screenY], clickedFrame, viewport, canvasWidth, canvasHeight)
+    if (panningFrame) {
+      // A frame with its base vectors on one line has no point under the cursor, so it does not pan
+      const toFrame = reverse(frameToScreen(panningFrame, frames, viewport, canvasWidth, canvasHeight))
+      startFramePointRef.current = toFrame?.point([screenX, screenY]) ?? null
       startWorldPointRef.current = null
     } else {
-      // Store world point (for background or maximized frames)
       startWorldPointRef.current = screenToWorld(screenX, screenY, viewport, canvasWidth, canvasHeight)
       startFramePointRef.current = null
     }
@@ -73,14 +64,13 @@ export function useCanvasPanning({
     if (panningFrameRef.current && onFrameViewportChange && startFramePointRef.current) {
       // Panning inside a frame - update frame viewport
       const frame = frames.find(f => f.id === panningFrameRef.current)
-      if (frame) {
+      const toFrame = frame && reverse(frameToScreen(frame, frames, viewport, canvasWidth, canvasHeight))
+      if (frame && toFrame) {
         // Use the stored frame point from when panning started (before any viewport changes)
         const startFramePoint = startFramePointRef.current
         
         // Get the frame point that is currently under the cursor (with current viewport)
-        const currentFramePoint = frame.parentFrameId
-          ? screenToNestedFrame([currentPoint.x, currentPoint.y], frame, frames, viewport, canvasWidth, canvasHeight)
-          : screenToFrame([currentPoint.x, currentPoint.y], frame, viewport, canvasWidth, canvasHeight)
+        const currentFramePoint = toFrame.point([currentPoint.x, currentPoint.y])
         
         // To make startFramePoint appear at the current cursor position, adjust viewport
         const deltaX = startFramePoint[0] - currentFramePoint[0]

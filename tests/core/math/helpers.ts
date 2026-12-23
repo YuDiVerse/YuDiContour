@@ -25,6 +25,11 @@ export const relativeError = <V extends Vec>(actual: V, expected: V) =>
 export const placement = <V extends Vec>(origin: number[], basis: number[][]): Affine<V> =>
   ({ origin: origin as V, basis: basis as V[] })
 
+export const identity = <V extends Vec>(dimension: number): Affine<V> => {
+  const axis = (row: number) => Array.from({ length: dimension }, (_, index) => (index === row ? 1 : 0))
+  return placement<V>(axis(-1), axis(-1).map((_, row) => axis(row)))
+}
+
 interface FrameData { origin: number[]; basis: number[][]; center: number[]; zoom: number }
 
 export const frameOf = <V extends Vec>({ origin, basis, center, zoom }: FrameData): Frame<V> =>

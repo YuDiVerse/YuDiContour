@@ -1,11 +1,7 @@
-import type { CoordinateFrame, ViewportState, Point2D } from '../types'
-import { worldToScreen } from '../utils/coordinates'
+import type { CoordinateFrame, ViewportState } from '../types'
 import { drawArrow } from '../utils/arrows'
-import {
-  frameToScreen,
-  nestedFrameToScreen,
-  parentToFrame,
-} from './frameTransforms'
+import { apply } from '../core/math/affine'
+import { frameCorners, frameToScreen } from './frameSpace'
 import { getBackgroundColorForLevel } from './frameUtils'
 import { drawFrameGrid } from './gridDrawing'
 import { drawFrameAxes } from './axesDrawing'
@@ -30,88 +26,11 @@ export function drawCoordinateFrame(
   selectedFrameId: string | null = null,
   nestingLevel: number = 0
 ) {
-  const { bounds } = frame
-  const isSelected = frame.id === selectedFrameId
+  // 3D frames are drawn in the 3D scene and not on this canvas
+  if (frame.frameType === '3d') return
 
-  // For nested frames, we need to transform bounds through parent frames
-  // The bounds are stored in world coordinates, but for nested frames, they're relative to the parent
-  // When parent has non-standard base vectors, we need to transform all 4 corners
-  // because the coordinate space is distorted (parallelogram, not rectangle)
-  let cornersScreen: Point2D[]
-  
-  // Skip 3D frames entirely - they're rendered in the 3D scene, not on the 2D canvas
-  // Also skip 3D viewport frames - they're rendered as Canvas3D components
-  if (frame.frameType === '3d' || frame.frameType === '3d-viewport') {
-    // For 3D viewport frames, we still need to draw the frame border/background
-    // but skip the 2D content (grid, axes, etc.)
-    // For 3D frames (child frames), skip entirely
-    if (frame.frameType === '3d') {
-      return
-    }
-  }
-  
-  if (frame.parentFrameId) {
-    // Nested frame: bounds are stored in parent world coordinates
-    // Need to account for parent's viewport (pan/zoom) and base vectors
-    const parentFrame = allFrames.find(f => f.id === frame.parentFrameId)
-    if (parentFrame) {
-      // If frameCoords are stored, use them directly (this is the rectangle in frame space)
-      // Otherwise, convert the world bounds
-      let cornersFrame: Point2D[]
-      
-      if (bounds.frameCoords) {
-        // Use stored frame coordinates directly - this is the actual rectangle
-        const { minU, maxU, minV, maxV } = bounds.frameCoords
-        cornersFrame = [
-          [minU, maxV], // top-left
-          [maxU, maxV], // top-right
-          [maxU, minV], // bottom-right
-          [minU, minV], // bottom-left
-        ]
-      } else {
-        // Fallback: Convert world bounds to frame coordinates (may not form perfect rectangle)
-        const topLeftWorld: Point2D = [bounds.x, bounds.y + bounds.height]
-        const topRightWorld: Point2D = [bounds.x + bounds.width, bounds.y + bounds.height]
-        const bottomRightWorld: Point2D = [bounds.x + bounds.width, bounds.y]
-        const bottomLeftWorld: Point2D = [bounds.x, bounds.y]
-        
-        const topLeftFrame = parentToFrame(topLeftWorld, parentFrame)
-        const topRightFrame = parentToFrame(topRightWorld, parentFrame)
-        const bottomRightFrame = parentToFrame(bottomRightWorld, parentFrame)
-        const bottomLeftFrame = parentToFrame(bottomLeftWorld, parentFrame)
-        
-        cornersFrame = [topLeftFrame, topRightFrame, bottomRightFrame, bottomLeftFrame]
-      }
-      
-      // Transform each corner: parent frame -> apply viewport -> parent world -> screen
-      cornersScreen = cornersFrame.map(corner => frameToScreen(corner, parentFrame, viewport, canvasWidth, canvasHeight))
-    } else {
-      // Parent not found, fall back to direct transformation
-      const topLeft = worldToScreen(bounds.x, bounds.y + bounds.height, viewport, canvasWidth, canvasHeight)
-      const bottomRight = worldToScreen(bounds.x + bounds.width, bounds.y, viewport, canvasWidth, canvasHeight)
-      cornersScreen = [
-        topLeft,
-        [bottomRight[0], topLeft[1]],
-        bottomRight,
-        [topLeft[0], bottomRight[1]],
-      ]
-    }
-  } else {
-    // Top-level frame: use direct world-to-screen transformation
-    const topLeft = worldToScreen(bounds.x, bounds.y + bounds.height, viewport, canvasWidth, canvasHeight)
-    const bottomRight = worldToScreen(bounds.x + bounds.width, bounds.y, viewport, canvasWidth, canvasHeight)
-    cornersScreen = [
-      topLeft,
-      [bottomRight[0], topLeft[1]],
-      bottomRight,
-      [topLeft[0], bottomRight[1]],
-    ]
-  }
-  
-  // Calculate origin in screen coordinates
-  const originScreen = frame.parentFrameId
-    ? nestedFrameToScreen([0, 0], frame, allFrames, viewport, canvasWidth, canvasHeight)
-    : frameToScreen([0, 0], frame, viewport, canvasWidth, canvasHeight)
+  const isSelected = frame.id === selectedFrameId
+  const cornersScreen = frameCorners(frame, allFrames, viewport, canvasWidth, canvasHeight)
 
   // Skip frame background and border if maximized (we want to show content only)
   if (!frame.isMaximized) {
@@ -141,64 +60,6 @@ export function drawCoordinateFrame(
   // Draw frame grid, axes, and base vectors - all clipped to frame bounds
   ctx.save()
   
-  // For nested frames, clip to parent bounds first
-  if (frame.parentFrameId) {
-    const parentFrame = allFrames.find(f => f.id === frame.parentFrameId)
-    if (parentFrame) {
-      // Parent bounds are in its parent's world coordinates (or root world if top-level)
-      // Need to account for parent's viewport and base vectors if parent is also nested
-      const parentBounds = parentFrame.bounds
-      const parentCornersWorld: Point2D[] = [
-        [parentBounds.x, parentBounds.y + parentBounds.height],
-        [parentBounds.x + parentBounds.width, parentBounds.y + parentBounds.height],
-        [parentBounds.x + parentBounds.width, parentBounds.y],
-        [parentBounds.x, parentBounds.y],
-      ]
-      
-      let parentCornersScreen: Point2D[]
-      if (parentFrame.parentFrameId) {
-        // Parent is also nested - need to transform through its parent
-        const grandParentFrame = allFrames.find(f => f.id === parentFrame.parentFrameId)
-        if (grandParentFrame) {
-          parentCornersScreen = parentCornersWorld.map(cornerWorld => {
-            // Transform through grandparent frame (accounts for viewport and base vectors)
-            const cornerFrame = parentToFrame(cornerWorld, grandParentFrame)
-            const cornerFrameWithViewport: Point2D = [
-              (cornerFrame[0] - grandParentFrame.viewport.x) * grandParentFrame.viewport.zoom,
-              (cornerFrame[1] - grandParentFrame.viewport.y) * grandParentFrame.viewport.zoom
-            ]
-            const [originX, originY] = grandParentFrame.origin
-            const [iX, iY] = grandParentFrame.baseI
-            const [jX, jY] = grandParentFrame.baseJ
-            const cornerParentWorldWithViewport: Point2D = [
-              originX + cornerFrameWithViewport[0] * iX + cornerFrameWithViewport[1] * jX,
-              originY + cornerFrameWithViewport[0] * iY + cornerFrameWithViewport[1] * jY
-            ]
-            return worldToScreen(cornerParentWorldWithViewport[0], cornerParentWorldWithViewport[1], viewport, canvasWidth, canvasHeight)
-          })
-        } else {
-          // Grandparent not found, use direct transformation
-          parentCornersScreen = parentCornersWorld.map(cornerWorld =>
-            worldToScreen(cornerWorld[0], cornerWorld[1], viewport, canvasWidth, canvasHeight)
-          )
-        }
-      } else {
-        // Parent is top-level - transform directly to screen
-        parentCornersScreen = parentCornersWorld.map(cornerWorld =>
-          worldToScreen(cornerWorld[0], cornerWorld[1], viewport, canvasWidth, canvasHeight)
-        )
-      }
-      
-      ctx.beginPath()
-      ctx.moveTo(Math.round(parentCornersScreen[0][0]) + 0.5, Math.round(parentCornersScreen[0][1]) + 0.5)
-      for (let i = 1; i < parentCornersScreen.length; i++) {
-        ctx.lineTo(Math.round(parentCornersScreen[i][0]) + 0.5, Math.round(parentCornersScreen[i][1]) + 0.5)
-      }
-      ctx.closePath()
-      ctx.clip()
-    }
-  }
-  
   // Clip drawing to frame bounds (parallelogram for nested frames with non-standard base vectors)
   // Skip clipping if maximized (we want to show content across the full canvas)
   if (!frame.isMaximized) {
@@ -222,13 +83,10 @@ export function drawCoordinateFrame(
     drawFrameAxes(ctx, frame, viewport, canvasWidth, canvasHeight, allFrames)
     
     // Draw base vectors within clipped region
-    const baseVectorScale = 1.0
-    const baseIEndScreen = frame.parentFrameId
-      ? nestedFrameToScreen([baseVectorScale, 0], frame, allFrames, viewport, canvasWidth, canvasHeight)
-      : frameToScreen([baseVectorScale, 0], frame, viewport, canvasWidth, canvasHeight)
-    const baseJEndScreen = frame.parentFrameId
-      ? nestedFrameToScreen([0, baseVectorScale], frame, allFrames, viewport, canvasWidth, canvasHeight)
-      : frameToScreen([0, baseVectorScale], frame, viewport, canvasWidth, canvasHeight)
+    const toScreen = frameToScreen(frame, allFrames, viewport, canvasWidth, canvasHeight)
+    const originScreen = apply(toScreen, [0, 0])
+    const baseIEndScreen = apply(toScreen, [1, 0])
+    const baseJEndScreen = apply(toScreen, [0, 1])
 
     drawArrow(ctx, originScreen, baseIEndScreen, '#f97316', 3.5, 8) // Orange to match X-axis labels, thicker for base vectors
     drawArrow(ctx, originScreen, baseJEndScreen, '#10b981', 3.5, 8) // Green to match Y-axis labels, thicker for base vectors

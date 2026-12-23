@@ -1,8 +1,6 @@
 import type { CoordinateFrame, ViewportState, Point2D, ImplicitPlot } from '../types'
-import {
-  frameToScreen,
-  nestedFrameToScreen,
-} from './frameTransforms'
+import { apply } from '../core/math/affine'
+import { frameToScreen } from './frameSpace'
 import { drawSmoothCurve } from './curveDrawing'
 import { findContourPoints } from './contourFinding'
 import { getCachedImplicitPoints, cacheImplicitPoints } from './implicitCache'
@@ -23,10 +21,8 @@ export function drawFrameImplicitPlots(
     return
   }
 
-  // Transform function for converting frame coordinates to screen coordinates
-  const transformToScreen = frame.parentFrameId
-    ? (point: Point2D): Point2D => nestedFrameToScreen(point, frame, allFrames, viewport, canvasWidth, canvasHeight)
-    : (point: Point2D): Point2D => frameToScreen(point, frame, viewport, canvasWidth, canvasHeight)
+  const toScreen = frameToScreen(frame, allFrames, viewport, canvasWidth, canvasHeight)
+  const transformToScreen = (point: Point2D): Point2D => apply(toScreen, point)
   
   // Calculate effective zoom level for adaptive gap detection
   // Higher zoom = more detail = allow larger gaps (points are closer in world space)

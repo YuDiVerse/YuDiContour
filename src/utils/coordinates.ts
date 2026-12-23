@@ -1,3 +1,5 @@
+import { apply, reverse } from '../core/math/affine'
+import { boardToScreen } from '../core/math/camera'
 import type { ViewportState, Point2D, FrameBounds } from '../types'
 import { clampPoint } from './mathUtils'
 
@@ -17,15 +19,7 @@ export function worldToScreen(
   canvasWidth: number,
   canvasHeight: number
 ): Point2D {
-  // Center of canvas in screen coordinates
-  const centerX = canvasWidth / 2
-  const centerY = canvasHeight / 2
-
-  // Transform: translate by viewport offset, scale by zoom, then translate to center
-  const screenX = centerX + (x - viewport.x) * viewport.zoom
-  const screenY = centerY - (y - viewport.y) * viewport.zoom // Invert Y axis (screen Y increases downward)
-
-  return [screenX, screenY]
+  return apply(boardToScreen(viewport, { width: canvasWidth, height: canvasHeight }), [x, y])
 }
 
 /**
@@ -44,15 +38,8 @@ export function screenToWorld(
   canvasWidth: number,
   canvasHeight: number
 ): Point2D {
-  // Center of canvas in screen coordinates
-  const centerX = canvasWidth / 2
-  const centerY = canvasHeight / 2
-
-  // Inverse transform: translate from center, scale by inverse zoom, then translate by viewport offset
-  const worldX = viewport.x + (screenX - centerX) / viewport.zoom
-  const worldY = viewport.y - (screenY - centerY) / viewport.zoom // Invert Y axis
-
-  return [worldX, worldY]
+  // The zoom of the board is never zero, so there is always a way back
+  return reverse(boardToScreen(viewport, { width: canvasWidth, height: canvasHeight }))!.point([screenX, screenY])
 }
 
 /**
@@ -74,31 +61,6 @@ export function snapToGrid(value: number, gridStep: number): number {
  */
 export function snapPointToGrid(point: Point2D, gridStep: number): Point2D {
   return [snapToGrid(point[0], gridStep), snapToGrid(point[1], gridStep)]
-}
-
-/**
- * Calculate viewport transformation matrix
- * Returns transformation parameters for rendering
- * @param viewport Current viewport state
- * @param canvasWidth Canvas width in pixels
- * @param canvasHeight Canvas height in pixels
- * @returns Transformation parameters
- */
-export function calculateViewportMatrix(
-  viewport: ViewportState,
-  canvasWidth: number,
-  canvasHeight: number
-) {
-  const centerX = canvasWidth / 2
-  const centerY = canvasHeight / 2
-
-  return {
-    centerX,
-    centerY,
-    scale: viewport.zoom,
-    offsetX: viewport.x,
-    offsetY: viewport.y,
-  }
 }
 
 /**

@@ -38,10 +38,17 @@ export function viewTransform<V extends Vec>({ placement, view }: Frame<V>): Aff
   }
 }
 
-/** From the coordinates of the last frame to the board. The list starts with the outermost frame. */
-export function chainTransform<V extends Vec>(frames: readonly Frame<V>[]): Affine<V> {
-  const parents = frames.slice(0, -1).map(viewTransform)
-  return parents.reduceRight((inner, outer) => compose(outer, inner), contentTransform(frames[frames.length - 1]))
+/**
+ * From the space in which the children of the last frame are placed to the outer space. The list
+ * starts with the outermost frame, and `outer` is where that frame leads, for example to the screen.
+ */
+export function childSpace<V extends Vec>(frames: readonly Frame<V>[], outer: Affine<V>): Affine<V> {
+  return frames.reduce((transform, frame) => compose(transform, viewTransform(frame)), outer)
+}
+
+/** From the coordinates of the last frame to the outer space. The list starts with the outermost frame. */
+export function chainTransform<V extends Vec>(frames: readonly Frame<V>[], outer: Affine<V>): Affine<V> {
+  return compose(childSpace(frames.slice(0, -1), outer), contentTransform(frames[frames.length - 1]))
 }
 
 /** The view with another zoom that keeps `fixed` (in the frame's coordinates) at the same place. */

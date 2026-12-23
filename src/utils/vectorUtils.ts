@@ -20,23 +20,6 @@ export function normalizeVector(vector: Point2D): Point2D {
 }
 
 /**
- * Check if two vectors are collinear (parallel or anti-parallel)
- * Uses the determinant (cross product) to check if vectors are parallel
- * @param v1 First vector
- * @param v2 Second vector
- * @param threshold Tolerance for considering vectors collinear (default: 1e-10)
- * @returns true if vectors are collinear
- */
-export function areVectorsCollinear(v1: Point2D, v2: Point2D, threshold: number = 1e-10): boolean {
-  // Calculate determinant (cross product magnitude)
-  // For 2D vectors [a, b] and [c, d], determinant is a*d - b*c
-  const determinant = Math.abs(v1[0] * v2[1] - v1[1] * v2[0])
-  
-  // If determinant is close to zero, vectors are collinear
-  return determinant < threshold
-}
-
-/**
  * Calculate a vector orthogonal to the given vector
  * For a 2D vector [a, b], an orthogonal vector is [-b, a] (rotated 90 degrees counterclockwise)
  * The result is normalized to unit length

@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { CoordinateFrame, Point3D } from '../types'
-import { getBaseVectors3D, point2DTo3D } from './modeCompatibility'
-import { scale3D, magnitude3D } from './vector3D'
+import { scale } from '../core/math/vec'
+import { frameToWorld, gridRange3D } from './frameSpace'
 
 /**
  * Create a grid plane aligned with two base vectors
@@ -35,7 +35,7 @@ function createAlignedGrid(
   // These lines are drawn at integer intervals along vec2
   for (let i = -gridRange; i <= gridRange; i++) {
     // Offset along vec2 direction by i units (scaled by vec2 magnitude)
-    const offset2 = scale3D(vec2, i)
+    const offset2 = scale(vec2, i)
     
     // Start and end points of the line, extending along vec1 direction
     // Extend from -gridRange to +gridRange along vec1
@@ -56,7 +56,7 @@ function createAlignedGrid(
   // These lines are drawn at integer intervals along vec1
   for (let i = -gridRange; i <= gridRange; i++) {
     // Offset along vec1 direction by i units (scaled by vec1 magnitude)
-    const offset1 = scale3D(vec1, i)
+    const offset1 = scale(vec1, i)
     
     // Start and end points of the line, extending along vec2 direction
     // Extend from -gridRange to +gridRange along vec2
@@ -112,35 +112,22 @@ function createAlignedGrid(
  * - Grid 2: Spanned by baseI and baseK
  * - Grid 3: Spanned by baseJ and baseK
  * @param frame The coordinate frame
+ * @param allFrames All frames, to find the parents
  * @param selectedFrameId ID of selected frame (for highlighting)
  * @param hoveredFrameId ID of hovered frame (for hover effect)
  * @returns Array of Group objects (one for each plane)
  */
 export function createFrameGrid3D(
   frame: CoordinateFrame,
+  allFrames: CoordinateFrame[],
   selectedFrameId: string | null = null,
   hoveredFrameId: string | null = null
 ): THREE.Group[] {
   const grids: THREE.Group[] = []
   
-  // Get 3D base vectors (using baseI3D/baseJ3D if available)
-  const { i: baseI, j: baseJ, k: baseK } = getBaseVectors3D(frame)
-  
-  // Get origin
-  const origin = frame.origin3D || point2DTo3D(frame.origin, 0)
-  
-  // Calculate grid range based on base vector magnitudes
-  // Grid lines are drawn at integer intervals (0, 1, 2, 3...)
-  // The range determines how many grid lines to draw in each direction
-  const iMag = magnitude3D(baseI)
-  const jMag = magnitude3D(baseJ)
-  const kMag = magnitude3D(baseK)
-  const maxMag = Math.max(iMag, jMag, kMag)
-  
-  // Use a reasonable grid range that scales with vector magnitudes
-  // For unit vectors (magnitude 1), use range of 5
-  // For larger vectors, scale proportionally but cap at reasonable limits
-  const gridRange = Math.max(3, Math.min(10, Math.ceil(maxMag * 2)))
+  const toWorld = frameToWorld(frame, allFrames)
+  const { origin, basis: [baseI, baseJ, baseK] } = toWorld
+  const gridRange = gridRange3D(toWorld)
   
   // Check if this frame is selected or hovered
   const isSelected = frame.id === selectedFrameId

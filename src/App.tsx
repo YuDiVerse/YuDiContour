@@ -14,7 +14,7 @@ import { useFrameUpdates } from './hooks/useFrameUpdates'
 import { downloadWorkspace, importWorkspaceFromFile } from './utils/exportImport'
 import { zoomCameraDistance } from './utils/camera3D'
 import { getDefaultCamera3D } from './utils/frameModeSwitching'
-import { magnitude3D, subtract3D } from './utils/vector3D'
+import { length, subtract } from './core/math/vec'
 import type { ViewportState, CoordinateFrame, WorkspaceState } from './types'
 import { MIN_ZOOM, MAX_ZOOM, DEFAULT_ZOOM, ZOOM_STEP_MULTIPLIER } from './utils/constants'
 
@@ -288,8 +288,8 @@ function App() {
         
         const getZoomValue = () => {
           if (maximizedFrame && maximizedFrame.frameType === '3d-viewport' && activeViewport.camera3D) {
-            const forward = subtract3D(activeViewport.camera3D.target, activeViewport.camera3D.position)
-            const distance = magnitude3D(forward)
+            const forward = subtract(activeViewport.camera3D.target, activeViewport.camera3D.position)
+            const distance = length(forward)
             const defaultDistance = 10
             return defaultDistance / distance
           }
