@@ -9,7 +9,7 @@ The plan takes the proof of concept to a public product in 15 phases. Each phase
 | 1 | [Clean base](phases/phase-01-clean-base.md) | Current tools, 3D visible in development | – | Done |
 | 2 | [Maths core](phases/phase-02-maths-core.md) | Correct transforms, curves and surfaces | 1 | Done |
 | 3 | [Board model](phases/phase-03-board-model.md) | Undo, reliable saving, safe import | 2 | Done |
-| 4 | [Python runtime](phases/phase-04-python-runtime.md) | Isolated Python that can be stopped | 3 | |
+| 4 | [Python runtime](phases/phase-04-python-runtime.md) | Isolated Python that can be stopped | 3 | Done |
 | 5 | [2D renderer](phases/phase-05-renderer-2d.md) | Sharp and fast 2D | 4 | |
 | 6 | [3D renderer](phases/phase-06-renderer-3d.md) | Working 3D with z up | 5 | |
 | 7 | [Interface](phases/phase-07-interface.md) | New layout, builders, phone and keyboard use | 6 | |
@@ -24,7 +24,7 @@ The plan takes the proof of concept to a public product in 15 phases. Each phase
 
 Run them in this order. If you want people to try it early, phase 14 can wait until after the launch.
 
-Do not share the app with anyone before phase 4. Until then the code in a stranger's board file can do everything the page can, as soon as you press Run.
+Since phase 4 the code of a board runs apart from the app, so you can open board files from other people. The app has no public address until phase 9.
 
 ## How to run a phase
 
@@ -39,6 +39,7 @@ Do not share the app with anyone before phase 4. Until then the code in a strang
 - [architecture.md](architecture.md): the target and the decisions
 - [security-model.md](security-model.md): threats and controls
 - [speed.md](speed.md): speed targets for plots and drawing, and measurements
+- [python-api.md](python-api.md): the drawing functions
 - [costs.md](costs.md): prices, limits and the cost at each size
 - [backlog.md](backlog.md): ideas without a phase
 - [prompts.md](prompts.md): one prompt per phase

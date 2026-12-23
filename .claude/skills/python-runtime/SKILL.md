@@ -8,19 +8,19 @@ description: Running user Python in the browser for YuDiMath with Pyodide in a W
 ## Shape
 
 - Pyodide runs in a module worker inside an iframe on a separate origin. The app sends code and parameters. The worker returns plain data that matches the scene schema. No Pyodide object leaves the worker.
-- The drawing API is a real Python package with its own files and tests. It is not text inside TypeScript.
-- Each run gets a new namespace. In the old code a variable from one run was still there in the next, so a board worked only for its author.
+- The drawing API is the Python package in `sandbox/python/yudimath`. `sandbox/session.ts` runs code, `sandbox/plots.ts` samples with `src/core/math`, and `src/runtime/protocol.ts` has the messages.
+- Each run gets a new namespace.
 - To stop a run, end the worker and use the spare one that is already warm. Default limit: 10 seconds. Interrupt buffers need cross-origin isolation headers, which break sign-in pop-ups.
 
 ## Functions the user passes
 
 - Call the function with a NumPy array first. If that fails or returns the wrong shape, call it once per value.
 - Never read the source of a lambda. `inspect.getsource` returns whole lines and breaks on closures.
-- Adaptive plotting needs more samples later, so keep the function in the worker and answer requests until the next run.
+- Adaptive plotting needs more samples after a zoom, so the worker keeps the function until the next run. It gets a new copy of its arguments each time, because some functions change them.
 
 ## Parameters
 
-- A slider change runs the same code with new values. Keep only the newest request. While dragging use fewer samples, then refine on release.
+- A slider change runs the same code with new values. Keep only the newest request. While dragging, plots are less exact but keep their resolution (`draft`), and full quality follows on release.
 - Parameters are injected by name. Check that a name is a Python identifier, not a keyword, and does not hide an API function.
 
 ## Errors

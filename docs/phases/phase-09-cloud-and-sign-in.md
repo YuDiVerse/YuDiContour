@@ -21,6 +21,13 @@ Current prices and limits in `docs/costs.md`. Firebase advice for apps that are 
 
 1. `worker/` with a small router such as Hono. Static files bypass the Worker. Only `/api/*` runs code.
 2. A second deployment for the sandbox origin with its own headers.
+   - `npm run build` fills `dist` and `dist-sandbox`, with Pyodide in `dist-sandbox/python/<version>`.
+   - `sandbox/headers.ts` has the headers of both origins. Use it, so that the tests check what visitors get.
+   - Build with `VITE_SANDBOX_ORIGIN` set to the address of the sandbox. `sandbox/server.ts` shows which address of the app the sandbox needs.
+   - Files under `python/<version>` never change, so they get `immutable`. Two workers load them, and the second one must find them in the cache.
+   - Set no cookie for a domain that both origins share.
+   - Check that `pyodide.asm.wasm` arrives compressed.
+   - Delete `.github/workflows/deploy.yml`. GitHub Pages cannot serve the second origin, so it stops with an error.
 3. D1 with numbered SQL migration files. Table `users`: id, Firebase uid, email, name, picture, age confirmation time, plan limits, created, blocked.
 4. **Token check** in the Worker with Web Crypto and Google's public keys, cached as their header allows. No Firebase Admin library.
 5. **Sign-in** with Google, GitHub and email link. The Firebase code loads only when the user opens the sign-in window.

@@ -32,7 +32,7 @@ Each layer may use only the ones above it in this list.
 | `src/store` | The state of the app, the actions that change it, running frames, saving | React, except the hook that Zustand makes |
 | `src/render2d`, `src/render3d` | Draw a scene | React, except one thin component each |
 | `src/features/*` | Interface: board, panel, dashboard, sharing, assistant | Other features' internals |
-| `sandbox/` | Sandbox page, worker and the Python package `yudimath` | Anything in `src` except shared types |
+| `sandbox/` | Sandbox page, worker and the Python package `yudimath` | Anything in `src` except `src/core` and the messages in `src/runtime/protocol.ts` |
 | `worker/` | API, access checks, MCP server | React, DOM |
 
 `src/core` is shared by the browser, the sandbox and the Worker.
@@ -66,14 +66,18 @@ A scene is one list of objects with a `type` field. A new drawing function adds 
 | 15 | The assistant and the MCP server share one tool set | Less code and one place for the rules | Both change together |
 | 16 | No tests or deploys in GitHub Actions | Saves the free minutes | Discipline rests on the local hook |
 | 17 | TypeScript stays at 6.0 for now | typescript-eslint 8.77 does not accept TypeScript 6.1 or newer, so 7.1 would leave us without lint | Upgrade when typescript-eslint supports it |
-| 18 | Large libraries load when they are first shown, through `lazyPart` | The first page load has 130 kB of our own compressed JavaScript instead of 343 kB. A browser test keeps it under 200 kB. Pyodide's own scripts add 223 kB until phase 4 changes how Python starts | A part can fail to download, so it shows a message in its place |
+| 18 | Large libraries load when they are first shown, through `lazyPart` | The first page load has 130 kB of our own compressed JavaScript instead of 343 kB. A browser test keeps it under 200 kB. Python loads beside it, on the other origin | A part can fail to download, so it shows a message in its place |
 | 19 | Base vectors count as lying on one line when the condition number is above 1e10, after each vector is scaled to length 1 | The old limit on the determinant refused very small frames that are fine, and accepted large ones that are not | A frame can have one extremely short base vector, so every loop over units needs a limit |
 | 20 | The sampling code from `src/core/math` runs in the sandbox worker, next to Python | Finding breaks takes many calls of the user's function. Beside Python each one is a direct call. As a message between pages each one would wait | The sandbox contains a copy of that code, so both are built together |
 | 21 | The origin, the base vectors and the border of a frame are in the coordinates of its parent | A nested frame is a plain product of matrices, and moves with its parent | A strongly skewed parent also distorts what is inside |
 | 22 | Panning, zooming and turning the camera are saved, but are not steps of undo | Undo gives back work. It must not move the picture under the user's hand | A view cannot be undone, only reset |
-| 23 | Code runs again by itself only if exactly this code has finished before. Code from a file first needs the user to press Run | A loop without an end would lock the page at every visit, and a file can come from a stranger | After phase 4 can stop a run, the first rule can become softer |
+| 23 | Code runs again by itself only if exactly this code has finished before. Code from a file first needs the user to press Run | A loop without an end would lock the page at every visit, and a file can come from a stranger | Code that was stopped or failed waits for the user, also after a reload |
 | 24 | One tab saves a board and holds a browser lock for it. Other tabs say that they do not save | Two tabs that save overwrite each other | A browser without the Web Locks API gets no protection |
 | 25 | Zod runs without generated code (`jitless`), and the smaller `zod/mini` is used | The security rules and a strict content policy forbid `new Function` | Checking is a little slower, which does not matter for 512 KB |
+| 26 | While a slider moves, plots keep their usual resolution and are only less exact: a curve may be 1 pixel off, and breaks are found to 2% of a cell. Finer grids drop to the usual one | The usual resolution is fast enough, and the shape does not jump when the slider stops | Several plots in one frame add up. The newest value always wins, so the picture falls behind but does not queue |
+| 27 | A formula as text may use a fixed list of functions, checked in Python before it is compiled | A typing mistake is an error with a message, and `sin`, `np.sin` and `math.sin` mean the same | A function that is not on the list needs a lambda |
+| 28 | The worker keeps a list of browser functions and deletes all others before it runs code | The content policy stops requests, but not the storage of the sandbox origin, where one board could leave something for the next | A new Pyodide version can need another name on the list. The browser tests show it |
+| 29 | Opening another board ends the worker that ran the last one | Code can change Python itself, so a new namespace is not a border between boards | The spare takes over, and another one loads |
 
 Decision 12 reads "Firebase as one provider" as sign-in only, because Cloudflare was chosen for hosting and storage. If Firestore or Firebase Storage was meant too, say so before phase 9.
 
@@ -84,9 +88,10 @@ Decision 12 reads "Firebase as one provider" as sign-in only, because Cloudflare
 | Frames per board | 100 |
 | Code per frame | 50 KB |
 | Board file | 512 KB |
-| Python run | 10 seconds |
+| Python run | 10 seconds, and 60 seconds to download packages |
 | Objects per run | 2,000 |
 | Points per run | 500,000 |
+| Characters in a shown formula | 50,000 |
 | Boards per account | 200 |
 | Frames inside each other | 10 |
 | Parameters per frame | 50 |

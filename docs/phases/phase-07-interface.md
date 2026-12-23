@@ -18,7 +18,7 @@
 9. **Export** of a frame or the board as PNG and SVG, and as a file.
 10. **Pages**: a router with `/`, `/board/:id`, `/examples` and `/docs`.
 11. **Reference** page made from the docstrings of the Python package.
-12. Delete the old components, `tailwind` colours that are not used, and `docs/*_PLOT_API.md` once the reference replaces them.
+12. Delete the old components, `tailwind` colours that are not used, and `docs/python-api.md` once the reference replaces them.
 
 ## Not in this phase
 

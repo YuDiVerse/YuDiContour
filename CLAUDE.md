@@ -12,8 +12,9 @@ It is a proof of concept being rebuilt in 15 phases. Start at [docs/README.md](d
 | `npm run verify` | Every check: types, lint, unused files, unit tests, build, browser tests. About 40 seconds |
 | `npm run test:unit -- tests/utils/grid3D.test.ts` | One unit test file |
 | `npm run build:app && npm run test:e2e` | Browser tests. They need a fresh build |
+| `npm run bench` | Speed of the plots and their breaks, about one minute. Nothing else may use the computer. `node bench/run.ts tan` runs some cases |
 
-Browser tests need Chromium once per machine: `npx playwright install chromium`.
+Browser tests need Chromium once per machine: `npx playwright install chromium`. The development server needs ports 3000 and 3001.
 
 ## Rules
 
@@ -42,8 +43,9 @@ Browser tests need Chromium once per machine: `npx playwright install chromium`.
 - `src/core/math`: transforms, cameras, picking, curves and surfaces. Look here first. `src/utils/frameSpace.ts` connects it to the stored frames
 - `src/core/board`: what a board contains, its limits, the commands that change it, undo and the file format
 - `src/store`: the state of the app, its actions, running code and saving. Every change that undo covers is a command
-- `src/storage`: boards in IndexedDB and in files. `src/runtime`: Python, in the page until phase 4
-- `src/utils`: older maths, drawing and the Python bridge, mixed together. The phases separate them
-- `tests`: unit tests (Vitest). `tests/core` and `tests/utils` run without a DOM. `e2e`: browser tests (Playwright)
+- `src/storage`: boards in IndexedDB and in files. `src/runtime`: starts, stops and asks Python, and checks its answers
+- `sandbox`: the page and worker on the second origin. `sandbox/python/yudimath` has the drawing functions, `sandbox/plots.ts` connects them to `src/core/math`, `sandbox/headers.ts` has the policies of both origins
+- `src/utils`: older drawing code. Phases 5 and 6 replace it
+- `tests`: unit tests (Vitest). `tests/core` and `tests/utils` run without a DOM, `tests/sandbox` with the real Python. `e2e`: browser tests (Playwright). `bench`: speed cases and targets
 - `.claude/agents`: `principal-architect` for design and review, `principal-web-developer` for building
 - `docs/review.md`: known defects, with evidence. Read the relevant part before you change an area

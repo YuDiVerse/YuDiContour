@@ -1,6 +1,6 @@
 # Backlog
 
-Ideas without a phase. The first group comes from the old plan, which is deleted. Its unbuilt ideas that now have a phase: forms for vectors and functions (7), remembered editor size (7), touch gestures (5), plotting in a worker (4), determinant sign, outline and value (8), 3D drawing help and camera views (6).
+Ideas without a phase. The first group comes from the old plan, which is deleted. Its unbuilt ideas that now have a phase: forms for vectors and functions (7), remembered editor size (7), touch gestures (5), determinant sign, outline and value (8), 3D drawing help and camera views (6).
 
 ## From the old plan
 
@@ -24,3 +24,5 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 - Import from Desmos or GeoGebra
 - Import and export of Jupyter notebooks
 - A paid plan, once the costs and the demand are known
+- Implicit curves that get a finer grid after a zoom. Now only `resolution` changes it
+- Autocorrection of formulas: `2x` to `2*x` and `^` to `**`, with a hint

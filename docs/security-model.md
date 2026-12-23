@@ -20,8 +20,8 @@
 | Boundary | What crosses it | Control |
 |---|---|---|
 | Board to app | Data only | Schema with limits. No evaluation, no HTML |
-| App to sandbox | Code, parameters | `postMessage` with a checked origin. No keys, no tokens |
-| Sandbox to app | Scene data | Schema with limits |
+| App to sandbox | Code, parameters, view | A private channel, opened by a message with a checked origin. No keys, no tokens |
+| Sandbox to app | Scene data | Schema with limits. A wrong or unexpected message ends the worker |
 | Sandbox to network | Nothing except its own files | Content policy with `connect-src 'self'` on the sandbox origin |
 | App to AI provider | Key, question, current board | Fixed list of addresses. A custom address is confirmed by the user |
 | Browser to API | ID token, board | Token checked on each request, owner checked in each query |
@@ -34,6 +34,22 @@ App origin: `script-src 'self'` plus what Firebase sign-in needs, `object-src 'n
 Custom AI addresses need a wider `connect-src` (`https:`). That lets injected script send data anywhere, which is why script injection itself must be impossible: no inline scripts and no HTML from boards.
 
 Sandbox origin: `default-src 'none'`, scripts, workers and WebAssembly from itself, `connect-src 'self'`, and `frame-ancestors` set to the app.
+
+Both are in `sandbox/headers.ts`. The development server, the tests and the deployment use the same ones.
+
+## The Python sandbox
+
+Assume that code in the worker can run any JavaScript there, because Python can reach it through Pyodide. These layers hold it, from the outside in:
+
+1. **Another origin.** The browser keeps the app's storage, page and keys away from it.
+2. **An iframe with `sandbox`.** It cannot open windows, show dialogs or navigate the app.
+3. **The content policy.** No request leaves for another address.
+4. **A worker** without a page. It ends when it takes too long, sends something wrong, or another board opens.
+5. **Fewer functions.** `sandbox/doors.ts` deletes what the code does not need, such as storage, `fetch` and new workers. This layer alone is not a border.
+
+What stays possible: code can use the processor for up to 10 seconds for each run, and it can change Python for the other frames of its own board.
+
+`e2e/sandbox.spec.ts` attacks from Python and with plain JavaScript in the worker. Add each new idea for an attack there.
 
 ## API keys
 

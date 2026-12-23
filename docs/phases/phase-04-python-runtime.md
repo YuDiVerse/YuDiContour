@@ -32,13 +32,13 @@ New drawing functions and changes to the renderers beyond reading the new scene.
 
 ## Done when
 
-- [ ] `grep -rn "new Function\|eval(" src sandbox worker` finds nothing.
-- [ ] Hostile Python in a browser test cannot read the app's storage, reach another address or change the app's page.
-- [ ] `while True: pass` stops with the Stop button and after 10 seconds. The page stays usable, and the next run starts in under one second.
-- [ ] `exp(x)`, `-x**2`, `asin(x)`, `np.sin(x)`, `pi*x` and `sinh(x)` all plot correctly.
-- [ ] `npm run bench` passes: every calculation target in `docs/speed.md` is met with Python included, and no case needs more than 20 rounds. This includes the circle that took 9.5 seconds.
-- [ ] Every case under "Correct breaks" in `docs/speed.md` has the right number of parts, and nothing crosses a pole. `tan(50*x)` gives 319 parts.
-- [ ] A slider drag updates curves, parametric curves and implicit curves at least 20 times a second, and surfaces at least 10 times, on the development computer.
-- [ ] Unit tests check the number of rounds and points, so that a slower method is noticed in `npm run verify`.
-- [ ] A variable from one run is not visible in the next.
-- [ ] The app makes no request to a third party. A browser test checks it.
+- [x] `grep -rn "new Function\|eval(" src sandbox worker` finds nothing.
+- [x] Hostile Python in a browser test cannot read the app's storage, reach another address or change the app's page.
+- [x] `while True: pass` stops with the Stop button and after 10 seconds. The page stays usable, and the next run starts in under one second.
+- [x] `exp(x)`, `-x**2`, `asin(x)`, `np.sin(x)`, `pi*x` and `sinh(x)` all plot correctly.
+- [x] `npm run bench` passes: every calculation target in `docs/speed.md` is met with Python included, and no case needs more than 20 rounds. This includes the circle that took 9.5 seconds.
+- [x] Every case under "Correct breaks" in `docs/speed.md` has the right number of parts, and nothing crosses a pole. `tan(50*x)` gives 319 parts.
+- [x] A slider drag updates curves, parametric curves and implicit curves at least 20 times a second, and surfaces at least 10 times, on the development computer.
+- [x] Unit tests check the number of rounds and points, so that a slower method is noticed in `npm run verify`.
+- [x] A variable from one run is not visible in the next.
+- [x] The app makes no request to a third party. A browser test checks it.
