@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback, memo, useMemo } from 'react'
+import { useEffect, useLayoutEffect, useRef, useCallback, useState, useSyncExternalStore, memo, useMemo } from 'react'
 import type { ViewportState, CoordinateFrame, Point2D } from '../types'
 import { worldToScreen, screenToWorld, isPointInPolygon } from '../utils/coordinates'
 import { parentToFrame, nestedFrameToScreen } from './CoordinateFrame'
@@ -8,6 +8,7 @@ import { useCanvasDrawing } from '../hooks/useCanvasDrawing'
 import { useCanvasPanning } from '../hooks/useCanvasPanning'
 import { useCanvasRendering } from '../hooks/useCanvasRendering'
 import { MIN_ZOOM, MAX_ZOOM, FRAME_MIN_ZOOM, FRAME_MAX_ZOOM } from '../utils/constants'
+import { isPagePinched, onPagePinchChange } from '../utils/pageZoom'
 import LazyCanvas3D from './LazyCanvas3D'
 
 interface CanvasProps {
@@ -118,14 +119,27 @@ function Canvas({
     [frames]
   )
 
+  // The size of the board. It changes with the window and with the zoom of the page.
+  const [containerSize, setContainerSize] = useState<{ width: number; height: number } | null>(null)
+  useLayoutEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+    const measure = () => {
+      const { width, height } = container.getBoundingClientRect()
+      setContainerSize(size => size?.width === width && size.height === height ? size : { width, height })
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [])
+
   // Calculate screen positions for 3D viewport frames
   const threeDViewportFrames = useMemo(() => {
-    const container = containerRef.current
-    if (!container) return []
+    if (!containerSize) return []
     
-    const rect = container.getBoundingClientRect()
-    const canvasWidth = width || rect.width || 800
-    const canvasHeight = height || rect.height || 600
+    const canvasWidth = width || containerSize.width || 800
+    const canvasHeight = height || containerSize.height || 600
     
     return topLevelFrames
       .filter(frame => frame.frameType === '3d-viewport' && frame.viewport.camera3D)
@@ -150,7 +164,9 @@ function Canvas({
         }
       })
       .filter(({ position }) => position.width > 0 && position.height > 0)
-  }, [topLevelFrames, viewport, width, height])
+  }, [topLevelFrames, viewport, width, height, containerSize])
+
+  const pagePinched = useSyncExternalStore(onPagePinchChange, isPagePinched)
 
   // Use rendering hook
   useCanvasRendering({
@@ -645,10 +661,10 @@ function Canvas({
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseUp}
         onMouseLeave={handleMouseLeave}
-        onTouchStart={handleTouchStart}
-        onTouchMove={handleTouchMove}
-        onTouchEnd={handleTouchEnd}
-        style={{ touchAction: 'none' }} // Prevent browser zoom on touch
+        onTouchStart={pagePinched ? undefined : handleTouchStart}
+        onTouchMove={pagePinched ? undefined : handleTouchMove}
+        onTouchEnd={pagePinched ? undefined : handleTouchEnd}
+        style={{ touchAction: pagePinched ? 'auto' : 'none' }}
       />
       {/* Render 3D viewport frames as Canvas3D components */}
       {threeDViewportFrames.map(({ frame, position }) => {

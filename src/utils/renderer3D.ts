@@ -1,6 +1,9 @@
 import * as THREE from 'three'
 import type { CameraState } from '../types'
 
+/** Screen pixels per CSS pixel, at most 2 to limit the work */
+export const getPixelRatio = () => Math.min(window.devicePixelRatio, 2)
+
 /**
  * Create a WebGL renderer for 3D rendering
  * @param canvas HTML canvas element
@@ -14,7 +17,7 @@ export function createRenderer3D(canvas: HTMLCanvasElement): THREE.WebGLRenderer
   })
   
   // Set pixel ratio for high DPI displays
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+  renderer.setPixelRatio(getPixelRatio())
   
   // Enable shadow maps (for future use)
   renderer.shadowMap.enabled = true

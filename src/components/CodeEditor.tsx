@@ -21,7 +21,7 @@ interface CodeEditorProps {
   placeholder?: string
 }
 
-export function CodeEditor({ code, onCodeChange, placeholder = DEFAULT_CODE }: CodeEditorProps) {
+export default function CodeEditor({ code, onCodeChange, placeholder = DEFAULT_CODE }: CodeEditorProps) {
   const editorRef = useRef<HTMLDivElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const preRef = useRef<HTMLPreElement | null>(null)

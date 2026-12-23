@@ -3,6 +3,7 @@ import type { ViewportState, CoordinateFrame } from '../types'
 import { screenToWorld } from '../utils/coordinates'
 import { screenToFrame, screenToNestedFrame } from '../utils/frameTransforms'
 import { MIN_ZOOM, MAX_ZOOM, ZOOM_SENSITIVITY, FRAME_MIN_ZOOM, FRAME_MAX_ZOOM, FRAME_ZOOM_SENSITIVITY } from '../utils/constants'
+import { isPagePinched } from '../utils/pageZoom'
 
 interface UseCanvasZoomProps {
   canvasRef: React.RefObject<HTMLCanvasElement | null>
@@ -33,6 +34,8 @@ export function useCanvasZoom({
     if (!canvas || !container) return
 
     const wheelHandler = (e: WheelEvent) => {
+      if (isPagePinched()) return
+
       e.preventDefault()
       e.stopPropagation()
 

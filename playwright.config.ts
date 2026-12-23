@@ -32,7 +32,7 @@ export default defineConfig({
     { name: '3d-dev', ...webgl, use: { ...webgl.use, baseURL: `http://localhost:${devPort}` } },
   ],
   webServer: [
-    { command: `npx vite preview --port ${port} --strictPort`, url: `http://localhost:${port}`, reuseExistingServer: false, timeout: 30_000 },
-    { command: `npx vite --port ${devPort} --strictPort`, url: `http://localhost:${devPort}`, reuseExistingServer: false, timeout: 30_000 },
+    { command: `npx vite preview --host localhost --port ${port} --strictPort`, url: `http://localhost:${port}`, reuseExistingServer: false, timeout: 30_000 },
+    { command: `npx vite --host localhost --port ${devPort} --strictPort`, url: `http://localhost:${devPort}`, reuseExistingServer: false, timeout: 30_000 },
   ],
 })

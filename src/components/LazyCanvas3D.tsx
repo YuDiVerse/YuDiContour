@@ -1,8 +1,9 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
 import type { ComponentProps } from 'react'
+import { lazyPart } from './lazyPart'
 
 // Three.js is more than half of the code of the app, so it loads when the first 3D frame appears
-const Canvas3D = lazy(() => import('./Canvas3D'))
+const Canvas3D = lazyPart('3D view', () => import('./Canvas3D'))
 
 export default function LazyCanvas3D(props: ComponentProps<typeof Canvas3D>) {
   return (

@@ -71,6 +71,19 @@ function cleanupCache(): void {
   }
 }
 
+/** Formulas being rendered. The board redraws many times before one is ready. */
+const pendingFormulas = new Map<FormulaCacheKey, Promise<HTMLImageElement>>()
+
+function renderFormulaToImage(formula: string, fontSize: number, color: string): Promise<HTMLImageElement> {
+  const key: FormulaCacheKey = `${formula}|${BASE_RENDER_SIZE}|${color}`
+  let pending = pendingFormulas.get(key)
+  if (!pending) {
+    pending = renderFormula(formula, fontSize, color).finally(() => pendingFormulas.delete(key))
+    pendingFormulas.set(key, pending)
+  }
+  return pending
+}
+
 /**
  * Render a LaTeX formula to a canvas image at a base size
  * The image can then be scaled when drawing to account for zoom
@@ -81,7 +94,7 @@ function cleanupCache(): void {
  * @param color Text color
  * @returns Promise resolving to an Image element
  */
-async function renderFormulaToImage(
+async function renderFormula(
   formula: string,
   fontSize: number,
   color: string

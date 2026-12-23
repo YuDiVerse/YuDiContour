@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { selectFrame3D } from '../utils/frameSelection3D'
 import { rotateCameraAroundPoint, zoomCameraDistance, panCamera } from '../utils/camera3D'
 import { subtract3D, normalize3D, magnitude3D } from '../utils/vector3D'
+import { isPagePinched, onPagePinchChange } from '../utils/pageZoom'
 import type { ViewportState, CoordinateFrame, CameraState } from '../types'
 import * as THREE from 'three'
 
@@ -68,8 +69,8 @@ export function useCanvas3DEvents({
       if (!canvas || !props.viewport?.camera3D) return
       
       const rect = canvas.getBoundingClientRect()
-      const canvasWidth = canvas.width || rect.width || 800
-      const canvasHeight = canvas.height || rect.height || 600
+      const canvasWidth = rect.width || 800
+      const canvasHeight = rect.height || 600
       const x = e.clientX - rect.left
       const y = e.clientY - rect.top
       
@@ -125,12 +126,10 @@ export function useCanvas3DEvents({
       if (!canvas) return
       
       const rect = canvas.getBoundingClientRect()
-      const canvasWidth = canvas.width || rect.width || 800
-      const canvasHeight = canvas.height || rect.height || 600
-      const scaleX = canvas.width / rect.width
-      const scaleY = canvas.height / rect.height
-      const x = (e.clientX - rect.left) * scaleX
-      const y = (e.clientY - rect.top) * scaleY
+      const canvasWidth = rect.width || 800
+      const canvasHeight = rect.height || 600
+      const x = e.clientX - rect.left
+      const y = e.clientY - rect.top
       
       if (props.isDrawing && props.handleDrawingMouseMove) {
         props.handleDrawingMouseMove(x, y, canvasWidth, canvasHeight)
@@ -187,12 +186,10 @@ export function useCanvas3DEvents({
       if (!canvas) return
       
       const rect = canvas.getBoundingClientRect()
-      const canvasWidth = canvas.width || rect.width || 800
-      const canvasHeight = canvas.height || rect.height || 600
-      const scaleX = canvas.width / rect.width
-      const scaleY = canvas.height / rect.height
-      const x = (e.clientX - rect.left) * scaleX
-      const y = (e.clientY - rect.top) * scaleY
+      const canvasWidth = rect.width || 800
+      const canvasHeight = rect.height || 600
+      const x = e.clientX - rect.left
+      const y = e.clientY - rect.top
       
       if (props.isDrawing && props.handleDrawingMouseUp) {
         props.handleDrawingMouseUp(x, y, canvasWidth, canvasHeight)
@@ -241,6 +238,8 @@ export function useCanvas3DEvents({
     }
     
     const wrappedWheel = (e: WheelEvent) => {
+      if (isPagePinched()) return
+
       const props = propsRef.current
       if (!props || !props.viewport.camera3D || !props.onViewportChange) return
       
@@ -276,20 +275,20 @@ export function useCanvas3DEvents({
     }
     
     const wrappedTouchStart = (e: TouchEvent) => {
+      if (isPagePinched()) return
+
       const props = propsRef.current
       if (!props || !props.viewport.camera3D) return
 
       const touches = e.touches
       const rect = canvas.getBoundingClientRect()
-      const canvasWidth = canvas.width || rect.width || 800
-      const canvasHeight = canvas.height || rect.height || 600
+      const canvasWidth = rect.width || 800
+      const canvasHeight = rect.height || 600
 
       if (props.isDrawing && touches.length === 1 && props.handleDrawingMouseDown) {
         const touch = touches[0]
-        const scaleX = canvas.width / rect.width
-        const scaleY = canvas.height / rect.height
-        const x = (touch.clientX - rect.left) * scaleX
-        const y = (touch.clientY - rect.top) * scaleY
+        const x = touch.clientX - rect.left
+        const y = touch.clientY - rect.top
         props.handleDrawingMouseDown(x, y, canvasWidth, canvasHeight)
         e.preventDefault()
         return
@@ -305,13 +304,9 @@ export function useCanvas3DEvents({
         mouseDownPosRef.current = { x, y }
 
         if (props.onFrameSelected) {
-          const scaleX = canvas.width / rect.width
-          const scaleY = canvas.height / rect.height
-          const scaledX = x * scaleX
-          const scaledY = y * scaleY
           const selectedId = selectFrame3D(
-            scaledX,
-            scaledY,
+            x,
+            y,
             props.frames,
             props.viewport.camera3D,
             canvasWidth,
@@ -349,20 +344,20 @@ export function useCanvas3DEvents({
     }
 
     const wrappedTouchMove = (e: TouchEvent) => {
+      if (isPagePinched()) return
+
       const props = propsRef.current
       if (!props || !props.viewport.camera3D) return
 
       const touches = e.touches
       const rect = canvas.getBoundingClientRect()
-      const canvasWidth = canvas.width || rect.width || 800
-      const canvasHeight = canvas.height || rect.height || 600
+      const canvasWidth = rect.width || 800
+      const canvasHeight = rect.height || 600
 
       if (props.isDrawing && touches.length === 1 && props.handleDrawingMouseMove) {
         const touch = touches[0]
-        const scaleX = canvas.width / rect.width
-        const scaleY = canvas.height / rect.height
-        const x = (touch.clientX - rect.left) * scaleX
-        const y = (touch.clientY - rect.top) * scaleY
+        const x = touch.clientX - rect.left
+        const y = touch.clientY - rect.top
         props.handleDrawingMouseMove(x, y, canvasWidth, canvasHeight)
         e.preventDefault()
         return
@@ -488,20 +483,20 @@ export function useCanvas3DEvents({
     }
 
     const wrappedTouchEnd = (e: TouchEvent) => {
+      if (isPagePinched()) return
+
       const props = propsRef.current
       if (!props) return
 
       const rect = canvas.getBoundingClientRect()
-      const canvasWidth = canvas.width || rect.width || 800
-      const canvasHeight = canvas.height || rect.height || 600
+      const canvasWidth = rect.width || 800
+      const canvasHeight = rect.height || 600
 
       if (props.isDrawing && props.handleDrawingMouseUp) {
         if (e.changedTouches.length > 0) {
           const touch = e.changedTouches[0]
-          const scaleX = canvas.width / rect.width
-          const scaleY = canvas.height / rect.height
-          const x = (touch.clientX - rect.left) * scaleX
-          const y = (touch.clientY - rect.top) * scaleY
+          const x = touch.clientX - rect.left
+          const y = touch.clientY - rect.top
           props.handleDrawingMouseUp(x, y, canvasWidth, canvasHeight)
         }
         e.preventDefault()
@@ -545,6 +540,10 @@ export function useCanvas3DEvents({
     canvas.addEventListener('touchend', wrappedTouchEnd, { passive: false })
     canvas.addEventListener('touchcancel', wrappedTouchEnd, { passive: false })
     window.addEventListener('keydown', wrappedKeyDown)
+
+    const updateTouchAction = () => { canvas.style.touchAction = isPagePinched() ? 'auto' : 'none' }
+    updateTouchAction()
+    const stopWatchingPinch = onPagePinchChange(updateTouchAction)
     
     listenersAttachedRef.current = true
     
@@ -559,6 +558,7 @@ export function useCanvas3DEvents({
       canvas.removeEventListener('touchend', wrappedTouchEnd)
       canvas.removeEventListener('touchcancel', wrappedTouchEnd)
       window.removeEventListener('keydown', wrappedKeyDown)
+      stopWatchingPinch()
       listenersAttachedRef.current = false
     }
   }, [canvasRef, sceneRef, hoveredFrameIdRef, isDraggingRef, lastMousePosRef, initialMousePosRef, draggingFrameIdRef, isRotatingRef, isPanningRef, initialCameraStateRef, mouseDownPosRef, mouseDownFrameIdRef, touchStateRef, propsRef, renderFrames, listenersAttachedRef])

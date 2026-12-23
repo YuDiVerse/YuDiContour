@@ -1,9 +1,8 @@
 // In its own file because it is slow: files run at the same time, tests in one file do not.
-// The time limit is generous, because the other checks use the processor at the same time.
 import { describe, it, expect } from 'vitest'
 import { findContourPoints } from '../../src/utils/contourFinding'
 
-describe('findContourPoints with various grid resolutions', { timeout: 30_000 }, () => {
+describe('findContourPoints with various grid resolutions', () => {
   it('should work with low resolution (50)', () => {
     const contours = findContourPoints('x**2 + y**2 - 16', -10, 10, -10, 10, 50)
 

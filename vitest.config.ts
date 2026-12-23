@@ -26,6 +26,8 @@ export default defineConfig({
           // A file that needs a page starts with `// @vitest-environment jsdom`.
           name: 'node',
           environment: 'node',
+          // Some contour tests calculate for seconds, and the other checks use the processor at the same time
+          testTimeout: 30_000,
           include: ['tests/utils/**/*.test.ts'],
         },
       },

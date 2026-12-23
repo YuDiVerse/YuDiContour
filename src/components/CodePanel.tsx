@@ -1,11 +1,12 @@
-import { useState, useEffect, useRef, memo, lazy, Suspense } from 'react'
+import { useState, useEffect, useRef, memo, Suspense } from 'react'
 import { usePyScript } from '../hooks/usePyScript'
 import { useCodeExecution } from '../hooks/useCodeExecution'
+import { lazyPart } from './lazyPart'
 import { ExecutionResult } from './ExecutionResult'
 import { ExecutionControls } from './ExecutionControls'
 import type { CoordinateFrame, Vector, FunctionPlot, ParametricPlot, ImplicitPlot, SurfacePlot, ImplicitSurface3D, DeterminantFill, FormulaLabel } from '../types'
 
-const CodeEditor = lazy(() => import('./CodeEditor').then(module => ({ default: module.CodeEditor })))
+const CodeEditor = lazyPart('code editor', () => import('./CodeEditor'))
 
 interface CodePanelProps {
   selectedFrame: CoordinateFrame | null

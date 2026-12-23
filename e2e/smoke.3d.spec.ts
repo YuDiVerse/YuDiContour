@@ -35,4 +35,9 @@ test('switches a frame to 3D and shows its axes', async ({ board, page }) => {
   await expect(page.locator('canvas').nth(1)).toBeVisible()
   await expect.poll(async () => (await board.frame())?.frameType).toBe('3d-viewport')
   await expect.poll(async () => Math.min(...await axisPixels(page.locator('canvas').nth(1))), { timeout: 15_000 }).toBeGreaterThan(50)
+
+  // The 3D view follows its frame when the size of the board changes
+  const before = (await page.locator('canvas').nth(1).boundingBox())!
+  await page.setViewportSize({ width: 1180, height: 800 })
+  await expect.poll(async () => (await page.locator('canvas').nth(1).boundingBox())!.x).toBeCloseTo(before.x - 50, 0)
 })

@@ -121,7 +121,6 @@ function Canvas3D({
       canvas.style.width = '100%'
       canvas.style.height = '100%'
       canvas.style.pointerEvents = 'auto'
-      canvas.style.touchAction = 'none'
       containerRef.current.appendChild(canvas)
       canvasRef.current = canvas
     }

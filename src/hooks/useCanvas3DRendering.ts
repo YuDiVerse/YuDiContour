@@ -1,6 +1,6 @@
 import { useEffect, useRef, useCallback } from 'react'
 import * as THREE from 'three'
-import { updateCameraFromState } from '../utils/renderer3D'
+import { getPixelRatio, updateCameraFromState } from '../utils/renderer3D'
 import { createGrid3D, updateGridPosition } from '../utils/grid3D'
 import { createDetailedAxes3D } from '../utils/axes3D'
 import { createFrameGrid3D } from '../utils/grid3DFrame'
@@ -292,6 +292,8 @@ export function useCanvas3DRendering({
       const canvasHeight = height || rect.height || 600
 
       if (rendererRef.current && cameraRef.current) {
+        // The page zoom changes the pixel ratio
+        rendererRef.current.setPixelRatio(getPixelRatio())
         rendererRef.current.setSize(canvasWidth, canvasHeight, false)
         
         if (cameraRef.current instanceof THREE.PerspectiveCamera) {
