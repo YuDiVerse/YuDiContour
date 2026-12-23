@@ -1,23 +1,28 @@
-import type { Locator, Page } from '@playwright/test'
+import type { Locator } from '@playwright/test'
 import { test, expect } from './fixtures'
 
-/** Counts the pure red, green and blue pixels on screen, which are the colours of the 3D axes. */
-async function axisPixels(page: Page, canvas: Locator) {
-  const png = (await canvas.screenshot({ timeout: 20_000 })).toString('base64')
-  return page.evaluate(async data => {
-    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob())
-    const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!
-    context.drawImage(image, 0, 0)
-    const { data: rgba } = context.getImageData(0, 0, image.width, image.height)
-    const count = { red: 0, green: 0, blue: 0 }
-    for (let i = 0; i < rgba.length; i += 4) {
-      const [r, g, b] = rgba.subarray(i, i + 3)
-      if (r > 150 && g < 60 && b < 60) count.red++
-      if (g > 120 && r < 60 && b < 60) count.green++
-      if (b > 150 && r < 60 && g < 60) count.blue++
-    }
-    return count
-  }, png)
+/**
+ * Counts the pure red, green and blue pixels of the canvas, which are the colours of the 3D axes.
+ * The pixels are only there in the same animation frame in which the app drew them. This callback
+ * is requested after the one of the app, so it runs right after the app has drawn. A screenshot
+ * would also work, but it can take more than 20 seconds with software WebGL.
+ */
+function axisPixels(canvas: Locator) {
+  return canvas.evaluate((element: HTMLCanvasElement) => new Promise<number[]>(resolve => {
+    requestAnimationFrame(() => {
+      const gl = element.getContext('webgl2')!
+      const { drawingBufferWidth: width, drawingBufferHeight: height } = gl
+      const data = new Uint8Array(width * height * 4)
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data)
+      const count = [0, 0, 0]
+      for (let i = 0; i < data.length; i += 4) {
+        const colour = [data[i], data[i + 1], data[i + 2]]
+        const strong = colour.findIndex(value => value > 120)
+        if (strong >= 0 && colour.every((value, index) => index === strong || value < 60)) count[strong]++
+      }
+      resolve(count)
+    })
+  }))
 }
 
 test('switches a frame to 3D and shows its axes', async ({ board, page }) => {
@@ -27,9 +32,7 @@ test('switches a frame to 3D and shows its axes', async ({ board, page }) => {
   await page.getByRole('button', { name: 'Switch Mode' }).click()
 
   await expect(page.locator('canvas')).toHaveCount(2)
+  await expect(page.locator('canvas').nth(1)).toBeVisible()
   await expect.poll(async () => (await board.frame())?.frameType).toBe('3d-viewport')
-  await expect(async () => {
-    const { red, green, blue } = await axisPixels(page, page.locator('canvas').nth(1))
-    expect(Math.min(red, green, blue)).toBeGreaterThan(50)
-  }).toPass({ timeout: 30_000 })
+  await expect.poll(async () => Math.min(...await axisPixels(page.locator('canvas').nth(1))), { timeout: 15_000 }).toBeGreaterThan(50)
 })
