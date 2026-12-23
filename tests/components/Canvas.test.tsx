@@ -4,13 +4,6 @@ import Canvas from '../../src/components/Canvas'
 import type { ViewportState, CoordinateFrame } from '../../src/types'
 import { FRAME_DEFAULTS } from '../utils/frameDefaults'
 
-// Mock ResizeObserver
-global.ResizeObserver = vi.fn().mockImplementation(() => ({
-  observe: vi.fn(),
-  unobserve: vi.fn(),
-  disconnect: vi.fn(),
-}))
-
 describe('Canvas', () => {
   const defaultViewport: ViewportState = {
     x: 0,

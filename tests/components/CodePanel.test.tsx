@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import CodePanel from '../../src/components/CodePanel'
 import type { CoordinateFrame } from '../../src/types'
@@ -9,8 +9,8 @@ import { FRAME_DEFAULTS } from '../utils/frameDefaults'
 vi.mock('../../src/hooks/usePyScript')
 
 describe('CodePanel', () => {
-  let mockOnCodeChange: ReturnType<typeof vi.fn>
-  let mockOnCodeRun: ReturnType<typeof vi.fn>
+  let mockOnCodeChange: Mock<(frameId: string, code: string) => void>
+  let mockOnCodeRun: Mock<(frameId: string, code: string) => void>
   let testFrame: CoordinateFrame
 
   beforeEach(() => {

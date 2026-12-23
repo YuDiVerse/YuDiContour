@@ -1,8 +1,11 @@
 import { useEffect, useRef } from 'react'
-import Editor from 'react-simple-code-editor'
+import editorModule from 'react-simple-code-editor'
 import { highlight, languages } from 'prismjs'
 import 'prismjs/components/prism-python'
 import 'prismjs/themes/prism-tomorrow.css'
+
+// The package is CommonJS. Vite gives its whole module object, Vitest gives the default export.
+const Editor = (editorModule as unknown as { default?: typeof editorModule }).default ?? editorModule
 
 const DEFAULT_CODE = `import math
 import numpy as np

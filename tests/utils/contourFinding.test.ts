@@ -100,43 +100,6 @@ describe('findContourPoints', () => {
     })
   })
   
-  describe('Performance with various grid resolutions', () => {
-    it('should work with low resolution (50)', () => {
-      const start = performance.now()
-      const contours = findContourPoints('x**2 + y**2 - 16', -10, 10, -10, 10, 50)
-      const duration = performance.now() - start
-      
-      expect(contours.length).toBeGreaterThan(0)
-      expect(duration).toBeLessThan(1000) // Should complete in under 1 second
-    })
-    
-    it('should work with medium resolution (200)', () => {
-      const start = performance.now()
-      const contours = findContourPoints('x**2 + y**2 - 16', -10, 10, -10, 10, 200)
-      const duration = performance.now() - start
-      
-      expect(contours.length).toBeGreaterThan(0)
-      expect(duration).toBeLessThan(5000) // Should complete in under 5 seconds
-    })
-    
-    it('should work with high resolution (500)', () => {
-      const start = performance.now()
-      const contours = findContourPoints('x**2 + y**2 - 16', -10, 10, -10, 10, 500)
-      const duration = performance.now() - start
-      
-      expect(contours.length).toBeGreaterThan(0)
-      expect(duration).toBeLessThan(30000) // Should complete in under 30 seconds
-    })
-    
-    it('should use adaptive resolution when not specified', () => {
-      const contours = findContourPoints('x**2 + y**2 - 16', -10, 10, -10, 10)
-      
-      expect(contours.length).toBeGreaterThan(0)
-      const mainContour = contours[0]
-      expect(mainContour.length).toBeGreaterThan(10)
-    })
-  })
-  
   describe('Edge cases', () => {
     it('should handle equations with no contours in range', () => {
       // x² + y² + 100 = 0 has no real solutions

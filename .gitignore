@@ -25,6 +25,7 @@ dist-ssr
 
 # Testing
 coverage
+.vitest
 .nyc_output
 
 # Environment variables

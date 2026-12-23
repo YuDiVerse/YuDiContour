@@ -1,11 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import PropertiesPanel from '../../src/components/PropertiesPanel'
 import type { CoordinateFrame } from '../../src/types'
 import { FRAME_DEFAULTS } from '../utils/frameDefaults'
 
 describe('PropertiesPanel', () => {
-  let mockOnFrameUpdate: ReturnType<typeof vi.fn>
+  let mockOnFrameUpdate: Mock<(frameId: string, updates: Partial<CoordinateFrame>) => void>
   let testFrame: CoordinateFrame
 
   beforeEach(() => {

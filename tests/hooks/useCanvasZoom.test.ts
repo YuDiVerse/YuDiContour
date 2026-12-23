@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest'
 import { renderHook } from '@testing-library/react'
 import { useCanvasZoom } from '../../src/hooks/useCanvasZoom'
 import type { ViewportState, CoordinateFrame } from '../../src/types'
@@ -34,8 +34,8 @@ vi.mock('../../src/utils/frameTransforms', () => ({
 describe('useCanvasZoom', () => {
   let canvasRef: React.RefObject<HTMLCanvasElement>
   let containerRef: React.RefObject<HTMLDivElement>
-  let mockOnViewportChange: ReturnType<typeof vi.fn>
-  let mockOnFrameViewportChange: ReturnType<typeof vi.fn>
+  let mockOnViewportChange: Mock<(viewport: ViewportState) => void>
+  let mockOnFrameViewportChange: Mock<(frameId: string, viewport: ViewportState) => void>
   let defaultViewport: ViewportState
 
   beforeEach(() => {
