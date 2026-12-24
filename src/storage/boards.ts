@@ -1,6 +1,9 @@
 import type { Board } from '../core/board/schema'
 
-/** The boards in the database of this browser, and their pictures. This file only stores. `store/session` and `store/pictures` decide what and when. */
+/**
+ * The boards in the database of this browser, their pictures, and what we know about their copies in the account.
+ * This file only stores. `store/session`, `store/pictures` and `store/sync` decide what and when.
+ */
 
 export interface StoredBoard {
   id: string
@@ -13,18 +16,49 @@ export interface StoredBoard {
   foreign: string[]
 }
 
+/**
+ * What this browser knows about a board of an account. It is apart from the board, so that writing one never
+ * touches the other. A board without a record is only in this browser.
+ */
+export interface CloudRecord {
+  id: string
+  /** The id of the account. Another account on this browser does not see the board */
+  owner: string
+  // What the server said last
+  title: string
+  folder: string
+  createdAt: number
+  updatedAt: number
+  picturedAt: number | null
+  deletedAt: number | null
+  /** The newest version on the server that we heard of. 0: none */
+  version: number
+  /** The version that the board in this browser is based on, and the mark of its work. Null: it was never there, or never sent */
+  base: { version: number; mark: string } | null
+  /** The `updatedAt` of the stored board that had the work of `base` the last time that somebody compared them */
+  sameAt: number
+  /** The editing session of the last save, see `push` in `store/sync` */
+  session: string | null
+  sentAt: number
+  /** A save was sent and no answer came, so the server can have it or not */
+  isUnsure: boolean
+  /** Why the board is not sent */
+  problem: 'conflict' | 'in-trash' | 'full' | 'too-large' | 'refused' | null
+}
+
 const DATABASE = 'yudimath'
 const BOARDS = 'boards'
 const PICTURES = 'pictures'
+const CLOUD = 'cloud'
 
 let opening: Promise<IDBDatabase> | null = null
 
 function open(): Promise<IDBDatabase> {
   opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DATABASE, 2)
+    const request = indexedDB.open(DATABASE, 3)
     request.onupgradeneeded = () => {
       const { result: database } = request
-      for (const name of [BOARDS, PICTURES]) if (!database.objectStoreNames.contains(name)) database.createObjectStore(name, { keyPath: 'id' })
+      for (const name of [BOARDS, PICTURES, CLOUD]) if (!database.objectStoreNames.contains(name)) database.createObjectStore(name, { keyPath: 'id' })
     }
     request.onsuccess = () => {
       const database = request.result
@@ -52,17 +86,68 @@ async function request<T>(name: string, mode: IDBTransactionMode, start: (store:
   })
 }
 
+/** The three stores within one transaction. Only wait for its own promises in there, or the transaction ends too early. */
+export interface Stores {
+  board(id: string): Promise<Partial<StoredBoard> | undefined>
+  putBoard(board: StoredBoard): void
+  record(id: string): Promise<CloudRecord | undefined>
+  records(): Promise<CloudRecord[]>
+  putRecord(record: CloudRecord): void
+  /** The board and its picture. */
+  removeBoard(id: string): void
+  removeRecord(id: string): void
+  removePicture(id: string): void
+}
+
+/** All of `work` happens or nothing of it, and no other tab comes in between. */
+export async function together<T>(work: (stores: Stores) => Promise<T>): Promise<T> {
+  const transaction = (await open()).transaction([BOARDS, PICTURES, CLOUD], 'readwrite')
+  const [boards, pictures, cloud] = [BOARDS, PICTURES, CLOUD].map(name => transaction.objectStore(name))
+  const read = <V>(asked: IDBRequest<V>) => new Promise<V>((resolve, reject) => {
+    asked.onsuccess = () => resolve(asked.result)
+    asked.onerror = () => reject(asked.error)
+  })
+  const isOver = new Promise<void>((resolve, reject) => {
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = transaction.onabort = () => reject(transaction.error ?? new Error('Nothing was stored'))
+  })
+  // It is waited for below, also when the work fails first
+  isOver.catch(() => {})
+  try {
+    const result = await work({
+      board: id => read(boards.get(id)), putBoard: board => { boards.put(board) },
+      record: id => read(cloud.get(id)), records: () => read(cloud.getAll()), putRecord: record => { cloud.put(record) },
+      removeBoard: id => { boards.delete(id); pictures.delete(id) }, removeRecord: id => { cloud.delete(id) }, removePicture: id => { pictures.delete(id) },
+    })
+    await isOver
+    return result
+  } catch (error) {
+    try { transaction.abort() } catch { /* It is over already */ }
+    throw error
+  }
+}
+
+export const loadRecords = (): Promise<CloudRecord[]> => request(CLOUD, 'readonly', store => store.getAll())
+
 /** What is stored is as untrusted as a file: an older version of the app or an extension can have written it. */
 export const loadStored = (id: string): Promise<unknown> => request(BOARDS, 'readonly', store => store.get(id))
 export const loadAllStored = (): Promise<unknown[]> => request(BOARDS, 'readonly', store => store.getAll())
 export const store = (record: StoredBoard) => request(BOARDS, 'readwrite', store => store.put(record))
-export async function removeStored(id: string): Promise<void> {
-  await request(BOARDS, 'readwrite', store => store.delete(id))
-  await removePicture(id)
-}
+export const removeStored = (id: string) => together(async stores => {
+  stores.removeBoard(id)
+  stores.removeRecord(id)
+})
 
 /** How a board looks in the list, in each theme. */
-export interface StoredPicture { id: string; light: Blob; dark: Blob }
+export interface StoredPicture {
+  id: string
+  light: Blob
+  dark: Blob
+  /** The `picturedAt` of the server when both have the same picture. Null: it was made here and not sent yet */
+  stamp: number | null
+  /** Tells two pictures of this browser apart */
+  takenAt: number
+}
 
 export const storePicture = (picture: StoredPicture) => request(PICTURES, 'readwrite', store => store.put(picture))
 export const removePicture = (id: string) => request(PICTURES, 'readwrite', store => store.delete(id))

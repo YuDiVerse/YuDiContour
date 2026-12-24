@@ -1,13 +1,14 @@
 import { useEffect, useId } from 'react'
 import BoardCanvas from '../../render2d/BoardCanvas'
 import { loadPython } from '../../runtime/python'
+import { useSignedIn } from '../../store/signedIn'
 import { useApp } from '../../store/state'
 import { useUi } from '../../store/ui'
 import Dock, { ZoomButtons } from './Dock'
 import FrameButtons from './FrameButtons'
 import { useKeys } from './keys'
 import LessonCard, { useHasLesson } from './LessonCard'
-import { Announcer, BoardText, EmptyBoard, MaximizedHeader, PythonState, RunNews } from './Overlays'
+import { Announcer, BoardText, CloudNews, EmptyBoard, MaximizedHeader, PythonState, RunNews } from './Overlays'
 import SidePanel from './panel/SidePanel'
 import Sliders, { useHasSliders } from './Sliders'
 import TopBar from './TopBar'
@@ -19,6 +20,7 @@ export default function BoardPage() {
   const isOpen = useApp(state => state.isOpen)
   const isPanelOpen = useUi(state => state.isPanelOpen)
   const hasForm = useOpenTool() !== null
+  const isSignedIn = useSignedIn(state => state.accountId !== null)
   const hasSliders = useHasSliders()
   const hasLesson = useHasLesson()
   const hasPanel = isPanelOpen || hasForm
@@ -29,6 +31,9 @@ export default function BoardPage() {
     let request = requestAnimationFrame(() => { request = requestAnimationFrame(() => loadPython()) })
     return () => cancelAnimationFrame(request)
   }, [])
+
+  // Its window has to open without a connection too
+  useEffect(() => { if (isSignedIn) void import('../dialogs/CloudState').catch(() => {}) }, [isSignedIn])
 
   if (!isOpen) return <p role="status" className="h-full flex items-center justify-center text-text-secondary">Opening the board…</p>
   return (
@@ -41,6 +46,7 @@ export default function BoardPage() {
         <EmptyBoard />
         <MaximizedHeader />
         <div className="board-news">
+          <CloudNews />
           <RunNews />
           <PythonState />
         </div>

@@ -2,7 +2,7 @@ import { useEffect, type ReactNode } from 'react'
 import { usePreferences } from '../store/preferences'
 import { useRoute, type Route } from '../store/route'
 import { openDialog, useUi } from '../store/ui'
-import { useWasSignedIn } from '../store/signedIn'
+import { useSignedIn } from '../store/signedIn'
 import Icon, { type IconName } from '../ui/Icon'
 import Link from '../ui/Link'
 import Logo from '../ui/Logo'
@@ -34,7 +34,8 @@ function useSearchKey() {
 export default function PageShell({ children, isWide }: { children: ReactNode; /** The page sets the width of its parts itself. */ isWide?: boolean }) {
   const page = useRoute(state => (['lessons', 'examples'].includes(state.route.page) ? 'home' : state.route.page))
   useSearchKey()
-  const accountText = useWasSignedIn(state => state.was) ? 'Account' : 'Sign in'
+  const isSignedIn = useSignedIn(state => state.accountId !== null)
+  const accountText = isSignedIn ? 'Account' : 'Sign in'
   const newBoard: Route = { page: 'board', id: null }
   return (
     <div className="shell glow">
@@ -54,7 +55,7 @@ export default function PageShell({ children, isWide }: { children: ReactNode; /
       </header>
       <main id="content" tabIndex={-1} className={`flex-1 w-full outline-none ${isWide ? '' : 'page-width'}`}>{children}</main>
       <footer className="page-width pt-16 pb-8 text-sm text-text-secondary">
-        <p>Your boards and your code stay in this browser. Python runs on your computer, in a place of its own that reaches nothing else.</p>
+        <p>{isSignedIn ? 'Your boards are in this browser and in your account, and nobody else sees them.' : 'Your boards and your code stay in this browser.'} Python runs on your computer, in a place of its own that reaches nothing else.</p>
       </footer>
       <nav aria-label="Pages" className="shell-tabs">
         {PAGES.map(({ to, name, icon }) => <Link key={name} to={to} aria-current={page === to.page ? 'page' : undefined} className="shell-tab"><Icon name={icon} />{name}</Link>)}

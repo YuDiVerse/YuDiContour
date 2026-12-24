@@ -8,6 +8,7 @@ import { clearBoard, dispatch, duplicateFrame, runByUser } from '../../../store/
 import { cameraFrameOf, fitCamera, lookFrom, resetCamera, setCamera } from '../../../store/cameras'
 import { maximize, minimize, setFrameView } from '../../../store/looking'
 import { hasFinished } from '../../../store/runner'
+import { useOpenRecord } from '../../../store/saveStatus'
 import { currentBoard, findFrame, useApp } from '../../../store/state'
 import { openDialog, useUi } from '../../../store/ui'
 import { Checkbox, Choice, NumberField } from '../../../ui/fields'
@@ -36,12 +37,19 @@ const [LEAST_STEP, MOST_STEP] = LIMITS.gridStep
 
 function BoardProperties() {
   const { frames, settings: { gridStep } } = useApp(state => state.history.board)
+  const isInAccount = (useOpenRecord()?.version ?? 0) > 0
   return (
     <>
       <p className="px-5 pt-1 pb-4 text-sm text-text-secondary">Select a frame to see its properties. These belong to the whole board.</p>
       <Section title="Grid">
         <NumberField label="Distance between two grid lines" value={gridStep} min={LEAST_STEP} max={MOST_STEP} onChange={step => dispatch({ type: 'changeSettings', changes: { gridStep: step } })} />
       </Section>
+      {isInAccount && (
+        <Section title="Older versions">
+          <button className="key" onClick={() => openDialog('versions')}><Icon name="clock" className="w-4 h-4" />Show older versions</button>
+          <p className="text-xs text-text-secondary">Your account keeps one from the start of each time you worked on this board.</p>
+        </Section>
+      )}
       {frames.length > 0 && (
         <Section title="Start again">
           <button className="key key-danger" onClick={clearBoard}><Icon name="trash" className="w-4 h-4" />Delete all frames</button>

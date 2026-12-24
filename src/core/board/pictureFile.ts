@@ -1,6 +1,7 @@
 /** The two pictures of a board as one file: the length of the first one in four bytes, and then both. */
 
-export const LARGEST_PICTURE = 400 * 1024
+/** Usually both have 50 KB together. Safari makes PNG, which is larger. */
+export const LARGEST_PICTURE = 1024 * 1024
 
 const starts = (bytes: Uint8Array, at: number, text: string) => [...text].every((letter, index) => bytes[at + index] === letter.charCodeAt(0))
 

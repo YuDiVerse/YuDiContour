@@ -1,0 +1,113 @@
+import { create } from 'zustand'
+import type { CloudBoard } from '../cloud/api'
+import { loadRecords, store, together, type CloudRecord, type StoredBoard } from '../storage/boards'
+import { accountIdNow, followSignedIn, useSignedIn } from './signedIn'
+
+/**
+ * What the interface knows about the copies of the boards in the account. The work is in `sync.ts`, which only
+ * loads when somebody has an account.
+ */
+
+export type CloudState =
+  /** Nobody has signed in on this browser */
+  | 'off'
+  | 'idle'
+  /** A board is being sent */
+  | 'working'
+  | 'offline'
+  /** A login in front of the whole page has ended, see `ApiProblem` */
+  | 'locked'
+  /** Firebase or the server does not know this person any more */
+  | 'signed-out'
+  | 'blocked'
+
+interface Cloud {
+  state: CloudState
+  records: Readonly<Record<string, CloudRecord>>
+  /** Null until the server has answered */
+  maxBoards: number | null
+}
+
+export const useCloud = create<Cloud>(() => ({ state: 'off', records: {}, maxBoards: null }))
+
+type Sync = typeof import('./sync')
+let loading: Promise<Sync> | null = null
+export function loadSync(): Promise<Sync> {
+  loading ??= import('./sync').catch((error: unknown) => {
+    // Without a connection. The next one can try again
+    loading = null
+    throw error
+  })
+  return loading
+}
+
+/** Reads again what this browser knows, because another tab can have changed it. */
+export async function readRecords(): Promise<void> {
+  const records = await loadRecords()
+  useCloud.setState({ records: Object.fromEntries(records.map(record => [record.id, record])) })
+}
+
+/** The record of a board of the account that is signed in. */
+export function recordOf(id: string): CloudRecord | undefined {
+  const record = useCloud.getState().records[id]
+  return record?.owner === accountIdNow() ? record : undefined
+}
+
+/** The board in this browser has work that the server may not have. `updatedAt` is the one of the stored board. */
+export const isUnsent = ({ base, sameAt, isUnsure }: CloudRecord, updatedAt: number) => base === null || isUnsure || sameAt !== updatedAt
+/** The server has a newer version than this browser. */
+export const isBehind = ({ base, version }: CloudRecord) => version > (base?.version ?? 0)
+
+/** What the server says about a board, for the record. */
+export const saidBy = ({ title, folder, createdAt, updatedAt, picturedAt, deletedAt, version }: CloudBoard) =>
+  ({ title, folder, createdAt, updatedAt, picturedAt, deletedAt, version })
+
+export const newRecord = (id: string, owner: string, title: string, now: number): CloudRecord => ({
+  id, owner, title, folder: '', createdAt: now, updatedAt: now, picturedAt: null, deletedAt: null, version: 0,
+  base: null, sameAt: 0, session: null, sentAt: 0, isUnsure: false, problem: null,
+})
+
+/** Stores a board. A new one belongs to the account of who is signed in. */
+export async function storeBoard(board: StoredBoard, isNew: boolean): Promise<void> {
+  const owner = accountIdNow()
+  if (!isNew || owner === null) return void await store(board)
+  await together(async stores => {
+    const known = await stores.record(board.id)
+    stores.putBoard(board)
+    if (!known) stores.putRecord(newRecord(board.id, owner, board.board.settings.name, board.updatedAt))
+  })
+  await readRecords()
+}
+
+/** The work is safe in this browser, and the next change tries again. */
+const tell = (problem: unknown) => console.error('[cloud]', problem)
+
+/** Call it when a board was stored. */
+export function cloudChanged(id: string): void {
+  if (recordOf(id)) loadSync().then(sync => sync.changed(id)).catch(tell)
+}
+
+/** Call it when there is a new picture of a board. */
+export function cloudPictured(id: string): void {
+  if (recordOf(id)) loadSync().then(sync => sync.pictured(id)).catch(tell)
+}
+
+/** Asks the server for what is new, for example when the list of the boards opens. */
+export function askCloud(): void {
+  if (accountIdNow() !== null) loadSync().then(sync => sync.refresh()).catch(tell)
+}
+
+/** Starts to follow who is signed in. Called once. `onNews`: the server has told us something. */
+export function startCloud(onNews: () => void): void {
+  followSignedIn()
+  const start = () => {
+    if (accountIdNow() === null) return useCloud.setState({ state: 'off', maxBoards: null })
+    useCloud.setState(({ state }) => ({ state: state === 'off' ? 'idle' : state }))
+    loadSync().then(sync => sync.start(onNews)).catch((problem: unknown) => {
+      tell(problem)
+      useCloud.setState({ state: 'offline' })
+    })
+  }
+  useSignedIn.subscribe(start)
+  start()
+}

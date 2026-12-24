@@ -25,7 +25,7 @@ export function Ways() {
   const isBusy = useAccount(state => state.isBusy)
   return (
     <>
-      <p className="text-text-secondary">You do not need an account: every part of Contour works without one, and your boards stay in this browser. An account is for people who are 18 or older.</p>
+      <p className="text-text-secondary">You do not need an account: every part of Contour works without one, and your boards stay in this browser. With an account you have them on all your devices. It is for people who are 18 or older.</p>
       <div className="mt-6 space-y-2.5">
         {PROVIDERS.map(({ id, name }) => <button key={id} className="key key-solid w-full" disabled={isBusy} onClick={() => signInWith(id)}>Continue with {name}</button>)}
       </div>

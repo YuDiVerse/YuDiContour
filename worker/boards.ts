@@ -40,7 +40,6 @@ const bytesAnswer = (context: Context<Env>, bytes: ArrayBuffer | Uint8Array<Arra
   context.body(bytes as ArrayBuffer, 200, { 'Content-Type': 'application/octet-stream', ...row && aboutOf(row) })
 const aboutOf = ({ version, updatedAt, deletedAt }: BoardRow) => ({ 'X-Board': JSON.stringify({ version, updatedAt, deletedAt }) })
 
-/** Every board of a page of the list, or this one. */
 const orMissing = <T>(found: T | null): T => {
   if (found === null) throw new Problem('not-found')
   return found
@@ -71,11 +70,6 @@ export function boardRoutes() {
 
   app.get('/:id', async context => {
     const [db, owner, id] = placeOf(context)
-    const known = context.req.query('known')
-    if (known !== undefined) {
-      const row = orMissing(await findBoard(db, owner, id))
-      if (row.version === numberOf(known)) return context.body(null, 204, aboutOf(row))
-    }
     const { row, content } = orMissing(await openBoard(db, owner, id))
     return bytesAnswer(context, content, row)
   })

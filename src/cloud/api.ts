@@ -1,11 +1,15 @@
 import type { ProblemCode } from '../../worker/errors'
+import type { BoardRow } from '../../worker/platform/boards'
 
 /** Asks our API. It never throws anything but an `ApiProblem`, also when nobody answers. */
 
 export interface Account { id: string; name: string; email: string | null; createdAt: number; maxBoards: number }
 
-/** `offline`: no answer, or one that is not from our API. */
-export type ApiProblemCode = ProblemCode | 'offline'
+/**
+ * `offline`: no answer, or one that is not from our API.
+ * `locked`: something in front of the API wants a login of its own, as the preview does. Its page cannot be shown here.
+ */
+export type ApiProblemCode = ProblemCode | 'offline' | 'locked'
 
 const TEXTS: Partial<Record<ApiProblemCode, string>> = {
   offline: 'The server cannot be reached. Your boards work without it. Check your connection, or try again later.',
@@ -13,37 +17,71 @@ const TEXTS: Partial<Record<ApiProblemCode, string>> = {
   'bad-request': 'The server did not accept this. A name has 1 to 60 characters.',
   'signed-out': 'You are not signed in any more. Sign in again.',
   'not-adult': 'An account is only for people who are 18 or older.',
+  locked: 'The login in front of this page has ended. Reload the page to log in again. What you changed stays in this browser and is sent after that.',
+  full: 'There is no room for another board in your account. Delete some boards, and empty the trash too.',
+  'not-found': 'This is not in your account any more.',
   unavailable: 'The server could not reach the sign-in service. Try again in a moment.',
 }
 
 export class ApiProblem extends Error {
   readonly code: ApiProblemCode
-  constructor(code: ApiProblemCode) {
+  /** After a conflict: what the server has. */
+  readonly present?: { version: number; session: string }
+  constructor(code: ApiProblemCode, present?: { version: number; session: string }) {
     super(TEXTS[code] ?? 'Something went wrong on the server. Try again later.')
     this.code = code
+    this.present = present
   }
 }
 
 const TIMEOUT_MS = 15_000
 
-async function ask<T>(method: string, path: string, token: string, body?: object): Promise<T> {
+async function send<T>(method: string, path: string, token: string, body: object | Bytes | undefined, read: (answer: Response) => Promise<T>): Promise<T> {
   let answer: Response
   let data: unknown
   try {
     answer = await fetch(`/api${path}`, {
-      method, signal: AbortSignal.timeout(TIMEOUT_MS), body: body && JSON.stringify(body),
-      headers: { Authorization: `Bearer ${token}`, ...body && { 'Content-Type': 'application/json' } },
+      method, signal: AbortSignal.timeout(TIMEOUT_MS), body: body instanceof Uint8Array ? body : body && JSON.stringify(body),
+      headers: { Authorization: `Bearer ${token}`, ...body && { 'Content-Type': body instanceof Uint8Array ? 'application/octet-stream' : 'application/json' } },
+      // Our API never leads to another address, so only a login in front of it does
+      redirect: 'manual',
     })
-    data = await answer.json()
+    if (answer.ok) return await read(answer)
+    data = answer.type === 'opaqueredirect' ? null : await answer.json()
   } catch {
     throw new ApiProblem('offline')
   }
-  if (answer.ok) return data as T
-  throw new ApiProblem((data as { error?: { code?: ProblemCode } } | null)?.error?.code ?? 'offline')
+  if (answer.type === 'opaqueredirect') throw new ApiProblem('locked')
+  const { code, present } = (data as { error?: { code?: ProblemCode; present?: ApiProblem['present'] } } | null)?.error ?? {}
+  throw new ApiProblem(code ?? 'offline', present)
 }
+
+type Bytes = Uint8Array<ArrayBuffer>
+const ask = <T>(method: string, path: string, token: string, body?: object | Bytes) => send(method, path, token, body, answer => answer.json() as Promise<T>)
+const bytesOf = async (answer: Response): Promise<Bytes> => new Uint8Array(await answer.arrayBuffer())
 
 export const getAccount = (token: string) => ask<Account>('GET', '/account', token)
 export const createAccount = (token: string, name: string, isAdult: boolean) => ask<Account>('POST', '/account', token, { name, isAdult })
 export const renameAccount = (token: string, name: string) => ask<Account>('PATCH', '/account', token, { name })
 export const getAccountData = (token: string) => ask<object>('GET', '/account/data', token)
 export const deleteAccount = (token: string) => ask<object>('DELETE', '/account', token)
+
+// The boards of the account. What the parts mean is in worker/boards.ts
+
+export type CloudBoard = BoardRow
+export interface BoardPage { account: { id: string; maxBoards: number }; boards: CloudBoard[]; next: string | null }
+export interface Version { version: number; savedAt: number }
+
+export const listBoards = (token: string, after: string | null) => ask<BoardPage>('GET', `/boards${after === null ? '' : `?after=${after}`}`, token)
+export const getBoard = (token: string, id: string) => send('GET', `/boards/${id}`, token, undefined, async answer => ({
+  about: JSON.parse(answer.headers.get('X-Board')!) as Pick<CloudBoard, 'version' | 'updatedAt' | 'deletedAt'>, content: await bytesOf(answer),
+}))
+/** Based on version 0 it makes a new board. */
+export const saveBoard = (token: string, id: string, base: number, session: string, content: Bytes) =>
+  ask<CloudBoard>('PUT', `/boards/${id}?base=${base}&session=${session}`, token, content)
+export const changeBoard = (token: string, id: string, change: { folder: string } | { isDeleted: boolean }) => ask<CloudBoard>('PATCH', `/boards/${id}`, token, change)
+export const deleteBoard = (token: string, id: string) => ask<object>('DELETE', `/boards/${id}`, token)
+export const listVersions = async (token: string, id: string) => (await ask<{ versions: Version[] }>('GET', `/boards/${id}/versions`, token)).versions
+export const getVersion = (token: string, id: string, version: number) => send('GET', `/boards/${id}/versions/${version}`, token, undefined, bytesOf)
+export const getPicture = (token: string, id: string) => send('GET', `/boards/${id}/picture`, token, undefined, bytesOf)
+export const savePicture = (token: string, id: string, pictures: Bytes) => ask<CloudBoard>('PUT', `/boards/${id}/picture`, token, pictures)

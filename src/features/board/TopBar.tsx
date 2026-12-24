@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react'
 import { LIMITS } from '../../core/board/limits'
 import { dispatch, redoChange, undoChange } from '../../store/actions'
+import { useSaveStatus } from '../../store/saveStatus'
 import { useApp } from '../../store/state'
 import { openDialog, togglePanel, useUi } from '../../store/ui'
 import Icon from '../../ui/Icon'
@@ -9,8 +10,6 @@ import Logo from '../../ui/Logo'
 import ThemeButton from '../../ui/ThemeButton'
 import { runShown, useRunState } from './running'
 import { closeTool, useOpenTool } from './tools'
-
-const SAVING = { saved: 'Saved', pending: 'Saving…', failed: 'Not saved', off: 'Not saved' }
 
 /** Every name on the way counts, except an empty one. The field keeps what the user types, also a space at the end. */
 function BoardName({ name }: { name: string }) {
@@ -38,10 +37,14 @@ function BoardName({ name }: { name: string }) {
 }
 
 function SaveState() {
-  const saving = useApp(state => state.saving)
-  const isNew = useApp(({ boards, history }) => !boards.some(({ id }) => id === history.board.id))
-  const text = saving === 'saved' && isNew ? 'New' : SAVING[saving]
-  return <p role="status" className={`px-2 text-sm truncate max-md:sr-only short:sr-only ${saving === 'failed' || saving === 'off' ? 'text-error' : 'text-text-secondary'}`}>{text}{text === SAVING.saved && <span className="max-xl:sr-only"> in this browser</span>}</p>
+  const { text, detail, isProblem, hasMore } = useSaveStatus()
+  const words = <>{text}{detail && <span className="max-xl:sr-only">{detail}</span>}</>
+  return (
+    // On a phone there is only room for what the user has to do something about, and for what has the focus
+    <p role="status" className={`px-2 text-sm truncate ${isProblem ? 'shrink-0 max-w-1/2 text-error' : 'max-md:not-focus-within:sr-only short:not-focus-within:sr-only text-text-secondary'}`}>
+      {hasMore ? <button className="min-h-6 max-w-full truncate underline decoration-dotted underline-offset-4" onClick={() => openDialog('cloud')}>{words}</button> : words}
+    </p>
+  )
 }
 
 export default function TopBar() {

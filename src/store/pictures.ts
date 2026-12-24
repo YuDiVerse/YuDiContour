@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { removePicture, storePicture } from '../storage/boards'
+import { cloudPictured } from './cloud'
 import { isBoardPage, routeNow, useRoute } from './route'
 import { currentBoard, useApp } from './state'
 
@@ -43,7 +44,10 @@ async function take(): Promise<void> {
     const cards = await makeCards()
     // Another board can be open by now
     if (currentBoard().id !== id) return
-    if (cards) await storePicture({ id, ...cards })
+    if (cards) {
+      await storePicture({ id, ...cards, stamp: null, takenAt: Date.now() })
+      cloudPictured(id)
+    }
     // The old picture would show frames that are gone
     else await removePicture(id)
     usePictures.setState(taken => ({ [id]: (taken[id] ?? 0) + 1 }))

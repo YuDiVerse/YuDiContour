@@ -2,7 +2,10 @@ import { useState, type ReactNode } from 'react'
 import type { Account } from '../../cloud/api'
 import type { Person } from '../../cloud/firebase'
 import { connect, disconnect, downloadData, goAway, removeAccount, rename, useAccount } from '../../store/account'
+import { useBoardList } from '../../store/boardList'
+import { useCloud } from '../../store/cloud'
 import Dialog from '../../ui/Dialog'
+import Link from '../../ui/Link'
 import { PROVIDERS } from './SignIn'
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
@@ -25,6 +28,7 @@ function NameForm({ name, person }: { name: string; person: Person }) {
 
 export function DeleteButton({ person }: { person: Person }) {
   const [isAsking, setIsAsking] = useState(false)
+  const away = useBoardList().boards.filter(({ isInBrowser }) => !isInBrowser).length
   const isBusy = useAccount(state => state.isBusy)
   return (
     <>
@@ -39,7 +43,8 @@ export function DeleteButton({ person }: { person: Person }) {
             </>
           )}
         >
-          <p>Your name, your email address and your sign-in are removed from our server and from Firebase. This cannot be undone. The boards in this browser stay.</p>
+          <p>Your name, your email address, your sign-in and all boards of the account are removed from our server and from Firebase, with the trash and all older versions. This cannot be undone.</p>
+          <p className="mt-3">{away === 0 ? 'The boards in this browser stay here.' : `The boards in this browser stay here, and ${away === 1 ? 'one board that is' : `${away} boards that are`} only in your account ${away === 1 ? 'goes' : 'go'} away. Use “Download my data” first if you want to keep ${away === 1 ? 'it' : 'them'}.`}</p>
         </Dialog>
       )}
     </>
@@ -48,11 +53,13 @@ export function DeleteButton({ person }: { person: Person }) {
 
 export default function Details({ account, person }: { account: Account; person: Person }) {
   const isBusy = useAccount(state => state.isBusy)
+  const boards = useBoardList().boards.filter(({ isInAccount }) => isInAccount)
+  const maxBoards = useCloud(state => state.maxBoards)
   return (
     <>
       <Part title="You">
         <NameForm key={account.name} name={account.name} person={person} />
-        <p className="text-sm text-text-secondary">For now an account has only what you see here. Your boards are still in this browser and not on our server.</p>
+        <p className="text-sm text-text-secondary">Your account has {boards.length === 1 ? '1 board' : `${boards.length} boards`}{maxBoards !== null && ` of ${maxBoards}`}. What you save is in <Link to={{ page: 'boards' }} className="link">My boards</Link> on every device where you sign in.</p>
       </Part>
       <Part title="Ways to sign in">
         <ul className="space-y-2.5">
@@ -70,6 +77,7 @@ export default function Details({ account, person }: { account: Account; person:
         {!person.email && person.providers.length === 1 && <p className="text-sm text-text-secondary">This is your only way to sign in, because we have no email address of you. Connect another one before you disconnect it.</p>}
         {person.email && <p className="text-sm text-text-secondary">A link to <b className="break-all">{person.email}</b> always works too.</p>}
         <button className="key" disabled={isBusy} onClick={goAway}>Sign out</button>
+        <p className="text-sm text-text-secondary">Signing out takes the boards of your account out of this browser. They stay in your account.</p>
       </Part>
       <Part title="Your data">
         <div className="flex flex-wrap gap-2.5">

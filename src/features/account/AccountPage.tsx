@@ -26,7 +26,7 @@ function Step({ step }: { step: AccountStep }) {
   }
 }
 
-/** Signing in, and the account of who is signed in. Only this page loads Firebase. */
+/** Signing in, and the account of who is signed in. For somebody without an account, only this page loads Firebase. */
 export default function AccountPage() {
   const { step, said } = useAccount()
   useEffect(() => {

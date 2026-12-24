@@ -5,13 +5,17 @@ import { LIMITS } from '../core/board/limits'
 import type { Board } from '../core/board/schema'
 import type { BuilderName } from '../core/code/builders'
 import { onPythonStatus } from '../runtime/python'
-import { loadAllStored, loadStored, removeStored, store } from '../storage/boards'
+import { ApiProblem } from '../cloud/api'
+import { loadAllStored, loadPicture, loadStored, removeStored, storePicture, type StoredBoard } from '../storage/boards'
 import { downloadBoard } from '../storage/files'
-import { dismiss, dispatch, markForeign, notify } from './actions'
+import { dismiss, dispatch, markForeign, notify, replaceBoard } from './actions'
+import { cloudChanged, cloudPictured, isBehind, loadSync, readRecords, recordOf, startCloud, storeBoard, useCloud } from './cloud'
 import { pictureSoon, startPictures } from './pictures'
 import { isBoardPage, navigate, replaceRoute, routeNow, useRoute, type Route } from './route'
 import { hasFinished, rememberFinished, requestRun, resetRunner, resumeRuns, watchViews } from './runner'
+import { accountIdNow } from './signedIn'
 import { currentBoard, emptyState, useApp } from './state'
+import type { Theirs } from './sync'
 import { useUi } from './ui'
 
 /**
@@ -65,11 +69,11 @@ async function save(): Promise<void> {
   const updatedAt = Math.max(Date.now(), savedAt + 1)
   const idsOf = (frames: Board['frames']) => frames.map(({ id }) => id)
   try {
-    await store({
+    await storeBoard({
       id: board.id, updatedAt, board,
       finished: idsOf(board.frames.filter(hasFinished)),
       foreign: idsOf(board.frames.filter(({ id }) => foreignIds.has(id))),
-    })
+    }, savedAt === 0)
     savedAt = updatedAt
     setAddress(board.id)
     setState(({ boards }) => ({
@@ -79,6 +83,7 @@ async function save(): Promise<void> {
     dismiss('saving')
     dismiss('leave')
     pictureSoon(board.id)
+    cloudChanged(board.id)
   } catch (error) {
     console.error('[session] Saving failed:', error)
     hasUnsavedChanges = true
@@ -200,7 +205,7 @@ async function saveAsCopy(): Promise<void> {
   const { history } = getState()
   const id = newId()
   setState({ history: withBoardId(history, id) })
-  dispatch({ type: 'changeSettings', changes: { name: `${history.board.settings.name.slice(0, LIMITS.nameLength - 7)} (copy)` } })
+  dispatch({ type: 'changeSettings', changes: { name: copyName(history.board.settings.name) } })
   savedAt = 0
   isWorthSaving = true
   await takeBoard(id)
@@ -240,7 +245,7 @@ function show(board: Board, { updatedAt = 0, finished = [], foreign = [] }: Part
   setState(({ boards, notices }) => ({
     ...emptyState(), boards, areBoardsKnown: true, isOpen: true, history: startHistory(board),
     // The others are about the board that was open
-    notices: notices.filter(({ key }) => key === 'saving' || key === 'file' || key === '3d'),
+    notices: notices.filter(({ key }) => key === 'saving' || key === 'file' || key === '3d' || key === 'cloud'),
   }))
   if (foreign.length > 0) markForeign(foreign)
   for (const frame of board.frames) {
@@ -250,17 +255,46 @@ function show(board: Board, { updatedAt = 0, finished = [], foreign = [] }: Part
   }
 }
 
-/** The stored board, or null after telling the user why there is none. */
+/** The stored board, or null after telling the user why there is none. It comes from the account when that has a newer one. */
 async function findStored(id: string): Promise<Stored | null> {
+  const refuse = (text: string) => {
+    notify({ key: 'file', kind: 'error', text })
+    return null
+  }
+  const record = recordOf(id)
+  if (!record && useCloud.getState().records[id]) return refuse('This board belongs to an account. Sign in to open it.')
+  if (record?.deletedAt) return refuse('This board is in the trash. Take it out of there to open it.')
   try {
     const stored = await readStored(id)
+    if (accountIdNow() !== null && (!stored || (record && isBehind(record)))) {
+      const newer = await fetchNewer(id, stored !== null).catch((error: unknown) => {
+        if (stored) return null
+        throw error
+      })
+      if (newer) return newer
+    }
     if (stored) return stored
     setState(({ boards }) => ({ boards: boards.filter(board => board.id !== id) }))
-    notify({ key: 'file', kind: 'error', text: 'This board does not exist any more.' })
+    return refuse('This board does not exist any more.')
   } catch (error) {
-    notify({ key: 'file', kind: 'error', text: `This board cannot be opened. ${error instanceof Error ? error.message : ''}` })
+    if (error instanceof ApiProblem) {
+      return refuse(error.code === 'not-found' ? 'This board does not exist any more.' : `This board is in your account and not in this browser yet. ${error.message}`)
+    }
+    return refuse(`This board cannot be opened. ${error instanceof Error ? error.message : ''}`)
   }
-  return null
+}
+
+/** The version of the server, after it was stored here. Null when the one that is here has work of its own, or is open in another tab. */
+async function fetchNewer(id: string, isHere: boolean): Promise<Stored | null> {
+  const sync = await loadSync()
+  const cleanAt = isHere ? await sync.cleanAt(id) : undefined
+  if (cleanAt === null) return null
+  const theirs = await sync.download(id)
+  if (theirs.deletedAt !== null) return null
+  let taken: StoredBoard | null = null
+  await whileFree(id, async () => { taken = await sync.takeTheirs(id, theirs, cleanAt) })
+  await listStored()
+  return taken
 }
 
 async function openStored(stored: Stored): Promise<void> {
@@ -341,44 +375,212 @@ export const openImported = (imported: Board) => inOrder(() => leaveFor(async ()
   saveSoon()
 }))
 
-/** True when no other tab has this board open. */
-async function isFree(id: string): Promise<boolean> {
-  if (!navigator.locks || (id === currentBoard().id && ownsBoard)) return true
-  return navigator.locks.request(`yudimath-board-${id}`, { ifAvailable: true }, lock => lock !== null)
+/** Does something with a stored board. False when another tab has the board open, and then nothing happens. */
+async function whileFree(id: string, work: () => Promise<void>): Promise<boolean> {
+  if (!navigator.locks || (id === currentBoard().id && ownsBoard)) {
+    await work()
+    return true
+  }
+  return navigator.locks.request(`yudimath-board-${id}`, { ifAvailable: true }, async lock => {
+    if (lock === null) return false
+    await work()
+    return true
+  })
+}
+
+/** For a board that this tab has just left, because the browser needs a moment to free its lock. */
+async function whenFree(id: string, work: () => Promise<void>): Promise<boolean> {
+  for (let turn = 0; turn < 10; turn++) {
+    if (await whileFree(id, work)) return true
+    await new Promise(resolve => setTimeout(resolve, 100))
+  }
+  return false
+}
+
+const tellBusy = () => notify({ key: 'file', kind: 'error', text: 'This board is open in another tab. Close that tab first.' })
+
+/** After its board went away, this tab must not bring it back. */
+function closeBoard(id: string) {
+  if (id !== currentBoard().id) return
+  releaseLock()
+  show(newBoard(newId()))
+  openRoute = null
 }
 
 /** This cannot be undone, so the interface asks first. It also deletes boards that cannot be opened. */
 export const deleteBoard = (id: string) => inOrder(async () => {
   dismiss('file')
   try {
-    if (!await isFree(id)) {
-      return notify({ key: 'file', kind: 'error', text: 'This board is open in another tab. Close that tab first.' })
-    }
-    await removeStored(id)
+    if (!await whileFree(id, () => removeStored(id))) return tellBusy()
+    await readRecords()
   } catch (error) {
     console.error('[session] Deleting failed:', error)
     return notify({ key: 'file', kind: 'error', text: 'This browser could not delete the board.' })
   }
-  if (id === currentBoard().id) {
-    // A run that finishes now must not bring it back
-    releaseLock()
-    show(newBoard(newId()))
-    openRoute = null
-  }
+  closeBoard(id)
   setState(({ boards }) => ({ boards: boards.filter(board => board.id !== id) }))
 })
 
+/** Gives a stored board another name. It is a change like every other one, also for the account. */
+export const renameBoard = (id: string, name: string) => inOrder(async () => {
+  if (id === currentBoard().id && ownsBoard) {
+    dispatch({ type: 'changeSettings', changes: { name } })
+    return save()
+  }
+  const stored = await findStored(id)
+  if (!stored) return
+  const updatedAt = Math.max(Date.now(), stored.updatedAt + 1)
+  const board = { ...stored.board, settings: { ...stored.board.settings, name } }
+  if (!await whileFree(id, () => storeBoard({ id, ...stored, updatedAt, board }, false))) return tellBusy()
+  cloudChanged(id)
+  await listStored()
+})
+
+const copyName = (name: string) => `${name.slice(0, LIMITS.nameLength - 7)} (copy)`
+
+/** Makes a second board like this one. */
+export const duplicateBoard = (id: string) => inOrder(async () => {
+  if (id === currentBoard().id) await save()
+  const stored = await findStored(id)
+  if (!stored) return
+  const copy = newId()
+  const board = { ...stored.board, id: copy, settings: { ...stored.board.settings, name: copyName(stored.board.settings.name) } }
+  await storeBoard({ id: copy, updatedAt: Date.now(), board, finished: stored.finished, foreign: stored.foreign }, true)
+  cloudChanged(copy)
+  // They look the same
+  const picture = await loadPicture(id)
+  if (picture?.light && picture.dark) {
+    await storePicture({ id: copy, light: picture.light, dark: picture.dark, stamp: null, takenAt: Date.now() })
+    cloudPictured(copy)
+  }
+  await listStored()
+})
+
+async function listStored() {
+  const records = (await loadAllStored()) as { id: string; updatedAt?: number; board?: { settings?: { name?: unknown } } }[]
+  records.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+  setState({ boards: records.map(({ id, updatedAt = 0, board }) => ({ id, updatedAt, name: String(board?.settings?.name ?? 'Damaged board') })) })
+}
+
 async function listBoards() {
   try {
-    const records = (await loadAllStored()) as { id: string; updatedAt?: number; board?: { settings?: { name?: unknown } } }[]
-    records.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
-    setState({ boards: records.map(({ id, updatedAt = 0, board }) => ({ id, updatedAt, name: String(board?.settings?.name ?? 'Damaged board') })) })
+    await Promise.all([listStored(), readRecords()])
   } catch (error) {
     console.error('[session] There is no database:', error)
     notify({ key: 'saving', kind: 'error', text: 'This browser does not let the app save boards. Export your board as a file to keep it.' })
   }
   setState({ areBoardsKnown: true })
 }
+
+// The account
+
+/** Shows what is stored now in place of the open board, which this tab goes on to save. */
+function showStored(stored: Stored) {
+  show(stored.board, stored)
+  ownsBoard = true
+  setState({ saving: 'saved' })
+}
+
+/** The server has told us something. If it has a newer version of the open board, that one is shown, unless there is work here. */
+async function catchUp(): Promise<void> {
+  void inOrder(listStored)
+  const { id } = currentBoard()
+  const isWaiting = () => {
+    const record = recordOf(id)
+    // An open form would lose what is in it
+    return record && isBehind(record) && !record.problem && currentBoard().id === id && ownsBoard && getState().trialId === null
+  }
+  if (!isWaiting()) return
+  const sync = await loadSync()
+  try {
+    // Waiting for the server must not stop the saving in this browser
+    const theirs = await sync.download(id)
+    await inOrder(async () => {
+      await save()
+      const cleanAt = await sync.cleanAt(id)
+      if (!isWaiting() || theirs.deletedAt !== null) return
+      // The server refuses the next save, and that is how the user gets to choose
+      if (cleanAt === null) return void sync.syncNow()
+      const taken = await sync.takeTheirs(id, theirs, cleanAt)
+      if (!taken) return
+      showStored(taken)
+      await listStored()
+      notify({ key: 'cloud', kind: 'info', text: 'This board was changed on another device. You see the newest version.' })
+    })
+  } catch (error) {
+    if (!(error instanceof ApiProblem)) console.error('[session]', error)
+  }
+}
+
+/** What the user does when the same board was changed in two places. `theirs` is the version that the user has seen. */
+export type Choice = 'mine' | 'theirs' | 'both'
+
+/** Throws an `ApiProblem`, or an error with a text, when it does not work. Then nothing is lost, and the user can choose again. */
+export const settleConflict = (id: string, theirs: Theirs, choice: Choice) => inOrder(async () => {
+  if (currentBoard().id !== id || !ownsBoard) throw new Error('This board is not open here any more.')
+  await save()
+  if (getState().saving === 'failed') throw new Error('This browser could not save your version, so nothing was changed.')
+  const sync = await loadSync()
+  if (choice === 'mine') return sync.sendOver(id, theirs.version)
+  if (choice === 'both') {
+    // Mine is safe under its own name before theirs takes its place
+    await saveAsCopy()
+    if (hasUnsavedChanges) throw new Error('This browser could not save your version as a copy, so the other one was not touched.')
+    await whenFree(id, async () => { await sync.takeTheirs(id, theirs) })
+    await listStored()
+    return
+  }
+  const taken = await sync.takeTheirs(id, theirs)
+  if (!taken) throw new Error('This browser could not store the other version, so nothing was changed.')
+  // Mine is one step of undo away, as long as this page is open
+  savedAt = taken.updatedAt
+  replaceBoard(taken.board, taken.finished, taken.foreign)
+})
+
+/** The open board is in the trash and has changes that are not there. They become a board of their own. */
+export const keepOutOfTrash = () => inOrder(async () => {
+  const { id } = currentBoard()
+  await saveAsCopy()
+  if (hasUnsavedChanges) throw new Error('This browser could not save your version as a new board, so nothing was changed.')
+  const sync = await loadSync()
+  await whenFree(id, () => sync.giveUp(id))
+  await listStored()
+})
+
+/** Shows an older version. It is a step of undo, and the server keeps the version from before it. */
+export const goBackTo = (id: string, version: number) => inOrder(async () => {
+  if (currentBoard().id !== id || !ownsBoard) throw new Error('This board is not open here any more.')
+  await save()
+  const sync = await loadSync()
+  const { board, finished, foreign } = await sync.contentOf(id, version)
+  if (!await sync.closeSession(id)) throw new Error('What you see now is not in your account yet, so it could get lost. Try again in a moment.')
+  replaceBoard(board, finished, foreign)
+})
+
+/** Puts a board into the trash of the account. */
+export const trashBoard = (id: string) => inOrder(async () => {
+  if (id === currentBoard().id) await save()
+  const sync = await loadSync()
+  let problem: unknown
+  const wasFree = await whileFree(id, () => sync.intoTrash(id).catch((error: unknown) => { problem = error }))
+  if (!wasFree) return tellBusy()
+  if (problem) throw problem
+  closeBoard(id)
+  await listStored()
+})
+
+/** Before the user signs out, see `leaveBrowser`. Returns how many boards stay, because the server does not have them. */
+export const leaveAccount = () => inOrder(async () => {
+  await save()
+  const owner = accountIdNow()
+  if (owner === null) return 0
+  const { id } = currentBoard()
+  const wasListed = getState().boards.some(board => board.id === id)
+  const left = await (await loadSync()).leaveBrowser(owner, whileFree)
+  await listStored()
+  if (wasListed && !getState().boards.some(board => board.id === id)) closeBoard(id)
+  return left
+})
 
 /** Lists the boards, and opens the one of the address. Called once, before React. */
 export function startSession(): Promise<void> {
@@ -397,6 +599,7 @@ export function startSession(): Promise<void> {
   window.addEventListener('pagehide', () => void save())
 
   const opened = inOrder(listBoards)
+  startCloud(() => void catchUp())
   useRoute.subscribe(({ route }) => {
     // Another page: what was changed a moment ago is saved now
     void inOrder(save)

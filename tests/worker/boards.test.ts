@@ -56,13 +56,6 @@ describe('saving', () => {
     expect(await codeOf('one')).toBe('code 14')
   })
 
-  it('says that nothing is new without sending the board', async () => {
-    await put('ada', 'one', 0, 's', 'a')
-    const same = await call('ada', 'GET', '/api/boards/one?known=1')
-    expect([same.status, same.bytes.length, JSON.parse(same.headers.get('X-Board')!)]).toEqual([204, 0, expect.objectContaining({ version: 1, deletedAt: null })])
-    expect((await call('ada', 'GET', '/api/boards/one?known=0')).status).toBe(200)
-  })
-
   it('refuses everything that is no board, and leaves the one that is there', async () => {
     await put('ada', 'one', 0, 's', 'good')
     const gzip = async (text: string) => new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())
@@ -191,7 +184,7 @@ describe('pictures', () => {
     for (const body of [new Uint8Array(), page, joinPictures(webp(), page), joinPictures(page, webp()), Uint8Array.from([255, 255, 255, 255, 1])]) {
       expect((await call('ada', 'PUT', '/api/boards/one/picture', body)).data.error?.code).toBe('bad-request')
     }
-    expect((await call('ada', 'PUT', '/api/boards/one/picture', joinPictures(webp(300_000), webp(300_000)))).status).toBe(413)
+    expect((await call('ada', 'PUT', '/api/boards/one/picture', joinPictures(webp(600_000), webp(600_000)))).status).toBe(413)
     expect((await server.pictures.list()).objects).toEqual([])
   })
 })
@@ -220,7 +213,6 @@ it('costs what docs/costs.md says', async () => {
       return server.costOf(() => put('ada', 'one', 13, 's3', 'c'))
     })(),
     open: await server.costOf(() => call('ada', 'GET', '/api/boards/one')),
-    'open, nothing new': await server.costOf(() => call('ada', 'GET', '/api/boards/one?known=14')),
     list: await server.costOf(() => call('ada', 'GET', '/api/boards')),
     picture: await server.costOf(() => call('ada', 'PUT', '/api/boards/one/picture', picture())),
     trash: await server.costOf(() => patch('ada', 'one', { isDeleted: true })),
@@ -232,7 +224,6 @@ it('costs what docs/costs.md says', async () => {
     'first save of a session': { rowsRead: 9, rowsWritten: 2 },
     'the same with 10 older versions': { rowsRead: 20, rowsWritten: 3 },
     open: { rowsRead: 3, rowsWritten: 0 },
-    'open, nothing new': { rowsRead: 2, rowsWritten: 0 },
     list: { rowsRead: 2, rowsWritten: 0 },
     picture: { rowsRead: 4, rowsWritten: 1 },
     trash: { rowsRead: 3, rowsWritten: 2 },

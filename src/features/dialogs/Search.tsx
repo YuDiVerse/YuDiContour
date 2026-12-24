@@ -3,7 +3,7 @@ import { DRAWING_FUNCTIONS } from '../../core/code/drawing'
 import { EXAMPLES } from '../../examples/examples'
 import { LESSONS } from '../../examples/lessons'
 import type { Route } from '../../store/route'
-import { useApp } from '../../store/state'
+import { useBoardList } from '../../store/boardList'
 import { openDialog } from '../../store/ui'
 import Dialog from '../../ui/Dialog'
 import Icon, { type IconName } from '../../ui/Icon'
@@ -22,7 +22,7 @@ const fits = (words: readonly string[], ...texts: string[]) => {
 
 /** Boards, lessons, examples and functions by name. */
 export default function Search() {
-  const boards = useApp(state => state.boards)
+  const { boards } = useBoardList()
   const [text, setText] = useState('')
   const list = useRef<HTMLDivElement>(null)
   const words = text.toLowerCase().split(/\s+/).filter(Boolean)

@@ -63,6 +63,9 @@ export function textOf(error: unknown): string {
   return known ?? 'Signing in did not work. Try again, or use another way.'
 }
 
+/** Nobody answered, which does not mean that somebody is signed out. */
+export const isOffline = (error: unknown) => error instanceof FirebaseError && error.code === 'auth/network-request-failed'
+
 /** Who is signed in on this browser. Null when nobody is. */
 export async function whoIsThere(): Promise<Person | null> {
   await auth.authStateReady()

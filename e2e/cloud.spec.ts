@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises'
-import { test, expect, type Browser, type Page } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { emulatorOf } from '../sandbox/headers'
 import { expectNoProblems } from './access'
+import { button, makeAccount, newVisitor, open, title } from './account'
 import { signInAs, stayHere } from './googleScript'
 
 /**
@@ -23,24 +24,6 @@ async function atFirebase(page: Page, email: string) {
 async function linkFor(page: Page, email: string) {
   const { oobCodes } = await (await page.request.get(`${emulatorAt(page)}/emulator/v1/projects/demo-contour/oobCodes`)).json() as { oobCodes: { email: string; oobLink: string }[] }
   return oobCodes.filter(code => code.email === email).at(-1)!.oobLink
-}
-
-const title = (page: Page, name: string) => expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
-
-async function open(page: Page) {
-  const others = await stayHere(page.context())
-  await page.goto('/account')
-  await title(page, 'Sign in')
-  return others
-}
-
-async function makeAccount(page: Page, name: string) {
-  await title(page, 'Create your account')
-  await page.getByLabel('Your name').fill(name)
-  await page.getByLabel('I am 18 or older').check()
-  await button(page, 'Create account').click()
-  await expect(page.getByRole('heading', { name: 'Ways to sign in' })).toBeVisible()
 }
 
 for (const [way, slug] of [['Google', 'google'], ['GitHub', 'github']] as const) {
@@ -106,12 +89,6 @@ test('signs in with a link in an email, in this browser and in another one', asy
   await other.context().close()
   await third.context().close()
 })
-
-async function newVisitor(browser: Browser, page: Page) {
-  const context = await browser.newContext({ baseURL: new URL(page.url()).origin })
-  await stayHere(context)
-  return context.newPage()
-}
 
 test('changes the name, connects another way, and gives the data', async ({ page }) => {
   await open(page)

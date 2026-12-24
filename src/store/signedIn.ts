@@ -1,26 +1,32 @@
 import { create } from 'zustand'
 
 /**
- * Whether somebody signed in on this browser and did not sign out. Only a hint for the texts, so that no
- * page has to load Firebase to know it. The account page finds out whether it is still true.
+ * The account that somebody signed in to on this browser. It says which boards to show, also without a
+ * connection, and nobody without an account has to load Firebase. It proves nothing: the server looks at the token.
  */
 
-const KEY = 'contour-signed-in'
+const KEY = 'contour-account'
 
-function stored(): boolean {
+function stored(): string | null {
   try {
-    return localStorage.getItem(KEY) === 'yes'
+    return localStorage.getItem(KEY)
   } catch {
-    return false
+    return null
   }
 }
 
-export const useWasSignedIn = create<{ was: boolean }>(() => ({ was: stored() }))
+export const useSignedIn = create<{ accountId: string | null }>(() => ({ accountId: stored() }))
+export const accountIdNow = () => useSignedIn.getState().accountId
 
-export function rememberSignedIn(was: boolean): void {
-  useWasSignedIn.setState({ was })
+export function rememberSignedIn(accountId: string | null): void {
+  if (accountId !== accountIdNow()) useSignedIn.setState({ accountId })
   try {
-    if (was) localStorage.setItem(KEY, 'yes')
+    if (accountId !== null) localStorage.setItem(KEY, accountId)
     else localStorage.removeItem(KEY)
-  } catch { /* Storage can be blocked. Then the hint lasts until the page closes */ }
+  } catch { /* Storage can be blocked. Then it lasts until the page closes */ }
 }
+
+/** Follows the other tabs. Called once. */
+export const followSignedIn = () => window.addEventListener('storage', ({ key }) => {
+  if (key === KEY || key === null) useSignedIn.setState({ accountId: stored() })
+})

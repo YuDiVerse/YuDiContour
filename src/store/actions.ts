@@ -1,7 +1,7 @@
 import { applyCommand, copyFrame, withDescendants, type Command } from '../core/board/commands'
 import { newId, nextFrameName } from '../core/board/create'
 import { renewFrames } from '../core/board/file'
-import { execute, redo, undo, type ExecuteResult, type History } from '../core/board/history'
+import { execute, redo, startHistory, undo, type ExecuteResult, type History } from '../core/board/history'
 import { hasSameInputs } from '../core/board/inputs'
 import type { Board, Frame } from '../core/board/schema'
 import { hasFinished, hasFinishedOnce, requestRun } from './runner'
@@ -97,6 +97,17 @@ export function redoChange(): void {
 /** Shows a step of a lesson. Like looking around it is no step of undo. `isMoving`: more changes are coming. */
 export function showStep(board: Board, isMoving: boolean): void {
   show({ ...getState().history, board }, frame => hasFinishedOnce(frame) || getState().runs[frame.id]?.status === 'failed', isMoving)
+}
+
+/** Puts other content in place of the whole board, as one step of undo. Code of others waits, as after opening a file. */
+export function replaceBoard(board: Board, finished: readonly string[], foreign: readonly string[]): void {
+  if (getState().trialId !== null) form.close()
+  const { history, foreignIds } = getState()
+  const isIn = (id: string) => board.frames.some(frame => frame.id === id)
+  // Undo can bring the other frames back, and nobody has looked at their code since then
+  setState({ foreignIds: new Set([...foreign, ...[...foreignIds].filter(id => !isIn(id))]) })
+  show({ ...startHistory(board), past: [...history.past, history.board] }, frame => finished.includes(frame.id))
+  if (foreign.length > 0) markForeign(foreign)
 }
 
 const withFrames = (history: History, frames: Frame[]): History => ({ ...history, board: { ...history.board, frames } })

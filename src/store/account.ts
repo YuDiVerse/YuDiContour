@@ -2,8 +2,10 @@ import { create } from 'zustand'
 import { ApiProblem, createAccount, deleteAccount, getAccount, getAccountData, renameAccount, type Account } from '../cloud/api'
 import type { Person, Provider } from '../cloud/firebase'
 import { download } from '../storage/files'
+import { loadSync } from './cloud'
 import { pathOf, replaceRoute } from './route'
-import { rememberSignedIn } from './signedIn'
+import { leaveAccount } from './session'
+import { accountIdNow, rememberSignedIn } from './signedIn'
 
 /** Signing in and the account. Everything else in the app works without it. */
 
@@ -92,7 +94,7 @@ function follow(firebase: Firebase) {
 
 async function goOut(firebase: Firebase) {
   await firebase.leave()
-  rememberSignedIn(false)
+  rememberSignedIn(null)
   show({ name: 'signed-out' })
 }
 
@@ -103,12 +105,16 @@ async function afterProblem(firebase: Firebase, problem: ApiProblem) {
   say(problem.code === 'sign-in-again' ? 'To be sure that it is you, sign in once more. Then you have five minutes to do this.' : problem.message, true)
 }
 
+function enterAs(person: Person, account: Account) {
+  show({ name: 'signed-in', person, account })
+  rememberSignedIn(account.id)
+}
+
 /** Looks whether this person has an account with us. */
 async function enter(firebase: Firebase, person: Person) {
   show({ name: 'loading' })
   try {
-    show({ name: 'signed-in', person, account: await getAccount(await firebase.tokenOf(person)) })
-    rememberSignedIn(true)
+    enterAs(person, await getAccount(await firebase.tokenOf(person)))
   } catch (error) {
     if (!(error instanceof ApiProblem) || (error.code !== 'no-account' && error.code !== 'blocked')) throw error
     show({ name: error.code === 'blocked' ? 'blocked' : 'new', person })
@@ -131,7 +137,7 @@ export function openAccount(): void {
     }
     const person = await firebase.whoIsThere()
     if (person) return enter(firebase, person)
-    rememberSignedIn(false)
+    rememberSignedIn(null)
     show({ name: 'signed-out' })
   })
 }
@@ -166,8 +172,7 @@ export const sendLink = (email: string) => run(async firebase => {
 })
 
 export const makeAccount = (person: Person, name: string, isAdult: boolean) => run(async firebase => {
-  show({ name: 'signed-in', person, account: await createAccount(await firebase.tokenOf(person), name, isAdult) })
-  rememberSignedIn(true)
+  enterAs(person, await createAccount(await firebase.tokenOf(person), name, isAdult))
 })
 
 export const rename = (person: Person, name: string) => run(async firebase => {
@@ -185,13 +190,17 @@ export const disconnect = (person: Person, provider: Provider, name: string) => 
 
 export const downloadData = (person: Person) => run(async firebase => {
   const data = await getAccountData(await firebase.tokenOf(person))
-  download(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), 'contour-account.json')
-  say('Saved as contour-account.json. Your boards are files of their own, see Share on each board.')
+  const boards = await (await loadSync()).everyBoard((done, all) => say(`Getting board ${done + 1} of ${all}…`))
+  download(new Blob([JSON.stringify({ ...data, boards }, null, 2)], { type: 'application/json' }), 'contour-account.json')
+  say('Saved as contour-account.json. It has your account and all its boards.')
 })
 
+/** Others may use this browser too, so the boards of the account do not stay here. What the server does not have does. */
 export const goAway = () => run(async firebase => {
+  const left = await leaveAccount()
   await goOut(firebase)
-  say('You are signed out. Your boards are still in this browser.')
+  say(left === 0 ? 'You are signed out. The boards of your account are there when you sign in again.'
+    : `You are signed out. ${left === 1 ? 'One board was' : `${left} boards were`} not sent to your account yet, and ${left === 1 ? 'it stays' : 'they stay'} in this browser. Sign in here again to see and send ${left === 1 ? 'it' : 'them'}.`)
 })
 
 /**
@@ -200,8 +209,11 @@ export const goAway = () => run(async firebase => {
  */
 const remove = (person: Person, text: string) => run(async firebase => {
   await deleteAccount(await firebase.tokenOf(person))
+  const owner = accountIdNow()
   await goOut(firebase)
+  // The boards that are here belong to nobody now, and everybody on this browser sees them
+  if (owner !== null) await (await loadSync()).forgetAccount(owner)
   say(text)
 })
-export const removeAccount = (person: Person) => remove(person, 'Your account is deleted. Your boards are still in this browser.')
+export const removeAccount = (person: Person) => remove(person, 'Your account is deleted. The boards that are in this browser stay here.')
 export const refuseAccount = (person: Person) => remove(person, 'No account was made, and your sign-in was removed.')

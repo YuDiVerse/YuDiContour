@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiProblem } from '../../src/cloud/api'
 import type { Person } from '../../src/cloud/firebase'
 import { confirmLink, disconnect, lookAgain, openAccount, refuseAccount, removeAccount, useAccount } from '../../src/store/account'
-import { useWasSignedIn } from '../../src/store/signedIn'
+import { useSignedIn } from '../../src/store/signedIn'
 
 /** What happens when something goes wrong between the browser, Firebase and our server. */
 
@@ -131,7 +131,7 @@ it('removes also a row that this page does not know, when somebody wants no acco
   await refuseAccount(person('ada'))
   expect(fake.api.deleteAccount).toHaveBeenCalledWith('token of ada')
   expect(now().step.name).toBe('signed-out')
-  expect(useWasSignedIn.getState().was).toBe(false)
+  expect(useSignedIn.getState().accountId).toBeNull()
 })
 
 it('asks for a new sign-in when the server wants one', async () => {

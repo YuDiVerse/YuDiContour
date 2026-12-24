@@ -8,7 +8,6 @@ import { call, codeOf, contentOf, patch, picture, put, server } from './boardCal
 const ROUTES: readonly (readonly [method: string, path: string, body: () => Promise<string | Uint8Array<ArrayBuffer> | undefined>, works: number])[] = [
   ['GET', '/api/boards', async () => undefined, 200],
   ['GET', '/api/boards/one', async () => undefined, 200],
-  ['GET', '/api/boards/one?known=2', async () => undefined, 204],
   ['PUT', '/api/boards/one?base=2&session=s3', () => packContent(contentOf('one', 'third')), 200],
   ['PATCH', '/api/boards/one', async () => '{"folder":"Maths"}', 200],
   ['PATCH', '/api/boards/one', async () => '{"isDeleted":true}', 200],

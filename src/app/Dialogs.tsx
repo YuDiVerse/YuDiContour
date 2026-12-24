@@ -7,6 +7,8 @@ const DIALOGS = {
   shortcuts: lazyPart('list of keys', () => import('../features/dialogs/Shortcuts')),
   search: lazyPart('search', () => import('../features/dialogs/Search')),
   share: lazyPart('window for sharing', () => import('../features/dialogs/Share')),
+  cloud: lazyPart('window about the account', () => import('../features/dialogs/CloudState')),
+  versions: lazyPart('older versions', () => import('../features/dialogs/Versions')),
 }
 
 export default function Dialogs() {

@@ -3,8 +3,9 @@ import { listObjects, nameOfFrame, describeFrame } from '../../core/code/describ
 import { loadPython } from '../../runtime/python'
 import { select } from '../../store/actions'
 import { minimize } from '../../store/looking'
+import { useOpenRecord } from '../../store/saveStatus'
 import { findFrame, useApp, type AppState, type Run } from '../../store/state'
-import { goToLine, openPanel, useUi } from '../../store/ui'
+import { goToLine, openDialog, openPanel, useUi } from '../../store/ui'
 import Icon, { type IconName } from '../../ui/Icon'
 import Link from '../../ui/Link'
 import { countText } from './panel/Results'
@@ -96,6 +97,18 @@ export function RunNews() {
     <div className={`message shadow-(--float) w-full flex items-center gap-3 ${news.isError ? 'tone-error' : 'tone-warning'}`} data-testid="run-news">
       <p className="flex-1 min-w-0 line-clamp-3 break-words">{isNamed && `${nameOfFrame(frame)}. `}{news.line !== null && <b>Line {news.line}: </b>}{news.text}</p>
       <button className="link shrink-0 min-h-6" onClick={() => { if (news.line !== null) return goToLine(frame.id, news.line); select(frame.id); openPanel('code') }}>Show</button>
+    </div>
+  )
+}
+
+/** The work is safe here, and it does not reach the account before the user has decided. */
+export function CloudNews() {
+  const problem = useOpenRecord()?.problem
+  if (problem !== 'conflict' && problem !== 'in-trash') return null
+  return (
+    <div className="message shadow-(--float) w-full flex items-center gap-3 tone-error" role="alert">
+      <p className="flex-1 min-w-0">{problem === 'conflict' ? 'Changed on another device too.' : 'Put into the trash on another device.'} Your version is safe here.</p>
+      <button className="key shrink-0" onClick={() => openDialog('cloud')}>Choose</button>
     </div>
   )
 }

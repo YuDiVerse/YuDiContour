@@ -1387,7 +1387,7 @@
   font-size: 0.9375rem;
 }
 
-.tile-delete {
+.tile > .tile-more {
   position: absolute;
   top: 0.625rem;
   right: 0.625rem;
@@ -1395,14 +1395,62 @@
 }
 
 @media (hover: hover) {
-  .tile-delete:not(:focus-visible) {
+  .tile > .tile-more:not(:focus-visible) {
     opacity: 0;
   }
 
-  .tile:hover .tile-delete,
-  .tile:focus-within .tile-delete {
+  .tile:hover > .tile-more,
+  .tile:focus-within > .tile-more {
     opacity: 1;
   }
+}
+
+/* What the user should know about this board */
+.tile-mark {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  padding: 0.1875rem 0.625rem;
+  border-radius: 9px;
+  background: var(--color-raised);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile .tile-mark {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+}
+
+/* Boards as a list, and the trash */
+.board-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.board-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: 18px;
+  background: var(--color-panel);
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.chips > [aria-pressed='true'] {
+  background: var(--solid);
+  color: var(--on-solid);
 }
 
 /* The opposite of the page, so that it is found at once */
@@ -1434,6 +1482,16 @@
   .tile-new > :is(a, button):hover {
     background: color-mix(in srgb, var(--on-solid) 12%, var(--solid));
   }
+}
+
+/* Above a list they are side by side */
+.tiles-start {
+  margin-bottom: 1.125rem;
+}
+
+.tiles-start > .tile-new {
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  padding: 0.5rem;
 }
 
 @media (max-width: 1099.98px) {

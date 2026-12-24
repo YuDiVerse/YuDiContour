@@ -14,7 +14,7 @@ export type Run =
 
 /** A message for the user that stays until it is closed or its cause is gone. One message for each `key`. */
 export interface Notice {
-  key: 'change' | 'file' | 'saving' | 'tab' | 'foreign' | 'leave' | '3d'
+  key: 'change' | 'file' | 'saving' | 'tab' | 'foreign' | 'leave' | '3d' | 'cloud' | 'size'
   kind: 'error' | 'info'
   text: string
   action?: { label: string; run: () => void }

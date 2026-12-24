@@ -17,7 +17,7 @@ interface Present extends BoardRow { session: string; contentVersion: number }
 
 const COLUMNS = `id, title, folder, version, created_at AS createdAt, updated_at AS updatedAt, pictured_at AS picturedAt, deleted_at AS deletedAt`
 
-export const PAGE = 100
+const PAGE = 100
 /** Beside the present one. */
 export const OLD_VERSIONS = 10
 export const TRASH_MS = 30 * 24 * 3600 * 1000
