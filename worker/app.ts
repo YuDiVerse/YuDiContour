@@ -1,17 +1,21 @@
-import type { ScheduledController } from '@cloudflare/workers-types'
-import { Hono, type MiddlewareHandler } from 'hono'
+import type { ExecutionContext, ScheduledController } from '@cloudflare/workers-types'
+import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { adminRoutes, isAdmin } from './admin'
 import { boardRoutes, clean, limitOf } from './boards'
 import { answerOf, Problem } from './errors'
 import { checkUserExists, deleteFirebaseUser } from './firebase'
+import { pageRoutes } from './pages'
 import { idsOf } from './platform/boards'
 import type { Bindings } from './platform/bindings'
 import { removePictures } from './platform/pictures'
-import { answers, createUser, deleteUser, findUser, refreshUser, renameUser, type User } from './platform/users'
+import { removeAllShared } from './platform/sharedFiles'
+import { answers, createUser, deleteUser, emptyUser, findUser, refreshUser, renameUser, type User } from './platform/users'
+import { publicRoutes } from './public'
 import { bodyOf, nameOf } from './request'
 import type { Identity } from './token'
 
-/** The API. Only addresses below `/api/` come here, because Cloudflare serves the files of the app itself. */
+/** The API, and the pages of shared boards. Nothing else comes here, because Cloudflare serves the files of the app itself. */
 
 export interface Outside {
   /** Who sent this token, or null when it is not valid. */
@@ -20,7 +24,7 @@ export interface Outside {
   firebase: string
 }
 
-export interface Env { Bindings: Bindings; Variables: { identity: Identity; token: string; /** Only below `/api/boards`. */ user: User } }
+export interface Env { Bindings: Bindings; Variables: { /** Where the request comes from, for the limits. */ visitor: string; identity: Identity; token: string; /** Only below `/api/boards`. */ user: User } }
 
 /** Deleting an account needs somebody who has just signed in, not an open window on a shared computer. */
 const FRESH_SECONDS = 5 * 60
@@ -36,7 +40,8 @@ export function visitorOf(address: string): string {
 }
 
 /** What the user may see of the own account. */
-const shown = ({ id, email, name, createdAt, maxBoards }: User) => ({ id, email, name, createdAt, maxBoards })
+const shown = ({ id, email, name, createdAt, maxBoards }: User, { env, get }: Context<Env>) =>
+  ({ id, email, name, createdAt, maxBoards, ...isAdmin(env.ADMINS, get('identity').uid) && { isAdmin: true } })
 
 export function createApp({ readToken, firebase }: Outside) {
   const app = new Hono<Env>()
@@ -44,6 +49,7 @@ export function createApp({ readToken, firebase }: Outside) {
   app.use(async (context, next) => {
     const address = visitorOf(context.req.header('CF-Connecting-IP') ?? 'unknown')
     if (!(await context.env.VISITOR_LIMIT.limit({ key: address })).success) throw new Problem('too-many')
+    context.set('visitor', address)
     await next()
   })
   app.use((context, next) => bodyLimit({ maxSize: limitOf(context.req.method, context.req.path), onError: () => { throw new Problem('too-large') } })(context, next))
@@ -64,7 +70,11 @@ export function createApp({ readToken, firebase }: Outside) {
   }
   app.use('/api/account/*', signedIn)
   app.use('/api/boards/*', signedIn)
+  app.use('/api/admin/*', signedIn)
   app.route('/api/boards', boardRoutes())
+  app.route('/api/admin', adminRoutes())
+  app.route('/api/public', publicRoutes())
+  app.route('/', pageRoutes())
 
   app.get('/api/account', async context => {
     const identity = context.get('identity')
@@ -72,7 +82,7 @@ export function createApp({ readToken, firebase }: Outside) {
     if (!user) throw new Problem('no-account')
     if (user.blockedAt !== null) throw new Problem('blocked')
     if (user.email !== identity.email || user.picture !== identity.picture) user = await refreshUser(context.env.DB, identity) ?? user
-    return context.json(shown(user))
+    return context.json(shown(user, context))
   })
 
   app.post('/api/account', async context => {
@@ -84,7 +94,7 @@ export function createApp({ readToken, firebase }: Outside) {
     await checkUserExists(firebase, env.FIREBASE_KEY, context.get('token'))
     const user = await createUser(env.DB, identity, chosen, Date.now())
     if (user.blockedAt !== null) throw new Problem('blocked')
-    return context.json(shown(user), 201)
+    return context.json(shown(user, context), 201)
   })
 
   app.patch('/api/account', async context => {
@@ -93,7 +103,7 @@ export function createApp({ readToken, firebase }: Outside) {
     const user = await findUser(context.env.DB, uid)
     if (!user) throw new Problem('no-account')
     if (user.blockedAt !== null) throw new Problem('blocked')
-    return context.json(shown(await renameUser(context.env.DB, uid, name) ?? user))
+    return context.json(shown(await renameUser(context.env.DB, uid, name) ?? user, context))
   })
 
   // Also for somebody who is blocked: the data belongs to the user
@@ -107,8 +117,16 @@ export function createApp({ readToken, firebase }: Outside) {
     const { uid, signedInAt } = context.get('identity')
     if (Date.now() / 1000 - signedInAt > FRESH_SECONDS) throw new Problem('sign-in-again')
     const user = await findUser(context.env.DB, uid)
-    // The pictures first, because their names come from the rows
-    if (user) await removePictures(context.env.PICTURES, (await idsOf(context.env.DB, user.id)).map(id => ({ owner: user.id, id })))
+    // The files first, because their names come from the rows
+    if (user) {
+      await removePictures(context.env.PICTURES, (await idsOf(context.env.DB, user.id)).map(id => ({ owner: user.id, id })))
+      await removeAllShared(context.env.PICTURES, user.id)
+    }
+    // The way to sign in stays too then, or the same person would come back as somebody new
+    if (user && user.blockedAt !== null) {
+      await emptyUser(context.env.DB, uid)
+      return context.json({ id: user.id })
+    }
     // Our data first. If Firebase does not answer, the user can still sign in and try again
     await deleteUser(context.env.DB, uid)
     await deleteFirebaseUser(firebase, context.env.FIREBASE_KEY, context.get('token'))
@@ -127,10 +145,11 @@ export function createApp({ readToken, firebase }: Outside) {
 
   // Around everything, also around the errors
   return {
-    async fetch(request: Request, env: Bindings): Promise<Response> {
-      const answer = await app.fetch(request, env)
+    async fetch(request: Request, env: Bindings, execution?: ExecutionContext): Promise<Response> {
+      const answer = await app.fetch(request, env, execution as Parameters<typeof app.fetch>[2])
       const response = new Response(answer.body, answer)
-      for (const [name, value] of Object.entries(HEADERS)) response.headers.set(name, value)
+      // Only the pages have a policy of their own
+      for (const [name, value] of Object.entries(HEADERS)) if (!response.headers.has(name)) response.headers.set(name, value)
       return response
     },
     /** Once a day, see `triggers` in wrangler.jsonc. */

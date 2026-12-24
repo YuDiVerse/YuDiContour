@@ -1,7 +1,7 @@
 // Adds the files with which Cloudflare serves the two builds: headers, addresses and the page for a wrong address.
 import { copyFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { appHeaders, sandboxHeaders, type SignInOrigins } from '../sandbox/headers.ts'
+import { appHeaders, EMBED_PAGE, sandboxHeaders, type SignInOrigins } from '../sandbox/headers.ts'
 import { PYODIDE_VERSION } from './python-files.ts'
 
 type Rules = Record<string, Record<string, string>>
@@ -21,8 +21,10 @@ const HTTPS = { 'Strict-Transport-Security': 'max-age=31536000' }
  */
 export const PAGES = ['/account', '/boards', '/docs', '/examples', '/lessons', '/board/*', '/examples/*', '/lessons/*']
 
+const POLICY = 'Content-Security-Policy'
+
 const textOf = (rules: Rules) => Object.entries(rules)
-  .map(([path, headers]) => [path, ...Object.entries(headers).map(([name, value]) => `  ${name}: ${value}`)].join('\n')).join('\n\n') + '\n'
+  .map(([path, headers]) => [path, ...Object.entries(headers).map(([name, value]) => (name.startsWith('!') ? `  ${name}` : `  ${name}: ${value}`))].join('\n')).join('\n\n') + '\n'
 
 export interface Origins { app: string; sandbox: string; signIn: SignInOrigins; /** Search engines leave it out. */ isHidden?: boolean }
 
@@ -35,6 +37,8 @@ export function addHosting(root: string, { app, sandbox, signIn, isHidden }: Ori
   copyFileSync(join(dist, 'index.html'), join(dist, '404.html'))
   const sandboxRules: Rules = {
     '/*': { ...sandboxHeaders(app), ...https },
+    // Cloudflare joins the rules of an address, and a browser follows both policies then. The sign takes the first one away
+    [EMBED_PAGE]: { [`! ${POLICY}`]: '', [POLICY]: sandboxHeaders('*')[POLICY] },
     '/assets/*': { 'Cache-Control': HASHED },
     // The version is in the path, so these never change
     [`/python/${PYODIDE_VERSION}/*`]: { 'Cache-Control': FOR_EVER },

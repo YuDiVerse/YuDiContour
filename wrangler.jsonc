@@ -14,15 +14,16 @@
       "workers_dev": false,
       "preview_urls": false,
       "routes": [{ "pattern": "contour.yudiverse.tech", "zone_name": "yudiverse.tech", "custom_domain": true }],
-      // Everything else is a file, which costs nothing and does not start the Worker
-      "assets": { "directory": "dist", "not_found_handling": "404-page", "run_worker_first": ["/api/*"] },
+      // The API and the pages of shared boards. Everything else is a file, which costs nothing and does not start the Worker
+      "assets": { "directory": "dist", "not_found_handling": "404-page", "binding": "ASSETS", "run_worker_first": ["/api/*", "/s/*", "/embed/*"] },
       "d1_databases": [{ "binding": "DB", "database_name": "contour", "migrations_dir": "worker/migrations" }],
       "r2_buckets": [{ "binding": "PICTURES", "bucket_name": "contour-pictures", "jurisdiction": "eu" }],
       // Once a day it removes what was in the trash for 30 days
       "triggers": { "crons": ["17 3 * * *"] },
       "ratelimits": [
         { "name": "VISITOR_LIMIT", "namespace_id": "9101", "simple": { "limit": 300, "period": 60 } },
-        { "name": "USER_LIMIT", "namespace_id": "9102", "simple": { "limit": 120, "period": 60 } }
+        { "name": "USER_LIMIT", "namespace_id": "9102", "simple": { "limit": 120, "period": 60 } },
+        { "name": "REPORT_LIMIT", "namespace_id": "9103", "simple": { "limit": 5, "period": 60 } }
       ],
       // Our own messages about errors, and not a line for each request with its address
       "observability": { "enabled": true, "logs": { "invocation_logs": false } }
@@ -33,14 +34,15 @@
       "workers_dev": false,
       "preview_urls": false,
       "routes": [{ "pattern": "contour-preview.yudiverse.tech", "zone_name": "yudiverse.tech", "custom_domain": true }],
-      "assets": { "directory": "dist", "not_found_handling": "404-page", "run_worker_first": ["/api/*"] },
+      "assets": { "directory": "dist", "not_found_handling": "404-page", "binding": "ASSETS", "run_worker_first": ["/api/*", "/s/*", "/embed/*"] },
       "d1_databases": [{ "binding": "DB", "database_name": "contour-preview", "database_id": "376a0a99-811e-4784-8a95-a75731b48ee4", "migrations_dir": "worker/migrations" }],
       "r2_buckets": [{ "binding": "PICTURES", "bucket_name": "contour-preview-pictures", "jurisdiction": "eu" }],
       // Once a day it removes what was in the trash for 30 days
       "triggers": { "crons": ["17 3 * * *"] },
       "ratelimits": [
         { "name": "VISITOR_LIMIT", "namespace_id": "9201", "simple": { "limit": 300, "period": 60 } },
-        { "name": "USER_LIMIT", "namespace_id": "9202", "simple": { "limit": 120, "period": 60 } }
+        { "name": "USER_LIMIT", "namespace_id": "9202", "simple": { "limit": 120, "period": 60 } },
+        { "name": "REPORT_LIMIT", "namespace_id": "9203", "simple": { "limit": 5, "period": 60 } }
       ],
       "observability": { "enabled": true, "logs": { "invocation_logs": false } }
     }

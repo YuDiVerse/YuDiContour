@@ -7,7 +7,8 @@ z.config({ jitless: true })
 const between = (min: number, max: number) => z.number().check(z.minimum(min), z.maximum(max))
 const coordinate = between(-LIMITS.coordinate, LIMITS.coordinate)
 const point3 = z.tuple([coordinate, coordinate, coordinate])
-const id = z.string().check(z.regex(/^[A-Za-z0-9_-]{1,64}$/))
+/** Records use it as a key, so it must not be a name that every object has, such as `constructor`. */
+const id = z.string().check(z.regex(/^[A-Za-z0-9_-]{1,64}$/), z.refine(text => !(text in {}), 'is a name with a meaning of its own'))
 const mode = z.enum(['2d', '3d'])
 const gridStep = between(...LIMITS.gridStep)
 

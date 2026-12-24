@@ -164,7 +164,7 @@ if (read('git status --porcelain').text.trim() !== '') stop('there are changes t
 console.log(`This will put commit ${commit} on ${app} (${name}), with Python on ${sandbox} and the database "${database}".`)
 
 run('npm run --silent verify')
-run('npm run --silent build', { VITE_SANDBOX_ORIGIN: sandbox, VITE_FIREBASE_PROJECT: firebase.project, VITE_FIREBASE_KEY: firebase.key, VITE_FIREBASE_DOMAIN: firebase.domain })
+run('npm run --silent build', { VITE_APP_ORIGIN: app, VITE_SANDBOX_ORIGIN: sandbox, VITE_FIREBASE_PROJECT: firebase.project, VITE_FIREBASE_KEY: firebase.key, VITE_FIREBASE_DOMAIN: firebase.domain })
 addHosting(root, { app, sandbox, signIn: { page: `https://${firebase.domain}`, api: FIREBASE_API }, isHidden: name === 'preview' })
 
 checkAccount()
@@ -176,7 +176,7 @@ prepareDatabase()
 if (!isBucketThere) run(`npx wrangler r2 bucket create ${bucket} --jurisdiction eu --update-config=false`)
 run(`npx wrangler d1 migrations apply DB --remote --env ${name}`)
 run(`npx wrangler deploy --config sandbox/wrangler.jsonc --env ${name}`)
-run(`npx wrangler deploy --env ${name} --var FIREBASE_PROJECT:${firebase.project} --var FIREBASE_KEY:${firebase.key}`)
+run(`npx wrangler deploy --env ${name} --var FIREBASE_PROJECT:${firebase.project} --var FIREBASE_KEY:${firebase.key} --var SANDBOX:${sandbox}`)
 
 console.log('\nChecking the addresses…')
 if (name === 'preview') await checkLogin()

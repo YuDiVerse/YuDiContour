@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono'
 import { LARGEST_CONTENT, unpackContent } from '../src/core/board/content'
 import { LARGEST_PICTURE, splitPictures } from '../src/core/board/pictureFile'
+import { LARGEST_SHARE } from '../src/core/board/shareFile'
 import type { Env } from './app'
 import { bodyOf, nameOf } from './request'
 import { Problem } from './errors'
@@ -9,7 +10,10 @@ import {
   cleanTrash, createBoard, findBoard, listBoards, listVersions, markPicture, moveBoard, oldTrash, openBoard, readContent, removeBoard, restoreBoard, saveBoard, trashBoard, type BoardRow,
 } from './platform/boards'
 import { readPicture, removePictures, storePicture } from './platform/pictures'
+import { removeAllShared } from './platform/sharedFiles'
+import { sharesOf } from './platform/shares'
 import { findUser } from './platform/users'
+import { addShareRoutes } from './shares'
 
 /**
  * The boards of an account, below `/api/boards`. The owner always is the user of the token, so a board of
@@ -22,7 +26,7 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/
 /** How many bytes a request may have. */
 export function limitOf(method: string, path: string): number {
   if (method !== 'PUT' || !path.startsWith('/api/boards/')) return LARGEST_BODY
-  return path.endsWith('/picture') ? LARGEST_PICTURE : LARGEST_CONTENT
+  return path.endsWith('/picture') ? LARGEST_PICTURE : path.endsWith('/share') ? LARGEST_SHARE : LARGEST_CONTENT
 }
 
 function numberOf(value: string | undefined): number {
@@ -59,8 +63,11 @@ export function boardRoutes() {
 
   app.get('/', async context => {
     const { id, maxBoards } = context.get('user')
+    const { DB } = context.env
     const after = context.req.query('after')
-    return context.json({ account: { id, maxBoards }, ...await listBoards(context.env.DB, id, after === undefined ? '' : idOf(after)) })
+    const page = await listBoards(DB, id, after === undefined ? '' : idOf(after))
+    // All of them with the first page, because there are few
+    return context.json({ account: { id, maxBoards }, ...page, ...after === undefined && { shares: await sharesOf(DB, id) } })
   })
 
   app.use('/:id/*', async (context, next) => {
@@ -115,8 +122,9 @@ export function boardRoutes() {
   app.delete('/:id', async context => {
     const [db, owner, id] = placeOf(context)
     if (orMissing(await findBoard(db, owner, id)).deletedAt === null) throw new Problem('bad-request')
-    // The picture first. Without its row nobody would find it any more
+    // The files first. Without its row nobody would find them any more
     await removePictures(context.env.PICTURES, [{ owner, id }])
+    await removeAllShared(context.env.PICTURES, owner, id)
     if (!await removeBoard(db, owner, id)) throw new Problem('not-found')
     return context.json({ isDeleted: true })
   })
@@ -150,6 +158,7 @@ export function boardRoutes() {
     return context.json(orMissing(row))
   })
 
+  addShareRoutes(app)
   return app
 }
 
@@ -163,6 +172,7 @@ export async function clean({ DB, PICTURES }: Bindings, now: number): Promise<nu
   const old = await oldTrash(DB, now, MOST_CLEANED)
   if (old.length === 0) return 0
   await removePictures(PICTURES, old)
+  for (const { owner, id } of old.filter(({ isShared }) => isShared === 1)) await removeAllShared(PICTURES, owner, id)
   await cleanTrash(DB, now, old)
   return old.length
 }

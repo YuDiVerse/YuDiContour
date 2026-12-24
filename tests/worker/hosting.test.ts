@@ -23,16 +23,16 @@ describe.each(NAMES)('the %s environment', name => {
     expect(sandbox(name).account_id).toBe(app(name).account_id)
   })
 
-  it('checks tokens, and starts the Worker for the API only', () => {
+  it('checks tokens, and starts the Worker for the API and the shared boards only', () => {
     const { main, assets } = app(name)
     expect(main?.replaceAll('\\', '/')).toMatch(/\/worker\/index\.ts$/)
-    expect(assets).toMatchObject({ run_worker_first: ['/api/*'], not_found_handling: '404-page' })
+    expect(assets).toMatchObject({ binding: 'ASSETS', run_worker_first: ['/api/*', '/s/*', '/embed/*'], not_found_handling: '404-page' })
     expect(sandbox(name).main).toBeUndefined()
   })
 
   it('has every binding that the Worker uses', () => {
     const { d1_databases: databases, r2_buckets: buckets, ratelimits, triggers } = app(name)
-    expect([...databases, ...buckets, ...ratelimits].map(one => 'binding' in one ? one.binding : one.name)).toEqual(['DB', 'PICTURES', 'VISITOR_LIMIT', 'USER_LIMIT'])
+    expect([...databases, ...buckets, ...ratelimits].map(one => 'binding' in one ? one.binding : one.name)).toEqual(['DB', 'PICTURES', 'VISITOR_LIMIT', 'USER_LIMIT', 'REPORT_LIMIT'])
     // Personal data stays in the EU. Without the trigger the trash would never get empty
     expect(buckets[0].jurisdiction).toBe('eu')
     expect(triggers.crons).toHaveLength(1)

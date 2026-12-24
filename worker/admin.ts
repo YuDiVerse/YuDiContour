@@ -1,0 +1,64 @@
+import { Hono, type Context } from 'hono'
+import type { Env } from './app'
+import { Problem } from './errors'
+import { block, decide, dropReports, isPublicOff, listBlocked, listForReview, turnPublicOff } from './platform/admin'
+import { isLink } from './platform/shares'
+import { bodyOf } from './request'
+
+/**
+ * For the administrators, below `/api/admin`. Who that is stands in the secret `ADMINS` of the Worker, and nothing in
+ * the database or in a request can change it. For everybody else these addresses do not exist.
+ */
+
+export const isAdmin = (admins: string | undefined, uid: string) => (admins ?? '').split(/[\s,]+/).filter(Boolean).includes(uid)
+
+function linkOf(context: Context<Env>): string {
+  const link = context.req.param('link') ?? ''
+  if (!isLink(link)) throw new Problem('not-found')
+  return link
+}
+
+export function adminRoutes() {
+  const app = new Hono<Env>()
+
+  app.use(async (context, next) => {
+    if (!isAdmin(context.env.ADMINS, context.get('identity').uid)) throw new Problem('not-found')
+    await next()
+  })
+
+  app.get('/', async context => {
+    const { DB } = context.env
+    const [isOff, boards, blocked] = [await isPublicOff(DB), await listForReview(DB), await listBlocked(DB)]
+    return context.json({ isPublicOff: isOff, boards, blocked })
+  })
+
+  /** `files` names the copy that was looked at, so nobody approves one that the owner has changed meanwhile. */
+  app.patch('/boards/:link', async context => {
+    const link = linkOf(context)
+    const { review, files } = await bodyOf(context)
+    if ((review !== 'approved' && review !== 'hidden' && review !== 'waiting') || typeof files !== 'string') throw new Problem('bad-request')
+    if (!await decide(context.env.DB, link, review, files)) throw new Problem('not-found')
+    return context.json({ review })
+  })
+
+  app.delete('/boards/:link/reports', async context => {
+    await dropReports(context.env.DB, linkOf(context))
+    return context.json({ reports: [] })
+  })
+
+  app.patch('/accounts/:id', async context => {
+    const { isBlocked } = await bodyOf(context)
+    if (typeof isBlocked !== 'boolean') throw new Problem('bad-request')
+    if (!await block(context.env.DB, context.req.param('id'), isBlocked ? Date.now() : null)) throw new Problem('not-found')
+    return context.json({ isBlocked })
+  })
+
+  app.patch('/', async context => {
+    const { isPublicOff: isOff } = await bodyOf(context)
+    if (typeof isOff !== 'boolean') throw new Problem('bad-request')
+    await turnPublicOff(context.env.DB, isOff, Date.now())
+    return context.json({ isPublicOff: isOff })
+  })
+
+  return app
+}

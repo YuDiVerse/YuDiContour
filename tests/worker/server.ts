@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import type { D1Database, D1PreparedStatement, D1Result, R2Bucket } from '@cloudflare/workers-types'
+import type { D1Database, D1PreparedStatement, D1Result, Fetcher, R2Bucket } from '@cloudflare/workers-types'
 import { getPlatformProxy } from 'wrangler'
 import { createApp } from '../../worker/app'
 import type { Bindings } from '../../worker/platform/bindings'
@@ -46,12 +46,15 @@ export async function startServer() {
   }
   const keys = await newKeys()
   const app = createApp({ firebase: 'https://firebase.test', readToken: (token, project) => checkToken(token, project, only(keys)) })
-  const limits = { visitor: true, user: true }
+  const limits = { visitor: true, user: true, report: true }
   const statements = new Set<string>()
   const count: Written = { rowsRead: 0, rowsWritten: 0 }
   const env: Bindings = {
     DB: watched(db, statements, count), PICTURES: pictures, FIREBASE_PROJECT: PROJECT, FIREBASE_KEY: 'public',
     VISITOR_LIMIT: { limit: async () => ({ success: limits.visitor }) }, USER_LIMIT: { limit: async () => ({ success: limits.user }) },
+    REPORT_LIMIT: { limit: async () => ({ success: limits.report }) }, SANDBOX: 'https://sandbox.test', ADMINS: 'root, somebody-else',
+    // The build is not there, so this is the page as it is in the source
+    ASSETS: { fetch: async (address: string) => new Response(address === 'https://contour.test/share' ? readFileSync('share.html') : null, { status: address === 'https://contour.test/share' ? 200 : 404 }) } as unknown as Fetcher,
   }
   const seconds = () => Math.floor(Date.now() / 1000)
   const tokenOf = (sub: string, change: object = {}) =>

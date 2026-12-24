@@ -4,7 +4,7 @@ import { extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build, type Plugin } from 'vite'
 import { preparePython, pythonFolder, PYODIDE_VERSION } from '../scripts/python-files.ts'
-import { appHeaders, emulatorOf, sandboxHeaders } from './headers.ts'
+import { appHeaders, EMBED_PAGE, emulatorOf, sandboxHeaders } from './headers.ts'
 
 /**
  * Serves the sandbox during development and for the tests. It is another origin, so it is another
@@ -23,11 +23,11 @@ function serve(folder: string, port: number): Promise<Server> {
   const server = createServer((request, response) => {
     // The app is on the same computer, whatever name the browser uses for it
     const name = (request.headers.host ?? 'localhost').replace(/:\d+$/, '')
-    const headers = sandboxHeaders(`http://${name}:${port - 1}`)
     const path = new URL(request.url ?? '/', 'http://sandbox').pathname
+    const headers = sandboxHeaders(path === EMBED_PAGE ? '*' : `http://${name}:${port - 1}`)
     const isPython = path.startsWith(pythonPath)
     const top = resolve(isPython ? pythonFolder : folder)
-    const file = join(top, decodeURIComponent(isPython ? path.slice(pythonPath.length) : path === '/' ? 'index.html' : path))
+    const file = join(top, decodeURIComponent(isPython ? path.slice(pythonPath.length) : path === '/' ? 'index.html' : path === EMBED_PAGE ? 'embed.html' : path))
     if (!file.startsWith(top + sep) || !existsSync(file) || !statSync(file).isFile()) {
       response.writeHead(404, headers).end()
       return

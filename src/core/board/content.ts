@@ -1,4 +1,5 @@
 import { checkBoard, tooLarge } from './file'
+import { pack, unpack } from './gzip'
 import { byteLength, LIMITS } from './limits'
 import type { Board } from './schema'
 
@@ -21,39 +22,15 @@ export const LARGEST_CONTENT = LIMITS.boardBytes + BESIDE_BYTES + 1024
 
 const failed = (...problems: string[]): ContentResult => ({ ok: false, problems })
 
-export async function packContent({ board, finished, foreign }: Content): Promise<Uint8Array<ArrayBuffer>> {
-  const text = JSON.stringify({ board, finished, foreign })
-  return new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())
-}
-
-/** The text, or null when it is damaged or gets too large. A small file can become a huge one, so it stops at the limit. */
-async function unpack(bytes: Uint8Array<ArrayBuffer>, limit: number): Promise<string | null> {
-  const reader = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader()
-  const decoder = new TextDecoder('utf-8', { fatal: true })
-  let [size, text] = [0, '']
-  try {
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) return text + decoder.decode()
-      size += value.byteLength
-      if (size > limit) {
-        void reader.cancel().catch(() => {})
-        return null
-      }
-      text += decoder.decode(value, { stream: true })
-    }
-  } catch {
-    return null
-  }
-}
+export const packContent = ({ board, finished, foreign }: Content): Promise<Uint8Array<ArrayBuffer>> => pack(JSON.stringify({ board, finished, foreign }))
 
 /** Reads what the other side sent. Nothing in it is trusted. */
 export async function unpackContent(bytes: Uint8Array<ArrayBuffer>): Promise<ContentResult> {
-  const text = await unpack(bytes, LIMITS.boardBytes + BESIDE_BYTES)
-  if (text === null) return failed('The content is damaged or too large.')
+  const unpacked = await unpack(bytes, LIMITS.boardBytes + BESIDE_BYTES)
+  if (unpacked === null) return failed('The content is damaged or too large.')
   let data: unknown
   try {
-    data = JSON.parse(text)
+    data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(unpacked))
   } catch {
     return failed('The content is not complete JSON.')
   }

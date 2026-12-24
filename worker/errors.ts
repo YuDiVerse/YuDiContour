@@ -2,7 +2,7 @@
 export type ProblemCode =
   | 'not-found' | 'signed-out' | 'no-account' | 'not-adult' | 'blocked' | 'sign-in-again'
   | 'bad-request' | 'too-large' | 'too-many' | 'unavailable' | 'internal'
-  | 'conflict' | 'in-trash' | 'full'
+  | 'conflict' | 'in-trash' | 'full' | 'too-many-shared' | 'hidden'
 
 const ANSWERS: Record<ProblemCode, readonly [status: 400 | 401 | 403 | 404 | 409 | 413 | 429 | 500 | 503, message: string]> = {
   'not-found': [404, 'There is nothing here'],
@@ -19,6 +19,8 @@ const ANSWERS: Record<ProblemCode, readonly [status: 400 | 401 | 403 | 404 | 409
   conflict: [409, 'Another version was saved meanwhile'],
   'in-trash': [409, 'This board is in the trash'],
   full: [409, 'There is no room for another board'],
+  'too-many-shared': [409, 'There is no room for another shared board'],
+  hidden: [403, 'An administrator has hidden this board'],
 }
 
 /** Ends a request with an answer that says what is wrong, and nothing about how the server works. */

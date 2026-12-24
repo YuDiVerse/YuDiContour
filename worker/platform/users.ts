@@ -35,7 +35,13 @@ export const renameUser = (db: D1Database, uid: string, name: string) =>
 export const refreshUser = (db: D1Database, { uid, email, picture }: Identity) =>
   db.prepare(`UPDATE users SET email = ?, picture = ? WHERE firebase_uid = ? RETURNING ${COLUMNS}`).bind(email, picture, uid).first<User>()
 
-/** Removes everything that we have about a user. The boards and their versions name the user, so they go too. */
+/** Removes everything that we have about a user. The boards, their versions and their copies for others name the user, so they go too. */
 export const deleteUser = (db: D1Database, uid: string) => db.prepare('DELETE FROM users WHERE firebase_uid = ?').bind(uid).run()
+
+/** The same for somebody who is blocked, except that the block stays. Else a new account would end it. */
+export const emptyUser = (db: D1Database, uid: string) => db.batch([
+  db.prepare('DELETE FROM boards WHERE owner = (SELECT id FROM users WHERE firebase_uid = ?)').bind(uid),
+  db.prepare("UPDATE users SET email = NULL, name = '', picture = NULL WHERE firebase_uid = ?").bind(uid),
+])
 
 export const answers = async (db: D1Database) => (await db.prepare('SELECT 1 AS one').first<number>('one')) === 1

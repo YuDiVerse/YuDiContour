@@ -1,0 +1,320 @@
+import { describe, expect, it } from 'vitest'
+import { packContent, unpackContent } from '../../src/core/board/content'
+import { joinShare, splitShown, type ShareFile } from '../../src/core/board/shareFile'
+import { unpackScenes } from '../../src/core/board/snapshot'
+import { clean } from '../../worker/boards'
+import { TRASH_MS } from '../../worker/platform/boards'
+import { MOST_SHARED } from '../../worker/platform/shares'
+import { jpeg, png, webpOf } from '../core/board/images'
+import { askFor, call, contentOf, list, MARK, patch, picture, put, server, share, shareOf } from './boardCalls'
+
+/** Shared boards. What an attacker could want: a board that is not open, one that stays open, and a page with a script. */
+
+const files = async () => (await server.pictures.list({ prefix: 'shared/' })).objects.map(({ key }) => key)
+const update = async (id: string, visibility: string, code = 'new') => call('ada', 'PUT', `/api/boards/${id}/share${askFor(visibility)}`, await shareOf(code))
+const openShown = (link: string) => call(null, 'GET', `/api/public/boards/${link}`)
+/** All addresses that show something of a shared board. */
+const addressesOf = (link: string) => [`/api/public/boards/${link}`, ...['light', 'dark', 'card'].map(part => `/api/public/boards/${link}/${part}`), `/s/${link}`, `/embed/${link}`]
+const answersOf = (link: string) => Promise.all(addressesOf(link).map(async address => {
+  const { status, bytes, headers } = await call(null, 'GET', address)
+  return { status, text: new TextDecoder().decode(bytes), headers: [...headers] }
+}))
+const approve = async (link: string) => {
+  const { data } = await call('root', 'GET', '/api/admin')
+  const { files: copy } = (data.boards as unknown as { link: string; files: string }[]).find(board => board.link === link)!
+  return call('root', 'PATCH', `/api/admin/boards/${link}`, JSON.stringify({ review: 'approved', files: copy }))
+}
+const gallery = async (query = '') => (await call(null, 'GET', `/api/public/boards${query}`)).data as unknown as { boards: { link: string; title: string }[]; next: string | null }
+
+describe('sharing a board', () => {
+  it('gives everybody with the link what was shared, and not what is saved later', async () => {
+    const { link, review, visibility } = await share('ada', 'one')
+    expect([link.length, review, visibility]).toEqual([24, 'waiting', 'link'])
+    await put('ada', 'one', 1, 's', 'a secret change')
+    const { status, bytes, headers } = await openShown(link)
+    expect([status, headers.get('Cache-Control')]).toEqual([200, 'no-store'])
+    const parts = splitShown(bytes)!
+    const read = await unpackContent(parts.content)
+    expect(read.ok && read.content.board.frames[0].code).toBe('code')
+    expect(Object.keys((await unpackScenes(parts.scenes))!)).toEqual(['a'])
+    expect((await call(null, 'GET', `/api/public/boards/${link}/light`)).headers.get('Content-Type')).toBe('image/webp')
+    expect((await call(null, 'GET', `/api/public/boards/${link}/card`)).headers.get('Content-Type')).toBe('image/jpeg')
+  })
+
+  it('makes links that nobody can guess', async () => {
+    const links = new Set<string>()
+    await put('ada', 'one', 0, 's', 'x')
+    links.add((await update('one', 'link')).data.link as unknown as string)
+    for (let turn = 0; turn < 20; turn++) links.add((await call('ada', 'PATCH', '/api/boards/one/share', '{"isNewLink":true}')).data.link as unknown as string)
+    expect(links.size).toBe(21)
+    // 24 signs with 6 bits each
+    for (const link of links) expect(link).toMatch(/^[A-Za-z0-9_-]{24}$/)
+  })
+
+  it('updates the copy under the same link, and leaves no old files', async () => {
+    const { link } = await share('ada', 'one')
+    const before = await files()
+    expect((await update('one', 'link', 'newer')).data.link).toBe(link)
+    const read = await unpackContent(splitShown((await openShown(link)).bytes)!.content)
+    expect(read.ok && read.content.board.frames[0].code).toBe('newer')
+    const after = await files()
+    expect(after).toHaveLength(4)
+    expect(after.filter(key => before.includes(key))).toEqual([])
+  })
+
+  it('is in the list of the boards of the owner, and of nobody else', async () => {
+    const { link } = await share('ada', 'one', 'link', 'Name', 'About it')
+    const of = async (who: string) => (await call(who, 'GET', '/api/boards')).data.shares
+    expect(await of('ada')).toMatchObject([{ board: 'one', link, about: 'About it', subject: 'Calculus', mark: MARK }])
+    expect(await of('eve')).toEqual([])
+    expect((await call('ada', 'GET', '/api/boards?after=one')).data.shares).toBeUndefined()
+  })
+
+  it('refuses what is no board, no picture or not complete, and keeps nothing of it', async () => {
+    await put('ada', 'one', 0, 's', 'x')
+    const good: ShareFile = { content: await packContent(contentOf('shared', 'x')), scenes: new Uint8Array(3), light: webpOf(10, 10), dark: webpOf(10, 10), card: jpeg(10, 10) }
+    const script = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')
+    for (const change of [{ content: new Uint8Array(9) }, { light: script }, { dark: script }, { card: script }, { card: png(10, 10) }, { dark: png(50_000, 50_000) }]) {
+      expect((await call('ada', 'PUT', `/api/boards/one/share${askFor('link')}`, joinShare({ ...good, ...change }))).status).toBe(400)
+    }
+    for (const query of ['', askFor('private'), askFor('link', '', 'Nonsense'), askFor('link', 'x'.repeat(301)), askFor('link').replace(MARK, 'no')]) {
+      expect((await call('ada', 'PUT', `/api/boards/one/share${query}`, joinShare(good))).status).toBe(400)
+    }
+    expect((await call('ada', 'PUT', `/api/boards/one/share${askFor('link')}`, new Uint8Array(9 * 1024 * 1024))).status).toBe(413)
+    expect(await files()).toEqual([])
+    expect((await list()).boards).toHaveLength(1)
+  })
+
+  it('has a limit for each account, and says so', async () => {
+    const [{ id }] = (await server.db.prepare("SELECT id FROM users WHERE firebase_uid = 'ada'").all<{ id: string }>()).results
+    await put('ada', 'last', 0, 's', 'x')
+    for (let index = 0; index < MOST_SHARED; index++) {
+      await server.db.prepare("INSERT INTO boards (owner, id, title, version, content_version, session, created_at, updated_at) VALUES (?, ?, '', 1, 1, 's', 1, 1)").bind(id, `b${index}`).run()
+      await server.db.prepare("INSERT INTO shares (owner, board, link, visibility, title, search, about, subject, mark, files, shared_at) VALUES (?, ?, ?, 'link', '', '', '', 'AI', '', '', 1)").bind(id, `b${index}`, `link${index}`).run()
+    }
+    expect((await update('last', 'link')).data.error?.code).toBe('too-many-shared')
+    expect(await files()).toEqual([])
+    // One that is shared can still get its update
+    expect((await update('b1', 'link')).status).toBe(200)
+  })
+})
+
+describe('a board that nobody may see', () => {
+  it('gives the same answer for every reason, on every address', async () => {
+    const unknown = await answersOf('A'.repeat(24))
+    expect(unknown.map(({ status }) => status)).toEqual(Array(6).fill(404))
+
+    const { link: off } = await share('ada', 'off')
+    await call('ada', 'DELETE', '/api/boards/off/share')
+    const { link: old } = await share('ada', 'replaced')
+    await call('ada', 'PATCH', '/api/boards/replaced/share', '{"isNewLink":true}')
+    const { link: trash } = await share('ada', 'trash')
+    await patch('ada', 'trash', { isDeleted: true })
+    const { link: hidden } = await share('ada', 'hidden', 'public')
+    await call('root', 'PATCH', `/api/admin/boards/${hidden}`, '{"review":"hidden","files":""}')
+    const { link: blocked } = await share('eve', 'blocked')
+    await server.db.exec("UPDATE users SET blocked_at = 1 WHERE firebase_uid = 'eve'")
+    await put('ada', 'private', 0, 's', 'x')
+
+    for (const link of [off, old, trash, hidden, blocked, 'private', '', '../account', `${off}/x`, "' OR 1=1 --", '%00', 'A'.repeat(5000)]) {
+      const answers = await answersOf(encodeURIComponent(link))
+      // An empty link is the gallery
+      expect(link === '' ? answers.slice(1) : answers, link).toEqual(link === '' ? unknown.slice(1) : unknown)
+    }
+  })
+
+  it('is gone at once after it was turned off, with its picture and its files', async () => {
+    const { link } = await share('ada', 'one', 'public')
+    await approve(link)
+    expect((await answersOf(link)).map(({ status }) => status)).toEqual(Array(6).fill(200))
+    expect((await gallery()).boards).toHaveLength(1)
+    expect((await call('ada', 'DELETE', '/api/boards/one/share')).status).toBe(200)
+    expect((await answersOf(link)).map(({ status }) => status)).toEqual(Array(6).fill(404))
+    expect((await gallery()).boards).toEqual([])
+    expect(await files()).toEqual([])
+    // The answer can get lost, and then the browser asks again
+    expect((await call('ada', 'DELETE', '/api/boards/one/share')).status).toBe(200)
+    // Sharing it again makes another link
+    expect((await update('one', 'link')).data.link).not.toBe(link)
+    expect((await openShown(link)).status).toBe(404)
+  })
+
+  it('comes back with its link when the board leaves the trash', async () => {
+    const { link } = await share('ada', 'one')
+    await patch('ada', 'one', { isDeleted: true })
+    expect((await openShown(link)).status).toBe(404)
+    expect((await update('one', 'link')).data.error?.code).toBe('in-trash')
+    await patch('ada', 'one', { isDeleted: false })
+    expect((await openShown(link)).status).toBe(200)
+  })
+
+  it('leaves no files when the board, its trash or its account goes', async () => {
+    for (const id of ['one', 'two', 'three']) await share('ada', id)
+    await call('ada', 'PUT', '/api/boards/two/picture', picture())
+    await patch('ada', 'one', { isDeleted: true })
+    await call('ada', 'DELETE', '/api/boards/one')
+    expect(await files()).toHaveLength(8)
+    await patch('ada', 'two', { isDeleted: true })
+    expect(await clean(server.env, Date.now() + TRASH_MS + 1000)).toBe(1)
+    expect(await files()).toHaveLength(4)
+    await call('ada', 'DELETE', '/api/account')
+    expect(await files()).toEqual([])
+    expect((await server.db.prepare('SELECT COUNT(*) AS count FROM shares').first('count'))).toBe(0)
+  })
+})
+
+describe('the page of a shared board', () => {
+  const pageOf = async (path: string) => {
+    const { bytes, headers, status } = await call(null, 'GET', path)
+    return { status, headers, html: new TextDecoder().decode(bytes) }
+  }
+
+  it('has the title, the text and the picture for messengers', async () => {
+    const { link } = await share('ada', 'one', 'link', 'Waves', 'How two waves add up')
+    const { html, headers } = await pageOf(`/s/${link}`)
+    expect(html).toContain('<title>Waves · Contour</title>')
+    expect(html).toContain('<meta property="og:description" content="How two waves add up">')
+    expect(html).toContain(`<meta property="og:image" content="https://contour.test/api/public/boards/${link}/card">`)
+    expect(html).toContain(`src="/api/public/boards/${link}/dark"`)
+    expect(headers.get('Content-Type')).toBe('text/html; charset=utf-8')
+    expect(headers.get('Cache-Control')).toBe('no-store')
+  })
+
+  it('never has a part of the page from a title or a text', async () => {
+    const evil = `"><script>alert(1)</script><img src=x onerror='alert(2)'>\`$& $1 $\``
+    const { link } = await share('ada', 'one', 'link', evil, `</title><script>alert(3)</script>${evil}`)
+    for (const path of [`/s/${link}`, `/embed/${link}`]) {
+      const { html, status } = await pageOf(path)
+      expect(status).toBe(200)
+      expect(html.match(/<script/g)).toHaveLength(1)
+      expect(html).not.toMatch(/onerror='|<img src=x|alert\(3\)<\/script>/)
+      expect(html).toContain('&#60;script&#62;alert(1)')
+      // Nothing was put in place of the signs that a replacement would understand
+      expect(html).toContain('$&#38; $1 $&#96;')
+    }
+  })
+
+  it('may only be in the page of somebody else as the embedded one, and reaches nothing but us', async () => {
+    const { link } = await share('ada', 'one')
+    for (const address of [link, 'unknown']) {
+      const [own, embedded] = [(await pageOf(`/s/${address}`)).headers.get('Content-Security-Policy')!, (await pageOf(`/embed/${address}`)).headers.get('Content-Security-Policy')!]
+      expect(own).toContain("frame-ancestors 'none'")
+      expect(embedded).toContain('frame-ancestors *')
+      for (const policy of [own, embedded]) {
+        expect(policy).toContain("script-src 'self';")
+        expect(policy).toContain("connect-src 'self';")
+        expect(policy).toContain('frame-src https://sandbox.test;')
+      }
+    }
+    expect((await call(null, 'GET', `/api/public/boards/${link}`)).headers.get('Content-Security-Policy')).toBe("default-src 'none'; frame-ancestors 'none'")
+  })
+
+  it('is only for search engines when an administrator has approved it', async () => {
+    const isHidden = async (link: string) => {
+      const { html, headers } = await pageOf(`/s/${link}`)
+      expect(html.includes('<meta name="robots" content="noindex">')).toBe(headers.get('X-Robots-Tag') === 'noindex')
+      return headers.get('X-Robots-Tag') === 'noindex'
+    }
+    const { link } = await share('ada', 'one')
+    expect(await isHidden(link)).toBe(true)
+    await call('ada', 'PATCH', '/api/boards/one/share', '{"visibility":"public"}')
+    expect(await isHidden(link)).toBe(true)
+    await approve(link)
+    expect(await isHidden(link)).toBe(false)
+  })
+})
+
+describe('the gallery', () => {
+  it('has only public boards that were approved, and loses them with every change', async () => {
+    const { link } = await share('ada', 'one', 'public')
+    await share('ada', 'two')
+    expect((await gallery()).boards).toEqual([])
+    await approve(link)
+    expect((await gallery()).boards.map(board => board.link)).toEqual([link])
+    // Else somebody could put something else in the place of what was approved
+    await update('one', 'public', 'something else')
+    expect((await gallery()).boards).toEqual([])
+    await approve(link)
+    await call('ada', 'PATCH', '/api/boards/one/share', '{"visibility":"link"}')
+    expect((await gallery()).boards).toEqual([])
+    await call('ada', 'PATCH', '/api/boards/one/share', '{"visibility":"public"}')
+    expect((await gallery()).boards).toEqual([])
+  })
+
+  it('finds titles without looking at capitals and accents, and by subject', async () => {
+    for (const [id, name] of [['one', 'Éllipse and Parabola'], ['two', '100% of a_circle'], ['three', 'ellipse again']]) await approve((await share('ada', id, 'public', name)).link)
+    const find = async (query: string) => (await gallery(`?${query}`)).boards.map(({ title }) => title).sort()
+    expect(await find('q=ELLIPSE')).toEqual(['ellipse again', 'Éllipse and Parabola'])
+    expect(await find('q=%25')).toEqual(['100% of a_circle'])
+    expect(await find("q=' OR 1=1")).toEqual([])
+    expect(await find('subject=Calculus&q=circle')).toHaveLength(1)
+    expect(await find('subject=AI')).toEqual([])
+    expect((await call(null, 'GET', '/api/public/boards?subject=x')).status).toBe(400)
+    expect((await call(null, 'GET', '/api/public/boards?after=x')).status).toBe(400)
+  })
+
+  it('comes in pages without a board twice or missing', async () => {
+    const [{ id: owner }] = (await server.db.prepare("SELECT id FROM users WHERE firebase_uid = 'ada'").all<{ id: string }>()).results
+    for (let index = 0; index < 60; index++) {
+      await server.db.prepare("INSERT INTO boards (owner, id, title, version, content_version, session, created_at, updated_at) VALUES (?, ?, '', 1, 1, 's', 1, 1)").bind(owner, `b${index}`).run()
+      // Many of the same moment
+      await server.db.prepare("INSERT INTO shares (owner, board, link, visibility, review, title, search, about, subject, mark, files, shared_at) VALUES (?, ?, ?, 'public', 'approved', '', '', '', 'AI', '', '', ?)")
+        .bind(owner, `b${index}`, `${index}`.padStart(24, 'x'), 1000 + Math.floor(index / 40)).run()
+    }
+    const seen: string[] = []
+    let next: string | null = null
+    do {
+      const page = await gallery(next === null ? '' : `?after=${next}`)
+      seen.push(...page.boards.map(({ link }) => link))
+      next = page.next
+    } while (next !== null)
+    expect(seen).toHaveLength(60)
+    expect(new Set(seen).size).toBe(60)
+  })
+})
+
+describe('a report', () => {
+  const send = (link: string, body: object, headers = {}) => call(null, 'POST', `/api/public/boards/${link}/report`, JSON.stringify(body), headers)
+
+  it('reaches the administrators without saying who it was, and only so many of them', async () => {
+    const { link } = await share('ada', 'one')
+    expect((await send(link, { reason: 'private', text: 'My\u202e address\n<b>' })).status).toBe(200)
+    const boards = async () => (await call('root', 'GET', '/api/admin')).data.boards as unknown as { reports: object[] }[]
+    expect((await boards())[0].reports).toEqual([{ reason: 'private', text: 'My address<b>', reportedAt: expect.any(Number) }])
+    for (let index = 0; index < 30; index++) await send(link, { reason: 'other' })
+    expect((await boards())[0].reports).toHaveLength(20)
+    await call('root', 'DELETE', `/api/admin/boards/${link}/reports`)
+    expect(await boards()).toEqual([])
+  })
+
+  it('is refused without a reason, from another page, too often, and for a board that is not there', async () => {
+    const { link } = await share('ada', 'one')
+    expect((await send(link, { reason: 'toString' })).status).toBe(400)
+    expect((await send(link, { reason: 'other', text: 'x'.repeat(501) })).status).toBe(400)
+    for (const site of ['cross-site', 'same-site', 'none']) expect((await send(link, { reason: 'other' }, { 'Sec-Fetch-Site': site })).status).toBe(400)
+    expect((await send(link, { reason: 'other' }, { 'Sec-Fetch-Site': 'same-origin' })).status).toBe(200)
+    expect((await send('A'.repeat(24), { reason: 'other' })).status).toBe(404)
+    server.limits.report = false
+    expect((await send(link, { reason: 'other' })).status).toBe(429)
+  })
+})
+
+it('asks the database for few rows, so that many visitors cost nothing', async () => {
+  const { link } = await share('ada', 'one', 'public')
+  await approve(link)
+  for (const address of addressesOf(link)) {
+    const { rowsRead, rowsWritten } = await server.costOf(() => call(null, 'GET', address))
+    expect(rowsRead, address).toBeLessThanOrEqual(5)
+    expect(rowsWritten).toBe(0)
+  }
+})
+
+it('finds every shared board with an index, except for the search', async () => {
+  const asked = [...server.statements].filter(sql => /\b(shares|reports|switches)\b/.test(sql) && !/^SELECT link, title, about, subject, visibility/.test(sql))
+  expect(asked.length).toBeGreaterThanOrEqual(12)
+  for (const sql of asked) {
+    const { results } = await server.db.prepare(`EXPLAIN QUERY PLAN ${sql.replace(/\?\d*/g, '1')}`).all<{ detail: string }>()
+    // The page of the administrators reads all reports and nothing else does
+    expect(results.map(({ detail }) => detail).filter(detail => detail.startsWith('SCAN') && detail !== 'SCAN CONSTANT ROW'), sql).toEqual([])
+  }
+})

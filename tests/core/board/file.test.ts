@@ -35,6 +35,7 @@ const HOSTILE: [string, string, RegExp][] = [
   ['a deep object as a setting', broken('settings.gridStep', JSON.parse('{"a":'.repeat(5000) + '1' + '}'.repeat(5000))), /^settings\.gridStep must be a number$/],
   ['__proto__ at the top', good.replace('{', '{"__proto__":{"isAdmin":true},'), /parts that a board does not have: __proto__/],
   ['__proto__ in a frame', good.replace('"id":"a"', '"id":"a","__proto__":{"code":"x"}'), /^frames\[0\] .*__proto__/],
+  ['an id that every object has', broken('frames.0.id', 'constructor'), /^frames\[0\]/],
   ['a constructor', broken('frames.1.constructor', { prototype: { x: 1 } }), /^frames\[1\] .*constructor/],
   ['a number that is infinite', good.replace('"origin":[0', '"origin":[1e999'), /^frames\[0\]\.origin\[0\] is a number that is too large$/],
   ['a huge number', broken('frames.2.bounds.width', 1e300), /^frames\[2\]\.bounds\.width must be at most 1000000000000$/],

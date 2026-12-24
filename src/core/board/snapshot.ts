@@ -1,0 +1,194 @@
+import { pack, unpack } from './gzip'
+import { LIMITS } from './limits'
+import { formulaLength, isScene, pointCount, type Scene, type SceneObject } from './scene'
+
+/**
+ * What the frames of a shared board draw, so that a visitor sees it without Python. The browser of the owner makes
+ * it and the browser of the visitor reads it. The owner can be an attacker, so the reader believes nothing.
+ *
+ * After gzip: the length of the JSON in four bytes, the JSON with the objects, and then their arrays in the same order.
+ */
+
+export type Scenes = Readonly<Record<string, Scene>>
+
+/** Of all frames together. One frame may have a half of the points, see `LIMITS`. */
+export const SHARED = {
+  /** Compressed. The Worker refuses more. */
+  bytes: 4 * 1024 * 1024,
+  unpackedBytes: 32 * 1024 * 1024,
+  jsonBytes: 4 * 1024 * 1024,
+  objects: 4_000,
+  points: 1_000_000,
+  formulaCharacters: LIMITS.formulaCharacters,
+} as const
+
+/**
+ * `decimal`: 32 bits for each number, measured from the value of its axis that is nearest to 0. So a range far away from
+ * 0 stays exact, and so do small values beside huge ones. `direction`: 16 bits for -1 to 1. `count`: the difference to the number before it.
+ */
+type Kind = 'decimal' | 'direction' | 'count'
+const ARRAYS: Partial<Record<SceneObject['type'], readonly (readonly [name: string, kind: Kind])[]>> = {
+  curve: [['points', 'decimal'], ['ends', 'count']],
+  area: [['points', 'decimal'], ['ends', 'count']],
+  points: [['points', 'decimal']],
+  arrows: [['points', 'decimal']],
+  mesh: [['positions', 'decimal'], ['normals', 'direction'], ['triangles', 'count']],
+}
+
+/** How many numbers there are, how many bytes they need, and where each axis begins. */
+type About = [length: number, bytes: number, from?: number[]]
+type Packed = Record<string, unknown> & { arrays?: About[] }
+
+/** The largest number of 32 bits. No screen shows a difference beyond it. */
+const LARGEST = 3.4e38
+const STEPS = 32767
+
+function packDecimals(values: Float64Array, dimension: number): [About, Uint8Array] {
+  const [min, max] = [Array<number>(dimension).fill(Infinity), Array<number>(dimension).fill(-Infinity)]
+  for (let index = 0; index < values.length; index++) {
+    const axis = index % dimension
+    if (values[index] < min[axis]) min[axis] = values[index]
+    if (values[index] > max[axis]) max[axis] = values[index]
+  }
+  const from = min.map((low, axis) => (values.length === 0 || (low <= 0 && max[axis] >= 0) ? 0 : low > 0 ? low : max[axis]))
+  const small = Float32Array.from(values, (value, index) => Math.min(LARGEST, Math.max(-LARGEST, value - from[index % dimension])))
+  return [[values.length, small.byteLength, from], new Uint8Array(small.buffer)]
+}
+
+function packDirections(values: Float64Array): [About, Uint8Array] {
+  const small = Int16Array.from(values, value => Math.round(Math.min(1, Math.max(-1, value)) * STEPS))
+  return [[values.length, small.byteLength], new Uint8Array(small.buffer)]
+}
+
+/** Seven bits in each byte, and the eighth says that there are more. Neighbouring triangles have neighbouring corners, so most need one byte or two. */
+function packCounts(values: Uint32Array): [About, Uint8Array] {
+  const bytes = new Uint8Array(5 * values.length)
+  let [at, last] = [0, 0]
+  for (const value of values) {
+    const step = value - last
+    last = value
+    // Below 0 in the odd numbers. Not with `<<`, which has 32 bits
+    let rest = step < 0 ? -2 * step - 1 : 2 * step
+    while (rest > 127) {
+      bytes[at++] = (rest % 128) | 128
+      rest = Math.floor(rest / 128)
+    }
+    bytes[at++] = rest
+  }
+  return [[values.length, at], bytes.subarray(0, at)]
+}
+
+function readDecimals(bytes: Uint8Array<ArrayBuffer>, length: number, from: unknown, dimension: number): Float64Array | null {
+  if (bytes.length !== 4 * length || !Array.isArray(from) || from.length !== dimension || !from.every(Number.isFinite)) return null
+  const small = new Float32Array(bytes.slice().buffer)
+  return Float64Array.from(small, (value, index) => value + (from as number[])[index % dimension])
+}
+
+const readDirections = (bytes: Uint8Array<ArrayBuffer>, length: number) =>
+  (bytes.length === 2 * length ? Float64Array.from(new Int16Array(bytes.slice().buffer), value => value / STEPS) : null)
+
+function readCounts(bytes: Uint8Array, length: number): Uint32Array | null {
+  const values = new Uint32Array(length)
+  let [at, last] = [0, 0]
+  for (let index = 0; index < length; index++) {
+    let [rest, unit] = [0, 1]
+    for (;;) {
+      if (at >= bytes.length || unit > 2 ** 35) return null
+      const byte = bytes[at++]
+      rest += (byte & 127) * unit
+      if (byte < 128) break
+      unit *= 128
+    }
+    last += rest % 2 === 1 ? -(rest + 1) / 2 : rest / 2
+    if (last < 0 || last > 0xffffffff) return null
+    values[index] = last
+  }
+  return at === bytes.length ? values : null
+}
+
+/** Meshes are in space, areas in the plane, and the others say it. */
+const dimensionOf = ({ type, dimension }: Record<string, unknown>) => (type === 'mesh' ? 3 : type === 'area' ? 2 : dimension as number)
+
+const sizesOf = (scenes: Scenes) => {
+  const objects = Object.values(scenes).flat()
+  const sum = (count: (object: SceneObject) => number) => objects.reduce((all, object) => all + count(object), 0)
+  return { objects: objects.length, points: sum(pointCount), formulas: sum(formulaLength) }
+}
+const isSmall = (scenes: Scenes) => {
+  const { objects, points, formulas } = sizesOf(scenes)
+  return objects <= SHARED.objects && points <= SHARED.points && formulas <= SHARED.formulaCharacters
+}
+
+/** Null when that is too much for one shared board. */
+export async function packScenes(scenes: Scenes): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (!isSmall(scenes)) return null
+  const arrays: Uint8Array[] = []
+  const packed = Object.fromEntries(Object.entries(scenes).map(([id, scene]) => [id, scene.map((object): Packed => {
+    const next: Packed = { ...object }
+    const abouts = ARRAYS[object.type]?.map(([name, kind]) => {
+      const values = next[name] as Float64Array & Uint32Array
+      delete next[name]
+      const [about, bytes] = kind === 'decimal' ? packDecimals(values, dimensionOf(next)) : kind === 'direction' ? packDirections(values) : packCounts(values)
+      arrays.push(bytes)
+      return about
+    })
+    return abouts ? { ...next, arrays: abouts } : next
+  })]))
+  const json = new TextEncoder().encode(JSON.stringify(packed))
+  if (json.length > SHARED.jsonBytes) return null
+  const head = new Uint8Array(4)
+  new DataView(head.buffer).setUint32(0, json.length)
+  const all = new Uint8Array(await new Blob([head, json, ...arrays as Uint8Array<ArrayBuffer>[]]).arrayBuffer())
+  if (all.length > SHARED.unpackedBytes) return null
+  const bytes = await pack(all)
+  return bytes.length > SHARED.bytes ? null : bytes
+}
+
+/** Reads what a stranger has shared. Null when anything in it is not as `packScenes` makes it. */
+export async function unpackScenes(bytes: Uint8Array<ArrayBuffer>): Promise<Scenes | null> {
+  const all = bytes.length > SHARED.bytes ? null : await unpack(bytes, SHARED.unpackedBytes)
+  if (!all || all.length < 4) return null
+  const end = 4 + new DataView(all.buffer).getUint32(0)
+  if (end > all.length || end > 4 + SHARED.jsonBytes) return null
+  let data: unknown
+  try {
+    data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(all.subarray(4, end)))
+  } catch {
+    return null
+  }
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) return null
+
+  let at = end
+  const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
+  /** Puts the arrays of an object back. False when they are not there. */
+  function fill(object: Packed): boolean {
+    const names = ARRAYS[object.type as SceneObject['type']]
+    const { arrays } = object
+    delete object.arrays
+    if (!names) return arrays === undefined
+    const dimension = dimensionOf(object)
+    if (!Array.isArray(arrays) || arrays.length !== names.length || (dimension !== 2 && dimension !== 3)) return false
+    return names.every(([name, kind], index) => {
+      const about: unknown = arrays[index]
+      if (!Array.isArray(about)) return false
+      const [length, size, from] = about as unknown[]
+      // No array has more numbers than bytes, so nobody gets memory for numbers that are not there
+      if (!isCount(length) || !isCount(size) || length > size || at + size > all!.length) return false
+      const part = all!.subarray(at, at + size)
+      at += size
+      const values = kind === 'decimal' ? readDecimals(part, length, from, dimension) : kind === 'direction' ? readDirections(part, length) : readCounts(part, length)
+      object[name] = values
+      return values !== null
+    })
+  }
+
+  const scenes: Record<string, Scene> = {}
+  let left: number = SHARED.objects
+  for (const [id, scene] of Object.entries(data)) {
+    if (id in scenes || !Array.isArray(scene) || (left -= scene.length) < 0) return null
+    for (const object of scene) if (typeof object !== 'object' || object === null || !fill(object as Packed)) return null
+    if (!isScene(scene)) return null
+    scenes[id] = scene
+  }
+  return at === all.length && isSmall(scenes) ? scenes : null
+}

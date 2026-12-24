@@ -9,8 +9,11 @@ const policy = (rules: Record<string, string>) => Object.entries(rules).map(([na
 
 const COMMON: Headers = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' }
 
-/** The code of strangers runs here. It reaches the files of this origin and nothing else. */
-export const sandboxHeaders = (appOrigins: string): Headers => ({
+/**
+ * The code of strangers runs here. It reaches the files of this origin and nothing else. `parents`: who may show it. The
+ * browser asks that of every page around it, so the one for boards in the pages of others allows all.
+ */
+export const sandboxHeaders = (parents: string): Headers => ({
   ...COMMON,
   'Content-Security-Policy': policy({
     'default-src': "'none'",
@@ -19,12 +22,15 @@ export const sandboxHeaders = (appOrigins: string): Headers => ({
     'connect-src': "'self'",
     'base-uri': "'none'",
     'form-action': "'none'",
-    'frame-ancestors': appOrigins,
+    'frame-ancestors': parents,
   }),
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), clipboard-read=(), clipboard-write=(), usb=(), serial=(), bluetooth=(), payment=()',
   // The page of the app may show it, and nobody else may load its files
   'Cross-Origin-Resource-Policy': 'same-site',
 })
+
+/** The page of the sandbox for boards in the pages of others. */
+export const EMBED_PAGE = '/embed'
 
 /** What the sign-in of Firebase has to reach. */
 export interface SignInOrigins { page: string; api: string }
@@ -49,4 +55,23 @@ export const appHeaders = (sandboxOrigin: string, signIn: SignInOrigins): Header
     'form-action': "'none'",
     'frame-ancestors': "'none'",
   }),
+})
+
+/** For the pages of shared boards. Nobody signs in there, so they reach nothing but our own files and the sandbox. */
+export const viewerHeaders = (sandboxOrigin: string, parents: "'none'" | '*'): Headers => ({
+  ...COMMON,
+  'Content-Security-Policy': policy({
+    'default-src': "'none'",
+    'script-src': "'self'",
+    'style-src': "'self' 'unsafe-inline'",
+    'img-src': "'self' data: blob:",
+    'font-src': "'self' data:",
+    'connect-src': "'self'",
+    'frame-src': sandboxOrigin,
+    'object-src': "'none'",
+    'base-uri': "'none'",
+    'form-action': "'none'",
+    'frame-ancestors': parents,
+  }),
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), usb=(), serial=(), bluetooth=(), payment=()',
 })

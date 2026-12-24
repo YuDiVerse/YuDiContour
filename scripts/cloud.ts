@@ -41,7 +41,7 @@ async function answers(name: string, url: string, { hasEnded, said }: ReturnType
   throw new Error(`The ${name} does not answer at ${url}:\n${said()}`)
 }
 
-/** `app` is the port of the page, and `api` the one of the Worker. Outside of development they are the same. */
+/** `app` is the port of the page, with the sandbox at the next one, and `api` the one of the Worker. Outside of development they are the same. */
 export async function startCloud({ app, api }: { app: number; api: number }): Promise<void> {
   const folder = join(root, 'node_modules', '.cache', `contour-cloud-${app}`)
   rmSync(folder, { recursive: true, force: true })
@@ -58,7 +58,7 @@ export async function startCloud({ app, api }: { app: number; api: number }): Pr
   const config = join(root, 'worker', 'wrangler.local.jsonc')
   const data = join(folder, 'data')
   execFileSync(process.execPath, [wrangler, 'd1', 'migrations', 'apply', 'DB', '--local', '--persist-to', data, '--config', config], { cwd: root, env, stdio: ['ignore', 'ignore', 'pipe'] })
-  const worker = start('API', [wrangler, 'dev', '--config', config, '--port', String(api), '--inspector-port', String(app + 5), '--persist-to', data, '--var', `EMULATOR:${emulator}`], root)
+  const worker = start('API', [wrangler, 'dev', '--config', config, '--port', String(api), '--inspector-port', String(app + 5), '--persist-to', data, '--var', `EMULATOR:${emulator}`, '--var', `SANDBOX:http://localhost:${app + 1}`], root)
   await Promise.all([answers('emulator of Firebase', emulator, users), answers('API', `http://localhost:${api}/api/health`, worker)])
 }
 

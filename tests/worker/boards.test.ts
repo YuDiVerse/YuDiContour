@@ -210,7 +210,7 @@ it('deletes everything of an account with it, and nothing of others', async () =
   }
   expect((await call('ada', 'DELETE', '/api/account')).status).toBe(200)
   const count = async (table: string) => server.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<number>('n')
-  expect([await count('users'), await count('boards'), await count('board_content'), (await server.pictures.list()).objects.length]).toEqual([1, 1, 2, 1])
+  expect([await count('users'), await count('boards'), await count('board_content'), (await server.pictures.list()).objects.length]).toEqual([2, 1, 2, 1])
   expect((await call('eve', 'GET', '/api/boards/one')).status).toBe(200)
   // A device that is still signed in cannot bring anything back
   expect((await put('ada', 'one', 0, 's3', 'late')).data.error?.code).toBe('no-account')
@@ -246,14 +246,14 @@ it('costs what docs/costs.md says', async () => {
 
 it('finds every row with an index', async () => {
   // The tests above asked everything there is, so no question can be forgotten here
-  const asked = [...server.statements].filter(sql => /\b(boards|board_content)\b/.test(sql))
+  const asked = [...server.statements].filter(sql => /\b(boards|board_content)\b/.test(sql) && !/FROM shares WHERE|INTO shares/.test(sql.replace(/EXISTS \([^)]*\)/g, '')))
   expect(asked.length).toBeGreaterThanOrEqual(19)
   const steps = new Set<string>()
   for (const sql of asked) {
     const { results } = await server.db.prepare(`EXPLAIN QUERY PLAN ${sql.replace(/\?\d*/g, '1')}`).all<{ detail: string }>()
     for (const { detail } of results) steps.add(detail)
   }
-  // SEARCH goes to the rows through a key, and SCAN would read all rows of all accounts
+  // SEARCH goes to the rows through a key, and SCAN would read all rows of all accounts. The shares are here only for the trash
   expect([...steps].sort()).toEqual([
     'CORRELATED SCALAR SUBQUERY 1', 'SCALAR SUBQUERY 1', 'SCALAR SUBQUERY 2', 'SCAN CONSTANT ROW',
     'SEARCH board_content USING PRIMARY KEY (owner=? AND board=? AND version<?)',
@@ -263,5 +263,6 @@ it('finds every row with an index', async () => {
     'SEARCH boards USING PRIMARY KEY (owner=? AND id=?)',
     'SEARCH boards USING PRIMARY KEY (owner=? AND id>?)',
     'SEARCH boards USING PRIMARY KEY (owner=?)',
+    'SEARCH shares USING PRIMARY KEY (owner=? AND board=?)',
   ])
 })

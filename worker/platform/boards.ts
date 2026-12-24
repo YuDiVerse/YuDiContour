@@ -127,7 +127,8 @@ export const idsOf = async (db: D1Database, owner: string) =>
 
 /** Boards that were in the trash for 30 days, of all accounts. */
 export const oldTrash = async (db: D1Database, now: number, most: number) =>
-  (await db.prepare('SELECT owner, id FROM boards WHERE deleted_at < ? ORDER BY deleted_at LIMIT ?').bind(now - TRASH_MS, most).all<{ owner: string; id: string }>()).results
+  (await db.prepare(`SELECT owner, id, EXISTS (SELECT 1 FROM shares WHERE shares.owner = boards.owner AND shares.board = boards.id) AS isShared
+    FROM boards WHERE deleted_at < ? ORDER BY deleted_at LIMIT ?`).bind(now - TRASH_MS, most).all<{ owner: string; id: string; isShared: number }>()).results
 
 /** Looks at the time again, because somebody can have taken a board out of the trash meanwhile. */
 export const cleanTrash = (db: D1Database, now: number, boards: readonly { owner: string; id: string }[]) =>

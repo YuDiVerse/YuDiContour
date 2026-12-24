@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest'
+import { adminRoutes } from '../../worker/admin'
+import { askFor, call, list, put, server, share, shareOf } from './boardCalls'
+
+/** What only an administrator may do. Root is one, by the settings of the Worker. */
+
+const LINK = 'L'.repeat(24)
+const ROUTES = [
+  ['GET', '/api/admin', undefined], ['PATCH', '/api/admin', '{"isPublicOff":true}'],
+  ['PATCH', `/api/admin/boards/${LINK}`, '{"review":"hidden","files":""}'], ['DELETE', `/api/admin/boards/${LINK}/reports`, undefined],
+  ['PATCH', '/api/admin/accounts/ACCOUNT', '{"isBlocked":true}'],
+] as const
+
+const accountOf = async (name: string) => (await server.db.prepare('SELECT id FROM users WHERE firebase_uid = ?').bind(name).first<string>('id'))!
+const state = async () => (await call('root', 'GET', '/api/admin')).data as unknown as { isPublicOff: boolean; boards: { link: string; files: string; review: string; title: string; ownerName: string }[]; blocked: { name: string }[] }
+const decide = (link: string, review: string, files: string) => call('root', 'PATCH', `/api/admin/boards/${link}`, JSON.stringify({ review, files }))
+const status = async (link: string) => (await call(null, 'GET', `/api/public/boards/${link}`)).status
+
+describe('who is an administrator', () => {
+  it('tries every route that there is', () => {
+    const tried = ROUTES.map(([method, path]) => `${method} ${path.replace('/api/admin', '').replace(LINK, ':link').replace('ACCOUNT', ':id') || '/'}`)
+    expect(tried.sort()).toEqual(adminRoutes().routes.filter(({ method }) => method !== 'ALL').map(({ method, path }) => `${method} ${path}`).sort())
+  })
+
+  it.each(ROUTES)('%s %s does not exist for anybody else', async (method, pattern, body) => {
+    const { link } = await share('ada', 'one', 'public')
+    const path = pattern.replace(LINK, link).replace('ACCOUNT', await accountOf('ada'))
+    expect((await call(null, method, path, body)).status).toBe(401)
+    expect(await call('ada', method, path, body)).toMatchObject({ status: 404, data: { error: { code: 'not-found' } } })
+    expect((await call('ada', method, '/api/admin/nothing', body)).status).toBe(404)
+    expect(await status(link)).toBe(200)
+    expect((await call('root', method, path, body)).status).toBe(200)
+  })
+
+  it('is nobody when the settings name nobody', async () => {
+    const { ADMINS } = server.env
+    for (const nobody of [undefined, '', ' , ']) {
+      server.env.ADMINS = nobody
+      expect((await call('root', 'GET', '/api/admin')).status).toBe(404)
+    }
+    server.env.ADMINS = ADMINS
+    expect((await call('root', 'GET', '/api/account')).data.isAdmin).toBe(true)
+    expect((await call('ada', 'GET', '/api/account')).data.isAdmin).toBeUndefined()
+  })
+})
+
+describe('an administrator', () => {
+  it('sees what waits, and approves only what is still the same', async () => {
+    const { link } = await share('ada', 'one', 'public', 'Nice')
+    await share('ada', 'two')
+    const { boards: [first, ...others] } = await state()
+    expect(first).toMatchObject({ link, title: 'Nice', ownerName: 'ada', review: 'waiting' })
+    expect(others).toEqual([])
+    // The owner puts something else there while the administrator looks at it
+    await call('ada', 'PUT', `/api/boards/one/share${askFor('public')}`, await shareOf('evil'))
+    expect((await decide(link, 'approved', first.files)).status).toBe(404)
+    expect((await decide(link, 'approved', (await state()).boards[0].files)).status).toBe(200)
+    expect((await state()).boards).toEqual([])
+  })
+
+  it('hides a board, and the owner cannot bring it back or forget it', async () => {
+    const { link } = await share('ada', 'one', 'public')
+    expect((await decide(link, 'hidden', 'whatever it is now')).status).toBe(200)
+    expect(await status(link)).toBe(404)
+    for (const [method, path, body] of [
+      ['PUT', `/api/boards/one/share${askFor('link')}`, await shareOf('x')], ['PATCH', '/api/boards/one/share', '{"visibility":"link"}'],
+      ['PATCH', '/api/boards/one/share', '{"isNewLink":true}'], ['DELETE', '/api/boards/one/share', undefined],
+    ] as const) expect((await call('ada', method, path, body)).data.error?.code).toBe('hidden')
+    // It is still the board of the owner
+    expect((await list()).boards).toHaveLength(1)
+    expect((await decide(link, 'waiting', (await state()).boards[0].files)).status).toBe(200)
+    expect(await status(link)).toBe(200)
+  })
+
+  it('blocks an account, whose boards are gone for visitors and not for the owner', async () => {
+    const { link } = await share('ada', 'one')
+    const id = await accountOf('ada')
+    await call('root', 'PATCH', `/api/admin/accounts/${id}`, '{"isBlocked":true}')
+    expect(await status(link)).toBe(404)
+    expect((await call('ada', 'PUT', `/api/boards/one/share${askFor('link')}`, await shareOf('x'))).data.error?.code).toBe('blocked')
+    expect((await call('ada', 'GET', '/api/boards/one')).status).toBe(200)
+    expect((await state()).blocked).toMatchObject([{ name: 'ada' }])
+    await call('root', 'PATCH', `/api/admin/accounts/${id}`, '{"isBlocked":false}')
+    expect(await status(link)).toBe(200)
+  })
+
+  it('keeps an account blocked that is deleted and made again, and nothing else of it', async () => {
+    await share('ada', 'one')
+    await call('root', 'PATCH', `/api/admin/accounts/${await accountOf('ada')}`, '{"isBlocked":true}')
+    expect((await call('ada', 'DELETE', '/api/account')).status).toBe(200)
+    expect((await server.db.prepare("SELECT email, name, picture FROM users WHERE firebase_uid = 'ada'").first())).toEqual({ email: null, name: '', picture: null })
+    expect((await server.pictures.list()).objects).toEqual([])
+    expect((await server.db.prepare('SELECT COUNT(*) AS count FROM boards').first('count'))).toBe(0)
+    expect((await call('ada', 'POST', '/api/account', '{"isAdult":true,"name":"New"}')).data.error?.code).toBe('blocked')
+    expect((await put('ada', 'two', 0, 's', 'x')).data.error?.code).toBe('blocked')
+  })
+
+  it('turns off everything that is public, and on again', async () => {
+    const { link } = await share('ada', 'one', 'public')
+    await decide(link, 'approved', (await state()).boards[0].files)
+    await call('root', 'PATCH', '/api/admin', '{"isPublicOff":true}')
+    expect((await state()).isPublicOff).toBe(true)
+    expect(await status(link)).toBe(404)
+    expect((await call(null, 'GET', `/s/${link}`)).status).toBe(404)
+    expect((await call(null, 'GET', '/api/public/boards')).data.boards).toEqual([])
+    expect((await call('ada', 'GET', '/api/boards/one')).status).toBe(200)
+    await call('root', 'PATCH', '/api/admin', '{"isPublicOff":false}')
+    expect(await status(link)).toBe(200)
+  })
+})
