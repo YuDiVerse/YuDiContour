@@ -64,8 +64,8 @@ async function openBench(page: Page, frames: BenchFrame[]): Promise<number> {
   return (await resultsOf(page)).points
 }
 
-/** The board has 1400 by 900 pixels in this window, as it had before there was a panel beside it. */
-export const WINDOW = { width: 1816, height: 1033 }
+/** The board has 1400 by 900 pixels in this window, beside the panel and below the bar. */
+export const WINDOW = { width: 1784, height: 964 }
 
 export interface DrawTime { median: number; slow: number; pictures: number }
 

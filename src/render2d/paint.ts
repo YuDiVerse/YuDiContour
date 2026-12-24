@@ -77,9 +77,9 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
   const all: Box<Vec2> = { min: [0, 0], max: [size.width, size.height] }
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
   ctx.globalAlpha = 1
-  ctx.fillStyle = colours.background
-  ctx.fillRect(0, 0, size.width, size.height)
-  if (within && colours.glow !== colours.background) drawGlow(ctx, size, within, colours)
+  ctx.beginPath()
+  ctx.rect(0, 0, size.width, size.height)
+  fillBackground()
   ctx.font = LABEL_FONT
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -130,6 +130,13 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
     ctx.setLineDash([])
   }
 
+  /** Fills the path. The light goes over the whole window, so a small path has the same colours as everything around it. */
+  function fillBackground() {
+    ctx.fillStyle = colours.background
+    ctx.fill()
+    if (within && colours.glow !== colours.background) fillWithGlow(ctx, within, colours)
+  }
+
   function isWholeWindow({ parent }: PlacedFrame) {
     return board === null && parent === null
   }
@@ -139,26 +146,58 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
     if (box.max[0] - box.min[0] < 60 || (parent?.clip && (top - 18 < parent.clip.min[1] || left < parent.clip.min[0]))) return
     const width = box.max[0] - box.min[0]
     let text = nameOfFrame(frame)
-    while (text.length > 2 && ctx.measureText(text).width > width) text = `${text.slice(0, -2)}…`
+    const widthOf = measureIn(ctx)
+    while (text.length > 2 && widthOf(text) > width) text = `${text.slice(0, -2)}…`
     ctx.textAlign = 'left'
     ctx.fillStyle = frame.id === selectedId ? colours.text : colours.label
     ctx.fillText(text, Math.round(left / pixel) * pixel, Math.round((top - 11) / pixel) * pixel)
     ctx.textAlign = 'center'
   }
 
-  function traceBorder({ border, parent }: PlacedFrame) {
+  /** The border when it has round corners. */
+  function roundOf({ border, parent }: PlacedFrame) {
+    if (parent || !isRectangle(border)) return null
+    const [[left, top], , [right, bottom]] = clampBorder(border)
+    const radius = Math.min(RADIUS, (right - left) / 8, (bottom - top) / 8)
+    return radius > 1 ? { left, top, right, bottom, radius } : null
+  }
+
+  function traceBorder(placed: PlacedFrame, inset = 0) {
     ctx.beginPath()
-    if (isRectangle(border)) {
-      const [[left, top], , [right, bottom]] = clampBorder(border)
-      const radius = parent ? 0 : Math.min(RADIUS, (right - left) / 8, (bottom - top) / 8)
-      if (radius > 1) ctx.roundRect(left, top, right - left, bottom - top, radius)
-      else ctx.rect(left, top, right - left, bottom - top)
-    } else tracePolygon(ctx, clipPolygon(border, enlarged(all, 10)))
+    const round = roundOf(placed)
+    if (round) {
+      const { left, top, right, bottom, radius } = round
+      ctx.roundRect(left + inset, top + inset, right - left - 2 * inset, bottom - top - 2 * inset, radius - inset)
+    } else if (isRectangle(placed.border)) {
+      const [[left, top], , [right, bottom]] = clampBorder(placed.border)
+      ctx.rect(left, top, right - left, bottom - top)
+    } else tracePolygon(ctx, clipPolygon(placed.border, enlarged(all, 10)))
+  }
+
+  /**
+   * Clipping to round corners takes a third of the time of a picture with 20 frames. A frame with only the board behind it is
+   * clipped to a rectangle, and what is too much in its corners gets the background again.
+   */
+  function canCover(placed: PlacedFrame) {
+    return board !== null && !hasOnlyStrokes && roundOf(placed) !== null && !shown.some(other => other.parent === placed) &&
+      !shown.slice(0, shown.indexOf(placed)).some(({ box: { min, max } }) =>
+        min[0] < placed.box.max[0] && max[0] > placed.box.min[0] && min[1] < placed.box.max[1] && max[1] > placed.box.min[1])
+  }
+
+  function coverCorners({ left, top, right, bottom, radius }: NonNullable<ReturnType<typeof roundOf>>) {
+    ctx.beginPath()
+    for (const [x, y, toX, toY] of [[left, top, 1, 1], [right, top, -1, 1], [right, bottom, -1, -1], [left, bottom, 1, -1]]) {
+      ctx.moveTo(x, y)
+      ctx.lineTo(x + toX * radius, y)
+      ctx.arcTo(x, y, x, y + toY * radius, radius)
+      ctx.closePath()
+    }
+    fillBackground()
   }
 
   /** On whole pixels, and not far outside the window. */
   function clampBorder(border: PlacedFrame['border']): Vec2[] {
-    const near = (value: number, most: number) => crisp(Math.min(most + 10, Math.max(-10, value)), BORDER_WIDTH, pixel)
+    const near = (value: number, most: number) => Math.round(Math.min(most + 10, Math.max(-10, value)) / pixel) * pixel
     return border.map(([x, y]) => [near(x, size.width), near(y, size.height)])
   }
 
@@ -167,8 +206,15 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
     const { frame, level, toScreen, clip } = placed
     const colour = colours.levels[level % colours.levels.length]
     const isWhole = isWholeWindow(placed)
+    const covered = !isWhole && canCover(placed) ? roundOf(placed) : null
+    /** What the drawing is clipped to. */
+    const traceArea = () => {
+      if (!covered) return traceBorder(placed)
+      ctx.beginPath()
+      ctx.rect(covered.left, covered.top, covered.right - covered.left, covered.bottom - covered.top)
+    }
     if (!isWhole) {
-      traceBorder(placed)
+      traceArea()
       // The space behind a 3D picture has a depth of its own, and the grid of the board would disturb it
       ctx.globalAlpha = frame.mode === '3d' ? 1 : COVER
       ctx.fillStyle = colours.panel
@@ -210,10 +256,11 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
       copySpace(placed)
     }
     if (!isWhole) {
+      if (covered) coverCorners(covered)
       // Inside its own clipping only the inner half would be there, so the border is wider and drawn in it
-      traceBorder(placed)
+      traceBorder(placed, covered ? BORDER_WIDTH / 2 : 0)
       ctx.strokeStyle = frame.id === selectedId ? colours.primary : level === 0 ? colours.border : colour
-      ctx.lineWidth = 2 * BORDER_WIDTH
+      ctx.lineWidth = covered ? BORDER_WIDTH : 2 * BORDER_WIDTH
       ctx.globalAlpha = frame.id === selectedId ? 1 : 0.5
       ctx.stroke()
       ctx.globalAlpha = 1
@@ -264,7 +311,7 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
 }
 
 /** The same as `.glow` in `src/styles/index.css`: an ellipse of light from below the window. */
-function drawGlow(ctx: Context, { width, height }: Layout['size'], within: NonNullable<Picture['within']>, colours: Colours) {
+function fillWithGlow(ctx: Context, within: NonNullable<Picture['within']>, colours: Colours) {
   const [x, y] = [0.45 * within.width - within.left, 1.08 * within.height - within.top]
   const [across, up] = [0.9 * within.width, 0.7 * within.height]
   ctx.save()
@@ -274,7 +321,8 @@ function drawGlow(ctx: Context, { width, height }: Layout['size'], within: NonNu
   light.addColorStop(0, colours.glow)
   light.addColorStop(0.72, colours.background)
   ctx.fillStyle = light
-  ctx.fillRect(-x / across, -y / up, width / across, height / up)
+  // The path stays where it is, and only the light is moved
+  ctx.fill()
   ctx.restore()
 }
 
