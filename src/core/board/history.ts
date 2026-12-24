@@ -58,6 +58,18 @@ export function execute(history: History, command: Command, time: number, gestur
   }
 }
 
+/** Several commands as one step, or none of them. Those that need a frame which is gone are not possible. */
+export function executeAll(history: History, commands: readonly Command[]): ExecuteResult {
+  let { board } = history
+  for (const command of commands) {
+    const result = applyCommand(board, command)
+    if (!result.ok) return result
+    board = result.board
+  }
+  if (board === history.board) return { ok: true, history }
+  return { ok: true, history: { board, past: [...history.past, history.board].slice(-MAX_STEPS), future: [], last: null, gestures: NONE } }
+}
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
 /** The nearest view that a board may have, or null when a number is not finite. */

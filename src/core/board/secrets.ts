@@ -23,6 +23,14 @@ export const MANY_NUMBERS = 200
 
 const looksLikeKey = (text: string) => NAMED.test(text) || KEYS.some(key => key.test(text))
 
+const HIDDEN = '[hidden, because it looks like a key]'
+
+/** For a text that goes to an AI provider. `known`: keys that we know, whatever they look like. */
+export function hideKeys(text: string, known: readonly string[] = []): string {
+  const exact = known.filter(Boolean).reduce((rest, key) => rest.replaceAll(key, HIDDEN), text)
+  return [...KEYS, NAMED].reduce((rest, pattern) => rest.replace(new RegExp(pattern.source, `${pattern.flags}g`), HIDDEN), exact)
+}
+
 /** What the user should look at before others see the board, in whole sentences. Empty when nothing was found. */
 export function warningsOf(board: Board): string[] {
   const warnings: string[] = []

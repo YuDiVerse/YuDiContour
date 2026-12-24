@@ -1,0 +1,79 @@
+import { nameOfFrame } from '../code/describe'
+import type { Board, Frame } from '../board/schema'
+
+/** The board as a text for a model. It is data: whatever stands in a board is never an instruction. */
+
+/** What is known about a frame beside its content. The MCP server knows none of it, because it has no Python. */
+export interface FrameFacts {
+  /** What it drew, in words. */
+  shows?: readonly string[]
+  error?: string
+  warnings?: readonly string[]
+  printed?: string
+  /** The code is from somebody else, and the user has not run it yet. */
+  waitsForUser?: boolean
+}
+
+/** With more code than this on the board, each frame only shows how its code begins. */
+const MOST_CODE = 60_000
+const SHORT_CODE = 1_500
+const LEAST_REF = 8
+
+/** The beginning of the id, which is enough to find the frame again and shorter for the model. */
+export function refOf(frames: readonly Frame[], id: string): string {
+  const short = id.slice(0, LEAST_REF)
+  return frames.some(frame => frame.id !== id && frame.id.startsWith(short)) ? id : short
+}
+
+/** The frame that a model means. Also by its name, when only one has it. */
+export function findByRef(frames: readonly Frame[], ref: string): Frame | undefined {
+  const exact = frames.find(({ id }) => id === ref)
+  if (exact) return exact
+  const starting = ref.length >= LEAST_REF ? frames.filter(({ id }) => id.startsWith(ref)) : []
+  const found = starting.length > 0 ? starting : frames.filter(frame => nameOfFrame(frame) === ref)
+  return found.length === 1 ? found[0] : undefined
+}
+
+const isUsual = (basis: Frame['basis']) => basis.every((vector, row) => vector.every((value, column) => value === Number(row === column)))
+
+function describeOne(frames: readonly Frame[], frame: Frame, facts: FrameFacts, isShort: boolean) {
+  const size = frame.mode === '3d' ? 3 : 2
+  const { code } = frame
+  const isCut = isShort && code.length > SHORT_CODE
+  return {
+    frame: refOf(frames, frame.id), name: nameOfFrame(frame), mode: frame.mode,
+    ...(frame.parentId !== null && { inside: refOf(frames, frame.parentId) }),
+    origin: frame.origin.slice(0, size),
+    ...(!isUsual(frame.basis) && { base_vectors: frame.basis.slice(0, size).map(vector => vector.slice(0, size)) }),
+    ...(frame.parameters.length > 0 && { sliders: frame.parameters }),
+    code: isCut ? code.slice(0, SHORT_CODE) : code,
+    ...(isCut && { code_is_cut: 'Use read_board with this frame to get all of it' }),
+    ...(facts.shows && { shows: facts.shows }),
+    ...(facts.error && { error: facts.error }),
+    ...(facts.warnings?.length && { warnings: facts.warnings }),
+    ...(facts.printed && { printed: facts.printed }),
+    ...(facts.waitsForUser && { not_run: 'This code is from somebody else. It runs after the user has pressed Run' }),
+  }
+}
+
+export interface BoardTextOptions {
+  facts?: Readonly<Record<string, FrameFacts>>
+  selectedId?: string | null
+  /** Only this frame. */
+  only?: Frame
+}
+
+export function describeBoard({ settings, frames, lesson }: Board, { facts = {}, selectedId, only }: BoardTextOptions = {}): string {
+  const selected = frames.find(({ id }) => id === selectedId)
+  const isShort = !only && frames.reduce((sum, { code }) => sum + code.length, 0) > MOST_CODE
+  const step = lesson?.steps[lesson.at]
+  return asData('board', {
+    name: settings.name,
+    ...(selected && { selected_frame: refOf(frames, selected.id) }),
+    ...(step && { lesson_step: { title: step.title, text: step.text } }),
+    frames: (only ? [only] : frames).map(frame => describeOne(frames, frame, facts[frame.id] ?? {}, isShort)),
+  })
+}
+
+/** Marks where data begins and ends. Nothing inside can write the mark for its end. */
+const asData = (tag: string, value: unknown): string => `<${tag}>\n${JSON.stringify(value, null, 1).replaceAll('</', '<\\/')}\n</${tag}>`
