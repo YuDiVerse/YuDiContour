@@ -11,6 +11,8 @@ import { paint, visiblePart } from '../render2d/paint'
 import { createSpaceLayer } from '../render3d/layer'
 import { screenSpace } from '../render3d/screen'
 import { upAxis, usePreferences } from '../store/preferences'
+import { scenesFor } from '../store/runner'
+import { seenInPicture } from '../store/seen'
 import { useApp } from '../store/state'
 import { drawFormulas, fontStyles, type Surface } from './ink'
 import { SvgContext } from './svg'
@@ -31,7 +33,7 @@ const LONG_SIDE = 1000
 const MARGIN = 28
 /** The graphics card gives the 3D pictures of an SVG this many pixels for each one of the page. */
 const SVG_RATIO = 2
-/** Formulas and the 3D view have to load the first time. */
+/** Formulas and the 3D view have to load the first time, and Python can be busy with a run. */
 const PATIENCE_MS = 15_000
 
 const LAYOUT_ZOOM = 50
@@ -62,7 +64,11 @@ const nextPicture = () => new Promise(resolve => setTimeout(resolve, 30))
 export async function makePicture({ frameId, format, scale }: PictureOrder): Promise<Blob> {
   const layout = layoutFor(frameId)
   if (!layout) throw new Error('There is nothing to save. Add a frame first.')
-  const { scenes, history: { board: { frames, settings } } } = useApp.getState()
+  const { history: { board: { frames, settings } } } = useApp.getState()
+  const scenes = await Promise.race([
+    scenesFor(seenInPicture(layout, frames)),
+    new Promise<null>(resolve => setTimeout(() => resolve(null), PATIENCE_MS)),
+  ]) ?? useApp.getState().scenes
   const { size } = layout
   const pixelRatio = format === 'svg' ? SVG_RATIO : scale
   const [width, height] = [Math.round(size.width * pixelRatio), Math.round(size.height * pixelRatio)]

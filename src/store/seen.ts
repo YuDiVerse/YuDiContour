@@ -1,4 +1,4 @@
-import { placedFrame } from '../core/board/layout'
+import { placedFrame, type Layout } from '../core/board/layout'
 import type { Frame } from '../core/board/schema'
 import { FIELD_OF_VIEW, rootOf, spaceOf } from '../core/board/space'
 import { apply, compose, reverse, type Affine } from '../core/math/affine'
@@ -28,20 +28,12 @@ function visiblePart({ min, max }: Box<Vec2>, clip: Box<Vec2> | null, size: Vec2
   return { min: [range[0][0], range[1][0]], max: [range[0][1], range[1][1]] }
 }
 
-function seen2D(state: AppState, id: string, [width, height]: Vec2): Seen<Vec2> {
-  const { toScreen, box, clip } = placedFrame(layoutIn(state, shownIn(state, id), { width, height }), id)!
-  return { toScreen, visible: visiblePart(box, clip, [width, height]) }
-}
-
 /** A curve goes on until this many times the distance between the camera and what it looks at. */
 const DEPTH = 50
 /** What is nearer to the camera than its target is larger. */
 const NEARER = 2
 
-function seen3D(state: AppState, frame: Frame, [width, height]: Vec2): Seen<Vec3> {
-  const { frames } = state.history.board
-  const root = rootOf(frames, frame)!
-  const { min, max } = placedFrame(layoutIn(state, shownIn(state, root.id), { width, height }), root.id)!.box
+function seen3D(frames: readonly Frame[], root: Frame, frame: Frame, { min, max }: Box<Vec2>): Seen<Vec3> {
   const target = root.camera.target as Vec3
   const away = distance(root.camera.position, target)
   // Pixels for one unit at the target. The same from every side, so turning the camera needs no new curves
@@ -52,11 +44,25 @@ function seen3D(state: AppState, frame: Frame, [width, height]: Vec2): Seen<Vec3
   return { toScreen: compose(toPixels, toWorld), visible: { min: [-half, -half, -half], max: [half, half, half] } }
 }
 
-export function seenIn(state: AppState, frame: Frame, { width, height } = areaSize()): SeenIn {
+/** The frame that has a place in a layout: a frame inside a 3D frame is a part of its picture. */
+const placeOf = (frames: readonly Frame[], frame: Frame) => (frame.mode === '2d' ? frame : rootOf(frames, frame)!)
+
+function seenOn(layout: Layout, frames: readonly Frame[], frame: Frame): SeenIn {
+  const root = placeOf(frames, frame)
+  const { toScreen, box, clip } = placedFrame(layout, root.id)!
   return frame.mode === '2d'
-    ? { mode: '2d', seen: seen2D(state, frame.id, [width, height]) }
-    : { mode: '3d', seen: seen3D(state, frame, [width, height]) }
+    ? { mode: '2d', seen: { toScreen, visible: visiblePart(box, clip, [layout.size.width, layout.size.height]) } }
+    : { mode: '3d', seen: seen3D(frames, root, frame, box) }
 }
+
+export function seenIn(state: AppState, frame: Frame, size = areaSize()): SeenIn {
+  const { frames } = state.history.board
+  return seenOn(layoutIn(state, shownIn(state, placeOf(frames, frame).id), size), frames, frame)
+}
+
+/** The same for every frame that a picture with this layout shows. */
+export const seenInPicture = (layout: Layout, frames: readonly Frame[]): Map<string, SeenIn> =>
+  new Map(frames.filter(frame => placedFrame(layout, placeOf(frames, frame).id)?.clip).map(frame => [frame.id, seenOn(layout, frames, frame)]))
 
 /** True when curves that were sampled for one view are also good for another one. */
 export function isStillGood(sampled: SeenIn, now: SeenIn): boolean {

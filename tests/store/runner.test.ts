@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { layoutOf } from '../../src/core/board/layout'
 import type { CurveObject, Scene, SceneObject } from '../../src/core/board/scene'
 import type { RunResult } from '../../src/runtime/python'
 import { clearBoard, dispatch, runByUser } from '../../src/store/actions'
 import { setBoardView } from '../../src/store/looking'
-import { stopRun, watchViews } from '../../src/store/runner'
+import { scenesFor, stopRun, watchViews } from '../../src/store/runner'
+import { seenIn, seenInPicture } from '../../src/store/seen'
 import { useApp } from '../../src/store/state'
 import { done, failed, python, setStatus, stopped } from './fakePython'
 import { frameNow, frameOf, startWith } from './helpers'
@@ -203,6 +205,44 @@ describe('another view', () => {
     await start([vector])
     zoom(3)
     await pause()
+    expect(python.samplePython).not.toHaveBeenCalled()
+  })
+
+  it('samples the curves for a picture that shows more than the window, and leaves the ones on the screen', async () => {
+    startWith(frameOf('a', { bounds: { x: -100, y: -5, width: 200, height: 10 } }))
+    await start([vector, curve])
+    const { scenes, history: { board: { frames } } } = getState()
+    const whole = seenInPicture(layoutOf(frames, { x: 0, y: 0, zoom: 5 }, { width: 1000, height: 50 }), frames)
+    // The window shows less than the 200 units, and the picture shows them all in 1000 pixels
+    expect(whole.get('a')).toMatchObject({ mode: '2d', seen: { visible: { min: [0, 0], max: [1000, 50] }, toScreen: { origin: [500, 25] } } })
+    const longer = { ...curve, points: Float64Array.of(-100, 0, 100, 1) }
+    python.samplePython.mockResolvedValue({ type: 'sampled', id: 1, curves: [{ index: 1, curve: longer }], warnings: ['new'] })
+    expect(await scenesFor(whole)).toEqual({ a: [vector, longer] })
+    expect(python.samplePython).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ frame: 'a', view: whole.get('a'), isExport: true }))
+    expect(getState().scenes).toBe(scenes)
+    expect(getState().runs.a).toMatchObject({ warnings: [] })
+  })
+
+  it('runs the code for a picture when the functions are gone, and then for the window again', async () => {
+    await start([curve])
+    const { frames } = getState().history.board
+    const large = seenInPicture(layoutOf(frames, { x: 0, y: 0, zoom: 500 }, { width: 5000, height: 5000 }), frames)
+    const longer = { ...curve, points: Float64Array.of(-100, 0, 100, 1) }
+    runs.mockResolvedValue(done([longer]))
+    expect(await scenesFor(large)).toEqual({ a: [longer] })
+    expect(runs.mock.calls.map(([{ view }]) => view)).toEqual([large.get('a')])
+    await vi.waitFor(() => expect(runs).toHaveBeenCalledTimes(2))
+    expect(runs.mock.lastCall![0].view).toEqual(seenIn(getState(), frameNow('a')!))
+  })
+
+  it('gives the scenes at once when their curves are good enough, or without Python', async () => {
+    await start([curve])
+    setStatus({ state: 'failed', message: 'No connection' })
+    const { frames } = getState().history.board
+    const large = seenInPicture(layoutOf(frames, { x: 0, y: 0, zoom: 500 }, { width: 5000, height: 5000 }), frames)
+    expect(await scenesFor(large)).toBe(getState().scenes)
+    setStatus({ state: 'ready' })
+    expect(await scenesFor(new Map([['a', seenIn(getState(), frameNow('a')!)]]))).toBe(getState().scenes)
     expect(python.samplePython).not.toHaveBeenCalled()
   })
 
