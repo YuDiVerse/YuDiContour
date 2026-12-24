@@ -13,6 +13,7 @@ import { unstable_readConfig as readConfig } from 'wrangler'
 import { FIREBASE_API } from '../sandbox/headers.ts'
 import { addHosting } from './hosting.ts'
 import { PLACES } from './places.ts'
+import { isLogin, loginHeaders, readToken, TOKEN_FILE } from './previewLogin.ts'
 import { PYODIDE_VERSION } from './python-files.ts'
 
 // Wrangler finds the login of a folder by its exact name, and "y:" is not "Y:" for it. Then it takes the default login,
@@ -25,6 +26,17 @@ const name = options.includes('--preview') ? 'preview' : 'production'
 const { app, sandbox, firebase } = PLACES[name]
 const database = name === 'preview' ? 'contour-preview' : 'contour'
 const config = readConfig({ config: join(root, 'wrangler.jsonc'), env: name })
+const bucket = config.r2_buckets[0]!.bucket_name!
+/** Only the preview has a login in front of it. */
+const token = name === 'preview' ? tokenOfChecks() : null
+
+function tokenOfChecks() {
+  try {
+    return readToken(root)
+  } catch (error) {
+    return stop(error instanceof Error ? error.message : String(error))
+  }
+}
 
 function stop(message: string): never {
   console.error(`\nStopped: ${message}.`)
@@ -74,7 +86,7 @@ function prepareDatabase(): void {
   if (known && known !== id) stop(`the database ${known} of wrangler.jsonc is not in this account. If it is really gone, remove its id there to get a new one`)
   if (!id) {
     // People in the EU and the UK can use the app, so their data stays in the EU. This cannot be changed later
-    run(`npx wrangler d1 create ${database} --jurisdiction eu`)
+    run(`npx wrangler d1 create ${database} --jurisdiction eu --update-config=false`)
     id = idOf(read('npx wrangler d1 list --json').text)
     if (!id) stop('the new database is not in the list')
   }
@@ -84,6 +96,13 @@ function prepareDatabase(): void {
   if (!text.includes(`${entry},`)) stop(`${entry} is missing in wrangler.jsonc`)
   writeFileSync(path, text.replace(entry, `${entry}, "database_id": "${id}"`))
   console.log('The id of the database is in wrangler.jsonc now. Commit it.')
+}
+
+/** True when the storage of the pictures is there. Without R2 in the account nothing can be deployed, so this comes before every change. */
+function hasBucket(): boolean {
+  const { isGood, text } = read('npx wrangler r2 bucket list --jurisdiction eu')
+  if (!isGood) stop('Cloudflare did not give the list of R2 buckets. R2 has to be activated once in the dashboard, see "R2 for the pictures" in docs/accounts.md')
+  return text.split('\n').some(line => /^name:/.test(line) && line.slice(5).trim() === bucket)
 }
 
 const names = new Resolver({ timeout: 3000, tries: 2 })
@@ -101,9 +120,9 @@ const findAddress: RequestOptions['lookup'] = (host, options, done) => {
 
 interface Answer { status: number; headers: Headers; text: string }
 
-function ask(url: string, encoding: string): Promise<Answer> {
+function ask(url: string, encoding: string, withToken = true): Promise<Answer> {
   return new Promise((done, fail) => {
-    const asked = request(url, { lookup: findAddress, headers: { 'accept-encoding': encoding }, signal: AbortSignal.timeout(20_000) }, answer => {
+    const asked = request(url, { lookup: findAddress, headers: { 'accept-encoding': encoding, ...withToken && loginHeaders(url, app, token) }, signal: AbortSignal.timeout(20_000) }, answer => {
       const parts: Buffer[] = []
       answer.on('data', (part: Buffer) => parts.push(part)).on('error', fail).on('end', () => {
         const headers = new Headers(Object.entries(answer.headers).map(([name, value]) => [name, String(value)] as [string, string]))
@@ -129,6 +148,15 @@ async function check(what: string, url: string, isRight: (answer: Answer) => boo
   stop(`${what} is not right at ${url}: ${last}. The new version is live. "npx wrangler rollback --env ${name}" brings the last one back`)
 }
 
+/** Strangers must not see the preview, and the checks below need to. */
+async function checkLogin(): Promise<void> {
+  const isClosed = await ask(app, 'identity', false).then(({ status, headers }) => isLogin(status, headers.get('location')), () => null)
+  if (isClosed && token) return console.log('good  somebody without a login does not see the preview')
+  if (isClosed) stop(`the new version is live, and could not be checked. The preview is behind its login, and ${TOKEN_FILE} with the service token is missing, see docs/accounts.md`)
+  if (isClosed === false && token) stop(`the new version is live, and everybody can open ${app}. There is a service token, but Access does not protect the Worker "contour-preview", see docs/accounts.md`)
+  console.log(`note  everybody can open ${app}. To close it, follow "The preview behind a login" in docs/accounts.md`)
+}
+
 const has = (header: string, part: string) => (answer: Answer) => answer.status === 200 && (answer.headers.get(header) ?? '').includes(part)
 
 const commit = read('git rev-parse --short HEAD').text.trim()
@@ -140,14 +168,18 @@ run('npm run --silent build', { VITE_SANDBOX_ORIGIN: sandbox, VITE_FIREBASE_PROJ
 addHosting(root, { app, sandbox, signIn: { page: `https://${firebase.domain}`, api: FIREBASE_API }, isHidden: name === 'preview' })
 
 checkAccount()
+const isBucketThere = hasBucket()
 await confirm(`Deploy ${commit} to ${app} with this account?`)
 
 prepareDatabase()
+// Pictures belong to people too, so they stay in the EU
+if (!isBucketThere) run(`npx wrangler r2 bucket create ${bucket} --jurisdiction eu --update-config=false`)
 run(`npx wrangler d1 migrations apply DB --remote --env ${name}`)
 run(`npx wrangler deploy --config sandbox/wrangler.jsonc --env ${name}`)
 run(`npx wrangler deploy --env ${name} --var FIREBASE_PROJECT:${firebase.project} --var FIREBASE_KEY:${firebase.key}`)
 
 console.log('\nChecking the addresses…')
+if (name === 'preview') await checkLogin()
 await check('the app', app, has('content-security-policy', `frame-src ${sandbox} https://${firebase.domain}`))
 // Settings of the domain, such as Rocket Loader, can put scripts into the page, which its policy then stops
 await check('nothing was added to the page', app, answer => answer.status === 200 && answer.text === readFileSync(join(root, 'dist', 'index.html'), 'utf8'))
@@ -158,4 +190,5 @@ await check('the sandbox', sandbox, has('content-security-policy', `frame-ancest
 const wasm = `${sandbox}/python/${PYODIDE_VERSION}/pyodide.asm.wasm`
 await check('Python is compressed', wasm, answer => answer.status === 200 && answer.headers.get('content-encoding') !== null, 'gzip, br, zstd')
 await check('Python is kept by the browser', wasm, has('cache-control', 'immutable'))
+if (name === 'preview') run('npm run --silent check:preview')
 console.log(`\nDone: ${app}`)

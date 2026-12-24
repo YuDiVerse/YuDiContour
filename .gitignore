@@ -37,6 +37,9 @@ coverage
 .env.development.local
 .dev.vars*
 
+# The service token for the login in front of the preview, see docs/accounts.md
+.access.json
+
 
 # Local checks
 .pre-push
