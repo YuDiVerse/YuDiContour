@@ -25,25 +25,30 @@ function save(folder, name, webp) {
   console.log(`${folder}/${name}.webp  ${(data.length / 1024).toFixed(0)} KB`)
 }
 
-async function takeExample(context, theme, name) {
+/** The picture that the app itself makes for the list of boards. It has both themes. */
+async function takeExample(context, name) {
   const page = await context.newPage()
   await page.goto(`${ADDRESS}/examples/${name}`)
   await page.getByText(/: done, \d/).waitFor({ state: 'attached', timeout: 60_000 })
-  // Only the frame, on the whole window
-  await page.addStyleTag({ content: '.board-page { display: block !important } .board-page > :not(main), .board-area > :not(:first-child), .frame-buttons { display: none !important } .board-area { height: 100% }' })
-  if (await page.getByRole('button', { name: 'Show the board' }).count() === 0) await page.keyboard.press('m')
-  await page.waitForTimeout(2500)
-  const png = (await page.screenshot()).toString('base64')
-  save('examples', `${name}-${theme}`, await page.evaluate(async ({ png, width, height }) => {
-    const image = new Image()
-    image.src = `data:image/png;base64,${png}`
-    await image.decode()
-    const canvas = Object.assign(document.createElement('canvas'), { width, height })
-    const ctx = canvas.getContext('2d')
-    ctx.imageSmoothingQuality = 'high'
-    ctx.drawImage(image, 0, 0, width, height)
-    return canvas.toDataURL('image/webp', 0.84)
-  }, { png, ...EXAMPLE }))
+  // Only a changed board is saved, and on another page its picture is made at once
+  await page.getByLabel('Name of the board').fill(name)
+  await page.getByText('Saved in this browser').waitFor()
+  const id = page.url().split('/').at(-1)
+  await page.getByRole('link', { name: 'My boards' }).click()
+  await page.locator(`a[href$="${id}"] img`).waitFor({ timeout: 30_000 })
+  const pictures = await page.evaluate(async ({ id, size }) => {
+    const database = await new Promise(resolve => { indexedDB.open('yudimath').onsuccess = ({ target }) => resolve(target.result) })
+    const { light, dark } = await new Promise(resolve => { database.transaction('pictures').objectStore('pictures').get(id).onsuccess = ({ target }) => resolve(target.result) })
+    return Promise.all([light, dark].map(async blob => {
+      const canvas = Object.assign(document.createElement('canvas'), size)
+      const ctx = canvas.getContext('2d')
+      ctx.imageSmoothingQuality = 'high'
+      ctx.drawImage(await createImageBitmap(blob), 0, 0, size.width, size.height)
+      return canvas.toDataURL('image/webp', 0.84)
+    }))
+  }, { id, size: EXAMPLE })
+  save('examples', `${name}-light`, pictures[0])
+  save('examples', `${name}-dark`, pictures[1])
   await page.close()
 }
 
@@ -76,17 +81,17 @@ async function takeScenes(theme) {
   await context.close()
 }
 
-async function takeExamples(theme) {
-  const context = await browser.newContext({ viewport: EXAMPLE, deviceScaleFactor: 2, colorScheme: theme })
+async function takeExamples() {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const waiting = [...examples]
   // The first one brings Python into the cache
-  if (waiting.length > 0) await takeExample(context, theme, waiting.shift())
+  if (waiting.length > 0) await takeExample(context, waiting.shift())
   await Promise.all(Array.from({ length: AT_ONCE }, async () => {
-    while (waiting.length > 0) await takeExample(context, theme, waiting.shift())
+    while (waiting.length > 0) await takeExample(context, waiting.shift())
   }))
   await context.close()
 }
 
 if (scenes.length > 0) await Promise.all([takeScenes('dark'), takeScenes('light')])
-for (const theme of ['dark', 'light']) await takeExamples(theme)
+await takeExamples()
 await browser.close()

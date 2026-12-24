@@ -97,7 +97,7 @@ export async function makeCards(): Promise<{ light: Blob; dark: Blob } | null> {
 function cardLayout(frames: readonly Frame[], outer: readonly Frame[]): Layout {
   if (outer.length > 1) return layoutOf(frames, viewOfBoxes(outer.map(boxOf), CARD, LAYOUT_ZOOM)!, CARD)
   const [{ id, view, bounds: { width, height } }] = outer
-  return layoutOfMaximized(frames, id, { ...view, zoom: view.zoom * Math.max(CARD.width / width, CARD.height / height) }, CARD)
+  return layoutOfMaximized(frames, id, { ...view, zoom: view.zoom * Math.min(CARD.width / width, CARD.height / height) }, CARD)
 }
 
 type Scenes = AppState['scenes']
