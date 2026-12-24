@@ -48,6 +48,8 @@ export class Shadow {
   private readonly target = new THREE.WebGLRenderTarget(SIZE, SIZE, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })
   private readonly camera = new THREE.OrthographicCamera()
   private height = 0
+  /** The surfaces have a size. */
+  private isThere = false
   private up: UpAxis = 'z'
 
   constructor() {
@@ -74,8 +76,8 @@ export class Shadow {
     // Right, away and up, so that the picture is not mirrored
     const [first, second, third] = up === 'z' ? ['x', 'y', 'z'] as const : ['z', 'x', 'y'] as const
     const [width, depth] = [size[first], size[second]].map(length => length * (1 + 2 * MARGIN))
-    this.floor.visible = !box.isEmpty() && width > 0 && depth > 0 && Number.isFinite(width * depth * size[third])
-    if (!this.floor.visible) return
+    this.isThere = !box.isEmpty() && width > 0 && depth > 0 && Number.isFinite(width * depth * size[third])
+    if (!this.isThere) return
     this.up = up
     // A little below, where nothing cuts it
     this.height = box.min[third] - 0.01 * Math.max(width, depth)
@@ -108,9 +110,9 @@ export class Shadow {
     gl.setScissorTest(isScissored)
   }
 
-  /** Nobody sees a shadow from below the ground. */
-  isSeenFrom(position: readonly number[]): boolean {
-    return position[this.up === 'z' ? 2 : 1] > this.height
+  /** Before each picture. Nobody sees a shadow from below the ground. */
+  lookFrom(position: readonly number[]): void {
+    this.floor.visible = this.isThere && position[this.up === 'z' ? 2 : 1] > this.height
   }
 
   free(): void {

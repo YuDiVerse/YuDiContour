@@ -210,7 +210,9 @@ export class SpaceRenderer {
       const level = parent ? levels.get(parent)! + 1 : 0
       levels.set(one, level)
       const lies = numbersOf(toWorld)
-      renew(space.drawn, id, [scenes[id], colours, ...lies], toWorld, () => sceneObjects(scenes[id] ?? [], toWorld, colours))
+      // A surface takes long. The pictures for the list of boards have other colours, but most of them are not in it
+      const heights = scenes[id]?.some(object => object.type === 'mesh' && object.color === undefined) ? colours.heights.join() : ''
+      renew(space.drawn, id, [scenes[id], heights, ...lies], toWorld, () => sceneObjects(scenes[id] ?? [], toWorld, colours))
       renew(space.looks, id, [colours, gridStep, id === selectedId, level, isBare, ...lies], toWorld, () =>
         ({ objects: isBare ? [] : frameObjects(one, colours, level, id === selectedId), glass: [] }))
     }
@@ -246,7 +248,7 @@ export class SpaceRenderer {
     const surfaces = [...space.drawn.values()].flatMap(({ objects }) => objects)
       .filter((object): object is THREE.Mesh => object instanceof THREE.Mesh && object.layers.isEnabled(SURFACE_LAYER))
     if (surfaces.length === 0 && !space.shadow) return false
-    const key = [up, colours, ...surfaces]
+    const key = [up, colours.shadow, ...surfaces]
     if (space.shadow && isSame(space.shadow.key, key)) return false
     if (!space.shadow) {
       const shadow = new Shadow()
@@ -274,7 +276,7 @@ export class SpaceRenderer {
 
     const camera = cameraFor(root.camera, up, size)
     this.placeEndless(space, root, camera, up, pixelRatio, settings.isBare ?? false)
-    if (space.shadow) space.shadow.of.floor.visible &&= space.shadow.of.isSeenFrom(position)
+    space.shadow?.of.lookFrom(position)
     space.glass?.sorted.sort(camera.axes[2])
 
     const pixels = Math.tan((viewOf(root.camera).fov * Math.PI) / 360) * 2 / size.height
