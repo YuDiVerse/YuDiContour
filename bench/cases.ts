@@ -146,28 +146,28 @@ const teaching = (name: string, code: string, target: number, check: Case['check
 
 /** The functions that teach maths: they draw several objects, which belong together. */
 CASES.push(
-  { ...graph('derivative of tan(x)', betweenTan(), undefined, { target: 40 }), code: "plot_derivative('tan(x)', -10, 10)" },
-  teaching('grid of a matrix, half of the way', 'draw_map([[2, 1], [1, 3]], 0.5)', 30, scene => {
+  { ...graph('derivative of tan(x)', betweenTan(), undefined, { target: 30 }), code: "plot_derivative('tan(x)', -10, 10)" },
+  teaching('grid of a matrix, half of the way', 'draw_map([[2, 1], [1, 3]], 0.5)', 15, scene => {
     // Every line of the grid is still straight, and so are both arrows
     const { points, ends } = all(scene, 'curve')[0]
     return [...unless(ends.length >= 22, `only ${ends.length} lines`), ...unless(points.every(Number.isFinite), 'a point is nowhere')]
   }),
-  teaching('field (-y, x), 60 by 60', "plot_field(['-y', 'x'], -10, 10, -10, 10, count=60)", 40, scene => turns(scene, 2, 3600)),
-  teaching('field (-y, x, 0), 12 by 12 by 12', "plot_field(['-y', 'x', '0*x'], -5, 5, -5, 5, count=12, z=[-5, 5])", 40, scene => turns(scene, 3, 1728), VIEW_3D),
-  teaching("slopes y' = x*y, 80 by 80", "plot_slopes('x*y', -10, 10, -10, 10, count=80)", 40, scene => {
+  teaching('field (-y, x), 60 by 60', "plot_field(['-y', 'x'], -10, 10, -10, 10, count=60)", 20, scene => turns(scene, 2, 3600)),
+  teaching('field (-y, x, 0), 12 by 12 by 12', "plot_field(['-y', 'x', '0*x'], -5, 5, -5, 5, count=12, z=[-5, 5])", 20, scene => turns(scene, 3, 1728), VIEW_3D),
+  teaching("slopes y' = x*y, 80 by 80", "plot_slopes('x*y', -10, 10, -10, 10, count=80)", 20, scene => {
     const lines = all(scene, 'curve').flatMap(({ points }) => groups(points, 4))
     const isRight = lines.every(([x, y, u, v]) => Math.abs((v - y) - ((x + u) / 2) * ((y + v) / 2) * (u - x)) < 1e-6 * Math.max(1, Math.abs(x * y)))
     return [...unless(lines.length === 6400, `${lines.length} lines instead of 6400`), ...unless(isRight, 'a line has a wrong slope')]
   }),
-  teaching("solution of y' = -x*y", "plot_solution('-x*y', [0, 5], -10, 10)", 60, scene => {
+  teaching("solution of y' = -x*y", "plot_solution('-x*y', [0, 5], -10, 10)", 40, scene => {
     const points = all(scene, 'curve').flatMap(({ points }) => groups(points, 2))
     return [...unless(points.length > 100, 'there is no curve'), ...unless(points.every(([x, y]) => Math.abs(y - 5 * Math.exp(-x * x / 2)) < 0.01), 'a point is not on the solution')]
   }),
-  teaching('sum of 1,000 rectangles', "plot_riemann('sin(x)', 0, 3, count=1000, kind='midpoint')", 60, scene => {
+  teaching('sum of 1,000 rectangles', "plot_riemann('sin(x)', 0, 3, count=1000, kind='midpoint')", 40, scene => {
     const area = all(scene, 'area').reduce((sum, one) => sum + areaOf(one), 0)
     return unless(Math.abs(area - (1 - Math.cos(3))) < 1e-5, `the area is ${area}`)
   }),
-  teaching('area between sin(x) and cos(x)', "fill_between('sin(x)', 'cos(x)', 0, 2*np.pi)", 60, scene => {
+  teaching('area between sin(x) and cos(x)', "fill_between('sin(x)', 'cos(x)', 0, 2*np.pi)", 30, scene => {
     const area = all(scene, 'area').reduce((sum, one) => sum + areaOf(one), 0)
     return unless(Math.abs(area - 4 * Math.SQRT2) < 0.01, `the area is ${area}`)
   }),

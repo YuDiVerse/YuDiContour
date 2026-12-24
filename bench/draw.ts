@@ -57,8 +57,12 @@ export const DRAW_CASES: DrawCase[] = [
   {
     name: 'pan 4 frames with 14,400 arrows', target: 16, move: 'pan', points: 4 * 2 * 3600,
     frames: [[-8.5, 0.2], [0.2, 0.2], [-8.5, -8.5], [0.2, -8.5]].map(([x, y]) => ({
-      x, y, size: 8.3, code: "plot_field(['-y', 'x + 0.1'], -5, 5, -5, 5, count=60)\nplot_riemann('sin(x)', -4, 4, 200)",
+      x, y, size: 8.3, code: "plot_field(['-y', 'x + 0.1'], -4, 4, -4, 4, count=60)",
     })),
+  },
+  {
+    name: 'pan 4 frames with 800 rectangles', target: 16, move: 'pan', points: 4 * 4 * 200,
+    frames: [[-8.5, 0.2], [0.2, 0.2], [-8.5, -8.5], [0.2, -8.5]].map(([x, y]) => ({ x, y, size: 8.3, code: "plot_riemann('sin(x)', -4, 4, 200)" })),
   },
   {
     name: 'turn 1,728 arrows in 3D', target: 16, move: 'turn', points: 2 * 1728,
