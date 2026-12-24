@@ -5,7 +5,7 @@
 //   AI_KEY       the key, or the file `ai.local` has it, which Git ignores. It is typed into the app like by a user, and never printed
 //   AI_PROVIDER  claude, openai, gemini or compatible. AI_ADDRESS is the address of a compatible one
 //   AI_MODEL     the id of a model from the list. Without it, the one that the app chooses
-//   AI_MOST      after this many dollars no question begins any more, 1 without it
+//   AI_MOST      no question begins that could cost more than this many dollars in all, 1 without it
 import { chromium, type BrowserContext, type Page } from '@playwright/test'
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
@@ -17,6 +17,8 @@ import { QUESTIONS, type Outcome, type TestQuestion } from './questions.ts'
 const PORT = 4347
 const ORIGIN = `http://localhost:${PORT}`
 const AT_ONCE = 3
+/** What one question can cost, in dollars. So much stays free for each one that has no answer yet. */
+const RESERVE = 0.15
 /** A model can think for minutes, and there are up to six answers for a question. */
 const PATIENCE_MS = 8 * 60_000
 const CHOICES: Record<string, string> = { claude: 'Claude', openai: 'OpenAI', gemini: 'Gemini', compatible: 'Other' }
@@ -57,7 +59,7 @@ async function madeUp(page: Page, { solution: { say, calls = [] } }: TestQuestio
     route.fulfill({ headers: { 'access-control-allow-origin': '*', 'content-type': 'text/event-stream' }, body: answers.shift() ?? claudeSays('Nothing more.') }))
 }
 
-async function answer(page: Page, question: TestQuestion): Promise<{ outcome: Outcome; used: string }> {
+async function answer(page: Page, question: TestQuestion): Promise<Outcome> {
   const board = new Board(page)
   if (question.board) {
     await page.goto(`${ORIGIN}/boards`)
@@ -72,7 +74,6 @@ async function answer(page: Page, question: TestQuestion): Promise<{ outcome: Ou
   await page.getByRole('button', { name: 'Ask', exact: true }).waitFor({ timeout: PATIENCE_MS })
 
   const errors = await log.getByRole('alert').allInnerTexts()
-  const used = await page.getByText(/^[\d,]+ tokens/).innerText().catch(() => 'no tokens')
   const said = (await log.locator('> div').filter({ hasText: /^Assistant: / }).allInnerTexts()).join('\n').replace(/^Assistant:\s*/gm, '').trim()
   const steps = await log.locator('> p').allInnerTexts()
   const proposal = page.getByRole('region', { name: 'Proposal' })
@@ -88,7 +89,7 @@ async function answer(page: Page, question: TestQuestion): Promise<{ outcome: Ou
   await page.waitForTimeout(1500)
   const objectsOf = async (name: string) => (await page.getByRole('list', { name: `Objects of ${name}`, exact: true }).locator('span[title]').allInnerTexts()).map(text => text.replaceAll('−', '-'))
   const frames = await Promise.all((await board.frames()).map(async ({ name = '', mode, code, parameters }) => ({ name, mode, code, sliders: parameters.map(one => one.name), objects: await objectsOf(name) })))
-  return { outcome: { frames, added, changed, objects: frames.flatMap(({ objects }) => objects).join('\n'), errors, said: said.replaceAll('−', '-'), steps }, used }
+  return { frames, added, changed, objects: frames.flatMap(({ objects }) => objects).join('\n'), errors, said: said.replaceAll('−', '-'), steps }
 }
 
 const problemsOf = (question: TestQuestion, outcome: Outcome) =>
@@ -104,6 +105,19 @@ await new Promise<void>((resolve, reject) => {
 const browser = await chromium.launch()
 
 let [right, asked, spent, isPriceKnown] = [0, 0, 0, true]
+/** Also after a question that failed, because its answers cost money too. The app shows whole cents, so this rounds up. */
+async function count(page: Page): Promise<string> {
+  await new Board(page).tab('Assistant')
+  const stop = page.getByRole('button', { name: 'Stop', exact: true })
+  if (await stop.isVisible()) await stop.click()
+  const line = page.getByText(/^[\d,]+ tokens/)
+  const used = await line.isVisible() ? await line.innerText() : 'no tokens'
+  isPriceKnown &&= used.includes('$')
+  if (isReal) spent += used === 'no tokens' ? 0 : Number(/about \$([\d.]+)/.exec(used)?.[1] ?? 0.005) + 0.005
+  return used
+}
+
+let running = 0
 /** Each of them has a browser of its own, so that they do not see the boards of the others. */
 async function work(context: BrowserContext, waiting: TestQuestion[], isFirst: boolean) {
   const page = await context.newPage()
@@ -111,22 +125,23 @@ async function work(context: BrowserContext, waiting: TestQuestion[], isFirst: b
   if (!isReal) await page.route('https://api.anthropic.com/v1/models**', route => route.fulfill({ ...modelsOf('claude'), headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' } }))
   const label = await setUp(page)
   if (isFirst) console.log(isReal ? `${label}, at most about $${most}\n` : 'Made-up answers. With --real it asks a real model, which costs money\n')
-  while (waiting.length > 0 && spent < most) {
+  while (waiting.length > 0 && spent + (running + 1) * RESERVE <= most) {
     const question = waiting.shift()!
     asked++
+    running++
     if (!isReal) await madeUp(page, question)
     try {
-      const { outcome, used } = await answer(page, question)
-      isPriceKnown &&= used.includes('$')
-      if (isReal) spent += Number(/about \$([\d.]+)/.exec(used)?.[1] ?? 0.01)
+      const outcome = await answer(page, question)
       const problems = problemsOf(question, outcome)
       if (problems.length === 0) right++
-      console.log(`${problems.length === 0 ? 'right' : 'WRONG'}  ${question.name} (${used})`)
+      console.log(`${problems.length === 0 ? 'right' : 'WRONG'}  ${question.name}`)
       for (const problem of problems) console.log(`       ${problem}`)
       if (problems.length > 0) console.log(`       It said: ${outcome.said.slice(0, 600)}\n       Objects: ${outcome.objects.replaceAll('\n', '; ').slice(0, 400)}`)
     } catch (error) {
       console.log(`WRONG  ${question.name}\n       ${error instanceof Error ? error.message.split('\n')[0] : 'Unknown problem'}`)
     }
+    console.log(`       ${await count(page)}`)
+    running--
     if (!isReal) await page.unroute('https://api.anthropic.com/v1/messages**')
   }
 }
