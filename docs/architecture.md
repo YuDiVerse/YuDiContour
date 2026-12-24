@@ -31,7 +31,7 @@ Each layer may use only the ones above it in this list.
 | `src/ai` | One adapter for each AI provider, the instructions for the model, prices | React, the board that is open, where the keys are stored |
 | `src/runtime` | Talks to the sandbox: run, stop, results | React |
 | `src/storage` | Boards in IndexedDB and in files | React |
-| `src/cloud` | Asks our API, and signs in with Firebase. `firebase.ts` is only for `src/store/account.ts`, `sync.ts` and `admin.ts` | React |
+| `src/cloud` | Asks our API, and signs in with Firebase. `firebase.ts` is only for `src/store/account.ts`, `sync.ts`, `admin.ts` and `connecting.ts` | React |
 | `src/examples` | The example boards and the lessons | React, DOM |
 | `src/store` | The state of the app, the actions that change it, running frames, saving | React, except the hook that Zustand makes |
 | `src/render2d`, `src/render3d` | Draw a scene | React, except one thin component each |
