@@ -8,7 +8,7 @@ Reviewed on 23 December 2026 at commit `74a1111`, about 21,600 lines of componen
 
 The idea works: frames with their own base vectors, driven by Python, are a good way to teach linear algebra and calculus. The review found four problems that had to be solved before anyone else uses it. All four are solved: code of a board could reach the whole page, several calculations were wrong, an endless loop froze the page, and 3D did not show what the code draws.
 
-The panels are still old code. Phase 7 rebuilds them and keeps the concept, the function names and the look.
+Phase 7 replaced the last of the old code. The concept and the names of the functions stayed, and the look is new.
 
 ## Security
 
@@ -30,16 +30,11 @@ Nothing is open.
 
 ## Architecture
 
-| # | Problem | Evidence |
-|---|---|---|
-| A6 | Low. Ten exports that only their own file uses. `npx knip --include exports` lists them. Phase 7 removes them | Tested |
+Nothing is open.
 
 ## Interface
 
-| # | Problem | Evidence |
-|---|---|---|
-| U2 | **High.** The board cannot be used with a keyboard or a screen reader | Read |
-| U4 | Medium. A maximised frame lies under the panel and the toolbar | Tested, seen on screen |
+Nothing is open.
 
 ## Tests and tools
 
@@ -49,4 +44,4 @@ The unit tests hid real defects because many of them only check that something e
 
 ## Not checked
 
-Phones, and 3D on another graphics card than the Intel Arc of the development computer. Touch was only checked with simulated fingers in Chromium, not on a real device. In Firefox and WebKit, the engine of Safari, only starting, stopping and isolating Python was checked, by hand.
+Real phones and tablets, and 3D on another graphics card than the Intel Arc of the development computer. Touch and small screens were only checked in Chromium, with simulated fingers and seven window sizes. No screen reader was used: axe and the tests check names, roles and announcements. In Firefox and WebKit, the engine of Safari, only starting, stopping and isolating Python was checked, by hand.

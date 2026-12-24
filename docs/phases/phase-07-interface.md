@@ -26,10 +26,10 @@ Accounts and sharing. The Share button exports a file for now.
 
 ## Done when
 
-- [ ] axe finds no serious problem on any page in either theme.
-- [ ] A browser test makes a vector and a function with the keyboard only.
-- [ ] A browser test does the same with touch at 390 × 844 pixels.
-- [ ] Each builder writes code that runs and gives the picture that was asked for.
-- [ ] The first screen is usable in under 2 seconds on a simulated fast 4G connection, before Python is ready.
-- [ ] No `any` is left: `no-explicit-any` is an error and the lint cap is 0. `npx knip --include exports` finds nothing, and `npm run unused` checks exports from now on.
-- [ ] You went through five tasks from a beginner's view, looked at every screenshot, and fixed what was confusing.
+- [x] axe finds no serious problem on any page in either theme.
+- [x] A browser test makes a vector and a function with the keyboard only.
+- [x] A browser test does the same with touch at 390 × 844 pixels.
+- [x] Each builder writes code that runs and gives the picture that was asked for.
+- [x] The first screen is usable in under 2 seconds on a simulated fast 4G connection, before Python is ready.
+- [x] No `any` is left: `no-explicit-any` is an error and the lint cap is 0. `npx knip --include exports` finds nothing, and `npm run unused` checks exports from now on.
+- [x] You went through five tasks from a beginner's view, looked at every screenshot, and fixed what was confusing.

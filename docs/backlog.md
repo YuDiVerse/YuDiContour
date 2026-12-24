@@ -26,3 +26,6 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 - A paid plan, once the costs and the demand are known
 - Autocorrection of formulas: `2x` to `2*x` and `^` to `**`, with a hint
 - A legend for the height colours of a surface
+- `plot` in a 3D frame, as a curve in the plane y = 0
+- With a maximized frame that has other frames in it, a new form goes into the maximized one, also when an inner one is selected. The same is true for the first choice in Share
+- A slider that gets a new name is not changed in formulas that a function of the user gives back, such as `plot(make(1))`. The run then says that the old name is unknown

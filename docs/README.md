@@ -1,6 +1,6 @@
-# YuDiMath plan
+# The plan of YuDiVerse Contour
 
-The plan takes the proof of concept to a public product in 15 phases. Each phase is one Claude Code session with Opus 5.6, and ends with committed, tested work.
+YuDiMath was the working name, and the code and these documents still use it. The plan takes the proof of concept to a public product in 15 phases. Each phase is one Claude Code session with Opus 5.6, and ends with committed, tested work.
 
 ## Phases
 
@@ -12,7 +12,7 @@ The plan takes the proof of concept to a public product in 15 phases. Each phase
 | 4 | [Python runtime](phases/phase-04-python-runtime.md) | Isolated Python that can be stopped | 3 | Done |
 | 5 | [2D renderer](phases/phase-05-renderer-2d.md) | Sharp and fast 2D | 4 | Done |
 | 6 | [3D renderer](phases/phase-06-renderer-3d.md) | Working 3D with z up | 5 | Done |
-| 7 | [Interface](phases/phase-07-interface.md) | New layout, builders, phone and keyboard use | 6 | |
+| 7 | [Interface](phases/phase-07-interface.md) | New look, builders, phone and keyboard use | 6 | Done |
 | 8 | [Linear algebra, calculus, geometry](phases/phase-08-maths-library.md) | Teaching functions and 12 lessons | 7 | |
 | 9 | [Cloud and sign-in](phases/phase-09-cloud-and-sign-in.md) | Cloudflare, Firebase sign-in, local deploy | 4 | |
 | 10 | [Dashboard](phases/phase-10-dashboard.md) | Boards on every device | 7, 9 | |

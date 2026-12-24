@@ -1,6 +1,6 @@
-# YuDiMath
+# YuDiVerse Contour
 
-A web app for exploring hard 2D and 3D maths. Users place coordinate frames on an infinite board and write Python that draws in them. The Python runs in the browser with Pyodide.
+The name that users see is Contour. YuDiMath was the working name, and the code still uses it: the Python package, the database and the file format. A web app for exploring hard 2D and 3D maths. Users place coordinate frames on an infinite board and write Python that draws in them. The Python runs in the browser with Pyodide.
 
 It is a proof of concept being rebuilt in 15 phases. Start at [docs/README.md](docs/README.md).
 
@@ -39,12 +39,12 @@ Browser tests need Chromium once per machine: `npx playwright install chromium`.
 
 ## Where things are
 
-- `src/app`: the pages and their loading. `src/features`: the React interface. `board` has the board page with its keys (`keys.ts`), tools (`tools.ts`) and the panel, `home` the start page and the examples, `docs` the reference, `dialogs` the windows. `src/ui`: parts without knowledge of boards. `src/styles/index.css` has the colours of both themes and the classes `key`, `slot`, `field` and `message`
+- `src/app`: the pages and their loading. `src/features`: the React interface. `board` has the board page with its keys (`keys.ts`), tools (`tools.ts`) and the panel, `home` the start page with its scenes (`scenes.ts`, `stage.ts`), the examples and the list of boards, `docs` the reference, `dialogs` the windows. `src/ui`: parts without knowledge of boards. `src/styles/index.css` has the colours of both themes and the classes `key`, `slot`, `field` and `message`
 - `src/core/code`: reads and writes lines of Python for the forms (`builders.ts`), the object list (`describe.ts`) and the reference, whose text comes from the docstrings in `sandbox/python/yudimath`
 - `src/core/math`: transforms, cameras, picking, curves and surfaces. Look here first. `clip.ts` cuts lines and areas
 - `src/core/board`: what a board contains, where its frames lie on the screen (`layout.ts`), its limits, the commands that change it, undo and the file format
-- `src/store`: the state of the app, its actions, running code and saving. Every change that undo covers is a command. `route.ts` has the addresses, `building.ts` the open form, `preferences.ts` the settings, `looking.ts` moves the view
-- `src/examples`: the example boards. After a change run `node scripts/pictures.mjs` for their pictures. `src/export`: pictures as PNG and SVG
+- `src/store`: the state of the app, its actions, running code and saving. Every change that undo covers is a command. `route.ts` has the addresses, `building.ts` the open form, `preferences.ts` the settings, `looking.ts` moves the view, `area.ts` knows the free part of the board, `pictures.ts` takes the pictures for the list
+- `src/examples`: the example boards. After a change run `node scripts/pictures.mjs` for their pictures and those of the start page. `src/export`: pictures as PNG and SVG
 - `src/storage`: boards in IndexedDB and in files. `src/runtime`: starts, stops and asks Python, and checks its answers
 - `sandbox`: the page and worker on the second origin. `sandbox/python/yudimath` has the drawing functions, `sandbox/plots.ts` connects them to `src/core/math`, `sandbox/headers.ts` has the policies of both origins
 - `src/render2d`: draws the board. `objects.ts` has one renderer for each type of a scene, `lines.ts` draws curves with WebGL, `view.ts` decides when to draw, `input.ts` has mouse, touch and pen

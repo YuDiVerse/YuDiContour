@@ -29,9 +29,12 @@ Each layer may use only the ones above it in this list.
 | `src/core/board` | Board schema, limits, commands, undo | React, DOM, Three.js |
 | `src/runtime` | Talks to the sandbox: run, stop, results | React |
 | `src/storage` | Boards in IndexedDB and in files | React |
+| `src/examples` | The example boards | React, DOM |
 | `src/store` | The state of the app, the actions that change it, running frames, saving | React, except the hook that Zustand makes |
 | `src/render2d`, `src/render3d` | Draw a scene | React, except one thin component each |
-| `src/features/*` | Interface: board, panel, dashboard, sharing, assistant | Other features' internals |
+| `src/export` | Pictures as PNG and SVG, and those for the list of boards | React |
+| `src/ui`, `src/styles` | Buttons, dialogs, icons, and the colours of both themes | Anything that knows a board |
+| `src/features/*`, `src/app` | Interface: board, start page, reference, dialogs, later sharing and assistant. The pages and how they load | Other features' internals |
 | `sandbox/` | Sandbox page, worker and the Python package `yudimath` | Anything in `src` except `src/core` and the messages in `src/runtime/protocol.ts` |
 | `worker/` | API, access checks, MCP server | React, DOM |
 
@@ -66,7 +69,7 @@ A scene is one list of objects with a `type` field. A new drawing function adds 
 | 15 | The assistant and the MCP server share one tool set | Less code and one place for the rules | Both change together |
 | 16 | No tests or deploys in GitHub Actions | Saves the free minutes | Discipline rests on the local hook |
 | 17 | TypeScript stays at 6.0 for now | typescript-eslint 8.77 does not accept TypeScript 6.1 or newer, so 7.1 would leave us without lint | Upgrade when typescript-eslint supports it |
-| 18 | Large libraries load when they are first shown, through `lazyPart` | The first page load has 130 kB of our own compressed JavaScript instead of 343 kB. A browser test keeps it under 200 kB. Python loads beside it, on the other origin | A part can fail to download, so it shows a message in its place |
+| 18 | Large libraries load when they are first shown, through `lazyPart` | The first screen of the start page needs 120 kB of our own compressed JavaScript, and that of a new board 165 kB. A browser test keeps it under 200 kB. Python loads beside it, on the other origin | A part can fail to download, so it shows a message in its place |
 | 19 | Base vectors count as lying on one line when the condition number is above 1e10, after each vector is scaled to length 1 | The old limit on the determinant refused very small frames that are fine, and accepted large ones that are not | A frame can have one extremely short base vector, so every loop over units needs a limit |
 | 20 | The sampling code from `src/core/math` runs in the sandbox worker, next to Python | Finding breaks takes many calls of the user's function. Beside Python each one is a direct call. As a message between pages each one would wait | The sandbox contains a copy of that code, so both are built together |
 | 21 | The origin, the base vectors and the border of a frame are in the coordinates of its parent | A nested frame is a plain product of matrices, and moves with its parent | A strongly skewed parent also distorts what is inside |
@@ -82,12 +85,22 @@ A scene is one list of objects with a `type` field. A new drawing function adds 
 | 31 | Formulas are elements of the page above the canvas, not pixels in it | Sharp at every zoom, readable for a screen reader, and no copy as a picture | A formula lies above all frames. It fades where another frame covers it |
 | 32 | A formula cannot define commands (`\def`, `\newcommand`) | This is the only way in which a short formula gets endless. A Python string does the same job | Copied LaTeX with its own commands must be written out |
 | 33 | `src/core/board/layout.ts` calculates once where every frame lies. Drawing, the mouse, sampling and the 3D pictures use it | Before, each had its own calculation, and they differed for nested frames | Frames inside a 3D frame are not in it, because they are a part of its picture |
-| 34 | The theme follows the system until the user chooses one with the button in the toolbar | Works without a setting | The choice stays on one device |
+| 34 | The theme follows the system until the user chooses one with the button at the top or in the settings | Works without a setting | The choice stays on one device |
 | 35 | The 3D canvas is never on the page. Each 3D frame has a place on it, and the board copies the picture from there | Frames can lie on each other in any order, 2D and 3D mixed. A picture that did not change is copied and not drawn again | Uses memory for the pictures of all visible frames |
 | 36 | Transparent triangles of one 3D frame are sorted from back to front for each position of the camera | Correct when surfaces cross or fold. Sorting 100,000 triangles takes about 1 ms | Two triangles that cut each other still show one order |
-| 37 | A surface without a colour gets its colours from the height, with the viridis colours. The range leaves out the extreme values near poles | The shape is easier to see, and the colours are clear for people who are colour-blind | The colours have no legend yet |
+| 37 | A surface without a colour gets its colours from the height, and thin lines of equal height. The colours belong to the theme. The range leaves out the extreme values near poles | The shape is easier to see. The colours change in lightness too, so they are clear for people who are colour-blind | The colours have no legend yet |
 | 38 | In a 3D frame on the board its own base vectors apply, but its origin and its 2D view do not | The picture is a window into a space of its own, and the camera decides what it shows | The origin means something else for a frame on the board than for a nested one |
 | 39 | The up axis is a setting of the device. The projection, perspective or parallel, belongs to the camera and is saved with the board | The up axis is a habit of the reader. The projection is a part of the picture that the author made | Two people can see one board with different axes up |
+| 40 | A form writes one line of Python and changes nothing else. While it is open, the frame shows a trial run, and only adding it changes the board, as one step of undo | People without Python get pictures at once and can read how they were made. The code stays the only truth | A line that no form can write opens in the code editor |
+| 41 | A form for something new draws into a trial frame, which is not a part of the saved board | The user sees the result before anything exists | Every place that lists frames has to know about it |
+| 42 | The reference and the help in the editor are made from the docstrings of the Python package | They cannot be out of date | The docstrings have a fixed form, which a test checks |
+| 43 | The router is our own, about 80 lines in `src/store/route.ts` | Six addresses do not need a library | Nested pages would need more |
+| 44 | The board fills its area, and the dock floats above it. `src/store/area.ts` knows which part is free, and new things go there | More room for the picture on every screen | Everything that centres something has to use the free part |
+| 45 | The start page shows a still picture first, then the same scene alive, without Python. A test compares each scene with its example | Something moves in the first second, and Python needs several | Six scenes exist twice, in TypeScript and in Python |
+| 46 | The list of boards shows pictures in both themes, drawn by the browser three seconds after a change and kept in IndexedDB beside the boards | No server, and the list shows what is in a board | About 50 KB for each board. A run of Python more when its functions are gone |
+| 47 | A picture as a file is drawn again with its own curves. SVG comes from a small stand-in for the canvas, and surfaces are pictures in it | Sharp at every size, and one drawing code for all | Only the canvas functions that we use exist in it |
+| 48 | Python and the board load ahead on the other pages, unless the browser saves data | The first example runs without a wait | Visitors who only look around download it too, see [costs.md](costs.md) |
+| 49 | The build makes colours in the CSS shorter, so every colour that code reads from it goes through `parseColour` | `#fff` was read as another colour, and only in production | – |
 
 Decision 12 reads "Firebase as one provider" as sign-in only, because Cloudflare was chosen for hosting and storage. If Firestore or Firebase Storage was meant too, say so before phase 9.
 

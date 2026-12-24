@@ -36,7 +36,9 @@ These are estimates, not measurements. Replace them with real numbers after laun
 
 ## Traffic
 
-The first visit downloads about 9 MB for Python with NumPy, if the host compresses the WebAssembly file, and 16 MB if not. At 10,000 new visitors that is 90 to 160 GB. The other packages are downloaded when code imports them: SciPy 14 MB, scikit-learn 4 MB more, SymPy 5 MB, pandas 5 MB. The largest file has 13.4 MiB, below the limit of 25 MiB. A release has 44 MB in about 20 files.
+The first visit downloads about 9 MB for Python with NumPy, if the host compresses the WebAssembly file, and 16 MB if not. At 10,000 new visitors that is 90 to 160 GB. The other packages are downloaded when code imports them: SciPy 14 MB, scikit-learn 4 MB more, SymPy 5 MB, pandas 5 MB. The largest file has 13.4 MiB, below the limit of 25 MiB. A release has 48 MB in about 180 files, and 1.3 MB of them are the still pictures of the start page and the examples.
+
+Python also loads ahead on the pages without a board, 1.5 seconds after the page is there, so that the first example moves at once. So a visitor who only looks around downloads it too. It does not happen when the browser saves data, on a mobile connection, or on a small machine.
 
 - On Cloudflare static files are free and unlimited, and there is no charge for data transfer. Cost: **$0**.
 - On a host that charges for transfer this would be the largest item on the bill. At an example price of $0.10 per GB it is $9 to $16 a month.
