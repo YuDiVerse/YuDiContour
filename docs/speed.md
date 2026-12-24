@@ -20,21 +20,36 @@ Time from the start of the run until the scene is ready, with Python, on the dev
 | Case | Before, without Python | Rounds before | Now | Rounds now | Target, full quality |
 |---|---|---|---|---|---|
 | `tan(x)`, `cot(x)`, 1200 pixels wide | 4 ms | 35 | 3 ms | 10 | 30 ms |
-| `tan(10x)`, 65 parts | 22 ms | 35 | 8 ms | 10 | 40 ms |
-| `tan(50x)`, 319 parts | 20 ms, wrong | 6 | 35 ms | 10 | 80 ms |
+| `tan(10x)`, 65 parts | 22 ms | 35 | 9 ms | 10 | 40 ms |
+| `tan(50x)`, 319 parts | 20 ms, wrong | 6 | 36 ms | 10 | 80 ms |
 | Parametric `(tan t, cot t)` | 3 ms | 36 | 3 ms | 10 | 30 ms |
-| Implicit circle, grid 200 | 54 ms | 16 | 9 ms | 6 | 50 ms |
-| Implicit `y = tan(x)`, `y = cot(x)`, grid 200 | 122 to 148 ms | 105 | 12 to 13 ms | 8 | 100 ms |
-| Implicit `sin(x*y) = 0`, grid 400 | 1,140 ms | 113 | 46 ms | 11 | 300 ms |
-| Implicit `tan(x*y) = 1`, grid 400 | 2,170 ms | 112 | 101 ms | 11 | 500 ms |
-| Surface `sin(x)*cos(y)`, grid 100 | 126 ms | 5 | 9 ms | 2 | 80 ms |
-| Surface `tan(x+y)`, grid 100 | 208 ms | 45 | 22 ms | 17 | 100 ms |
-| Surface `sin(x)*cos(y)`, grid 200 | 500 ms | 5 | 30 ms | 2 | 250 ms |
-| Implicit surface, sphere, grid 50 | 392 ms | 17 | 33 ms | 6 | 150 ms |
-| Implicit surface `z = tan(x)`, grid 50 | 1,453 ms | 111 | 52 ms | 7 | 300 ms |
-| Implicit surface, gyroid, grid 80 | 2,540 ms | 111 | 248 ms | 7 | 600 ms |
+| Implicit circle, grid 200 | 54 ms | 16 | 6 ms | 6 | 50 ms |
+| Implicit `y = tan(x)`, `y = cot(x)`, grid 200 | 122 to 148 ms | 105 | 9 to 10 ms | 8 | 100 ms |
+| Implicit `sin(x*y) = 0`, grid 400 | 1,140 ms | 113 | 42 ms | 11 | 300 ms |
+| Implicit `tan(x*y) = 1`, grid 400 | 2,170 ms | 112 | 84 ms | 11 | 500 ms |
+| Surface `sin(x)*cos(y)`, grid 100 | 126 ms | 5 | 10 ms | 2 | 80 ms |
+| Surface `tan(x+y)`, grid 100 | 208 ms | 45 | 20 ms | 17 | 100 ms |
+| Surface `sin(x)*cos(y)`, grid 200 | 500 ms | 5 | 29 ms | 2 | 250 ms |
+| Implicit surface, sphere, grid 50 | 392 ms | 17 | 25 ms | 6 | 150 ms |
+| Implicit surface `z = tan(x)`, grid 50 | 1,453 ms | 111 | 47 ms | 7 | 300 ms |
+| Implicit surface, gyroid, grid 80 | 2,540 ms | 111 | 217 ms | 7 | 600 ms |
 
 No case may need more than 20 rounds.
+
+The functions that teach, from phase 8 on. "Before" is their first version. Those with 0 rounds draw no plot that is sampled for the screen, and calculate everything inside of Python.
+
+| Case | Before | Now | Rounds now | Target, full quality |
+|---|---|---|---|---|
+| Derivative of `tan(x)` | – | 3 ms | 3 | 30 ms |
+| Grid of a matrix, half of the way from the identity | – | 1 ms | 0 | 15 ms |
+| Vector field `(-y, x)`, 60 by 60 arrows | – | 2 ms | 0 | 20 ms |
+| Vector field in 3D, 12 by 12 by 12 arrows | – | 2 ms | 0 | 20 ms |
+| Slope field `y' = x*y`, 80 by 80 lines | – | 1 ms | 0 | 20 ms |
+| Solution of `y' = -x*y` | – | 8 ms | 0 | 40 ms |
+| Sum of 1,000 rectangles | – | 6 ms | 0 | 40 ms |
+| Area between `sin(x)` and `cos(x)` | – | 5 ms | 0 | 30 ms |
+| Ten level curves of `x**2 + y**2`, grid 200 | 55 rounds | 27 ms | 6 | 120 ms |
+| 3,600 columns under a paraboloid | – | 30 ms | 0 | 100 ms |
 
 **While a slider moves**, a coarser picture is enough: at most 50 ms for one update in 2D and 100 ms in 3D. Full quality follows when the slider stops. Breaks must be correct in the coarse picture too. In the real app a drag must change the picture at least 20 times a second in 2D and 10 times in 3D.
 
@@ -44,14 +59,18 @@ At most 16 ms per frame on the development computer, with its real graphics card
 
 | Case | Phase | Before | Now | Slow ones now |
 |---|---|---|---|---|
-| Panning a board with 20 frames and 100 curves | 5 | 39 ms | 11.6 ms | 14.5 ms |
-| Zooming on an implicit curve with 25,000 points | 5 | 13 ms | 6.1 ms | 7.9 ms |
-| Orbiting a surface with 100,000 triangles | 6 | – | 7.7 ms | 9.0 ms |
-| Orbiting four 3D frames with 100,000 triangles in total | 6 | – | 10.6 ms | 12.5 ms |
-| Orbiting 100,000 transparent triangles | 6 | – | 9.5 ms | 11.0 ms |
+| Panning a board with 20 frames and 100 curves | 5 | 39 ms | 9.4 ms | 13.2 ms |
+| Zooming on an implicit curve with 25,000 points | 5 | 13 ms | 5.6 ms | 7.6 ms |
+| Orbiting a surface with 100,000 triangles | 6 | – | 6.9 ms | 8.1 ms |
+| Orbiting four 3D frames with 100,000 triangles in total | 6 | – | 11.6 ms | 13.8 ms |
+| Orbiting 100,000 transparent triangles | 6 | – | 8.0 ms | 9.8 ms |
+| Panning four frames with 14,400 arrows in total | 8 | 140 ms | 7.0 ms | 8.5 ms |
+| Panning four frames with 800 rectangles in total | 8 | – | 9.0 ms | 10.9 ms |
+| Orbiting 1,728 arrows in 3D | 8 | – | 6.7 ms | 7.6 ms |
+| Orbiting 3,600 columns | 8 | 36 ms | 7.2 ms | 8.4 ms |
 | Panning and orbiting 100,000 points | 14 | | | |
 
-The time is from one picture to the next in the real app, at a pixel ratio of 2 and without the limit of 60 pictures a second. "Now" is the median. "Slow ones" is the 95th percentile. "Before" is the renderer of phase 4. It did not draw the code of a 3D frame, so those cases have no value.
+The time is from one picture to the next in the real app, at a pixel ratio of 2 and without the limit of 60 pictures a second. "Now" is the median. "Slow ones" is the 95th percentile. "Before" is the renderer of phase 4, which did not draw the code of a 3D frame. For the cases of phase 8 it is the first version of the function.
 
 An idle board draws 0 frames.
 
@@ -65,6 +84,9 @@ The number of parts is known for each of these, so the benchmark checks it. No l
 - Implicit: `y = tan(x)`, `y = cot(x)`, `tan(x*y) = 1`
 - Surfaces: `tan(x+y)`, `tan(x)*cot(y)`, `1/(x*y)`, `floor(x) + floor(y)`
 - Implicit surface: `z = tan(x)`
+- The derivative of `tan(x)`
+
+For the other functions that teach, the benchmark checks the maths: every arrow is at a right angle to its place, every line of a slope field has its slope, the solution is `5*exp(-x**2/2)`, areas have the size of the integral, and every column has its height.
 
 ## What made it fast
 
@@ -73,12 +95,15 @@ The number of parts is known for each of these, so the benchmark checks it. No l
 - **Quick checks on the grid** find the few cells that need more work.
 - **Curves are drawn with WebGL.** All curves of a picture go to the graphics card at once. Grid lines are rectangles on whole pixels, because strokes are slow.
 - **Only what the screen can show is drawn.** Curves are cut to the visible part, and points nearer than a part of a pixel are left out.
+- **Ten level curves share their calls.** They are searched side by side, and one call has the questions of all. While a slider moves, more than three curves use a grid of 100.
+- **Many arrows are drawn with WebGL**, each as one rectangle. A path of the canvas with thousands of small shapes takes more time for each shape the more there are.
+- **Columns have no hidden walls.** Between two neighbours only the step is drawn. Before, a pixel was painted up to 120 times.
 - **Turning a 3D frame changes only the camera.** Geometry stays on the graphics card. Only the order of transparent triangles changes, by counting instead of comparing, which takes about 1 ms for 100,000.
 - **3D pictures are kept.** All 3D frames share one hidden canvas. A picture that did not change is copied to the board and not drawn again.
 - **No blur above the board.** The blurred background of the toolbar and the panels cost 2 to 3 ms for every picture.
 - **No clipping to round corners.** That took a third of the time of a picture with 20 frames. A frame with only the board behind it is clipped to a rectangle, and its corners get the background again.
 
-Nearest to its target is panning 20 frames (73% of the time allowed, and 91% for the slow ones). After it come orbiting four 3D frames (66% and 78%) and the slider of `tan(x*y) = t` on a grid of 400 (27 pictures a second, 20 are needed). Measure again before changing code.
+Nearest to its target is orbiting four 3D frames (73% of the time allowed, and 86% for the slow ones). After it come panning 20 frames (59% and 83%) and the slider of `z = tan(x + t*y)` (31 pictures a second, 10 are needed). Measure again before changing code.
 
 ## History
 
@@ -90,3 +115,4 @@ One row for each phase from phase 4 on: date, commit, the slowest case compared 
 | 5 | 23 December 2026 | `6228d59` | `tan(50x)`: 38 ms of 80 ms | First drawing cases, both at less than half of the target. The circle (7.9 ms) and the sphere (33 ms) were over 25% slower than in phase 4. The code of phase 4, measured in turns with the new one, was as slow that day (medians 12.3 and 11.6 ms, 36.8 and 38.0 ms), so the computer was the reason |
 | 6 | 23 December 2026 | `9c4466f` | Orbiting four 3D frames: 10.1 ms of 16 ms | First 3D drawing cases. `tan(x)` and `tan(10x)` were over 25% slower in the full run (5.2 and 10.9 ms), because they came first and the computer was not quiet yet. Alone, in three more runs, they took at most 2.9 and 7.9 ms, and the table has these. The circle (8.8 ms) and the sphere (33 ms) are as in phase 5 |
 | 7 | 24 December 2026 | `d406a79` | Panning 20 frames: 11.6 ms of 16 ms, slow ones 14.5 ms | The new look. Panning is 41% slower than in phase 6. Measured in turns on the same day, the code before the new look took 9.5 ms and 12.5 ms for the slow ones, so a part of it is the computer. The rest is the look, and no single part of it. Before round corners were drawn in another way, the slow ones took 19.2 ms and missed the target. The window of the benchmark is smaller now, so that the board has 1400 by 900 pixels as before. All plots are as fast as in phase 6 |
+| 8 | 24 December 2026 | `9c1a402` | Orbiting four 3D frames: 11.6 ms of 16 ms, slow ones 13.8 ms | 10 cases of calculation, 7 sliders and 4 of drawing for the functions that teach. Two of them missed the target at first: panning arrows (140 ms) and orbiting columns (36 ms). Implicit curves are faster than in phase 7. An earlier run had 17.0 ms for the slow pictures of four 3D frames, while a container used 2.5 cores. In turns with it, the code of phase 7 was as slow (16.0 to 17.8 ms, and the new one 16.4 to 17.4 ms) |

@@ -15,6 +15,9 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 - Editing one board together at the same time. Needs Durable Objects and changes the cost model
 - Sharing with named people or a class
 - Lessons written by users, and exercises that check the answer
+- Forms for the teaching functions. Until then they are written in the code, with help from the editor and the reference
+- Points in 2D drawn with WebGL, as arrows are. Panning four frames with 5,000 points each takes 89 ms for a picture. Phase 14 needs this
+- A value that is typed in the properties of a lesson changes the slider of that frame only, until the next step
 - Export as animation or video for creators
 - Complex numbers and complex functions
 - Fourier series and transforms

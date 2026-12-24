@@ -29,7 +29,7 @@ Each layer may use only the ones above it in this list.
 | `src/core/board` | Board schema, limits, commands, undo | React, DOM, Three.js |
 | `src/runtime` | Talks to the sandbox: run, stop, results | React |
 | `src/storage` | Boards in IndexedDB and in files | React |
-| `src/examples` | The example boards | React, DOM |
+| `src/examples` | The example boards and the lessons | React, DOM |
 | `src/store` | The state of the app, the actions that change it, running frames, saving | React, except the hook that Zustand makes |
 | `src/render2d`, `src/render3d` | Draw a scene | React, except one thin component each |
 | `src/export` | Pictures as PNG and SVG, and those for the list of boards | React |
@@ -46,7 +46,7 @@ Each layer may use only the ones above it in this list.
 - **Scene**: what the code drew. Vectors, curves, surfaces, labels. Can be calculated again, so it is not part of the board.
 - **Snapshot**: board, scene and picture of a published version, so that visitors see it at once without starting Python.
 
-A scene is one list of objects with a `type` field. A new drawing function adds one type and one renderer. No callback per type.
+A scene is one list of objects with a `type` field. A new kind of drawing adds one type and one renderer. No callback per type. The teaching functions use the types that are there, and `about` says in words what the objects of one call show together.
 
 ## Decisions
 
@@ -101,6 +101,11 @@ A scene is one list of objects with a `type` field. A new drawing function adds 
 | 47 | A picture as a file is drawn again with its own curves. SVG comes from a small stand-in for the canvas, and surfaces are pictures in it | Sharp at every size, and one drawing code for all | Only the canvas functions that we use exist in it |
 | 48 | Python and the board load ahead on the other pages, unless the browser saves data | The first example runs without a wait | Visitors who only look around download it too, see [costs.md](costs.md) |
 | 49 | The build makes colours in the CSS shorter, so every colour that code reads from it goes through `parseColour` | `#fff` was read as another colour, and only in production | – |
+| 50 | A lesson is a usual board with a list of steps. A step sets sliders, the view and the camera, and nothing else. The slider `step` has its number, so the code can draw more in later steps | No second format and no code outside of Python. The user can change everything, and the next step still works | The code of a lesson has `if step >= 3` in it |
+| 51 | Going to another step is no step of undo, like looking around. In a lesson, sliders with the same name in several frames are one | A lesson often shows one number in two pictures | Undo of a change made in an earlier step also goes back to that step |
+| 52 | Many arrows are one object and are drawn with WebGL, on the hidden canvas of the curves | 14,400 arrows took 140 ms as paths of the canvas, and take 8 ms now | They lie above the curves and below single vectors, whatever the order of the code |
+| 53 | Level curves of one function are searched together, and each call of the function has the questions of all | Ten curves need 6 calls and not 55 | The search is written as a generator that asks for values |
+| 54 | Derivatives use exact rules for formulas and for functions of NumPy. Only what has no rule is measured from values on both sides | A slope in a lesson must be right, and a corner must be found | Two ways to one number, so the tests compare both with known results |
 
 Decision 12 reads "Firebase as one provider" as sign-in only, because Cloudflare was chosen for hosting and storage. If Firestore or Firebase Storage was meant too, say so before phase 9.
 

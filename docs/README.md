@@ -13,7 +13,7 @@ YuDiMath was the working name, and the code and these documents still use it. Th
 | 5 | [2D renderer](phases/phase-05-renderer-2d.md) | Sharp and fast 2D | 4 | Done |
 | 6 | [3D renderer](phases/phase-06-renderer-3d.md) | Working 3D with z up | 5 | Done |
 | 7 | [Interface](phases/phase-07-interface.md) | New look, builders, phone and keyboard use | 6 | Done |
-| 8 | [Linear algebra, calculus, geometry](phases/phase-08-maths-library.md) | Teaching functions and 12 lessons | 7 | |
+| 8 | [Linear algebra, calculus, geometry](phases/phase-08-maths-library.md) | Teaching functions and 12 lessons | 7 | Done |
 | 9 | [Cloud and sign-in](phases/phase-09-cloud-and-sign-in.md) | Cloudflare, Firebase sign-in, local deploy | 4 | |
 | 10 | [Dashboard](phases/phase-10-dashboard.md) | Boards on every device | 7, 9 | |
 | 11 | [Sharing](phases/phase-11-sharing.md) | Private, by link or public | 10 | |

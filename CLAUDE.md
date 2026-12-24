@@ -12,7 +12,7 @@ It is a proof of concept being rebuilt in 15 phases. Start at [docs/README.md](d
 | `npm run verify` | Every check: types, lint, unused files and exports, unit tests, build, browser tests. One to two minutes |
 | `npm run test:unit -- tests/core/math/camera.test.ts` | One unit test file |
 | `npm run build:app && npm run test:e2e` | Browser tests. They need a fresh build |
-| `npm run bench` | Speed of the plots, their breaks and the drawing, about 100 seconds. Nothing else may use the computer. `node bench/run.ts tan` runs some cases |
+| `npm run bench` | Speed of the plots, their breaks and the drawing, two to three minutes. Nothing else may use the computer. `node bench/run.ts tan` runs some cases |
 
 Browser tests need Chromium once per machine: `npx playwright install chromium`. The development server needs ports 3000 and 3001.
 
@@ -42,12 +42,12 @@ Browser tests need Chromium once per machine: `npx playwright install chromium`.
 - `src/app`: the pages and their loading. `src/features`: the React interface. `board` has the board page with its keys (`keys.ts`), tools (`tools.ts`) and the panel, `home` the start page with its scenes (`scenes.ts`, `stage.ts`), the examples and the list of boards, `docs` the reference, `dialogs` the windows. `src/ui`: parts without knowledge of boards. `src/styles/index.css` has the colours of both themes and the classes `key`, `slot`, `field` and `message`
 - `src/core/code`: reads and writes lines of Python for the forms (`builders.ts`), the object list (`describe.ts`) and the reference, whose text comes from the docstrings in `sandbox/python/yudimath`
 - `src/core/math`: transforms, cameras, picking, curves and surfaces. Look here first. `clip.ts` cuts lines and areas
-- `src/core/board`: what a board contains, where its frames lie on the screen (`layout.ts`), its limits, the commands that change it, undo and the file format
-- `src/store`: the state of the app, its actions, running code and saving. Every change that undo covers is a command. `route.ts` has the addresses, `building.ts` the open form, `preferences.ts` the settings, `looking.ts` moves the view, `area.ts` knows the free part of the board, `pictures.ts` takes the pictures for the list
-- `src/examples`: the example boards. After a change run `node scripts/pictures.mjs` for their pictures and those of the start page. `src/export`: pictures as PNG and SVG
+- `src/core/board`: what a board contains, where its frames lie on the screen (`layout.ts`), its limits, the commands that change it, undo, the steps of a lesson (`lesson.ts`) and the file format
+- `src/store`: the state of the app, its actions, running code and saving. Every change that undo covers is a command. `route.ts` has the addresses, `building.ts` the open form, `preferences.ts` the settings, `looking.ts` moves the view, `lesson.ts` goes to another step, `area.ts` knows the free part of the board, `pictures.ts` takes the pictures for the list
+- `src/examples`: the example boards, and the lessons: `lessons.ts` has the list, `lessonsAlgebra.ts`, `lessonsCalculus.ts` and `lessonsGeometry.ts` have the boards and their steps. After a change run `node scripts/pictures.mjs` for their pictures and those of the start page. `src/export`: pictures as PNG and SVG
 - `src/storage`: boards in IndexedDB and in files. `src/runtime`: starts, stops and asks Python, and checks its answers
-- `sandbox`: the page and worker on the second origin. `sandbox/python/yudimath` has the drawing functions, `sandbox/plots.ts` connects them to `src/core/math`, `sandbox/headers.ts` has the policies of both origins
-- `src/render2d`: draws the board. `objects.ts` has one renderer for each type of a scene, `lines.ts` draws curves with WebGL, `view.ts` decides when to draw, `input.ts` has mouse, touch and pen
+- `sandbox`: the page and worker on the second origin. `sandbox/python/yudimath` has the drawing functions: `_draw.py` and `_plot.py` the basic ones, `_algebra.py`, `_calculus.py` and `_geometry.py` those that teach. `_numbers.py` has derivatives, integrals and differential equations, `_series.py` exact derivatives. `sandbox/plots.ts` connects them to `src/core/math`, `sandbox/headers.ts` has the policies of both origins
+- `src/render2d`: draws the board. `objects.ts` has one renderer for each type of a scene, `lines.ts` draws curves and many arrows with WebGL, `view.ts` decides when to draw, `input.ts` has mouse, touch and pen
 - `src/render3d`: draws what is in 3D frames. One hidden WebGL canvas (`renderer.ts`) has a picture of each frame, and `src/render2d` copies it onto the board. `objects.ts` has one renderer for each type of a scene, `labels.ts` the numbers and formulas, `input.ts` the camera and the pointer. The maths is in `src/core/board/space.ts` and `pick.ts`
 - `tests`: unit tests (Vitest). `tests/core` runs without a DOM, `tests/sandbox` with the real Python. `e2e`: browser tests (Playwright). `bench`: speed cases and targets
 - `.claude/agents`: `principal-architect` for design and review, `principal-web-developer` for building
