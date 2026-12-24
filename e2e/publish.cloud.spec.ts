@@ -27,6 +27,8 @@ async function newBoard(page: Page, name: string, code: string): Promise<Board> 
 }
 
 test('shares a board as it is, and later changes only when they are sent', async ({ page, browser }) => {
+  // Python starts for two people, again and again, while all other checks use the processor
+  test.setTimeout(90_000)
   await newUser(page, `publisher-${Date.now()}@example.com`)
   const board = await newBoard(page, 'My curve', 'plot(lambda x: x, -3, 3)')
   await openWindow(page)
