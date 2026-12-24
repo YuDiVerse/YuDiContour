@@ -16,7 +16,7 @@ describe('messages from the worker', () => {
   it.each([
     ['progress', { type: 'progress', step: 1, of: 3, text: 'x' }],
     ['ready', { type: 'ready' }],
-    ['a scene with everything', result([curve, mesh, { ...mesh, color: undefined }, vector, determinant, formula])],
+    ['a scene with everything', result([curve, mesh, { ...mesh, color: undefined }, vector, { ...vector, line: 3 }, determinant, formula])],
     ['an error', result([], { error: { message: 'x', line: null, details: '' } })],
     ['new curves', { type: 'sampled', id: 1, curves: [{ index: 0, curve }], warnings: [] }],
   ])('accepts %s', (_, message) => expect(readReply(message)).toBe(message))
@@ -31,6 +31,8 @@ describe('messages from the worker', () => {
     ['too many points', result([{ ...curve, points: new Float64Array(1_000_002), ends: Uint32Array.of(500_001) }])],
     ['an unknown object', result([{ type: 'html', color: '#ff0000', html: '<img onerror=alert(1)>' }])],
     ['a colour that is something else', result([{ ...vector, color: 'url(https://example.com/x)' }])],
+    ['a line that is no line', result([{ ...vector, line: 0 }])],
+    ['a line that is a text', result([{ ...formula, line: '1' }])],
     ['a position that is not finite', result([{ ...vector, end: [1, Infinity] }])],
     ['a position that is a text', result([{ ...vector, end: ['1', '2'] }])],
     ['a position with four numbers', result([{ ...vector, end: [1, 2, 3, 4] }])],
@@ -50,7 +52,7 @@ describe('messages from the worker', () => {
 
 describe('messages from the app', () => {
   const view = { mode: '2d', seen: { toScreen: { origin: [0, 0], basis: [[1, 0], [0, 1]] }, visible: { min: [0, 0], max: [1, 1] } } }
-  const run = { type: 'run', id: 1, frame: 'a', code: '', sliders: { a: 1 }, view, draft: false }
+  const run = { type: 'run', id: 1, frame: 'a', code: '', sliders: { a: 1 }, axes: { origin: [0, 0], basis: [[1, 0], [0, 1]] }, view, draft: false }
 
   it('accepts the requests', () => {
     for (const request of [run, { type: 'sample', id: 1, frame: 'a', view }, { type: 'forget', frame: 'a' }]) expect(readRequest(request)).toBe(request)
@@ -60,6 +62,8 @@ describe('messages from the app', () => {
     ['another type', { ...run, type: 'load' }],
     ['no frame', { ...run, frame: 1 }],
     ['a slider that is not a number', { ...run, sliders: { a: 'import os' } }],
+    ['no base vectors', { ...run, axes: undefined }],
+    ['base vectors with a text', { ...run, axes: { origin: [0, 0], basis: [[1, 0], ['0', 1]] } }],
     ['a view of another dimension', { ...run, view: { ...view, mode: '3d' } }],
     ['a view without a size', { ...run, view: { mode: '2d' } }],
   ])('refuses %s', (_, request) => expect(readRequest(request)).toBeNull())

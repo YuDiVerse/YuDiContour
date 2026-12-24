@@ -21,12 +21,10 @@ const basis = () => frameNow('a')!.basis
 describe('origin and base vectors', () => {
   beforeEach(() => show(frameOf('a')))
 
-  it('changes them, and the code with them', () => {
+  it('changes them', () => {
     set('Origin X', '5')
     set('Base J Y', '1.5')
     expect(frameNow('a')).toMatchObject({ origin: [5, 0, 0], basis: [[1, 0, 0], [0, 1.5, 0], [0, 0, 1]] })
-    expect(frameNow('a')!.code).toContain('origin = np.array([5, 0])')
-    expect(frameNow('a')!.code).toContain('base_j = np.array([0, 1.5])')
   })
 
   it('says when an origin is not a number, and shows the old one when the user leaves', () => {
@@ -172,8 +170,7 @@ describe('parameters', () => {
     click('+ Add')
     click('+ Add')
     set('t2', '3.5')
-    expect(frameNow('a')!.parameters).toEqual([{ name: 't1', value: 0 }, { name: 't2', value: 3.5 }])
-    expect(frameNow('a')!.code).toContain('t2 = 3.5')
+    expect(frameNow('a')!.parameters).toMatchObject([{ name: 't1', value: 0 }, { name: 't2', value: 3.5 }])
     fireEvent.click(screen.getByTitle('Remove t1'))
     click('+ Add')
     expect(frameNow('a')!.parameters.map(({ name }) => name)).toEqual(['t2', 't3'])

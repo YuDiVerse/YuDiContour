@@ -1,4 +1,4 @@
-import { userPart } from '../core/board/frameCode'
+import { axesOf, slidersOf } from '../core/board/inputs'
 import type { Scene } from '../core/board/scene'
 import type { Frame } from '../core/board/schema'
 import type { SeenIn } from '../runtime/protocol'
@@ -36,34 +36,73 @@ let lastId = 0
 /** Changes when another board opens. The id is not enough, because a copy of a board gets a new one */
 let session = 0
 
+/** Code that a form tries out in a frame, before the user adds it. */
+const previews = new Map<string, string>()
+
 /**
- * The user's part of the code that finished last, by frame. Only code that has finished before runs
+ * The code that finished last, by frame. Only code that has finished before runs
  * again without the user: after undo, and when a board opens. Otherwise a loop without an end would
  * keep the processor busy every time.
  */
 const finished = new Map<string, string>()
-const finishedParts = new Set<string>()
+const finishedCodes = new Set<string>()
 
-export const hasFinished = ({ id, code }: Frame) => finished.get(id) === userPart(code)
-export const hasFinishedOnce = ({ code }: Frame) => finishedParts.has(userPart(code))
+const isBlank = (code: string) => code.trim() === ''
 
-export function rememberFinished({ id, code }: Frame): void {
-  finished.set(id, userPart(code))
-  finishedParts.add(userPart(code))
+export const hasFinished = ({ id, code }: Pick<Frame, 'id' | 'code'>) => finished.get(id) === code
+export const hasFinishedOnce = ({ code }: Pick<Frame, 'code'>) => isBlank(code) || finishedCodes.has(code)
+
+export function rememberFinished({ id, code }: Pick<Frame, 'id' | 'code'>): void {
+  finished.set(id, code)
+  finishedCodes.add(code)
 }
 
 /** Forgets everything about the frames of a board that was closed. */
 export function resetRunner(): void {
   session++
   for (const timer of fineTimers.values()) clearTimeout(timer)
-  for (const one of [waiting, waitingForView, fineTimers, sampledFor, finished, finishedParts]) one.clear()
+  for (const one of [waiting, waitingForView, fineTimers, sampledFor, finished, finishedCodes, previews]) one.clear()
   renewPython()
 }
 
 const setRun = (id: string, run: Run) => useApp.setState(({ runs }) => ({ runs: { ...runs, [id]: run } }))
 
+/** A frame without code has no picture. Python is not needed for that. */
+function clearPicture(id: string) {
+  waiting.delete(id)
+  sampledFor.delete(id)
+  finished.delete(id)
+  const without = <T>(record: Readonly<Record<string, T>>) => Object.fromEntries(Object.entries(record).filter(([one]) => one !== id))
+  useApp.setState(({ scenes, runs }) => ({ scenes: without(scenes), runs: without(runs) }))
+}
+
+/**
+ * Shows what the frame would look like with this code. Null ends that, and the frame shows its own code
+ * again. An error leaves the last picture, because the user is still typing.
+ */
+export function previewCode(id: string, code: string | null): void {
+  const frame = findFrame(useApp.getState(), id)
+  if (code !== null) {
+    if (!frame || previews.get(id) === code) return
+    previews.set(id, code)
+    useApp.setState({ preview: { id, status: 'working' } })
+    requestRun(id)
+    return
+  }
+  useApp.setState({ preview: null })
+  if (!previews.delete(id) || !frame) return
+  if (hasFinishedOnce(frame)) requestRun(id)
+  else clearPicture(id)
+}
+
 /** Runs the code of a frame soon. `isDraft`: more changes are coming, so be quick, and draw it well after the last one. */
 export function requestRun(id: string, { isByUser = false, isDraft = false }: Partial<Wanted> = {}): void {
+  const code = previews.get(id) ?? findFrame(useApp.getState(), id)?.code
+  if (code !== undefined && isBlank(code)) {
+    clearPicture(id)
+    if (isByUser) setRun(id, { status: 'done', output: '', warnings: ['There is no code to run yet. Add something with the tools below the board, or write Python here'] })
+    return
+  }
   const before = waiting.get(id)
   waiting.set(id, { isByUser: isByUser || before?.isByUser === true, isDraft })
   clearTimeout(fineTimers.get(id))
@@ -108,8 +147,6 @@ async function work() {
   }
 }
 
-const slidersOf = ({ parameters }: Frame) => Object.fromEntries(parameters.map(({ name, value }) => [name, value]))
-
 /** True when the answer is still wanted. The user can close the board or delete the frame while Python works. */
 const isWanted = (id: string, startedIn: number) => session === startedIn && findFrame(useApp.getState(), id) !== undefined
 
@@ -119,15 +156,17 @@ async function runFrame(id: string, { isByUser, isDraft }: Wanted) {
   if (!frame) return
   const startedIn = session
   const view = seenIn(state, frame)
+  const preview = previews.get(id)
+  const code = preview ?? frame.code
   const mention = (text?: string) => {
-    if (isWanted(id, startedIn)) setRun(id, { status: 'working', ...(text && { text }) })
+    if (isWanted(id, startedIn) && preview === undefined) setRun(id, { status: 'working', ...(text && { text }) })
   }
   let isMentioned = isByUser
   const timer = setTimeout(() => { isMentioned = true; mention() }, MENTION_AFTER_MS)
 
   running = id
   const result = await runPython({
-    id: ++lastId, frame: id, code: frame.code, sliders: slidersOf(frame), view, draft: isDraft,
+    id: ++lastId, frame: id, code, sliders: slidersOf(frame), axes: axesOf(frame), view, draft: isDraft,
   }, text => { if (text !== null || isMentioned) mention(text ?? undefined) }).finally(() => {
     running = null
     clearTimeout(timer)
@@ -136,11 +175,22 @@ async function runFrame(id: string, { isByUser, isDraft }: Wanted) {
 
   const isGood = result.type === 'result' && result.error === null
   if (isGood) {
-    rememberFinished(frame)
+    rememberFinished({ id, code })
     sampledFor.set(id, view)
   } else {
     // The old picture does not follow the view, because that could start this code again
     sampledFor.delete(id)
+  }
+  if (preview !== undefined) {
+    // The user typed on, or closed the form
+    if (previews.get(id) !== preview) return
+    if (isGood && result.type === 'result') useApp.setState(({ scenes }) => ({ scenes: { ...scenes, [id]: result.scene } }))
+    const problem = result.type === 'stopped' ? result.message : result.error?.message
+    useApp.setState({
+      preview: problem ? { id, status: 'failed', message: problem }
+        : { id, status: 'done', warnings: result.type === 'result' ? result.warnings : [] },
+    })
+    return followView()
   }
   // A stopped run says nothing new, so the last picture stays
   if (result.type === 'result') useApp.setState(({ scenes }) => ({ scenes: { ...scenes, [id]: result.scene } }))

@@ -36,7 +36,7 @@ const spaceFrame = (id: string, [x, y]: [number, number], size: number, code: st
   camera: { position: [12, 7, 8], target: [0, 0, 0] }, code, parameters: [],
 })
 const boardFile = (frames: object[]) => ({
-  format: 'yudimath-board', version: 1, id: 'space', settings: { name: 'Space', gridStep: 1 }, view: { x: 0, y: 0, zoom: 40 }, frames,
+  format: 'yudimath-board', version: 2, id: 'space', settings: { name: 'Space', gridStep: 1 }, view: { x: 0, y: 0, zoom: 40 }, frames,
 })
 
 /** Three.js tells its developer tools about every renderer. The tests listen there, so the app needs no way in for them. */

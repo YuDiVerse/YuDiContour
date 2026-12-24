@@ -1,7 +1,8 @@
 import { copyFrame, withDescendants, type Command } from '../core/board/commands'
-import { DEFAULT_BOARD_VIEW, newId } from '../core/board/create'
+import { DEFAULT_BOARD_VIEW, newId, nextFrameName } from '../core/board/create'
 import { renewFrames } from '../core/board/file'
 import { allowedView, execute, lookAtBoard, lookIntoFrame, redo, undo, type History } from '../core/board/history'
+import { hasSameInputs } from '../core/board/inputs'
 import { placedFrame } from '../core/board/layout'
 import { LIMITS } from '../core/board/limits'
 import type { Board, Frame, View } from '../core/board/schema'
@@ -45,7 +46,7 @@ function show(history: History, mayRun: (frame: Frame, before: Frame | undefined
   const { foreignIds } = getState()
   for (const frame of frames) {
     const old = before.get(frame.id)
-    if (old?.code !== frame.code && !foreignIds.has(frame.id) && mayRun(frame, old)) requestRun(frame.id, { isDraft })
+    if (!(old && hasSameInputs(old, frame)) && !foreignIds.has(frame.id) && mayRun(frame, old)) requestRun(frame.id, { isDraft })
   }
 }
 
@@ -57,8 +58,10 @@ export function dispatch(command: Command): boolean {
     notify({ key: 'change', kind: 'error', text: result.message })
     return false
   }
-  // Code runs when the user asks for it. Everything else the app writes into the code, and shows at once
-  if (result.history !== history) show(result.history, (_, before) => command.type !== 'setCode' && before !== undefined, command.type === 'setParameters')
+  // Code runs when the user asks for it. When something else changes that it uses, it runs again at once
+  const mayRun = (frame: Frame, before: Frame | undefined) => command.type !== 'setCode' && before !== undefined &&
+    (hasFinishedOnce(frame) || getState().runs[frame.id]?.status === 'failed')
+  if (result.history !== history) show(result.history, mayRun, command.type === 'setParameters')
   return true
 }
 
@@ -95,7 +98,8 @@ export function markForeign(ids: readonly string[]): void {
 // Frames
 
 export function addFrame(frame: Frame): void {
-  if (dispatch({ type: 'addFrames', frames: [frame] })) select(frame.id)
+  const named = { name: nextFrameName(currentBoard().frames), ...frame }
+  if (dispatch({ type: 'addFrames', frames: [named] })) select(frame.id)
 }
 
 export function duplicateFrame(id: string): void {

@@ -7,6 +7,7 @@ export const LIMITS = {
   boardBytes: 512 * 1024,
   parameters: 50,
   nameLength: 100,
+  frameNameLength: 60,
   /** The largest coordinate. Far beyond it, numbers cannot tell two neighbouring units apart */
   coordinate: 1e12,
   /** Pixels for one unit */

@@ -15,7 +15,8 @@ const status = (id: string) => getState().runs[id]?.status
 const vector: SceneObject = { type: 'vector', start: [0, 0], end: [1, 1], color: '#ff0000' }
 const curve: CurveObject = { type: 'curve', source: 'plot', dimension: 2, color: '#ff0000', points: Float64Array.of(0, 0, 1, 1), ends: Uint32Array.of(2) }
 const isDone = (id = 'a') => vi.waitFor(() => expect(status(id)).toBe('done'))
-const move = (value: number) => dispatch({ type: 'setParameters', id: 'a', parameters: [{ name: 't1', value }] })
+const move = (value: number) => dispatch({ type: 'setParameters', id: 'a', parameters: [{ name: 't1', value, min: -10, max: 10, step: 1 }] })
+const ranOnce = async (id = 'a') => { runByUser(id); await vi.waitFor(() => expect(getState().runs[id]?.status).toBe('done')); useApp.setState({ runs: {} }); runs.mockClear() }
 
 /** The next run waits until the test gives its result. */
 function hold() {
@@ -41,7 +42,7 @@ describe('a run', () => {
     expect(status('a')).toBe('working')
     await isDone()
     expect(runs).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-      frame: 'a', code: 'draw([1, 1])', sliders: {}, draft: false, view: { mode: '2d', seen: expect.anything() },
+      frame: 'a', code: 'draw([1, 1])', sliders: {}, axes: { origin: [0, 0], basis: [[1, 0], [0, 1]] }, draft: false, view: { mode: '2d', seen: expect.anything() },
     }), expect.any(Function))
     expect(getState().scenes.a).toBe(scene)
     expect(getState().runs.a).toEqual({ status: 'done', warnings: [], output: 'hello' })
@@ -89,6 +90,7 @@ describe('a run', () => {
   })
 
   it('tells which package is loading, and shows a long run that the user did not start', async () => {
+    await ranOnce()
     const finish = hold()
     move(1)
     await vi.waitFor(() => expect(runs).toHaveBeenCalled())
@@ -122,6 +124,7 @@ describe('a slider', () => {
   const values = () => runs.mock.calls.map(([{ sliders, draft }]) => [sliders.t1, draft])
 
   it('runs only the newest position that came while Python was busy, and draws it well at the end', async () => {
+    await ranOnce()
     const finish = hold()
     move(1)
     await vi.waitFor(() => expect(values()).toEqual([[1, true]]))
@@ -133,6 +136,7 @@ describe('a slider', () => {
 
   it('draws the other frames once', async () => {
     startWith(frameOf('a'), frameOf('b'))
+    await ranOnce()
     move(1)
     await vi.waitFor(() => expect(values()).toHaveLength(2))
     expect(runs.mock.calls.every(([{ frame }]) => frame === 'a')).toBe(true)

@@ -1,6 +1,5 @@
 import { add, type Vec3 } from '../math/vec'
 import { renewFrames, tooLarge, writeBoard } from './file'
-import { updateFrameCode } from './frameCode'
 import { byteLength, LIMITS } from './limits'
 import { describeIssues, structureProblems } from './problems'
 import { frameSchema, settingsSchema, type Board, type Frame, type Mode, type Parameter, type Settings } from './schema'
@@ -8,7 +7,7 @@ import { frameSchema, settingsSchema, type Board, type Frame, type Mode, type Pa
 /** Every change that can be undone. The interface, an import and later the assistant all use these. */
 export type Command =
   | { type: 'addFrames'; frames: Frame[] }
-  | { type: 'changeFrame'; id: string; changes: Partial<Pick<Frame, 'origin' | 'basis' | 'bounds' | 'gridStep' | 'showsBasis'>> }
+  | { type: 'changeFrame'; id: string; changes: Partial<Pick<Frame, 'name' | 'origin' | 'basis' | 'bounds' | 'gridStep' | 'showsBasis'>> }
   | { type: 'moveFrame'; id: string; by: Vec3 }
   | { type: 'deleteFrames'; ids: string[] }
   | { type: 'setCode'; id: string; code: string }
@@ -38,17 +37,12 @@ export function copyFrame(board: Board, id: string, newId: () => string): Frame[
   const original = board.frames.find(frame => frame.id === id)
   const copies = renewFrames(board.frames.filter(frame => ids.has(frame.id)), newId, original?.parentId ?? null)
   const root = board.frames.filter(frame => ids.has(frame.id)).findIndex(frame => frame.id === id)
-  return copies.map((frame, index) => (index === root ? moved(frame, [1, -1, 0]) : frame))
+  return copies.map((frame, index) => (index === root ? { ...frame, ...placeAfterMove(frame, [1, -1, 0]) } : frame))
 }
 
 /** The new place of a frame that moves, in the coordinates of its parent. */
 export const placeAfterMove = ({ origin, bounds }: Frame, by: Vec3): Pick<Frame, 'origin' | 'bounds'> =>
   ({ origin: add(origin as Vec3, by), bounds: { ...bounds, x: bounds.x + by[0], y: bounds.y + by[1] } })
-
-function moved(frame: Frame, by: Vec3): Frame {
-  const result = { ...frame, ...placeAfterMove(frame, by) }
-  return { ...result, code: updateFrameCode(result) }
-}
 
 /** The board after the command, or why the command is not possible. The given board is never changed. */
 export function applyCommand(board: Board, command: Command): CommandResult {
@@ -77,13 +71,12 @@ export function applyCommand(board: Board, command: Command): CommandResult {
     case 'changeFrame': {
       const next = { ...frame, ...command.changes }
       if (same(next, frame)) return { ok: true, board }
-      const isInCode = command.changes.origin !== undefined || command.changes.basis !== undefined
-      changed.set(frame.id, isInCode ? { ...next, code: updateFrameCode(next) } : next)
+      changed.set(frame.id, next)
       break
     }
     case 'moveFrame':
       if (command.by.every(value => value === 0)) return { ok: true, board }
-      changed.set(frame.id, moved(frame, command.by))
+      changed.set(frame.id, { ...frame, ...placeAfterMove(frame, command.by) })
       break
     case 'setCode':
       if (command.code === frame.code) return { ok: true, board }
@@ -91,10 +84,7 @@ export function applyCommand(board: Board, command: Command): CommandResult {
       break
     case 'setParameters': {
       if (same(command.parameters, frame.parameters)) return { ok: true, board }
-      // The names become a part of the code, so they are checked before that
-      const next = frameSchema.safeParse({ ...frame, parameters: command.parameters })
-      if (!next.success) return failed(describeIssues(next.error.issues)[0])
-      changed.set(frame.id, { ...next.data, code: updateFrameCode(next.data) })
+      changed.set(frame.id, { ...frame, parameters: command.parameters })
       break
     }
     case 'setMode': {
@@ -105,8 +95,7 @@ export function applyCommand(board: Board, command: Command): CommandResult {
       const ids = withDescendants(board.frames, [frame.id])
       for (const one of board.frames) {
         if (!ids.has(one.id) || one.mode === command.mode) continue
-        const next = { ...one, mode: command.mode }
-        changed.set(one.id, { ...next, code: updateFrameCode(next) })
+        changed.set(one.id, { ...one, mode: command.mode })
       }
       break
     }

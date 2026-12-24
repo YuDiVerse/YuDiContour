@@ -24,8 +24,9 @@ const HOSTILE: [string, string, RegExp][] = [
   ['JSON that is no board', '[1, 2, 3]', /not a YuDiMath board/],
   ['null', 'null', /not a YuDiMath board/],
   ['a file of another program', '{"version":"1.0.0","frames":[]}', /not a YuDiMath board/],
-  ['a newer version', broken(board => { board.version = 2 }), /newer version/],
-  ['an old or invented version', broken(board => { board.version = -1 }), /^version must be 1$/],
+  ['a newer version', broken(board => { board.version = 3 }), /newer version/],
+  ['the version before', broken(board => { board.version = 1 }), /older version/],
+  ['an old or invented version', broken(board => { board.version = -1 }), /^version must be 2$/],
   ['a file that is too large', broken(board => { board.settings.name = 'x'.repeat(LIMITS.boardBytes) }), /The limit is 512 KB/],
   ['deep nesting', good.replace('"frames":[', `"frames":[${'['.repeat(200_000)}${']'.repeat(200_000)},`), /^frames\[0\] must be an object/],
   ['a deep object as a setting', broken(board => { board.settings.gridStep = JSON.parse('{"a":'.repeat(5000) + '1' + '}'.repeat(5000)) }), /^settings\.gridStep must be a number$/],
@@ -49,7 +50,9 @@ const HOSTILE: [string, string, RegExp][] = [
   ['a 2D frame in a 3D frame', broken(board => { board.frames[0].mode = '3d' }), /^frames\[1\]\.mode must be "3d"/],
   ['an unknown mode', broken(board => { board.frames[0].mode = '4d' }), /^frames\[0\]\.mode must be "2d" or "3d"$/],
   ['code that is too long', broken(board => { board.frames[0].code = 'é'.repeat(30_000) }), /^frames\[0\]\.code must not be larger than 50 KB$/],
-  ['a parameter name that is code', broken(board => { board.frames[0].parameters = [{ name: 'k = 1\nimport os #', value: 1 }] }), /^frames\[0\]\.parameters\[0\]\.name has characters/],
+  ['a parameter name that is code', broken(board => { board.frames[0].parameters = [{ name: 'k = 1\nimport os #', value: 1, min: -100, max: 100, step: 0.1 }] }), /^frames\[0\]\.parameters\[0\]\.name has characters/],
+  ['a slider without a range', broken(board => { board.frames[0].parameters = [{ name: 'k', value: 1, min: 2, max: 2, step: 1 }] }), /^frames\[0\]\.parameters\[0\] needs a smallest value/],
+  ['a slider outside of its range', broken(board => { board.frames[0].parameters = [{ name: 'k', value: 9, min: 0, max: 2, step: 1 }] }), /^frames\[0\]\.parameters\[0\] has a value outside/],
   ['a camera inside its target', broken(board => { board.frames[0].camera.position = [0, 0, 0] }), /^frames\[0\]\.camera must not have its position at its target$/],
   ['results that a file must not bring', broken(board => { board.frames[0].functions = [{ expression: 'fetch("//x")' }] }), /^frames\[0\] has parts that a board does not have: functions$/],
 ]
@@ -64,13 +67,13 @@ describe('reading a board', () => {
 
   it('is fast even for a file that is wrong everywhere', () => {
     const start = performance.now()
-    expect(problems(`{"format":"yudimath-board","version":1,"frames":[${'0,'.repeat(200_000)}0]}`).length).toBeGreaterThan(0)
+    expect(problems(`{"format":"yudimath-board","version":2,"frames":[${'0,'.repeat(200_000)}0]}`).length).toBeGreaterThan(0)
     expect(performance.now() - start).toBeLessThan(3000)
   })
 
   it('gives back what was written', () => {
     const board = boardOf(
-      frame('a', null, { mode: '3d', parameters: [{ name: 'k', value: -0.1 }], code: 'print("é 😀 </script>")' }), frame('b', 'a', { mode: '3d' }))
+      frame('a', null, { mode: '3d', parameters: [{ name: 'k', value: -0.1, min: -100, max: 100, step: 0.1 }], code: 'print("é 😀 </script>")' }), frame('b', 'a', { mode: '3d' }))
     expect(readBoard(writeBoard(board))).toEqual({ ok: true, board })
     expect(readBoard(`\uFEFF${writeBoard(board)}`)).toEqual({ ok: true, board })
   })

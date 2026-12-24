@@ -43,7 +43,7 @@ function randomCommand(random: () => number, board: Board, newId: () => string):
     () => ({ type: 'moveFrame', id, by: vector() }),
     () => ({ type: 'deleteFrames', ids: [id] }),
     () => ({ type: 'setCode', id, code: pick(['', 'draw([1, 2])', 'x'.repeat(60_000), '# é 😀']) }),
-    () => ({ type: 'setParameters', id, parameters: [{ name: pick(['k', 'n', 'not a name']), value: between(random, -5, 5) }] }),
+    () => ({ type: 'setParameters', id, parameters: [{ name: pick(['k', 'n', 'not a name']), value: between(random, -5, 5), min: -100, max: 100, step: 0.1 }] }),
     () => ({ type: 'setMode', id, mode: pick<Mode>(['2d', '3d']) }),
     () => ({ type: 'changeSettings', changes: { name: pick(['A', 'B', '']), gridStep: 2 } }),
   ])
@@ -105,13 +105,13 @@ describe('undo', () => {
 describe('joining rapid changes', () => {
   const start = () => startHistory(boardOf(frame('a'), frame('b')))
   const slide = (history: History, id: string, value: number, time: number, name = 'k') =>
-    run(history, { type: 'setParameters', id, parameters: [{ name, value }] }, time)
+    run(history, { type: 'setParameters', id, parameters: [{ name, value, min: -100, max: 100, step: 0.1 }] }, time)
 
   it('makes one step of a slider that moves', () => {
     let history = start()
     for (let step = 0; step < 100; step++) history = slide(history, 'a', step, step * 50)
     expect(history.past).toHaveLength(1)
-    expect(history.board.frames[0].parameters).toEqual([{ name: 'k', value: 99 }])
+    expect(history.board.frames[0].parameters).toEqual([{ name: 'k', value: 99, min: -100, max: 100, step: 0.1 }])
   })
 
   it('starts a new step after a pause, for another frame, for another name and after undo', () => {

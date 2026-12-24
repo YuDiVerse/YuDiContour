@@ -89,14 +89,21 @@ def import_packages(code):
                 importlib.import_module(name)
 
 
-def run(code, sliders):
+def _axes(origin, basis):
+    """The frame in the coordinates of its parent, under the names that the code uses."""
+    vectors = {f"base_{letter}": np.array(vector, dtype=float) for letter, vector in zip("ijk", basis)}
+    return {"origin": np.array(origin, dtype=float), **vectors, "basis_matrix": np.column_stack(list(vectors.values()))}
+
+
+def run(code, frame):
     """Runs the code and gives JSON with the printed text and the error, if there is one.
 
-    `sliders` is JSON too: the parameters of the frame with their values.
+    `frame` is JSON too: the parameters with their values, the origin and the base vectors.
     """
-    sliders = json.loads(sliders)
+    frame = json.loads(frame)
+    sliders = frame["sliders"]
     names = {name: getattr(yudimath, name) for name in yudimath.__all__}
-    variables = {"__name__": "__main__", "np": np, "math": math, **names, **sliders}
+    variables = {"__name__": "__main__", "np": np, "math": math, **names, **_axes(frame["origin"], frame["basis"]), **sliders}
     _host.start(tuple(sliders), variables)
     np.random.seed(0)
     before = sys.stdout, sys.stderr, np.geterr(), sys.getrecursionlimit()

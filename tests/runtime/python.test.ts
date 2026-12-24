@@ -44,7 +44,7 @@ async function ready() {
   await vi.waitFor(() => expect(started).toHaveLength(2))
 }
 
-const request = { id: 7, frame: 'a', code: 'x', sliders: {}, draft: false, view: {} as RunRequest['view'] }
+const request = { id: 7, frame: 'a', code: 'x', sliders: {}, axes: { origin: [0, 0], basis: [[1, 0], [0, 1]] }, draft: false, view: {} as RunRequest['view'] }
 const result = { type: 'result', id: 7, scene: [], warnings: [], output: '', error: null, rounds: 0 } as const
 
 beforeEach(async () => {

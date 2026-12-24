@@ -29,7 +29,7 @@ def parameters():
 
 def add(thing):
     """Adds an object to the scene."""
-    _raise(_yudimath_host.add(json.dumps(thing)))
+    _raise(_yudimath_host.add(json.dumps({**thing, "line": _check.user_line()})))
 
 
 def plot(thing, values):

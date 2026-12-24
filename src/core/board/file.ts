@@ -34,6 +34,9 @@ export function checkBoard(data: unknown): ReadResult {
   if (typeof version === 'number' && version > BOARD_VERSION) {
     return failed('This board was made with a newer version of YuDiMath. Reload the page to get the newest version.')
   }
+  if (typeof version === 'number' && version >= 1 && version < BOARD_VERSION) {
+    return failed('This board was made with an older version of YuDiMath, which cannot be read any more.')
+  }
   const result = boardSchema.safeParse(data)
   if (!result.success) return failed(...describeIssues(result.error.issues))
   const problems = structureProblems(result.data.frames)

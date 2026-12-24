@@ -16,13 +16,16 @@ const TAKEN_NAMES = new Set(('False None True and as assert async await break cl
   'from global if import in is lambda nonlocal not or pass raise return try while with yield ' +
   'math np linalg origin base_i base_j base_k basis_matrix').split(' '))
 
-/** A name that Python accepts, because the code of the frame uses it. */
+/** A number that the code uses by its name, and the slider that changes it. The name must be one that Python accepts. */
 const parameterSchema = z.strictObject({
   name: z.string().check(
     z.regex(/^[A-Za-z_][A-Za-z0-9_]{0,39}$/),
     z.refine(name => !TAKEN_NAMES.has(name), 'is a word that Python or the frame already uses')),
-  value: coordinate,
-})
+  value: coordinate, min: coordinate, max: coordinate,
+  step: between(1e-9, LIMITS.coordinate),
+}).check(
+  z.refine(({ min, max }) => min < max, 'needs a smallest value that is less than the largest one'),
+  z.refine(({ value, min, max }) => value >= min && value <= max, 'has a value outside of its range'))
 
 /** The point in the middle and the zoom. A frame shows it at its origin, and the board in the middle of the screen. */
 const viewSchema = (zoom: readonly [number, number]) =>
@@ -42,6 +45,7 @@ export const cameraSchema = z.strictObject({
  */
 export const frameSchema = z.strictObject({
   id,
+  name: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(LIMITS.frameNameLength))),
   parentId: z.nullable(id),
   mode,
   origin: point3,
@@ -68,7 +72,7 @@ export const settingsSchema = z.strictObject({
 })
 
 export const BOARD_FORMAT = 'yudimath-board'
-export const BOARD_VERSION = 1
+export const BOARD_VERSION = 2
 
 export const boardSchema = z.strictObject({
   format: z.literal(BOARD_FORMAT),

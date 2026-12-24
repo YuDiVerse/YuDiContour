@@ -1,3 +1,4 @@
+import { newParameter } from '../core/board/create'
 import type { Frame, Parameter } from '../core/board/schema'
 import { dispatch } from '../store/actions'
 import { Slider } from './fields'
@@ -15,7 +16,7 @@ export default function ParameterSliders({ frame: { id, parameters } }: { frame:
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-sm font-semibold text-text-primary">Parameter Sliders</h3>
         <button
-          onClick={() => change([...parameters, { name: nextName(parameters), value: 0 }])}
+          onClick={() => change([...parameters, newParameter(nextName(parameters), 0)])}
           className="px-3 py-1.5 bg-primary hover:bg-primary/90 text-white rounded-sm text-xs font-medium transition-colors focus:outline-hidden focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-bg-primary"
         >
           + Add
@@ -33,9 +34,9 @@ export default function ParameterSliders({ frame: { id, parameters } }: { frame:
                   label={name}
                   name={name}
                   value={value}
-                  min={-10}
-                  max={10}
-                  onChange={next => change(parameters.map(one => (one.name === name ? { name, value: next } : one)))}
+                  min={parameters.find(one => one.name === name)!.min}
+                  max={parameters.find(one => one.name === name)!.max}
+                  onChange={next => change(parameters.map(one => (one.name === name ? { ...one, value: next } : one)))}
                 />
               </div>
               <button

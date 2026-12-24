@@ -1,6 +1,6 @@
 import type { PyodideAPI } from 'pyodide'
 import { buffersOf } from '../src/core/board/scene'
-import { readRequest, type Reply, type Request, type SeenIn } from '../src/runtime/protocol'
+import { readRequest, type Reply, type Request, type RunRequest } from '../src/runtime/protocol'
 import { allowedGlobals, closeDoors } from './doors'
 import { createSession, type Session } from './session'
 
@@ -12,10 +12,12 @@ const sources = import.meta.glob<string>('./python/yudimath/*.py', { query: '?ra
 const files = Object.fromEntries(Object.entries(sources).map(([path, source]) => [path.split('/').pop()!, source]))
 
 /** Draws one of each kind, so that the first run of the user does not wait for the compilers. */
-const WARM_UP: { code: string; view: SeenIn }[] = [{
+const WARM_UP: Pick<RunRequest, 'code' | 'view' | 'axes'>[] = [{
+  axes: { origin: [0, 0], basis: [[1, 0], [0, 1]] },
   code: "draw([1, 1])\nplot('sin(x)', -1, 1)\nplot_parametric('t', 't', 0, 1)\nplot_implicit('x - y', -1, 1, -1, 1)",
   view: { mode: '2d', seen: { toScreen: { origin: [0, 0], basis: [[50, 0], [0, -50]] }, visible: { min: [-100, -100], max: [100, 100] } } },
 }, {
+  axes: { origin: [0, 0, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] },
   code: "plot_surface('x*y', -1, 1, -1, 1, resolution=20)\nplot_implicit_3d('x + y + z', -1, 1, -1, 1, -1, 1, resolution=10)",
   view: {
     mode: '3d',
@@ -43,7 +45,7 @@ async function load(): Promise<{ session: Session; loadImports(id: number, code:
   step(2, 'Preparing the drawing functions')
   const whileFetching = closeDoors(globalThis)
   const session = createSession(python, files)
-  for (const { code, view } of WARM_UP) session.run({ id: 0, frame: '', sliders: {}, draft: false, code, view })
+  for (const one of WARM_UP) session.run({ id: 0, frame: '', sliders: {}, draft: false, ...one })
   session.forget('')
 
   return {

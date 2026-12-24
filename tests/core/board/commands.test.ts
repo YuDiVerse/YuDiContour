@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyCommand, copyFrame, type Command } from '../../../src/core/board/commands'
-import { MARKER, updateFrameCode } from '../../../src/core/board/frameCode'
+import { newParameter } from '../../../src/core/board/create'
 import { LIMITS } from '../../../src/core/board/limits'
 import type { Board } from '../../../src/core/board/schema'
 import { boardOf, frame, freeze } from './helpers'
@@ -52,54 +52,33 @@ describe('frames on a board', () => {
     expect(run(board, { type: 'addFrames', frames: copies }).frames).toHaveLength(7)
   })
 
-  it('moves the border together with the origin, and tells the code', () => {
+  it('moves the border together with the origin', () => {
     const moved = get(run(family(), { type: 'moveFrame', id: 'b', by: [2, 3, 0] }), 'b')
     expect(moved.origin).toEqual([2, 3, 0])
     expect(moved.bounds).toEqual({ x: -3, y: -2, width: 10, height: 10 })
-    expect(moved.code).toContain('origin = np.array([2, 3])')
   })
 })
 
 describe('code and parameters', () => {
-  const withCode = (code: string) => boardOf(frame('a', null, { code }))
-
-  it('changes only the part above the marker', () => {
-    const board = withCode(`old header\n${MARKER}\ndraw([1, k])\n`)
-    const code = get(run(board, { type: 'setParameters', id: 'a', parameters: [{ name: 'k', value: 2.5 }] }), 'a').code
-    expect(code).toMatch(/^import math/)
-    expect(code).toContain('k = 2.5')
-    expect(code.endsWith(`${MARKER}\ndraw([1, k])\n`)).toBe(true)
-    expect(code).not.toContain('old header')
-  })
-
-  it('keeps all code when the marker is gone', () => {
-    const code = get(run(withCode('draw([1, 2])'), { type: 'changeFrame', id: 'a', changes: { origin: [7, 0, 0] } }), 'a').code
-    expect(code).toContain('origin = np.array([7, 0])')
-    expect(code.endsWith(`${MARKER}\ndraw([1, 2])`)).toBe(true)
-  })
-
-  it('does not let its own old lines win when only the marker is gone', () => {
-    const parameters = [{ name: 't1', value: 0 }]
-    const before = updateFrameCode({ ...frame('a', null, { parameters }), code: `${MARKER}\ndraw([t1, 2])\nt2 = 5  # mine` })
-    for (const code of [before.replace(`${MARKER}\n`, ''), before.replace(`${MARKER}\n`, '').replaceAll('\n', '\r\n')]) {
-      const board = boardOf(frame('a', null, { parameters, code }))
-      const after = get(run(board, { type: 'setParameters', id: 'a', parameters: [{ name: 't1', value: 3 }] }), 'a').code
-      expect(after.match(/^t1 = .*/gm)).toEqual(['t1 = 3  # Parameter slider value'])
-      expect(after.match(/^origin = /gm)).toHaveLength(1)
-      expect(after.match(/^basis_matrix = /gm)).toHaveLength(1)
-      expect(after).toContain('draw([t1, 2])')
-      expect(after).toContain('t2 = 5  # mine')
-    }
+  it('never changes the code of the user when something else changes', () => {
+    const code = 'draw([1, k])  # mine'
+    let board = boardOf(frame('a', null, { code }))
+    const commands: Command[] = [
+      { type: 'setParameters', id: 'a', parameters: [newParameter('k', 2.5)] }, { type: 'moveFrame', id: 'a', by: [1, 2, 0] },
+      { type: 'changeFrame', id: 'a', changes: { name: 'Waves', basis: [[2, 0, 0], [0, 1, 0], [0, 0, 1]] } }, { type: 'setMode', id: 'a', mode: '3d' },
+    ]
+    for (const command of commands) board = run(board, command)
+    expect(get(board, 'a')).toMatchObject({ code, name: 'Waves', mode: '3d', parameters: [{ name: 'k', value: 2.5, min: -5, max: 5 }] })
   })
 
   it.each(['1k', 'a b', '', 'x\nimport os', 'lambda', 'np', 'é'])('refuses the parameter name %j', name => {
-    expect(refusal(family(), { type: 'setParameters', id: 'a', parameters: [{ name, value: 1 }] })).toMatch(/^parameters\[0\]\.name /)
+    expect(refusal(family(), { type: 'setParameters', id: 'a', parameters: [newParameter(name)] })).toMatch(/parameters\[0\]\.name /)
   })
 
   it('refuses the same name twice, a value that is no number, and code that is too long', () => {
-    const twice = [{ name: 'k', value: 1 }, { name: 'k', value: 2 }]
+    const twice = [newParameter('k', 1), newParameter('k', 2)]
     expect(refusal(family(), { type: 'setParameters', id: 'a', parameters: twice })).toContain('same name twice')
-    expect(refusal(family(), { type: 'setParameters', id: 'a', parameters: [{ name: 'k', value: NaN }] })).toContain('must be a number')
+    expect(refusal(family(), { type: 'setParameters', id: 'a', parameters: [{ ...newParameter('k'), value: NaN }] })).toContain('must be a number')
     expect(refusal(family(), { type: 'setCode', id: 'a', code: 'x'.repeat(LIMITS.codeBytes + 1) })).toContain('larger than 50 KB')
   })
 
@@ -115,10 +94,9 @@ describe('switching between 2D and 3D', () => {
 
   it('keeps the code and everything else, there and back', () => {
     const one = frame('a', null, { origin: [1, 2, 3], view: { x: 1, y: 2, zoom: 3 }, gridStep: 2 })
-    const start = boardOf({ ...one, code: updateFrameCode({ ...one, code: `${MARKER}\n${USER_CODE}` }) })
+    const start = boardOf({ ...one, code: USER_CODE })
     const in3D = run(start, { type: 'setMode', id: 'a', mode: '3d' })
-    expect(get(in3D, 'a').code).toContain(USER_CODE)
-    expect(get(in3D, 'a').code).toContain('origin = np.array([1, 2, 3])')
+    expect(get(in3D, 'a').code).toBe(USER_CODE)
     expect(run(in3D, { type: 'setMode', id: 'a', mode: '2d' })).toEqual(start)
   })
 

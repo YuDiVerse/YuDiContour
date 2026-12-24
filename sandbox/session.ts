@@ -109,10 +109,12 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
 
   function add(json: string): string | undefined {
     if (!current) return 'The run has ended, so nothing can be drawn'
-    const object = JSON.parse(json) as SceneObject
+    const { line, ...object } = JSON.parse(json) as SceneObject & { line: number | null }
     // JSON has lists only
-    return addToScene(object.type === 'points' ? { ...object, points: Float64Array.from(object.points) } : object)
+    return addToScene(withLine((object.type === 'points' ? { ...object, points: Float64Array.from(object.points) } : object) as SceneObject, line))
   }
+
+  const withLine = <T extends SceneObject>(object: T, line: number | null): T => (line === null ? object : { ...object, line })
 
   function addToScene(object: SceneObject): string | undefined {
     const { scene, view, state } = current!
@@ -161,7 +163,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
       const plotted = calculate(order, keep, view, draft)
       // The whole graph is outside the visible part. Its values now tell later whether the function is the same
       if (plotted && !known && order.type === 'graph') keep([gridLines(order.x, KNOWN_INPUTS - 1)])
-      return plotted && { plotted, known, warning: warningFor(order, plotted, hasValues, values.problem, view) }
+      return plotted && { plotted: { ...plotted, object: withLine(plotted.object, order.line) }, known, warning: warningFor(order, plotted, hasValues, values.problem, view) }
     } finally {
       end()
     }
@@ -207,14 +209,14 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
     importPackages: code => { runModule.import_packages(code) },
     isReadable: code => runModule.is_readable(code) as boolean,
 
-    run({ id, frame, code, sliders, view, draft }) {
+    run({ id, frame, code, sliders, axes, view, draft }) {
       forget(frame)
       rounds = 0
       const state: FrameState = { kept: [], warnings: [] }
       current = { view, draft, scene: [], points: 0, characters: 0, state }
       frames.set(frame, state)
       try {
-        const { output, error } = JSON.parse(runModule.run(code, JSON.stringify(sliders))) as { output: string; error: CodeError | null }
+        const { output, error } = JSON.parse(runModule.run(code, JSON.stringify({ sliders, ...axes }))) as { output: string; error: CodeError | null }
         const { scene, points, characters } = current
         // The code can catch the error of a limit, but the run still drew too much
         const isTooMuch = scene.length > LIMITS.objectsPerRun || points > LIMITS.pointsPerRun || characters > LIMITS.formulaCharacters

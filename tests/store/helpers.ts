@@ -4,7 +4,7 @@ import { resetRunner } from '../../src/store/runner'
 import { emptyState, findFrame, useApp } from '../../src/store/state'
 import { frame } from '../core/board/helpers'
 
-export const frameOf = (id: string, parts: Partial<Frame> = {}) => frame(id, null, parts)
+export const frameOf = (id: string, parts: Partial<Frame> = {}) => frame(id, null, { code: 'draw([1, 1])', ...parts })
 
 /** An empty board with these frames. The last one is selected. */
 export function startWith(...frames: Frame[]) {

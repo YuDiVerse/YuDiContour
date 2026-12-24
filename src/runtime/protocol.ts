@@ -23,6 +23,8 @@ export interface RunRequest {
   frame: string
   code: string
   sliders: Record<string, number>
+  /** The origin and the base vectors of the frame in its parent. The code has them as `origin`, `base_i` and so on. */
+  axes: { origin: readonly number[]; basis: readonly (readonly number[])[] }
   view: SeenIn
   /** Coarser and faster, while a slider moves. */
   draft: boolean
@@ -111,12 +113,16 @@ function isView(value: unknown): value is SeenIn {
     isVec(visible.min, size) && isVec(visible.max, size)
 }
 
+const isAxes = (value: unknown): boolean =>
+  isObject(value) && [2, 3].some(size => isVec(value.origin, size) && Array.isArray(value.basis) &&
+    value.basis.length === size && value.basis.every(one => isVec(one, size)))
+
 /** What the app asks for, or null when it is not a message of the protocol. */
 export function readRequest(value: unknown): Request | null {
   if (!isObject(value) || typeof value.frame !== 'string') return null
-  const { type, id, code, sliders, view, draft } = value
+  const { type, id, code, sliders, axes, view, draft } = value
   const isGood = type === 'forget' || (type === 'sample' && isWhole(id) && isView(view)) ||
     (type === 'run' && isWhole(id) && isView(view) && typeof code === 'string' && typeof draft === 'boolean' &&
-      isObject(sliders) && Object.values(sliders).every(Number.isFinite))
+      isAxes(axes) && isObject(sliders) && Object.values(sliders).every(Number.isFinite))
   return isGood ? value as unknown as Request : null
 }

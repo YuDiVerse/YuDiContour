@@ -1,5 +1,5 @@
 import type { CurveObject, MeshObject, Scene } from '../src/core/board/scene.ts'
-import type { SeenIn } from '../src/runtime/protocol.ts'
+import type { RunRequest, SeenIn } from '../src/runtime/protocol.ts'
 
 /**
  * The cases of `docs/speed.md`, with the number of parts that each picture must have. `npm run bench`
@@ -33,6 +33,11 @@ export const VIEW_3D: SeenIn = {
   mode: '3d',
   seen: { toScreen: { origin: [0, 0, 0], basis: [[60, 0, 0], [0, 60, 0], [0, 0, 60]] }, visible: { min: [-2400, -2400, -2400], max: [2400, 2400, 2400] } },
 }
+
+/** The usual base vectors. */
+export const axesOf = ({ mode }: SeenIn): RunRequest['axes'] => (mode === '2d'
+  ? { origin: [0, 0], basis: [[1, 0], [0, 1]] }
+  : { origin: [0, 0, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] })
 
 const { PI, floor, tan } = Math
 

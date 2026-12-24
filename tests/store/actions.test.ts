@@ -2,11 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LIMITS } from '../../src/core/board/limits'
 import { distance } from '../../src/core/math/vec'
 import { runPython } from '../../src/runtime/python'
+import type { SceneObject } from '../../src/core/board/scene'
+import { previewCode } from '../../src/store/runner'
 import {
   addFramesOf, clearBoard, currentZoom, dispatch, duplicateFrame, markForeign, maximize, minimize, redoChange, resetZoom,
   runByUser, setBoardView, setFrameView, undoChange, zoomBy,
 } from '../../src/store/actions'
 import { currentBoard, useApp } from '../../src/store/state'
+import { done, failed } from './fakePython'
 import { frameNow, frameOf, startWith } from './helpers'
 
 vi.mock('../../src/runtime/python', async () => (await import('./fakePython')).python)
@@ -14,6 +17,7 @@ const runs = vi.mocked(runPython)
 const settled = () => vi.waitFor(() => expect(Object.values(useApp.getState().runs).some(({ status }) => status === 'working')).toBe(false))
 const pause = () => new Promise(resolve => setTimeout(resolve, 60))
 const { getState } = useApp
+const slide = (value: number) => dispatch({ type: 'setParameters', id: 'a', parameters: [{ name: 't1', value, min: -10, max: 10, step: 1 }] })
 
 beforeEach(async () => {
   startWith(frameOf('a'), frameOf('b'))
@@ -50,7 +54,7 @@ describe('changes', () => {
   })
 
   it('keeps the code when the mode changes there and back', () => {
-    const code = `${frameNow('a')!.code}\ndraw([1, 2])`
+    const code = 'draw([1, 2])  # mine'
     dispatch({ type: 'setCode', id: 'a', code })
     dispatch({ type: 'setMode', id: 'a', mode: '3d' })
     expect(frameNow('a')).toMatchObject({ mode: '3d', code: expect.stringContaining('draw([1, 2])') })
@@ -60,13 +64,64 @@ describe('changes', () => {
 })
 
 describe('running', () => {
-  it('runs after a slider moved, but not while the user types', async () => {
-    dispatch({ type: 'setCode', id: 'a', code: `${frameNow('a')!.code}\nx = 1` })
+  it('runs again after a slider moved when the code has finished before, but not while the user types', async () => {
+    dispatch({ type: 'setCode', id: 'a', code: 'x = 1' })
+    slide(2)
     await pause()
     expect(runs).not.toHaveBeenCalled()
-    dispatch({ type: 'setParameters', id: 'a', parameters: [{ name: 't1', value: 2 }] })
-    await vi.waitFor(() => expect(runs).toHaveBeenCalledOnce())
-    expect(runs.mock.calls[0][0].code).toContain('t1 = 2')
+    runByUser('a')
+    await settled()
+    slide(3)
+    await vi.waitFor(() => expect(runs).toHaveBeenCalledTimes(2))
+    expect(runs.mock.calls[1][0]).toMatchObject({ code: 'x = 1', sliders: { t1: 3 } })
+  })
+
+  it('runs again after an error, because a new parameter can be what was missing', async () => {
+    runs.mockResolvedValueOnce(failed('t1 is not defined'))
+    runByUser('a')
+    await vi.waitFor(() => expect(getState().runs.a.status).toBe('failed'))
+    slide(1)
+    await vi.waitFor(() => expect(runs).toHaveBeenCalledTimes(2))
+  })
+
+  it('runs again after the base vectors changed only when the code uses them', async () => {
+    for (const [id, code] of [['a', 'draw([1, 1])'], ['b', 'draw(base_i)']]) {
+      dispatch({ type: 'setCode', id, code })
+      runByUser(id)
+    }
+    await settled()
+    runs.mockClear()
+    for (const id of ['a', 'b']) dispatch({ type: 'changeFrame', id, changes: { basis: [[2, 0, 0], [0, 1, 0], [0, 0, 1]] } })
+    await vi.waitFor(() => expect(runs).toHaveBeenCalled())
+    await pause()
+    expect(runs.mock.calls.map(([{ frame, axes }]) => [frame, axes.basis])).toEqual([['b', [[2, 0], [0, 1]]]])
+  })
+
+  it('empties the picture when undo takes the code away', async () => {
+    startWith(frameOf('a', { code: '' }))
+    dispatch({ type: 'setCode', id: 'a', code: 'draw([1, 1])' })
+    runByUser('a')
+    await vi.waitFor(() => expect(getState().scenes.a).toBeDefined())
+    undoChange()
+    expect(getState().scenes).toEqual({})
+  })
+
+  it('tries code out without changing the board, and goes back', async () => {
+    const vector: SceneObject = { type: 'vector', start: [0, 0], end: [1, 1], color: '#ff0000' }
+    const board = currentBoard()
+    runs.mockResolvedValueOnce(done([vector]))
+    previewCode('a', 'draw([1, 1])\ndraw([2, 2])')
+    await vi.waitFor(() => expect(getState().preview).toEqual({ id: 'a', status: 'done', warnings: [] }))
+    // The user types on. What cannot be read yet leaves the last picture
+    runs.mockResolvedValueOnce(failed('cannot be read'))
+    previewCode('a', 'draw(')
+    await vi.waitFor(() => expect(getState().preview).toEqual({ id: 'a', status: 'failed', message: 'cannot be read' }))
+    expect(getState().scenes.a).toEqual([vector])
+    expect(getState().runs).toEqual({})
+    expect(currentBoard()).toBe(board)
+    // This frame never ran, so it has no picture of its own
+    previewCode('a', null)
+    expect(getState()).toMatchObject({ preview: null, scenes: {} })
   })
 
   it('does not run the code of a file before the user does', async () => {
@@ -74,7 +129,7 @@ describe('running', () => {
     const [x, y] = currentBoard().frames.slice(2)
     expect([x.id, y.id]).not.toContain('x')
     // Neither a slider, nor a copy, nor undo and redo may start it
-    dispatch({ type: 'setParameters', id: x.id, parameters: [{ name: 't1', value: 2 }] })
+    dispatch({ type: 'setParameters', id: x.id, parameters: [{ name: 't1', value: 2, min: -100, max: 100, step: 0.1 }] })
     duplicateFrame(x.id)
     undoChange()
     undoChange()
@@ -86,7 +141,7 @@ describe('running', () => {
     const foreign = getState().notices.find(({ key }) => key === 'foreign')!
     foreign.action!.run()
     await settled()
-    expect(runs.mock.calls.map(([{ code }]) => code)).toEqual(expect.arrayContaining([expect.stringContaining('one'), 'two']))
+    expect(runs.mock.calls.map(([{ code }]) => code)).toEqual(expect.arrayContaining(['one', 'two']))
     expect(getState().notices).toEqual([])
     expect(getState().foreignIds.size).toBe(0)
   })

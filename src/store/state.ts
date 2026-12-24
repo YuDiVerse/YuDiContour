@@ -30,6 +30,8 @@ export interface AppState {
   scenes: Readonly<Record<string, Scene>>
   runs: Readonly<Record<string, Run>>
   selectedId: string | null
+  /** What a form that is open tries out in a frame, see `previewCode` */
+  preview: { id: string } & ({ status: 'working' } | { status: 'done'; warnings: readonly string[] } | { status: 'failed'; message: string }) | null
   /** The zoom is in pixels per unit. The zoom of the frame on the board stays in proportion to it */
   maximized: { id: string; view: View; zoomRatio: number } | null
   /** Frames from a file. Their code can be anybody's, so it only runs when the user presses Run */
@@ -46,6 +48,7 @@ export const emptyState = (): AppState => ({
   scenes: {},
   runs: {},
   selectedId: null,
+  preview: null,
   maximized: null,
   foreignIds: new Set(),
   notices: [],

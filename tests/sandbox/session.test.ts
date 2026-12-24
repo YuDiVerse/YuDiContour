@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
+import { axesOf } from '../../bench/cases'
 import type { Session } from '../../sandbox/session'
 import type { CurveObject, MeshObject, SceneObject } from '../../src/core/board/scene'
 import { startPython, VIEW_2D, VIEW_3D } from './python'
@@ -8,7 +9,7 @@ beforeAll(async () => { ({ session } = await startPython()) }, 60_000)
 
 let id = 0
 const run = (code: string, { sliders = {}, view = VIEW_2D, frame = 'f' } = {}) =>
-  session.run({ id: ++id, frame, code, sliders, view, draft: false })
+  session.run({ id: ++id, frame, code, sliders, axes: axesOf(view), view, draft: false })
 
 /** Runs code that must work, and gives what it drew. */
 function draw(code: string, options?: Parameters<typeof run>[1]): SceneObject[] {
@@ -36,12 +37,12 @@ fill_determinant(np.eye(3), color='#ff000040')
 show_formula(r'\\frac{a}{b}', [1, 2], color='#f00', size=20)
 draw_matrix([[1, 0.5], [1e-9, 12345678]], [0, 0])
 `)).toEqual([
-      { type: 'vector', start: [0, 0], end: [2, 3], color: '#3b82f6' },
-      { type: 'vector', start: [0, 0, 0], end: [1, 2, 3], color: '#00ff00' },
-      { type: 'determinant', dimension: 2, vectors: [[2, 0], [1, 3]], determinant: 6, color: '#3b82f680' },
-      { type: 'determinant', dimension: 3, vectors: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], determinant: 1, color: '#ff000040' },
-      { type: 'formula', formula: '\\frac{a}{b}', position: [1, 2], color: '#ff0000', size: 20 },
-      { type: 'formula', formula: String.raw`\begin{bmatrix} 1 & 0.5 \\ 1.00 \cdot 10^{-9} & 1.23 \cdot 10^{7} \end{bmatrix}`, position: [0, 0] },
+      { type: 'vector', line: 2, start: [0, 0], end: [2, 3], color: '#3b82f6' },
+      { type: 'vector', line: 3, start: [0, 0, 0], end: [1, 2, 3], color: '#00ff00' },
+      { type: 'determinant', line: 4, dimension: 2, vectors: [[2, 0], [1, 3]], determinant: 6, color: '#3b82f680' },
+      { type: 'determinant', line: 5, dimension: 3, vectors: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], determinant: 1, color: '#ff000040' },
+      { type: 'formula', line: 6, formula: '\\frac{a}{b}', position: [1, 2], color: '#ff0000', size: 20 },
+      { type: 'formula', line: 7, formula: String.raw`\begin{bmatrix} 1 & 0.5 \\ 1.00 \cdot 10^{-9} & 1.23 \cdot 10^{7} \end{bmatrix}`, position: [0, 0] },
     ])
   })
 

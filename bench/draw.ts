@@ -57,7 +57,7 @@ export const DRAW_CASES: DrawCase[] = [
 ]
 
 const boardFile = (frames: BenchFrame[]) => JSON.stringify({
-  format: 'yudimath-board', version: 1, id: 'bench',
+  format: 'yudimath-board', version: 2, id: 'bench',
   settings: { name: 'Bench', gridStep: 1 },
   view: { x: 0, y: 0, zoom: 50 },
   frames: frames.map(({ x, y, size, code, mode = '2d' }, index) => ({

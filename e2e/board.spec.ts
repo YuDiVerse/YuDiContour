@@ -23,7 +23,7 @@ test('draws nothing while the board is still, and one picture after a change', a
 test('puts a point of a skewed frame in another frame where the calculation by hand says', async ({ board }) => {
   const frame = { gridStep: 1, camera: { position: [5, 5, 5], target: [0, 0, 0] }, parameters: [], mode: '2d' }
   const file = {
-    format: 'yudimath-board', version: 1, id: 'skewed', settings: { name: 'Skewed', gridStep: 1 }, view: { x: 1, y: 0, zoom: 40 },
+    format: 'yudimath-board', version: 2, id: 'skewed', settings: { name: 'Skewed', gridStep: 1 }, view: { x: 1, y: 0, zoom: 40 },
     frames: [
       {
         ...frame, id: 'outer', parentId: null, origin: [1, 1, 0], basis: [[1, 0.5, 0], [-0.25, 1, 0], [0, 0, 1]],

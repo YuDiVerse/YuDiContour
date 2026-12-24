@@ -9,7 +9,12 @@ import { LIMITS } from './limits'
  * from the sandbox, where code of strangers runs, so the app checks it before it is used.
  */
 
-interface Drawn {
+interface FromCode {
+  /** The line of the code that drew it, from 1. The object list uses it to change and delete the object. */
+  line?: number
+}
+
+interface Drawn extends FromCode {
   /** `#rrggbb`, or `#rrggbbaa` when it is transparent. */
   color: string
 }
@@ -28,7 +33,7 @@ export interface DeterminantObject extends Drawn {
   determinant: number
 }
 
-export interface FormulaObject {
+export interface FormulaObject extends FromCode {
   type: 'formula'
   /** Without a colour it is the colour of text, which depends on the theme. */
   color?: string
@@ -53,7 +58,7 @@ export interface CurveObject extends Drawn, Lines {
   source: 'plot' | 'plot_parametric' | 'plot_implicit'
 }
 
-export interface MeshObject extends Mesh {
+export interface MeshObject extends Mesh, FromCode {
   type: 'mesh'
   source: 'plot_surface' | 'plot_implicit_3d'
   /** Without a colour it is coloured by height. */
@@ -126,6 +131,7 @@ function isMesh({ source, positions, normals, triangles, grid }: Record<string, 
 
 function isSceneObject(value: unknown): value is SceneObject {
   if (!isObject(value)) return false
+  if (value.line !== undefined && !(Number.isSafeInteger(value.line) && (value.line as number) > 0)) return false
   const hasNoColour = (value.type === 'formula' || value.type === 'mesh') && value.color === undefined
   if (!hasNoColour && (typeof value.color !== 'string' || parseColour(value.color) !== value.color)) return false
   switch (value.type) {
