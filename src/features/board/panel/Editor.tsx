@@ -99,6 +99,8 @@ const namesOf = (sliders: readonly string[]) =>
     ]),
   })
 
+/** Without a `tabindex`, tools that check a page do not see that the keyboard reaches the code, and with it all that scrolls. */
+const labelled = (text: string) => EditorView.contentAttributes.of({ 'aria-label': text, tabindex: '0' })
 const lookOf = (size: number) => EditorView.theme({ '.cm-scroller': { fontSize: `${size}px` } })
 
 /** The part between what both texts start and end with, so that undo moves the cursor to the change. */
@@ -139,7 +141,7 @@ export default function Editor(props: EditorProps) {
           lineNumbers(), lintGutter(), highlightSpecialChars(), drawSelection(), indentOnInput(), bracketMatching(), closeBrackets(),
           highlightActiveLine(), highlightActiveLineGutter(), highlightSelectionMatches(), search({ top: true }), EditorView.lineWrapping,
           autocompletion({ icons: false }), python(), indentUnit.of('    '), syntaxHighlighting(highlighting), theme,
-          names.of(namesOf(sliders)), look.of(lookOf(size)), label.of(EditorView.contentAttributes.of({ 'aria-label': text })),
+          names.of(namesOf(sliders)), look.of(lookOf(size)), label.of(labelled(text)),
           keymap.of([...closeBracketsKeymap, ...completionKeymap, ...searchKeymap, ...defaultKeymap, indentWithTab]),
           EditorView.updateListener.of(update => {
             if (update.docChanged && !update.transactions.some(one => one.annotation(fromApp))) latest.current.onChange(update.state.doc.toString())
@@ -166,7 +168,7 @@ export default function Editor(props: EditorProps) {
   const names = sliders.join(' ')
   useEffect(() => { editor.current!.dispatch({ effects: parts.current.names.reconfigure(namesOf(names ? names.split(' ') : [])) }) }, [names])
   useEffect(() => { editor.current!.dispatch({ effects: parts.current.look.reconfigure(lookOf(size)) }) }, [size])
-  useEffect(() => { editor.current!.dispatch({ effects: parts.current.label.reconfigure(EditorView.contentAttributes.of({ 'aria-label': label })) }) }, [label])
+  useEffect(() => { editor.current!.dispatch({ effects: parts.current.label.reconfigure(labelled(label)) }) }, [label])
 
   const [line, message] = [error?.line, error?.message]
   useEffect(() => {

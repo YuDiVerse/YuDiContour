@@ -54,6 +54,8 @@ test('has room for fingers, and nothing is wider than the screen', async ({ boar
   await page.getByRole('button', { name: 'Panel' }).tap()
   for (const tab of ['Objects', 'Code', 'Properties'] as const) {
     await board.tab(tab)
+    // It loads when it is needed, and has to be there for the checks
+    if (tab === 'Code') await expect(board.editor).toBeVisible()
     expect(await isTooWide(), tab).toBe(false)
     expect(await small(), tab).toEqual([])
     await expectNoProblems(page, tab)

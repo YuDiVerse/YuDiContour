@@ -41,6 +41,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.keyboard.press('n')
     for (const tab of ['Objects', 'Code', 'Properties'] as const) {
       await board.tab(tab)
+      if (tab === 'Code') await expect(board.editor).toBeVisible()
       await expectNoProblems(page, tab)
     }
     await board.run('draw([1, 1])\nprint(a)\nnothing')
