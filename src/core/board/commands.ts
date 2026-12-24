@@ -12,6 +12,8 @@ export type Command =
   | { type: 'deleteFrames'; ids: string[] }
   | { type: 'setCode'; id: string; code: string }
   | { type: 'setParameters'; id: string; parameters: Parameter[] }
+  /** What a form writes: a line of code, and the sliders that it needs. */
+  | { type: 'setContent'; id: string; code: string; parameters: Parameter[] }
   | { type: 'setMode'; id: string; mode: Mode }
   | { type: 'changeSettings'; changes: Partial<Settings> }
 
@@ -85,6 +87,12 @@ export function applyCommand(board: Board, command: Command): CommandResult {
     case 'setParameters': {
       if (same(command.parameters, frame.parameters)) return { ok: true, board }
       changed.set(frame.id, { ...frame, parameters: command.parameters })
+      break
+    }
+    case 'setContent': {
+      const next = { ...frame, code: command.code, parameters: command.parameters }
+      if (same(next, frame)) return { ok: true, board }
+      changed.set(frame.id, next)
       break
     }
     case 'setMode': {

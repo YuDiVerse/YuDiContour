@@ -1,0 +1,64 @@
+import { Suspense, useRef } from 'react'
+import { openPanel, togglePanel, useUi, type PanelTab } from '../../../store/ui'
+import Icon, { type IconName } from '../../../ui/Icon'
+import { useOpenTool } from '../tools'
+import CodeTab from './CodeTab'
+import FrameForm from './FrameForm'
+import ObjectsTab from './ObjectsTab'
+import PropertiesTab from './PropertiesTab'
+import SliderForm from './SliderForm'
+import BuilderForm from './BuilderForm'
+
+const TABS: readonly { name: PanelTab; label: string; icon: IconName }[] = [
+  { name: 'objects', label: 'Objects', icon: 'objects' },
+  { name: 'code', label: 'Code', icon: 'code' },
+  { name: 'properties', label: 'Properties', icon: 'parameter' },
+]
+
+/** On a wide screen at the right side, and on a phone a sheet at the bottom. The form of a tool takes the place of the tabs. */
+export default function SidePanel() {
+  const tab = useUi(state => state.tab)
+  const tool = useOpenTool()
+  const list = useRef<HTMLDivElement>(null)
+
+  /** As in every row of tabs: the arrows change the tab, and Tab goes on into its content. */
+  const move = (by: number) => {
+    const next = TABS[(TABS.findIndex(({ name }) => name === tab) + by + TABS.length) % TABS.length]
+    openPanel(next.name)
+    list.current?.querySelector<HTMLElement>(`#tab-${next.name}`)?.focus()
+  }
+
+  if (tool) {
+    return (
+      <div className="h-full overflow-y-auto">
+        {tool === 'frame' ? <FrameForm /> : tool === 'parameter' ? <SliderForm /> : <BuilderForm />}
+      </div>
+    )
+  }
+  return (
+    <div className="h-full flex flex-col min-h-0">
+      <div className="@container flex shrink-0 border-b">
+        <div
+          ref={list} role="tablist" aria-label="Panel" className="flex flex-1"
+          onKeyDown={event => {
+            if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
+            event.preventDefault()
+            move(event.key === 'ArrowRight' ? 1 : -1)
+          }}
+        >
+          {TABS.map(({ name, label, icon }) => (
+            <button key={name} id={`tab-${name}`} role="tab" aria-selected={tab === name} aria-controls="tab-panel" tabIndex={tab === name ? 0 : -1} className="tab" onClick={() => openPanel(name)}>
+              <span className="inline-flex items-center gap-1.5"><Icon name={icon} className="w-4 h-4 @max-[22rem]:hidden" />{label}</span>
+            </button>
+          ))}
+        </div>
+        <button className="key key-flat key-icon my-auto mx-1 lg:hidden" onClick={togglePanel} aria-label="Close the panel"><Icon name="down" /></button>
+      </div>
+      <div id="tab-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="flex-1 min-h-0 overflow-y-auto">
+        <Suspense fallback={<p role="status" className="p-4 text-sm text-text-secondary">Loading the editor…</p>}>
+          {tab === 'objects' ? <ObjectsTab /> : tab === 'code' ? <CodeTab /> : <PropertiesTab />}
+        </Suspense>
+      </div>
+    </div>
+  )
+}

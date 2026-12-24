@@ -2,49 +2,113 @@ import { test as base, chromium, expect, type BrowserContext, type Page } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+interface StoredFrame { mode: string; code: string; bounds: { x: number; y: number; width: number; height: number } }
 interface StoredBoard {
   updatedAt: number
-  board: { settings: { name: string }; frames: { mode: string; code: string }[] }
+  board: { settings: { name: string }; frames: StoredFrame[] }
 }
+
+/** A part of a frame in a file. What is left out has its usual value. */
+interface FileFrame { id?: string; mode?: '2d' | '3d'; code?: string; x?: number; y?: number; width?: number; height?: number; parameters?: object[] }
+
+/** A board as the app writes it into a file. */
+export const boardFile = (frames: FileFrame[], zoom = 50) => ({
+  format: 'yudimath-board', version: 2, id: 'file', settings: { name: 'From a file', gridStep: 1 }, view: { x: 0, y: 0, zoom },
+  frames: frames.map(({ id, mode = '2d', code = '', x = -4, y = -4, width = 8, height = 8, parameters = [] }, index) => ({
+    id: id ?? `frame${index}`, parentId: null, mode, origin: [x + width / 2, y + height / 2, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+    bounds: { x, y, width, height }, gridStep: 1, view: { x: 0, y: 0, zoom: 1 },
+    camera: { position: [12, 7, 8], target: [0, 0, 0] }, code, parameters,
+  })),
+})
+
+/** Python has to start first, and all other checks can use the processor at the same time. */
+export const SLOW = { timeout: 45_000 }
 
 export class Board {
   // Not in the short form, because `npm run bench` uses this class in Node, which only removes types
   readonly page: Page
   constructor(page: Page) { this.page = page }
 
-  get editor() {
-    return this.page.locator('textarea.code-editor-textarea')
+  get canvas() { return this.page.locator('canvas.board-canvas') }
+  get editor() { return this.page.getByTestId('editor').locator('.cm-content') }
+  get error() { return this.page.getByTestId('run-error') }
+  get printed() { return this.page.getByRole('region', { name: 'Printed text' }) }
+  get tools() { return this.page.getByRole('toolbar', { name: 'Add to the board' }) }
+
+  /** Opens a page with a board, and waits for Python. */
+  async open(path = '/board/new') {
+    await this.page.goto(path)
+    await expect(this.canvas).toBeVisible()
+    await this.ready()
   }
 
-  async open() {
-    await this.page.goto('/')
-    await expect(this.page.getByTestId('loading')).toBeHidden({ timeout: 45_000 })
+  async ready() {
+    await expect(this.page.getByText('Loading Python')).toBeHidden(SLOW)
   }
 
-  async drawFrame() {
-    await this.page.getByTitle('Draw Frame').click()
-    await this.page.mouse.move(300, 180)
-    await this.page.mouse.down()
-    await this.page.mouse.move(500, 350)
-    await this.page.mouse.move(750, 560)
-    await this.page.mouse.up()
-    await expect(this.page.getByRole('heading', { name: 'Frame Properties' })).toBeVisible()
+  /** Where a point of the board is on the page, while its middle is in the middle. */
+  async at(x: number, y: number, zoom = 50): Promise<[number, number]> {
+    const box = (await this.canvas.boundingBox())!
+    return [box.x + box.width / 2 + zoom * x, box.y + box.height / 2 - zoom * y]
   }
 
-  async run(code: string) {
-    await this.page.getByRole('button', { name: /^Code Editor/ }).click()
+  async drag(from: [number, number], to: [number, number]) {
+    const { mouse } = this.page
+    await mouse.move(...from)
+    await mouse.down()
+    await mouse.move((from[0] + to[0]) / 2, (from[1] + to[1]) / 2)
+    await mouse.move(...to)
+    await mouse.up()
+  }
+
+  /** Draws a frame from x = -7 to 2 and from y = -3 to 4. One unit is 50 pixels. */
+  async drawFrame(mode: '2d' | '3d' = '2d') {
+    await this.tools.getByRole('button', { name: 'Frame' }).click()
+    if (mode === '3d') await this.page.getByRole('radio', { name: '3D' }).check({ force: true })
+    await this.drag(await this.at(-7, 4), await this.at(2, -3))
+    await expect(this.page.getByRole('form', { name: 'New frame' })).toBeHidden()
+  }
+
+  tab(name: 'Objects' | 'Code' | 'Properties') {
+    return this.page.getByRole('tab', { name }).click()
+  }
+
+  async write(code: string) {
+    await this.tab('Code')
     await this.editor.fill(code)
-    await this.page.getByRole('button', { name: 'Run', exact: true }).click()
   }
 
-  /** Opens a board as a file from the user. Its code waits for `runAll`. */
+  /** Writes code into the selected frame and runs it. */
+  async run(code: string) {
+    await this.write(code)
+    await this.page.getByRole('tabpanel').getByRole('button', { name: 'Run', exact: true }).click()
+  }
+
+  done(options?: { timeout: number }) {
+    return expect(this.page.getByRole('tabpanel').getByText(/^Done: \d+ objects?$/)).toBeVisible(options)
+  }
+
+  /** Opens a board as a file from the user, on a page that has the field. Its code waits for `runAll`. */
   async openFile(file: object) {
-    await this.page.getByLabel('Board file').setInputFiles({ name: 'board.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) })
+    await this.chooseFile(JSON.stringify(file))
     await this.page.getByRole('button', { name: 'Open as a new board' }).click()
+    await expect(this.canvas).toBeVisible()
   }
 
-  runAll() {
-    return this.page.getByRole('button', { name: 'Run all frames' }).click({ timeout: 45_000 })
+  chooseFile(text: string, name = 'board.json') {
+    return this.page.getByLabel('Board file').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(text) })
+  }
+
+  async runAll() {
+    await this.ready()
+    await this.page.getByRole('button', { name: 'Run all frames' }).click()
+  }
+
+  /** A board from a file with all of its pictures. */
+  async show(file: object) {
+    await this.page.goto('/')
+    await this.openFile(file)
+    await this.runAll()
   }
 
   /** The boards in the database, last changed first. */
@@ -63,9 +127,9 @@ export class Board {
     }))
   }
 
-  /** The first frame of the board that was saved last. */
-  async frame() {
-    return (await this.stored())[0]?.board.frames[0]
+  /** The frames of the board that was saved last. */
+  async frames() {
+    return (await this.stored())[0]?.board.frames ?? []
   }
 
   async saved() {
@@ -74,7 +138,7 @@ export class Board {
 
   /** The smallest rectangle around all pixels of the 2D board that are nearly pure red, green or blue. */
   drawnIn(channel: 'red' | 'green' | 'blue') {
-    return this.page.locator('canvas').first().evaluate((canvas: HTMLCanvasElement, index) => {
+    return this.canvas.evaluate((canvas: HTMLCanvasElement, index) => {
       const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
       let [left, top, right, bottom, count] = [Infinity, Infinity, -Infinity, -Infinity, 0]
       for (let i = 0; i < data.length; i += 4) {
@@ -84,6 +148,12 @@ export class Board {
       }
       return { count, left, top, width: count && right - left, height: count && bottom - top }
     }, ['red', 'green', 'blue'].indexOf(channel))
+  }
+
+  /** Waits until the picture has so much of a colour, or none with 0. */
+  async shows(channel: 'red' | 'green' | 'blue', least = 50, options?: { timeout: number }) {
+    const amount = expect.poll(async () => (await this.drawnIn(channel)).count, options)
+    await (least === 0 ? amount.toBe(0) : amount.toBeGreaterThan(least))
   }
 }
 
@@ -109,9 +179,9 @@ export const test = base.extend<{ board: Board }, { profile: BrowserContext }>({
   // the browser takes it from its own cache instead of downloading it for every test.
   profile: [
     async ({ launchOptions }, use, workerInfo) => {
-      const { viewport, baseURL } = workerInfo.project.use
+      const { viewport, baseURL, hasTouch, isMobile } = workerInfo.project.use
       const folder = join(tmpdir(), 'yudimath-e2e', `${workerInfo.project.name}-${workerInfo.parallelIndex}`)
-      const context = await chromium.launchPersistentContext(folder, { ...launchOptions, viewport, baseURL })
+      const context = await chromium.launchPersistentContext(folder, { ...launchOptions, viewport, baseURL, hasTouch, isMobile, reducedMotion: 'reduce' })
       await use(context)
       await context.close()
     },
@@ -122,6 +192,7 @@ export const test = base.extend<{ board: Board }, { profile: BrowserContext }>({
     const page = await profile.newPage()
     await page.goto(`${baseURL}/favicon.svg`)
     await page.evaluate(() => new Promise<void>((resolve, reject) => {
+      localStorage.clear()
       const deleting = indexedDB.deleteDatabase('yudimath')
       deleting.onsuccess = () => resolve()
       deleting.onerror = deleting.onblocked = () => reject(new Error('The old boards are still there'))

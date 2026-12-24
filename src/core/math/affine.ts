@@ -11,7 +11,7 @@ export interface Affine<V extends Vec> {
 }
 
 /** Above this the reverse of a transform loses too many digits to be shown. See `condition`. */
-export const MAX_CONDITION = 1e10
+const MAX_CONDITION = 1e10
 
 /** `B·c`: the transform for a direction, which has no position. */
 export function applyToDirection<V extends Vec>({ basis }: Affine<V>, c: V): V {

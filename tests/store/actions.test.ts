@@ -5,9 +5,10 @@ import { runPython } from '../../src/runtime/python'
 import type { SceneObject } from '../../src/core/board/scene'
 import { previewCode } from '../../src/store/runner'
 import {
-  addFramesOf, clearBoard, currentZoom, dispatch, duplicateFrame, markForeign, maximize, minimize, redoChange, resetZoom,
-  runByUser, setBoardView, setFrameView, undoChange, zoomBy,
+  addFramesOf, clearBoard, dispatch, duplicateFrame, markForeign, redoChange, runByUser, undoChange,
 } from '../../src/store/actions'
+import { setAreaSize } from '../../src/store/area'
+import { currentZoom, fitAll, maximize, minimize, setBoardView, setFrameView, zoomBy } from '../../src/store/looking'
 import { currentBoard, useApp } from '../../src/store/state'
 import { done, failed } from './fakePython'
 import { frameNow, frameOf, startWith } from './helpers'
@@ -110,11 +111,11 @@ describe('running', () => {
     const vector: SceneObject = { type: 'vector', start: [0, 0], end: [1, 1], color: '#ff0000' }
     const board = currentBoard()
     runs.mockResolvedValueOnce(done([vector]))
-    previewCode('a', 'draw([1, 1])\ndraw([2, 2])')
+    previewCode('a', { code: 'draw([1, 1])\ndraw([2, 2])', parameters: [] })
     await vi.waitFor(() => expect(getState().preview).toEqual({ id: 'a', status: 'done', warnings: [] }))
     // The user types on. What cannot be read yet leaves the last picture
     runs.mockResolvedValueOnce(failed('cannot be read'))
-    previewCode('a', 'draw(')
+    previewCode('a', { code: 'draw(', parameters: [] })
     await vi.waitFor(() => expect(getState().preview).toEqual({ id: 'a', status: 'failed', message: 'cannot be read' }))
     expect(getState().scenes.a).toEqual([vector])
     expect(getState().runs).toEqual({})
@@ -181,8 +182,17 @@ describe('looking around', () => {
     expect(currentZoom(getState())).toEqual({ zoom: 60, limits: [1e-6, 1e6] })
     zoomBy(1e-9)
     expect(currentZoom(getState()).zoom).toBe(1e-6)
-    resetZoom()
-    expect(currentZoom(getState()).zoom).toBe(50)
+  })
+
+  it('shows all frames, at most twice as large as usual', () => {
+    setAreaSize({ width: 1000, height: 1000 })
+    startWith(frameOf('a', { bounds: { x: 100, y: 100, width: 2, height: 2 } }))
+    fitAll(false)
+    expect(currentBoard().view).toEqual({ x: 101, y: 101, zoom: 100 })
+    dispatch({ type: 'addFrames', frames: [frameOf('b', { bounds: { x: 0, y: 0, width: 2, height: 2 } })] })
+    fitAll(false)
+    // 102 units on 1000 pixels, of which 60 are free on each side
+    expect(currentBoard().view).toEqual({ x: 51, y: 51, zoom: 880 / 102 })
   })
 
   it('zooms a maximized frame, and its zoom on the board by the same factor', () => {
@@ -198,8 +208,7 @@ describe('looking around', () => {
 
   it('shows a frame as large as the window lets it', () => {
     // The frame has 10 units, which are 500 pixels
-    window.innerWidth = 1500
-    window.innerHeight = 1000
+    setAreaSize({ width: 1500, height: 1000 })
     maximize('a')
     expect(getState().maximized!.view.zoom).toBeCloseTo(100, 10)
   })
@@ -214,7 +223,7 @@ describe('looking around', () => {
     zoomBy(1e12)
     const { position, target } = frameNow('a')!.camera
     expect(distance(position, target)).toBeCloseTo(LIMITS.cameraDistance[0], 12)
-    resetZoom()
-    expect(frameNow('a')!.camera.position).toEqual([12, 7, 8])
+    fitAll()
+    expect(currentZoom(getState()).zoom).toBeLessThan(10)
   })
 })

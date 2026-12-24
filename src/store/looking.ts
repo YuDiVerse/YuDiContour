@@ -1,0 +1,157 @@
+import { DEFAULT_BOARD_VIEW } from '../core/board/create'
+import { allowedView, lookAtBoard, lookIntoFrame } from '../core/board/history'
+import { placedFrame } from '../core/board/layout'
+import { LIMITS } from '../core/board/limits'
+import { boxOf, viewOfBoxes, viewWithBox } from '../core/board/place'
+import type { Frame, View } from '../core/board/schema'
+import { areaSize } from './area'
+import { CAMERA_ZOOM, cameraFrameOf, fitCamera, panCamera, turnCamera, zoomCamera, zoomOfCamera } from './cameras'
+import { layoutIn } from './layout'
+import { wantsStillness } from './preferences'
+import { currentBoard, findFrame, useApp, type AppState } from './state'
+
+/** Looking around on the board and in its frames. It is saved with the board, but it is no step of undo. */
+
+const { getState, setState } = useApp
+
+export const setBoardView = (view: View) => setState(({ history }) => ({ history: lookAtBoard(history, view) }))
+
+/** The view is the one on the screen, so for a maximized frame it is the maximized view. */
+export function setFrameView(id: string, view: View): void {
+  const { history, maximized } = getState()
+  if (maximized?.id !== id) {
+    setState({ history: lookIntoFrame(history, id, { view }) })
+    return
+  }
+  const allowed = allowedView(view, LIMITS.boardZoom)
+  if (!allowed) return
+  setState({
+    history: lookIntoFrame(history, id, { view: { ...allowed, zoom: allowed.zoom * maximized.zoomRatio } }),
+    maximized: { ...maximized, view: allowed },
+  })
+}
+
+/** Shows one frame on the whole board area, so much larger that all of it still fits. */
+export function maximize(id: string): void {
+  const state = getState()
+  const frame = findFrame(state, id)
+  if (!frame) return
+  const { width, height } = areaSize()
+  // A frame inside a 3D frame has no place of its own
+  const box = placedFrame(layoutIn(state, 'board', { width, height }), id)?.box
+  if (!box) return
+  const size = (axis: 0 | 1) => Math.max(box.max[axis] - box.min[axis], 1)
+  let zoom = state.history.board.view.zoom
+  for (let next: Frame | undefined = frame; next; next = findFrame(state, next.parentId)) zoom *= next.view.zoom
+  zoom *= Math.min(width / size(0), height / size(1))
+  const maximizedView = allowedView({ ...frame.view, zoom }, LIMITS.boardZoom) ?? { ...frame.view, zoom: LIMITS.boardZoom[0] }
+  setState({
+    selectedId: id,
+    maximized: { id, view: maximizedView, zoomRatio: frame.view.zoom / maximizedView.zoom },
+  })
+}
+
+/** The zoom of what fills the window: the board or the maximized frame. */
+export function currentZoom(state: AppState): { zoom: number; limits: readonly [number, number] } {
+  const { maximized, history: { board } } = state
+  const frame = findFrame(state, maximized?.id ?? null)
+  if (maximized && frame?.mode === '3d') return { zoom: zoomOfCamera(frame.camera), limits: CAMERA_ZOOM }
+  return { zoom: maximized?.view.zoom ?? board.view.zoom, limits: LIMITS.boardZoom }
+}
+
+function zoomTo(zoom: number) {
+  const state = getState()
+  const { maximized, history: { board } } = state
+  const frame = findFrame(state, maximized?.id ?? null)
+  if (!maximized || !frame) {
+    setBoardView({ ...board.view, zoom })
+  } else if (frame.mode === '3d') {
+    zoomCamera(frame, zoom)
+  } else {
+    setFrameView(frame.id, { ...maximized.view, zoom })
+  }
+}
+
+export const zoomBy = (factor: number) => zoomTo(currentZoom(getState()).zoom * factor)
+
+export const minimize = () => setState({ maximized: null })
+
+const FLY_MS = 260
+
+/** Moves the view of the board there. The user can take over at any time. */
+export function flyTo(target: View): void {
+  const start = currentBoard().view
+  if (wantsStillness() || typeof requestAnimationFrame !== 'function') return setBoardView(target)
+  const { id } = currentBoard()
+  const from = performance.now()
+  let last = start
+  const step = (now: number) => {
+    if (currentBoard().id !== id || currentBoard().view !== last) return
+    const part = Math.min(1, Math.max(0, (now - from) / FLY_MS))
+    const eased = 1 - (1 - part) ** 3
+    // The zoom grows by the same factor in each moment, and the middle follows it
+    const zoom = start.zoom * (target.zoom / start.zoom) ** eased
+    const way = target.zoom === start.zoom ? eased : (1 / zoom - 1 / start.zoom) / (1 / target.zoom - 1 / start.zoom)
+    setBoardView(part === 1 ? target : { x: start.x + (target.x - start.x) * way, y: start.y + (target.y - start.y) * way, zoom })
+    last = currentBoard().view
+    if (part < 1) requestAnimationFrame(step)
+  }
+  requestAnimationFrame(step)
+}
+
+/** The outermost frame around this one, whose place is on the board itself. */
+export function outermost(state: AppState, id: string): Frame | undefined {
+  let frame = findFrame(state, id)
+  while (frame?.parentId) frame = findFrame(state, frame.parentId)
+  return frame
+}
+
+/** Brings a frame into the visible part of the board, when it is not there. */
+export function showFrame(id: string): void {
+  const state = getState()
+  const frame = outermost(state, id)
+  if (!frame || state.maximized) return
+  const { view } = state.history.board
+  const next = viewWithBox(view, boxOf(frame), areaSize())
+  if (next.x !== view.x || next.y !== view.y || next.zoom !== view.zoom) flyTo(next)
+}
+
+/** Shows all of what fills the board area: every frame, or everything in the maximized one. */
+export function fitAll(isSmooth = true): void {
+  const state = getState()
+  const { maximized, history: { board: { frames } } } = state
+  const frame = findFrame(state, maximized?.id ?? null)
+  if (frame?.mode === '3d') return fitCamera(frame.id)
+  if (frame) {
+    const { width, height } = areaSize()
+    return setFrameView(frame.id, { x: 0, y: 0, zoom: Math.min(width / 12, height / 8) })
+  }
+  const boxes = frames.filter(({ parentId }) => parentId === null).map(boxOf)
+  const view = viewOfBoxes(boxes, areaSize(), 2 * DEFAULT_BOARD_VIEW.zoom) ?? DEFAULT_BOARD_VIEW
+  if (isSmooth) flyTo(view)
+  else setBoardView(view)
+}
+
+/** The 3D frame that the keys turn: the maximized or the selected one. */
+export function spaceInHand(state: AppState): Frame | null {
+  const id = state.maximized?.id ?? state.selectedId
+  return id === null ? null : cameraFrameOf(state, id)
+}
+
+/** Looks further to the right and up by these pixels. In 3D the camera goes around its target, or moves with `isPan`. */
+export function lookBy(right: number, up: number, isPan = false): void {
+  const state = getState()
+  const space = spaceInHand(state)
+  if (space) return isPan ? panCamera(space, right, up) : turnCamera(space, right, up)
+  const { maximized, history: { board: { view } } } = state
+  const moved = (from: View): View => ({ ...from, x: from.x + right / from.zoom, y: from.y + up / from.zoom })
+  if (maximized) setFrameView(maximized.id, moved(maximized.view))
+  else setBoardView(moved(view))
+}
+
+/** The same for the zoom. The buttons use `zoomBy`, which never means a selected frame. */
+export function zoomInHand(factor: number): void {
+  const space = spaceInHand(getState())
+  if (space) zoomCamera(space, zoomOfCamera(space.camera) * factor)
+  else zoomBy(factor)
+}

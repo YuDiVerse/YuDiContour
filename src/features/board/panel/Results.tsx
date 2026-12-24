@@ -1,0 +1,41 @@
+import { useApp, type Run } from '../../../store/state'
+import { goToLine } from '../../../store/ui'
+
+const TEXT = 'max-h-40 overflow-y-auto p-2 rounded-md border bg-board text-text-primary text-xs font-mono whitespace-pre-wrap break-words'
+
+export const countText = (count: number) => (count === 1 ? '1 object' : `${count} objects`)
+
+/** What the last run of a frame did, and what its code printed. */
+export default function Results({ run, id }: { run: Run; id: string }) {
+  const count = useApp(state => state.scenes[id]?.length ?? 0)
+  const oldPicture = count > 0 && <p className="mt-1">The picture is still from the last run that worked.</p>
+  if (run.status === 'working') return <p className="message">{run.text ?? 'Running the code…'}</p>
+  if (run.status === 'stopped') return <p className="message tone-warning text-text-primary">{run.message}</p>
+  return (
+    <>
+      {run.status === 'failed' ? (
+        <div className="message tone-error text-text-primary" data-testid="run-error">
+          {run.error.line === null
+            ? <b>The code has a mistake</b>
+            : <b>There is a mistake in <button className="link" onClick={() => goToLine(id, run.error.line!)}>line {run.error.line}</button></b>}
+          <p className="mt-1 font-mono text-xs whitespace-pre-wrap break-words max-h-32 overflow-y-auto">{run.error.message}</p>
+          {oldPicture}
+          {run.error.details && (
+            <details className="mt-1 text-xs">
+              <summary className="min-h-6">Everything that Python said</summary>
+              <pre className={TEXT}>{run.error.details}</pre>
+            </details>
+          )}
+        </div>
+      ) : run.warnings.length > 0 ? (
+        <ul className="message tone-warning text-text-primary space-y-1">{run.warnings.map(text => <li key={text}>{text}</li>)}</ul>
+      ) : <p className="message tone-success text-text-primary">Done: {countText(count)}</p>}
+      {run.output && (
+        <section aria-label="Printed text">
+          <h3 className="mb-1 text-xs">Printed text</h3>
+          <pre className={TEXT}>{run.output}</pre>
+        </section>
+      )}
+    </>
+  )
+}

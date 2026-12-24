@@ -29,16 +29,24 @@ export interface AppState {
   /** By the id of the frame */
   scenes: Readonly<Record<string, Scene>>
   runs: Readonly<Record<string, Run>>
+  /** The code that drew the scene of a frame. Its lines fit to the objects only while the frame has this code */
+  drawnBy: Readonly<Record<string, string>>
   selectedId: string | null
   /** What a form that is open tries out in a frame, see `previewCode` */
   preview: { id: string } & ({ status: 'working' } | { status: 'done'; warnings: readonly string[] } | { status: 'failed'; message: string }) | null
+  /** A frame that an open form made. It is not saved and no step of undo, until the user adds it */
+  trialId: string | null
   /** The zoom is in pixels per unit. The zoom of the frame on the board stays in proportion to it */
   maximized: { id: string; view: View; zoomRatio: number } | null
   /** Frames from a file. Their code can be anybody's, so it only runs when the user presses Run */
   foreignIds: ReadonlySet<string>
   notices: readonly Notice[]
   /** The boards in this browser, last changed first */
-  boards: readonly { id: string; name: string }[]
+  boards: readonly { id: string; name: string; updatedAt: number }[]
+  /** False until the database has answered */
+  areBoardsKnown: boolean
+  /** False while the board of the address is not there yet */
+  isOpen: boolean
   /** `off`: another tab saves this board */
   saving: 'saved' | 'pending' | 'failed' | 'off'
 }
@@ -47,12 +55,16 @@ export const emptyState = (): AppState => ({
   history: startHistory(newBoard(newId())),
   scenes: {},
   runs: {},
+  drawnBy: {},
   selectedId: null,
   preview: null,
+  trialId: null,
   maximized: null,
   foreignIds: new Set(),
   notices: [],
   boards: [],
+  areBoardsKnown: false,
+  isOpen: false,
   saving: 'saved',
 })
 

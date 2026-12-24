@@ -1,0 +1,97 @@
+import { create } from 'zustand'
+import type { UpAxis } from '../core/board/space'
+
+/** What the user likes. It belongs to this browser and not to a board, so a shared board changes nothing here. */
+export interface Preferences {
+  theme: 'system' | 'light' | 'dark'
+  /** Which axis points up in 3D. It changes the view and not the data. */
+  upAxis: UpAxis
+  /** How the x axis of a 2D frame is numbered. Functions always count in radians. */
+  angles: 'numbers' | 'pi' | 'degrees'
+  showsGrid: boolean
+  showsNumbers: boolean
+  /** The text of the code editor in pixels. */
+  editorSize: number
+  palette: keyof typeof PALETTES
+  /** Shortcuts of one letter, such as W to move up. Speech control can press them by mistake. */
+  usesSingleKeys: boolean
+}
+
+/** For new things, one after the other. Every colour can be seen on a light and on a dark board. */
+export const PALETTES = {
+  vivid: ['#3b82f6', '#ec4899', '#0d9f6e', '#e8590c', '#8b5cf6', '#ef4444', '#0891b2', '#b7791f'],
+  /** After Okabe and Ito, for people who see fewer colours. */
+  distinct: ['#0077bb', '#d55e00', '#009e73', '#cc6fa5', '#aa7a00', '#5b7fd1', '#b0413e', '#6b7280'],
+  calm: ['#5b84b1', '#b56576', '#5f8f6b', '#b07d4f', '#8478a8', '#a65e5e', '#4f8a94', '#8a7f55'],
+} as const
+
+export const EDITOR_SIZES = [12, 13, 14, 16, 18, 20, 24] as const
+
+export const STANDARD_PREFERENCES: Preferences = {
+  theme: 'system', upAxis: 'z', angles: 'numbers', showsGrid: true, showsNumbers: true,
+  editorSize: 14, palette: 'vivid', usesSingleKeys: true,
+}
+
+const KEY = 'yudimath-preferences'
+
+const ALLOWED: { readonly [K in keyof Preferences]: readonly Preferences[K][] } = {
+  theme: ['system', 'light', 'dark'], upAxis: ['z', 'y'], angles: ['numbers', 'pi', 'degrees'], showsGrid: [true, false], showsNumbers: [true, false],
+  editorSize: EDITOR_SIZES, palette: Object.keys(PALETTES) as Preferences['palette'][], usesSingleKeys: [true, false],
+}
+
+function stored(): Preferences {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null')
+    if (typeof saved !== 'object' || saved === null) return STANDARD_PREFERENCES
+    const good = Object.entries(saved).filter(([key, value]) => (ALLOWED as Record<string, readonly unknown[]>)[key]?.includes(value))
+    return { ...STANDARD_PREFERENCES, ...Object.fromEntries(good) }
+  } catch {
+    // Storage can be blocked. Then the choices last until the page closes
+    return STANDARD_PREFERENCES
+  }
+}
+
+export const usePreferences = create<Preferences>(stored)
+
+const system = globalThis.matchMedia?.('(prefers-color-scheme: light)')
+
+export const themeName = (): 'light' | 'dark' => {
+  const { theme } = usePreferences.getState()
+  if (theme !== 'system') return theme
+  return system?.matches ? 'light' : 'dark'
+}
+
+/** The colours are CSS variables in `src/styles/index.css`, and the canvas reads them from there. */
+const showTheme = () => { document.documentElement.dataset.theme = themeName() }
+
+/** Call it before the first picture. */
+export function startPreferences(): void {
+  showTheme()
+  system?.addEventListener('change', () => {
+    showTheme()
+    // The canvas has to read its colours again
+    usePreferences.setState(preferences => ({ ...preferences }))
+  })
+}
+
+export function prefer(changes: Partial<Preferences>): void {
+  const next = { ...usePreferences.getState(), ...changes }
+  // Before the others hear of it, because the canvas reads the colours from the page
+  if (changes.theme) document.documentElement.dataset.theme = changes.theme === 'system' ? (system?.matches ? 'light' : 'dark') : changes.theme
+  usePreferences.setState(next)
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next))
+  } catch { /* See `stored` */ }
+}
+
+export const upAxis = () => usePreferences.getState().upAxis
+
+/** The next colour for a new thing, when a frame has this many already. */
+export const nextColour = (count: number) => {
+  const palette = PALETTES[usePreferences.getState().palette]
+  return palette[count % palette.length]
+}
+
+const stillness = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')
+/** True when the system asks for less movement. */
+export const wantsStillness = () => stillness?.matches ?? false

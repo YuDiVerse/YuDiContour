@@ -30,7 +30,8 @@ export default defineConfig({
     screenshot: 'only-on-failure',
   },
   projects: [
-    { name: '2d', testIgnore: '**/*.3d.spec.ts' },
+    { name: '2d', testIgnore: ['**/*.3d.spec.ts', '**/*.phone.spec.ts'] },
+    { name: 'phone', testMatch: '**/*.phone.spec.ts', use: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true } },
     { name: '3d', ...webgl },
     { name: '3d-dev', ...webgl, testMatch: '**/space.3d.spec.ts', grep: /shows what the code/, use: { ...webgl.use, baseURL: `http://localhost:${devPort}` } },
   ],

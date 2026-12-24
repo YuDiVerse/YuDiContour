@@ -1,0 +1,178 @@
+import { create } from 'zustand'
+import { newId, newParameter, nextFrameName } from '../core/board/create'
+import { LIMITS } from '../core/board/limits'
+import { placedNewFrame } from '../core/board/place'
+import type { Frame, Mode, Parameter } from '../core/board/schema'
+import { modesFor, readForm, startForm, writeForm, type BuilderName, type Form, type Written } from '../core/code/builders'
+import { appendLine, lineOf, replaceLine } from '../core/code/call'
+import { dispatch, endTrial, notify, runByUser, select, startTrial } from './actions'
+import { areaSize } from './area'
+import { showFrame } from './looking'
+import { nextColour } from './preferences'
+import { hasFinishedOnce, previewCode } from './runner'
+import { currentBoard, findFrame, useApp, type AppState } from './state'
+import { setDrawing, showList, useUi } from './ui'
+
+/**
+ * The form that is open, and the frame that shows what it would draw. Nothing of the board changes until
+ * the user adds it, and then it is one step of undo.
+ */
+
+export interface Building {
+  form: Form
+  /** The frame that gets the line. It is a trial frame when the user wants a new one. */
+  frameId: string
+  isNewFrame: boolean
+  /** The line that the form changes. Null: it adds one. */
+  line: number | null
+  /** Sliders that the user made for a name in a formula. */
+  sliders: readonly Parameter[]
+}
+
+export const useBuilding = create<{ building: Building | null }>(() => ({ building: null }))
+const now = () => useBuilding.getState().building
+
+/** The frames that can show the form. Code from a file does not run before the user looked at it. */
+export const targetsOf = ({ history, foreignIds, trialId }: AppState, form: Pick<Form, 'builder' | 'way'>): Frame[] =>
+  history.board.frames.filter(({ id, mode }) => id !== trialId && !foreignIds.has(id) && modesFor(form).includes(mode))
+
+export const frameOf = (state: AppState, { frameId }: Building): Frame | undefined => findFrame(state, frameId)
+export const slidersIn = (frame: Frame, { sliders }: Building): readonly Parameter[] => (sliders.length > 0 ? [...frame.parameters, ...sliders] : frame.parameters)
+
+export function writtenBy(building: Building, frame: Frame): Written {
+  return writeForm(building.form, frame.mode, slidersIn(frame, building).map(({ name }) => name))
+}
+
+/** The code of the frame with the line of the form. */
+function contentOf(building: Building, frame: Frame): { code: string; parameters: Parameter[] } | null {
+  const { line } = writtenBy(building, frame)
+  if (line === null) return null
+  return {
+    code: building.line === null ? appendLine(frame.code, line) : replaceLine(frame.code, building.line, line),
+    parameters: [...slidersIn(frame, building)],
+  }
+}
+
+function set(building: Building): void {
+  useBuilding.setState({ building })
+  const frame = frameOf(useApp.getState(), building)
+  if (!frame) return
+  // While something is wrong, the last picture stays
+  const content = contentOf(building, frame)
+  if (content) previewCode(frame.id, content)
+}
+
+function tryNewFrame(mode: Mode): string | null {
+  const { frames, view } = currentBoard()
+  if (frames.length >= LIMITS.frames) {
+    notify({ key: 'change', kind: 'error', text: `A board can have up to ${LIMITS.frames} frames.` })
+    return null
+  }
+  const frame = { ...placedNewFrame(frames, view, areaSize(), { id: newId(), mode }), name: nextFrameName(frames) }
+  startTrial(frame)
+  showFrame(frame.id)
+  return frame.id
+}
+
+/** Opens a form for something new. It goes into the selected frame when that can show it, and otherwise into a new one. */
+export function startBuilding(builder: BuilderName): void {
+  cancelBuilding()
+  const state = useApp.getState()
+  const count = state.history.board.frames.reduce((sum, { id }) => sum + (state.scenes[id]?.length ?? 0), 0)
+  const form = startForm(builder, nextColour(count))
+  const selected = targetsOf(state, form).find(({ id }) => id === (state.maximized?.id ?? state.selectedId))
+  if (!selected && state.maximized) useApp.setState({ maximized: null })
+  const frameId = selected?.id ?? tryNewFrame(modesFor(form)[0])
+  if (frameId === null) return
+  open({ form, frameId, isNewFrame: !selected, line: null, sliders: [] })
+  if (selected) showFrame(selected.id)
+}
+
+function open(building: Building) {
+  setDrawing(false)
+  useUi.setState({ form: null })
+  set(building)
+}
+
+/** Opens the form for a line of code. False when a form cannot change this line. */
+export function editLine(frame: Frame, line: number): boolean {
+  const form = readForm(lineOf(frame.code, line) ?? '')
+  if (!form || !modesFor(form).includes(frame.mode)) return false
+  cancelBuilding()
+  select(frame.id)
+  open({ form, frameId: frame.id, isNewFrame: false, line, sliders: [] })
+  return true
+}
+
+/** The user typed. A way that this frame cannot show gets a new one. */
+export function changeForm(form: Form): void {
+  const building = now()
+  const frame = building && frameOf(useApp.getState(), building)
+  if (!building || !frame) return
+  if (modesFor(form).includes(frame.mode)) return set({ ...building, form })
+  const frameId = leaveFrame(building) ? tryNewFrame(modesFor(form)[0]) : null
+  if (frameId === null) return stop()
+  set({ ...building, form, frameId, isNewFrame: true })
+}
+
+/** Takes the preview away from the frame. */
+function leaveFrame({ frameId, isNewFrame }: Building): boolean {
+  previewCode(frameId, null)
+  if (isNewFrame) endTrial(null)
+  return true
+}
+
+/** `target` is the id of a frame, or the mode of a new one. */
+export function chooseTarget(target: { id: string } | { mode: Mode }): void {
+  const building = now()
+  if (!building) return
+  leaveFrame(building)
+  const frameId = 'id' in target ? target.id : tryNewFrame(target.mode)
+  if (frameId === null) return stop()
+  set({ ...building, frameId, isNewFrame: 'mode' in target, sliders: 'mode' in target ? building.sliders : withoutTaken(building.sliders, frameId) })
+  select(frameId)
+  showFrame(frameId)
+}
+
+/** The other frame can have a slider with this name already. */
+const withoutTaken = (sliders: readonly Parameter[], id: string) => {
+  const names = new Set(findFrame(useApp.getState(), id)?.parameters.map(({ name }) => name))
+  return sliders.filter(({ name }) => !names.has(name))
+}
+
+export function addSliders(names: readonly string[]): void {
+  const building = now()
+  if (building) set({ ...building, sliders: [...building.sliders, ...names.map(name => newParameter(name))] })
+}
+
+const stop = () => useBuilding.setState({ building: null })
+
+/** Closes the form, and the board is as before. */
+export function cancelBuilding(): void {
+  const building = now()
+  if (!building) return
+  stop()
+  leaveFrame(building)
+}
+
+/** Adds what the form shows. False while something in it is wrong. */
+export function finishBuilding(): boolean {
+  const building = now()
+  const frame = building && frameOf(useApp.getState(), building)
+  const content = frame && contentOf(building, frame)
+  if (!building || !frame || !content) return false
+  stop()
+  const isDone = building.isNewFrame ? endTrial(content) : dispatch({ type: 'setContent', id: frame.id, ...content })
+  previewCode(frame.id, null)
+  // Python can still be loading, and then nothing has run yet
+  const added = findFrame(useApp.getState(), frame.id)
+  if (added && !hasFinishedOnce(added)) runByUser(frame.id)
+  if (isDone) showList()
+  return isDone
+}
+
+/** Undo, another board and deleting can take the frame away, and then there is nothing to build in. */
+useApp.subscribe((state, before) => {
+  const building = now()
+  if (building && state.history.board !== before.history.board && !frameOf(state, building)) stop()
+})

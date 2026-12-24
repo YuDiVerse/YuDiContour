@@ -1,0 +1,222 @@
+import { useEffect, useId, useRef } from 'react'
+import { changeWay, modesFor, resizeMatrix, WAYS, wayOf, type Field, type Form, type Range } from '../../../core/code/builders'
+import { isName } from '../../../core/code/call'
+import { nameOfFrame } from '../../../core/code/describe'
+import type { Mode } from '../../../core/board/schema'
+import { addSliders, cancelBuilding, changeForm, chooseTarget, finishBuilding, frameOf, slidersIn, targetsOf, useBuilding, writtenBy, type Building } from '../../../store/building'
+import { nextColour } from '../../../store/preferences'
+import { useApp } from '../../../store/state'
+import { Choice } from '../../../ui/fields'
+import Icon from '../../../ui/Icon'
+import { TOOLS } from '../tools'
+import { usePython } from '../usePython'
+import ColourField from './ColourField'
+import FormShell from './FormShell'
+import { useShallow } from 'zustand/react/shallow'
+
+const HELP: Record<string, string> = {
+  'function graph': 'Write it as on paper, for example 2x² − 1, sin x or a·e^(−x).',
+  'curve path': 'Where a point is at the time t.',
+  'curve equation': 'All points where the equation is true, for example x² + y² = 4.',
+  'surface height': 'The height z above every point (x, y).',
+  'surface equation': 'All points where the equation is true, for example x² + y² + z² = 9.',
+  'matrix area': 'The area that the columns of the matrix span. Its size is the determinant.',
+  'matrix numbers': 'The matrix as it is written on paper.',
+}
+
+interface InputProps {
+  label: string
+  value: string
+  problem?: string
+  onChange: (value: string) => void
+  isWide?: boolean
+  isFirst?: boolean
+  name?: string
+}
+
+function TextInput({ label, name = label, value, problem, onChange, isWide, isFirst }: InputProps) {
+  const id = useId()
+  const input = useRef<HTMLInputElement>(null)
+  // A form opens for typing. On a touch screen the keyboard would hide the picture
+  useEffect(() => {
+    if (!isFirst || globalThis.matchMedia?.('(pointer: coarse)').matches) return
+    input.current?.focus()
+    input.current?.select()
+  }, [isFirst])
+  return (
+    <div className="min-w-0">
+      <label className={isWide ? 'flex items-center gap-2 font-mono font-semibold whitespace-nowrap' : 'flex items-center gap-1.5 text-sm font-mono text-text-secondary whitespace-nowrap'}>
+        {label}
+        <input
+          ref={input} value={value} aria-label={name} aria-invalid={problem !== undefined} aria-describedby={problem ? id : undefined}
+          autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+          onChange={({ target }) => onChange(target.value)}
+          className={`field font-mono ${isWide ? 'text-base!' : ''}`}
+        />
+      </label>
+      {problem && <p id={id} className="mt-1 text-xs text-error">{problem}</p>}
+    </div>
+  )
+}
+
+const EMPTY: readonly never[] = []
+
+/** The open form of a builder. The board shows at once what it would draw. */
+export default function BuilderForm() {
+  const building = useBuilding(state => state.building)
+  return building && <OpenForm building={building} />
+}
+
+function OpenForm({ building }: { building: Building }) {
+  const { form, line } = building
+  const frame = useApp(state => frameOf(state, building))
+  const python = usePython()
+  const preview = useApp(state => state.preview)
+  if (!frame) return null
+
+  const way = wayOf(form)
+  const written = writtenBy(building, frame)
+  const { problems, unknown } = written
+  const tool = TOOLS.find(({ name }) => name === form.builder)!
+  const setValue = (name: string) => (value: string) => changeForm({ ...form, values: { ...form.values, [name]: value } })
+  const missing = unknown.filter(name => isName(name) && name.length <= 40)
+  // A name without a value is no mistake yet. The offer to make a slider says what to do
+  const shownProblems = missing.length > 0 ? Object.fromEntries(Object.entries(problems).filter(([, text]) => !text.endsWith('no value yet.'))) : problems
+  const sliders = slidersIn(frame, building)
+  const ways = Object.entries(WAYS[form.builder])
+
+  return (
+    <FormShell title={line === null ? `New ${tool.label.toLowerCase()}` : `Change the ${tool.label.toLowerCase()}`} icon={tool.icon} action={line === null ? 'Add to the board' : 'Save the change'} isReady={written.line !== null} onSubmit={finishBuilding} onCancel={cancelBuilding}>
+      {ways.length > 1 && line === null && (
+        <Choice
+          label="Kind" isLabelHidden value={form.way} options={ways.map(([value, { label }]) => ({ value, text: label }))}
+          onChange={next => changeForm(changeWay(form, next, nextColour(0)))}
+        />
+      )}
+      {HELP[`${form.builder} ${form.way}`] && <p className="text-sm text-text-secondary">{HELP[`${form.builder} ${form.way}`]}</p>}
+
+      {form.builder === 'matrix' && <MatrixFields form={form} mode={frame.mode} problems={shownProblems} />}
+      <Fields key={`${form.way} ${frame.mode}`} fields={way.fields(frame.mode)} form={form} problems={shownProblems} setValue={setValue} />
+      {missing.length > 0 && (
+        <div className="message tone-warning flex items-center gap-3">
+          <span className="flex-1">{missing.length === 1 ? `Shall ${missing[0]} be a number that you can move?` : `Shall ${missing.join(' and ')} be numbers that you can move?`}</span>
+          <button type="button" className="key" onClick={() => addSliders(missing)}>{missing.length === 1 ? `Make a slider for ${missing[0]}` : 'Make sliders'}</button>
+        </div>
+      )}
+      {way.ranges.map(range => <RangeFields key={range.variable} range={range} form={form} problems={shownProblems} setValue={setValue} />)}
+      {sliders.length > 0 && <p className="text-xs text-text-secondary">You can use {sliders.map(({ name }) => name).join(', ')} in every field.</p>}
+
+      <ColourField value={form.color} none={way.noColor} onChange={color => changeForm({ ...form, color })} />
+      {line === null && <Target building={building} />}
+
+      <div>
+        <h3 className="mb-1 text-sm font-medium">The line of Python that this writes</h3>
+        <pre className="p-2 rounded-md border bg-board text-xs whitespace-pre-wrap break-words" data-testid="written-line">{written.line ?? '…'}</pre>
+      </div>
+      <div aria-live="polite" className="text-sm">
+        {preview?.status === 'failed' && <p className="message tone-error whitespace-pre-wrap break-words">{preview.message}</p>}
+        {preview?.status === 'done' && preview.warnings.map(text => <p key={text} className="message tone-warning">{text}</p>)}
+        {python.state === 'loading' && <p className="text-text-secondary">The picture appears as soon as Python has loaded.</p>}
+      </div>
+    </FormShell>
+  )
+}
+
+interface PartProps {
+  form: Form
+  problems: Readonly<Record<string, string>>
+  setValue: (name: string) => (value: string) => void
+}
+
+function Fields({ fields, form, problems, setValue }: PartProps & { fields: readonly Field[] }) {
+  if (fields.length === 0) return null
+  const areNumbers = fields.every(({ kind }) => kind === 'number')
+  const inputs = fields.map(({ name, label }, index) => (
+    <TextInput
+      key={name} label={label} isWide={!areNumbers} isFirst={index === 0 && form.builder !== 'matrix'} value={form.values[name] ?? ''} problem={problems[name]} onChange={setValue(name)}
+      name={areNumbers ? `Coordinate ${name}` : label === 'Equation' ? label : `Formula for ${name === 'formula' ? label.replace(/\s*=$/, '') : name}`}
+    />
+  ))
+  if (!areNumbers) return <div className="space-y-2">{inputs}</div>
+  return (
+    <fieldset>
+      <legend className="mb-1 text-sm font-medium">{form.builder === 'matrix' ? 'Place' : 'Where it points'}</legend>
+      <div className={`grid gap-2 ${fields.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>{inputs}</div>
+    </fieldset>
+  )
+}
+
+function RangeFields({ range: { variable, from, to }, form, problems, setValue }: PartProps & { range: Range }) {
+  return (
+    <fieldset className="grid grid-cols-2 gap-2">
+      <legend className="sr-only">Range of {variable}</legend>
+      <TextInput label={`${variable} from`} value={form.values[from] ?? ''} problem={problems[from]} onChange={setValue(from)} />
+      <TextInput label="to" name={`${variable} to`} value={form.values[to] ?? ''} problem={problems[to]} onChange={setValue(to)} />
+    </fieldset>
+  )
+}
+
+const MOST_ROWS = 6
+
+function MatrixFields({ form, mode, problems }: { form: Form; mode: Mode; problems: Readonly<Record<string, string>> }) {
+  const { matrix, way } = form
+  const [rows, columns] = [matrix.length, matrix[0].length]
+  const resize = (nextRows: number, nextColumns: number) => changeForm({ ...form, matrix: resizeMatrix(matrix, nextRows, nextColumns) })
+  const problem = Object.entries(problems).find(([name]) => name.includes(','))
+  return (
+    <div className="space-y-3">
+      <div className="flex items-stretch justify-center gap-2">
+        <span className="w-2 border-2 border-r-0 border-text-primary" aria-hidden="true" />
+        <div className="grid gap-1.5 py-1.5" style={{ gridTemplateColumns: `repeat(${columns}, minmax(2.75rem, 5rem))` }}>
+          {matrix.flatMap((row, r) => row.map((value, c) => (
+            <input
+              key={`${r},${c}`} className="field font-mono text-center px-1!" value={value} aria-label={`Row ${r + 1}, column ${c + 1}`} aria-invalid={`${r},${c}` in problems}
+              autoComplete="off" autoCapitalize="off" spellCheck={false}
+              onChange={({ target }) => changeForm({ ...form, matrix: matrix.map((old, i) => (i === r ? old.map((one, j) => (j === c ? target.value : one)) : old)) })}
+            />
+          )))}
+        </div>
+        <span className="w-2 border-2 border-l-0 border-text-primary" aria-hidden="true" />
+      </div>
+      {problem && <p className="text-xs text-error text-center">{problem[1]}</p>}
+      {way === 'area'
+        ? mode === '3d' && <Choice label="Size" isLabelHidden value={String(rows)} options={[{ value: '2', text: '2 × 2: an area' }, { value: '3', text: '3 × 3: a volume' }]} onChange={size => resize(Number(size), Number(size))} />
+        : (
+          <div className="flex justify-center gap-4">
+            <Count label="Rows" value={rows} onChange={next => resize(next, columns)} />
+            <Count label="Columns" value={columns} onChange={next => resize(rows, next)} />
+          </div>
+        )}
+    </div>
+  )
+}
+
+function Count({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
+  return (
+    <div role="group" aria-label={label} className="flex items-center gap-1 text-sm">
+      {label}
+      <button type="button" className="key key-flat key-icon" disabled={value <= 1} onClick={() => onChange(value - 1)} aria-label={`Fewer ${label.toLowerCase()}`}><Icon name="minus" className="w-4 h-4" /></button>
+      <span className="font-mono">{value}</span>
+      <button type="button" className="key key-flat key-icon" disabled={value >= MOST_ROWS} onClick={() => onChange(value + 1)} aria-label={`More ${label.toLowerCase()}`}><Icon name="plus" className="w-4 h-4" /></button>
+    </div>
+  )
+}
+
+/** Which frame gets it. */
+function Target({ building: { form, frameId, isNewFrame } }: { building: Building }) {
+  const frames = useApp(useShallow(state => targetsOf(state, form)))
+  const mode = useApp(state => state.history.board.frames.find(({ id }) => id === frameId)?.mode)
+  const modes = modesFor(form)
+  return (
+    <label className="block text-sm font-medium">
+      Where
+      <select
+        className="field mt-1 font-normal" value={isNewFrame ? `new ${mode}` : frameId}
+        onChange={({ target: { value } }) => chooseTarget(value.startsWith('new ') ? { mode: value.slice(4) as Mode } : { id: value })}
+      >
+        {modes.map(one => <option key={one} value={`new ${one}`}>In a new {one.toUpperCase()} frame</option>)}
+        {(frames ?? EMPTY).map(frame => <option key={frame.id} value={frame.id}>In {nameOfFrame(frame)} ({frame.mode.toUpperCase()})</option>)}
+      </select>
+    </label>
+  )
+}

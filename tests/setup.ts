@@ -9,8 +9,12 @@ global.ResizeObserver = class {
   disconnect() {}
 }
 
-// Cleanup after each test
+// And its dialogs cannot open
+if (typeof HTMLDialogElement !== 'undefined') {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false }
+}
+
 afterEach(() => {
   cleanup()
 })
-

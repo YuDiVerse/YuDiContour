@@ -8,10 +8,13 @@ const problems = (text: string) => {
   return result.ok ? [] : result.problems
 }
 
-/** A good board as plain data, to break it. */
-function broken(change: (board: any) => void): string { // eslint-disable-line @typescript-eslint/no-explicit-any
-  const board = JSON.parse(writeBoard(boardOf(frame('a'), frame('b', 'a'), frame('c', 'b'))))
-  change(board)
+/** A good board as a file, with another value at one place, such as `frames.1.view.zoom`. Undefined takes it away. */
+function broken(path: string, value: unknown): string {
+  const board: unknown = JSON.parse(writeBoard(boardOf(frame('a'), frame('b', 'a'), frame('c', 'b'))))
+  const parts = path.split('.')
+  const last = parts.pop()!
+  const parent = parts.reduce((inside, part) => (inside as Record<string, unknown>)[part], board) as Record<string, unknown>
+  parent[last] = value
   return JSON.stringify(board)
 }
 
@@ -24,37 +27,37 @@ const HOSTILE: [string, string, RegExp][] = [
   ['JSON that is no board', '[1, 2, 3]', /not a YuDiMath board/],
   ['null', 'null', /not a YuDiMath board/],
   ['a file of another program', '{"version":"1.0.0","frames":[]}', /not a YuDiMath board/],
-  ['a newer version', broken(board => { board.version = 3 }), /newer version/],
-  ['the version before', broken(board => { board.version = 1 }), /older version/],
-  ['an old or invented version', broken(board => { board.version = -1 }), /^version must be 2$/],
-  ['a file that is too large', broken(board => { board.settings.name = 'x'.repeat(LIMITS.boardBytes) }), /The limit is 512 KB/],
+  ['a newer version', broken('version', 3), /newer version/],
+  ['the version before', broken('version', 1), /older version/],
+  ['an old or invented version', broken('version', -1), /^version must be 2$/],
+  ['a file that is too large', broken('settings.name', 'x'.repeat(LIMITS.boardBytes)), /The limit is 512 KB/],
   ['deep nesting', good.replace('"frames":[', `"frames":[${'['.repeat(200_000)}${']'.repeat(200_000)},`), /^frames\[0\] must be an object/],
-  ['a deep object as a setting', broken(board => { board.settings.gridStep = JSON.parse('{"a":'.repeat(5000) + '1' + '}'.repeat(5000)) }), /^settings\.gridStep must be a number$/],
+  ['a deep object as a setting', broken('settings.gridStep', JSON.parse('{"a":'.repeat(5000) + '1' + '}'.repeat(5000))), /^settings\.gridStep must be a number$/],
   ['__proto__ at the top', good.replace('{', '{"__proto__":{"isAdmin":true},'), /parts that a board does not have: __proto__/],
   ['__proto__ in a frame', good.replace('"id":"a"', '"id":"a","__proto__":{"code":"x"}'), /^frames\[0\] .*__proto__/],
-  ['a constructor', broken(board => { board.frames[1].constructor = { prototype: { x: 1 } } }), /^frames\[1\] .*constructor/],
+  ['a constructor', broken('frames.1.constructor', { prototype: { x: 1 } }), /^frames\[1\] .*constructor/],
   ['a number that is infinite', good.replace('"origin":[0', '"origin":[1e999'), /^frames\[0\]\.origin\[0\] is a number that is too large$/],
-  ['a huge number', broken(board => { board.frames[2].bounds.width = 1e300 }), /^frames\[2\]\.bounds\.width must be at most 1000000000000$/],
-  ['a zoom of zero', broken(board => { board.frames[1].view.zoom = 0 }), /^frames\[1\]\.view\.zoom must be at least /],
-  ['a text in place of a number', broken(board => { board.frames[1].origin[2] = '1; import os' }), /^frames\[1\]\.origin\[2\] must be a number$/],
-  ['a missing part', broken(board => { delete board.frames[0].code }), /^frames\[0\]\.code must be a text$/],
-  ['a frame that is null', broken(board => { board.frames[1] = null }), /^frames\[1\] must be an object$/],
-  ['frames that are no list', broken(board => { board.frames = { length: 1e9 } }), /^frames must be a list$/],
-  ['too many frames', broken(board => { board.frames = Array.from({ length: 101 }, (_, i) => ({ ...board.frames[0], id: `f${i}`, code: '' })) }), /^frames must not have more than 100 entries$/],
-  ['two frames with the same id', broken(board => { board.frames[1].id = 'a' }), /^frames\[1\]\.id is used by another frame/],
-  ['an id with HTML', broken(board => { board.frames[0].id = '<img src=x onerror=alert(1)>' }), /^frames\[0\]\.id has characters/],
-  ['a parent that is missing', broken(board => { board.frames[1].parentId = 'nobody' }), /^frames\[1\]\.parentId names a frame that does not exist$/],
-  ['a frame that is its own parent', broken(board => { board.frames[0].parentId = 'a' }), /^frames\[0\] is inside itself$/],
-  ['a cycle of three frames', broken(board => { board.frames[0].parentId = 'c' }), /^frames\[0\] is inside itself$/],
+  ['a huge number', broken('frames.2.bounds.width', 1e300), /^frames\[2\]\.bounds\.width must be at most 1000000000000$/],
+  ['a zoom of zero', broken('frames.1.view.zoom', 0), /^frames\[1\]\.view\.zoom must be at least /],
+  ['a text in place of a number', broken('frames.1.origin.2', '1; import os'), /^frames\[1\]\.origin\[2\] must be a number$/],
+  ['a missing part', broken('frames.0.code', undefined), /^frames\[0\]\.code must be a text$/],
+  ['a frame that is null', broken('frames.1', null), /^frames\[1\] must be an object$/],
+  ['frames that are no list', broken('frames', { length: 1e9 }), /^frames must be a list$/],
+  ['too many frames', broken('frames', Array.from({ length: 101 }, (_, i) => frame(`f${i}`))), /^frames must not have more than 100 entries$/],
+  ['two frames with the same id', broken('frames.1.id', 'a'), /^frames\[1\]\.id is used by another frame/],
+  ['an id with HTML', broken('frames.0.id', '<img src=x onerror=alert(1)>'), /^frames\[0\]\.id has characters/],
+  ['a parent that is missing', broken('frames.1.parentId', 'nobody'), /^frames\[1\]\.parentId names a frame that does not exist$/],
+  ['a frame that is its own parent', broken('frames.0.parentId', 'a'), /^frames\[0\] is inside itself$/],
+  ['a cycle of three frames', broken('frames.0.parentId', 'c'), /^frames\[0\] is inside itself$/],
   ['a chain that is too deep', writeBoard(boardOf(...Array.from({ length: 50 }, (_, i) => frame(`f${i}`, i === 0 ? null : `f${i - 1}`, { code: '' })))), /^frames\[10\] is inside more than 9 other frames$/],
-  ['a 2D frame in a 3D frame', broken(board => { board.frames[0].mode = '3d' }), /^frames\[1\]\.mode must be "3d"/],
-  ['an unknown mode', broken(board => { board.frames[0].mode = '4d' }), /^frames\[0\]\.mode must be "2d" or "3d"$/],
-  ['code that is too long', broken(board => { board.frames[0].code = 'é'.repeat(30_000) }), /^frames\[0\]\.code must not be larger than 50 KB$/],
-  ['a parameter name that is code', broken(board => { board.frames[0].parameters = [{ name: 'k = 1\nimport os #', value: 1, min: -100, max: 100, step: 0.1 }] }), /^frames\[0\]\.parameters\[0\]\.name has characters/],
-  ['a slider without a range', broken(board => { board.frames[0].parameters = [{ name: 'k', value: 1, min: 2, max: 2, step: 1 }] }), /^frames\[0\]\.parameters\[0\] needs a smallest value/],
-  ['a slider outside of its range', broken(board => { board.frames[0].parameters = [{ name: 'k', value: 9, min: 0, max: 2, step: 1 }] }), /^frames\[0\]\.parameters\[0\] has a value outside/],
-  ['a camera inside its target', broken(board => { board.frames[0].camera.position = [0, 0, 0] }), /^frames\[0\]\.camera must not have its position at its target$/],
-  ['results that a file must not bring', broken(board => { board.frames[0].functions = [{ expression: 'fetch("//x")' }] }), /^frames\[0\] has parts that a board does not have: functions$/],
+  ['a 2D frame in a 3D frame', broken('frames.0.mode', '3d'), /^frames\[1\]\.mode must be "3d"/],
+  ['an unknown mode', broken('frames.0.mode', '4d'), /^frames\[0\]\.mode must be "2d" or "3d"$/],
+  ['code that is too long', broken('frames.0.code', 'é'.repeat(30_000)), /^frames\[0\]\.code must not be larger than 50 KB$/],
+  ['a parameter name that is code', broken('frames.0.parameters', [{ name: 'k = 1\nimport os #', value: 1, min: -100, max: 100, step: 0.1 }]), /^frames\[0\]\.parameters\[0\]\.name has characters/],
+  ['a slider without a range', broken('frames.0.parameters', [{ name: 'k', value: 1, min: 2, max: 2, step: 1 }]), /^frames\[0\]\.parameters\[0\] needs a smallest value/],
+  ['a slider outside of its range', broken('frames.0.parameters', [{ name: 'k', value: 9, min: 0, max: 2, step: 1 }]), /^frames\[0\]\.parameters\[0\] has a value outside/],
+  ['a camera inside its target', broken('frames.0.camera.position', [0, 0, 0]), /^frames\[0\]\.camera must not have its position at its target$/],
+  ['results that a file must not bring', broken('frames.0.functions', [{ expression: 'fetch("//x")' }]), /^frames\[0\] has parts that a board does not have: functions$/],
 ]
 
 describe('reading a board', () => {

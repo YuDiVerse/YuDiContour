@@ -5,6 +5,7 @@ import { apply, compose, reverse, type Affine } from '../core/math/affine'
 import type { Box } from '../core/math/curve'
 import { distance, length, scale, type Vec, type Vec2, type Vec3 } from '../core/math/vec'
 import type { Seen, SeenIn } from '../runtime/protocol'
+import { areaSize } from './area'
 import { layoutIn, shownIn } from './layout'
 import type { AppState } from './state'
 
@@ -51,7 +52,7 @@ function seen3D(state: AppState, frame: Frame, [width, height]: Vec2): Seen<Vec3
   return { toScreen: compose(toPixels, toWorld), visible: { min: [-half, -half, -half], max: [half, half, half] } }
 }
 
-export function seenIn(state: AppState, frame: Frame, width = window.innerWidth, height = window.innerHeight): SeenIn {
+export function seenIn(state: AppState, frame: Frame, { width, height } = areaSize()): SeenIn {
   return frame.mode === '2d'
     ? { mode: '2d', seen: seen2D(state, frame.id, [width, height]) }
     : { mode: '3d', seen: seen3D(state, frame, [width, height]) }

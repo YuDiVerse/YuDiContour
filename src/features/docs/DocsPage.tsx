@@ -1,0 +1,104 @@
+import type { ReactNode } from 'react'
+import PageShell from '../../app/PageShell'
+import { LIMITS } from '../../core/board/limits'
+import { DRAWING_FUNCTIONS } from '../../core/code/drawing'
+import { isOptional, type DocumentedFunction } from '../../core/code/reference'
+import { tryoutName } from '../../examples/tryouts'
+import Icon from '../../ui/Icon'
+import Link from '../../ui/Link'
+
+/** The reference. The functions come from the docstrings of the Python package, so they cannot be out of date. */
+
+function Code({ children }: { children: string }) {
+  return <pre className="p-3 rounded-lg border bg-panel text-sm font-mono overflow-x-auto" tabIndex={0}>{children}</pre>
+}
+
+function FunctionPart({ one: { name, summary, details, arguments: list, examples } }: { one: DocumentedFunction }) {
+  return (
+    <section id={name} aria-labelledby={`${name}-title`} className="pt-6 border-t scroll-mt-16">
+      <h3 id={`${name}-title`} className="font-mono text-xl break-words [font-stretch:normal]">
+        {name}<span className="font-normal text-base text-text-secondary">({list.map(argument => (isOptional(argument) ? `${argument.name}=…` : argument.name)).join(', ')})</span>
+      </h3>
+      <p className="mt-2">{summary}</p>
+      {details.map(text => <p key={text} className="mt-2 text-text-secondary">{text}</p>)}
+      <dl className="mt-4 space-y-1.5 text-sm">
+        {list.map(argument => (
+          <div key={argument.name} className="sm:grid grid-cols-[8.5rem_1fr] gap-3">
+            <dt className="font-mono font-semibold">{argument.name}</dt>
+            <dd className="text-text-secondary">{argument.text || (isOptional(argument) ? 'You can leave it out.' : '')}</dd>
+          </div>
+        ))}
+      </dl>
+      {examples.length > 0 && (
+        <div className="mt-4 space-y-3">
+          <Code>{examples.join('\n')}</Code>
+          <Link to={{ page: 'example', name: tryoutName(name) }} className="key"><Icon name="run" className="w-4 h-4" />Try {name}</Link>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function Topic({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  return <section id={id} aria-labelledby={`${id}-title`} className="mt-10 space-y-3 scroll-mt-16"><h2 id={`${id}-title`} className="text-2xl">{title}</h2>{children}</section>
+}
+
+const TOPICS = [['start', 'How it works'], ['functions', 'Drawing functions'], ['space', 'In 3D'], ['formulas', 'Functions and formulas'], ['detail', 'More detail'], ['breaks', 'Breaks'], ['runs', 'Runs']] as const
+
+export default function DocsPage() {
+  return (
+    <PageShell>
+      <div className="lg:grid grid-cols-[14rem_minmax(0,1fr)] gap-12 pt-10 max-sm:pt-6">
+        <nav aria-label="On this page" className="max-lg:hidden sticky top-20 self-start max-h-[calc(100dvh-6rem)] overflow-y-auto text-sm">
+          <ul className="space-y-1">
+            {TOPICS.map(([id, title]) => (
+              <li key={id}>
+                <a href={`#${id}`} className="block py-1 font-semibold hover:text-primary">{title}</a>
+                {id === 'functions' && <ul className="ml-3">{DRAWING_FUNCTIONS.map(({ name }) => <li key={name}><a href={`#${name}`} className="block py-0.5 font-mono text-text-secondary hover:text-primary">{name}</a></li>)}</ul>}
+              </li>
+            ))}
+          </ul>
+        </nav>
+        <div className="min-w-0 max-w-2xl">
+          <h1 className="text-4xl max-sm:text-3xl">Drawing with Python</h1>
+          <Topic id="start" title="How it works">
+            <p>You do not need Python to use a board. Every tool in the belt writes one line of it for you, and here is what these lines mean.</p>
+            <p>Each frame has its own code. It knows the functions on this page without an import. It also has NumPy as <code>np</code>, the module <code>math</code>, and the sliders of the frame by their names.</p>
+            <Code>{"# With a slider a\nplot('sin(a*x)', -5, 5)\ndraw([1, a], color='#ec4899')"}</Code>
+          </Topic>
+          <Topic id="functions" title="Drawing functions">
+            <p>Those that start with <code>plot</code> draw something with a formula. Every one of them takes <code>color</code>.</p>
+            <div className="space-y-8 pt-2">{DRAWING_FUNCTIONS.map(one => <FunctionPart key={one.name} one={one} />)}</div>
+          </Topic>
+          <Topic id="space" title="In 3D">
+            <p>A frame is flat or in 3D, and you can change that in its properties. In 3D the axis z points up.</p>
+            <p>Things with two coordinates, such as <code>draw([2, 1])</code>, lie in the plane z = 0 there. A flat frame shows points, vectors and curves with three coordinates from above. Surfaces need a frame in 3D.</p>
+          </Topic>
+          <Topic id="formulas" title="Functions and formulas">
+            <p>A curve or a surface needs a formula as text, or a function.</p>
+            <p><b>A formula</b>, such as <code>'sin(a*x)'</code>, uses the operators of Python, so a power is <code>x**2</code>. It knows the variables of the plot, the sliders of the frame, <code>pi</code>, <code>e</code>, <code>tau</code> and the usual functions. In the forms of the belt you can also write x² or 2x.</p>
+            <p><b>A function</b>, such as <code>lambda x: np.sin(x)</code>, gets a whole NumPy array at once. If it cannot take one, it is called once for each value, which is much slower. <code>plot_parametric</code> also takes one function that gives <code>[x, y]</code> or <code>[x, y, z]</code>.</p>
+          </Topic>
+          <Topic id="detail" title="More detail">
+            <p><code>plot</code> and <code>plot_parametric</code> take more points where the curve bends, and calculate again after a zoom. The others work with cells, and <code>resolution</code> is the number of cells along each side of the range:</p>
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Resolutions">
+              <table className="w-full text-left text-sm">
+                <thead><tr className="border-b"><th className="py-1.5 pr-4">Function</th><th className="py-1.5 pr-4">Usual</th><th className="py-1.5">Most</th></tr></thead>
+                <tbody className="font-mono">
+                  {[['plot_implicit', 200, 1000], ['plot_surface', 100, 500], ['plot_implicit_3d', 50, 120]].map(([name, usual, most]) => <tr key={name} className="border-b"><td className="py-1.5 pr-4">{name}</td><td className="pr-4">{usual}</td><td>{most}</td></tr>)}
+                </tbody>
+              </table>
+            </div>
+            <p>A detail that is smaller than one cell can be missed. A place where the function touches zero without a change of its sign, such as <code>(x - y)**2</code>, is not drawn, and the board says so when it finds one.</p>
+          </Topic>
+          <Topic id="breaks" title="Breaks">
+            <p>Curves and surfaces have a gap at a pole, at a jump and where the function has no value. When a curve has more poles than a screen can show, such as <code>tan(1/x)</code> near 0, a part is left out and the board says so.</p>
+          </Topic>
+          <Topic id="runs" title="Runs">
+            <p>Every run starts with new variables. It ends after {LIMITS.runSeconds} seconds, or when you press Stop. <code>import scipy</code>, <code>sympy</code>, <code>pandas</code> and <code>sklearn</code> work too, and download the package the first time.</p>
+          </Topic>
+        </div>
+      </div>
+    </PageShell>
+  )
+}

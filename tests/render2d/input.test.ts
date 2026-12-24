@@ -4,9 +4,10 @@ import type { Vec3 } from '../../src/core/math/vec'
 import { listenToPointers, type InputHost, type Preview } from '../../src/render2d/input'
 import { screenSpace } from '../../src/render3d/screen'
 import { setDraft, useDraft } from '../../src/store/draft'
-import { maximize } from '../../src/store/actions'
 import { layoutIn } from '../../src/store/layout'
+import { maximize } from '../../src/store/looking'
 import { currentBoard, useApp } from '../../src/store/state'
+import { setDrawing, useUi } from '../../src/store/ui'
 import { frameNow, frameOf, startWith } from '../store/helpers'
 
 const SIZE = { width: 800, height: 600 }
@@ -14,8 +15,6 @@ const { getState } = useApp
 
 let canvas: HTMLElement
 let stop: () => void
-let isDrawing: boolean
-let isInFront: boolean
 let preview: Preview | null
 let readout: string | null
 let layout: () => Layout
@@ -35,6 +34,7 @@ const drag = (...points: [number, number][]) => {
   points.slice(1).forEach(point => send('pointermove', ...point))
   send('pointerup', ...points[points.length - 1])
 }
+const isDrawing = () => useUi.getState().isDrawing
 const escape = () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
 
 beforeEach(() => {
@@ -43,10 +43,11 @@ beforeEach(() => {
   useApp.setState({ selectedId: null })
   canvas = document.createElement('div')
   canvas.setPointerCapture = vi.fn()
-  ;[isDrawing, isInFront, preview, readout] = [false, true, null, null]
+  setDrawing(false)
+  ;[preview, readout] = [null, null]
   layout = () => layoutIn(getState(), getState().maximized ? 'maximized' : 'board', SIZE)
   const host: InputHost = {
-    layout, space: placed => screenSpace(placed, currentBoard().frames, 'z', 1), gridStep: () => 1, isInFront: () => isInFront, isDrawing: () => isDrawing, endDrawing: () => { isDrawing = false },
+    layout, space: placed => screenSpace(placed, currentBoard().frames, 'z', 1), gridStep: () => 1,
     preview: next => { preview = next }, readout: text => { readout = text },
   }
   stop = listenToPointers(canvas, host)
@@ -187,7 +188,7 @@ describe('moving and resizing a frame', () => {
 })
 
 describe('drawing a frame', () => {
-  beforeEach(() => { isDrawing = true })
+  beforeEach(() => { setDrawing(true) })
 
   it('puts it into the frame under the pointer, on whole steps', () => {
     send('pointerdown', 201, 499)
@@ -196,25 +197,15 @@ describe('drawing a frame', () => {
     send('pointerup', 303, 402)
     const { selectedId } = getState()
     expect(frameNow(selectedId!)).toMatchObject({ parentId: 'outer', origin: [-3, -3, 0], bounds: { x: -4, y: -4, width: 2, height: 2 } })
-    expect(isDrawing).toBe(false)
+    expect(isDrawing()).toBe(false)
   })
 
   it('makes no frame without a size, and waits for the next try', () => {
     drag([201, 499], [203, 300])
     expect(currentBoard().frames).toHaveLength(2)
-    expect(isDrawing).toBe(true)
+    expect(isDrawing()).toBe(true)
     escape()
-    expect(isDrawing).toBe(false)
-  })
-
-  it('leaves Escape to the maximized frame while that covers the board', () => {
-    isInFront = false
-    const others = vi.fn()
-    window.addEventListener('keydown', others)
-    escape()
-    window.removeEventListener('keydown', others)
-    expect(isDrawing).toBe(true)
-    expect(others).toHaveBeenCalledOnce()
+    expect(isDrawing()).toBe(false)
   })
 
   it('uses the frame around a frame whose base vectors are on one line', () => {
@@ -295,7 +286,7 @@ describe('a 3D frame', () => {
 
   it('gets a frame inside the selected one with four clicks', () => {
     useApp.setState({ selectedId: 'outer' })
-    isDrawing = true
+    setDrawing(true)
     send('pointermove', ...at(5, -4.8))
     expect(useDraft.getState().draft).toMatchObject({ parentId: 'outer', points: [], next: [4, -4, 0] })
     drag(at(5, -5))
@@ -303,13 +294,13 @@ describe('a 3D frame', () => {
     expect(useDraft.getState().problem).toMatch(/needs a length/)
     drag(at(9, -5))
     drag(at(5, -1))
-    expect(isDrawing).toBe(true)
+    expect(isDrawing()).toBe(true)
     expect(currentBoard().frames).toHaveLength(2)
     // Turning the view in between sets no point
     drag(at(0, 0), at(0, 5))
     expect(useDraft.getState().draft!.points).toHaveLength(3)
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }))
-    expect(isDrawing).toBe(false)
+    expect(isDrawing()).toBe(false)
     expect(frameNow(getState().selectedId!)).toMatchObject({ parentId: 'outer', mode: '3d' })
     expect(useDraft.getState().draft).toBeNull()
     expect(inner()).toBeDefined()
@@ -318,14 +309,14 @@ describe('a 3D frame', () => {
   it('gets a frame inside it without a selection when it fills the window', () => {
     maximize('outer')
     useApp.setState({ selectedId: null })
-    isDrawing = true
+    setDrawing(true)
     drag([400, 300])
     expect(useDraft.getState().draft).toMatchObject({ parentId: 'outer', points: [[0, 0, 0]] })
     setDraft(null)
   })
 
   it('gets a 2D frame above it when nothing in it is selected', () => {
-    isDrawing = true
+    setDrawing(true)
     drag([200, 500], [300, 400])
     expect(frameNow(getState().selectedId!)).toMatchObject({ parentId: null, mode: '2d' })
   })

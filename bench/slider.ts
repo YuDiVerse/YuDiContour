@@ -1,6 +1,7 @@
 import { expect, type Browser } from '@playwright/test'
-import { Board } from '../e2e/fixtures.ts'
+import { Board, boardFile } from '../e2e/fixtures.ts'
 import { countResults } from './count.ts'
+import { WINDOW } from './draw.ts'
 
 /**
  * Drags a slider in the real app, and counts the pictures that arrive in a second. This includes the
@@ -24,19 +25,13 @@ export const FEWEST_UPDATES = { '2d': 20, '3d': 10 }
 const SECONDS = 2
 
 export async function dragSlider(browser: Browser, url: string, { name, mode, code }: SliderCase): Promise<number> {
-  const page = await browser.newPage({ baseURL: url, viewport: { width: 1400, height: 900 } })
+  const page = await browser.newPage({ baseURL: url, viewport: WINDOW })
   try {
     await page.addInitScript(countResults)
-    const board = new Board(page)
-    await board.open()
-    await board.drawFrame()
-    if (mode === '3d') await page.getByRole('button', { name: '3D', exact: true }).click()
-    await page.getByRole('button', { name: '+ Add' }).click()
-    await board.run(code)
-    await expect(page.getByText('Code executed successfully')).toBeVisible()
+    await new Board(page).show(boardFile([{ mode, code, x: -4.5, y: -3.5, width: 9, height: 7, parameters: [{ name: 't1', value: 1, min: -10, max: 10, step: 0.1 }] }]))
+    await expect(page.getByTestId('announcer')).toContainText('done')
     if (process.env.BENCH_PICTURES) await page.screenshot({ path: `${process.env.BENCH_PICTURES}/${name.replace(/\W+/g, '_')}.png` })
-    await page.getByRole('button', { name: 'Frame Properties' }).click()
-    return await page.getByLabel('t1', { exact: true }).evaluate(async (slider: HTMLInputElement, seconds) => {
+    return await page.getByRole('slider', { name: 't1', exact: true }).evaluate(async (slider: HTMLInputElement, seconds) => {
       const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
       // The slider has steps of 0.1, so a short way would have fewer values than pictures
       const [least, most] = [0.5, 6]

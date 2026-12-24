@@ -1,0 +1,116 @@
+import { useMemo } from 'react'
+import type { Frame } from '../../../core/board/schema'
+import { readForm } from '../../../core/code/builders'
+import { lineOf, replaceLine } from '../../../core/code/call'
+import { describeObjects, listObjects, nameOfFrame, type ListedObject } from '../../../core/code/describe'
+import { dispatch, runByUser, select } from '../../../store/actions'
+import { editLine } from '../../../store/building'
+import { showFrame } from '../../../store/looking'
+import { useApp } from '../../../store/state'
+import { goToLine } from '../../../store/ui'
+import Icon from '../../../ui/Icon'
+import { usePython } from '../usePython'
+
+const EMPTY: ListedObject[] = []
+
+function useObjects(frame: Frame): ListedObject[] {
+  const scene = useApp(state => state.scenes[frame.id])
+  const drawnBy = useApp(state => state.drawnBy[frame.id])
+  return useMemo(() => (scene ? listObjects(scene, drawnBy === frame.code ? frame.code : null) : EMPTY), [scene, drawnBy, frame.code])
+}
+
+/** The text stands above more than this many objects. */
+const MOST = 50
+
+function ObjectRow({ frame, item: { title, detail, line, isAlone, object } }: { frame: Frame; item: ListedObject }) {
+  const isEditable = isAlone && line !== null && readForm(lineOf(frame.code, line) ?? '') !== null
+  const color = 'color' in object ? object.color : undefined
+  const remove = () => {
+    if (dispatch({ type: 'setCode', id: frame.id, code: replaceLine(frame.code, line!, null) })) runByUser(frame.id)
+  }
+  const edit = () => { if (line !== null && !(isEditable && editLine(frame, line))) goToLine(frame.id, line) }
+  return (
+    <li className="group flex items-center gap-2 pl-3 pr-1 rounded-md hover:bg-raised">
+      <span className="w-3 h-3 shrink-0 rounded-sm border border-edge" style={{ background: color ?? 'linear-gradient(90deg, #4169e1, #2dd4a0, #fbbf4a)' }} aria-hidden="true" />
+      <span className="flex-1 min-w-0 py-1.5">
+        <span className="block text-sm truncate" title={title}>{title}</span>
+        {detail && <span className="block text-xs text-text-secondary truncate" title={detail}>{detail}</span>}
+      </span>
+      {line !== null && (
+        <>
+          <button className="key key-flat key-icon" onClick={edit} aria-label={`${isEditable ? 'Change' : 'Show the code of'} ${title}`} title={isEditable ? 'Change' : 'Show the code'}><Icon name={isEditable ? 'edit' : 'code'} className="w-4 h-4" /></button>
+          {isAlone && <button className="key key-flat key-icon" onClick={remove} aria-label={`Delete ${title}`} title="Delete"><Icon name="trash" className="w-4 h-4" /></button>}
+        </>
+      )}
+    </li>
+  )
+}
+
+function FrameItem({ frame, children }: { frame: Frame; children: readonly Frame[] }) {
+  const objects = useObjects(frame)
+  const isSelected = useApp(state => state.selectedId === frame.id)
+  const isForeign = useApp(state => state.foreignIds.has(frame.id))
+  const run = useApp(state => state.runs[frame.id])
+  const isReady = usePython().state === 'ready'
+  const isChanged = useApp(state => frame.code.trim() !== '' && state.drawnBy[frame.id] !== frame.code)
+  return (
+    <li>
+      <button
+        aria-pressed={isSelected}
+        onClick={() => { select(frame.id); showFrame(frame.id) }}
+        className={`relative w-full flex items-center gap-2 min-h-10 pointer-coarse:min-h-11 px-2.5 rounded-md border-2 text-left font-semibold ${isSelected ? 'border-primary bg-raised' : 'border-transparent hover:bg-raised'}`}
+      >
+        <Icon name="frame" className="w-4 h-4 text-text-secondary" />
+        <span className="flex-1 truncate">{nameOfFrame(frame)}</span>
+        <span className="text-xs font-mono text-text-secondary">{frame.mode.toUpperCase()}</span>
+        <span className="sr-only">. {describeObjects(objects)}</span>
+      </button>
+      <div className="ml-4 border-l-2 pl-1">
+        {objects.length > 0 && (
+          <ul aria-label={`Objects of ${nameOfFrame(frame)}`}>
+            {objects.slice(0, MOST).map((item, index) => <ObjectRow key={index} frame={frame} item={item} />)}
+          </ul>
+        )}
+        {objects.length > MOST && <p className="px-3 py-1 text-xs text-text-secondary">and {objects.length - MOST} more</p>}
+        {objects.length === 0 && !isChanged && <p className="px-3 py-1.5 text-sm text-text-secondary">Empty. Choose a tool to add something.</p>}
+        {isForeign
+          ? <Hint text="Its code comes from a file and did not run yet." action="Look at the code" onClick={() => goToLine(frame.id, 1)} />
+          : run?.status === 'failed'
+            ? <Hint isError text={`${run.error.line === null ? '' : `Line ${run.error.line}: `}${run.error.message.split('\n')[0]}`} action="Show" onClick={() => goToLine(frame.id, run.error.line ?? 1)} />
+            : isChanged && isReady && run?.status !== 'working' && <Hint text="The code changed since the last run." action="Run" onClick={() => runByUser(frame.id)} />}
+        {children.length > 0 && <Frames frames={children} />}
+      </div>
+    </li>
+  )
+}
+
+function Hint({ text, action, onClick, isError }: { text: string; action: string; onClick: () => void; isError?: boolean }) {
+  return (
+    <p className={`mx-2 my-1.5 message ${isError ? 'tone-error' : 'tone-warning'} flex items-center gap-2`}>
+      <span className="flex-1 min-w-0 break-words">{text}</span>
+      <button className="link shrink-0 min-h-6" onClick={onClick}>{action}</button>
+    </p>
+  )
+}
+
+function Frames({ frames }: { frames: readonly Frame[] }) {
+  const all = useApp(state => state.history.board.frames)
+  return (
+    <ul className="space-y-1.5">
+      {frames.map(frame => <FrameItem key={frame.id} frame={frame} children={all.filter(({ parentId }) => parentId === frame.id)} />)}
+    </ul>
+  )
+}
+
+/** Everything on the board in words: for selecting, for changing, and for people who cannot see the canvas. */
+export default function ObjectsTab() {
+  const all = useApp(state => state.history.board.frames)
+  const frames = all.filter(({ parentId }) => parentId === null)
+  return (
+    <section aria-label="Everything on the board" className="p-2">
+      {frames.length === 0
+        ? <p className="p-3 text-sm text-text-secondary">Nothing is here yet. The tools below the board add vectors, functions, curves and more. Everything that you add is in this list.</p>
+        : <Frames frames={frames} />}
+    </section>
+  )
+}

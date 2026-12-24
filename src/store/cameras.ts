@@ -4,12 +4,13 @@ import { placedFrame } from '../core/board/layout'
 import { LIMITS } from '../core/board/limits'
 import { boundsOf } from '../core/board/pick'
 import type { Camera, Frame } from '../core/board/schema'
-import { FIELD_OF_VIEW, rootOf, spaceOf, upVector } from '../core/board/space'
-import { fittedTo, seenFrom, type Look, type Side } from '../core/math/orbit'
+import { cameraFor, FIELD_OF_VIEW, rootOf, spaceOf, upVector } from '../core/board/space'
+import { fittedTo, orbited, pannedInSpace, seenFrom, type Look, type Side } from '../core/math/orbit'
 import { add, distance, scale, subtract, type Vec3 } from '../core/math/vec'
+import { areaSize } from './area'
 import { layoutIn, shownIn } from './layout'
 import { findFrame, useApp, type AppState } from './state'
-import { upAxis } from './upAxis'
+import { upAxis } from './preferences'
 
 /** The cameras of the 3D frames. Like panning on the board, turning one is no step of undo. */
 
@@ -25,6 +26,20 @@ export const setCamera = (id: string, change: Look | Partial<Camera>) => setStat
 })
 
 const lookOf = ({ position, target }: Camera) => ({ position, target }) as Look
+
+/** Half a turn for about 400 pixels. */
+const RADIANS_PER_PIXEL = 0.008
+
+/** The camera goes around its target, to the right and up, as if the pointer pulled the picture the other way. */
+export const turnCamera = ({ id, camera }: Frame, right: number, up: number) =>
+  setCamera(id, orbited(lookOf(camera), upVector(upAxis()), right * RADIANS_PER_PIXEL, up * RADIANS_PER_PIXEL))
+
+/** The camera and its target move by these pixels at the target. */
+export function panCamera({ id, camera }: Frame, right: number, up: number): void {
+  const size = areaSize()
+  const middle = [size.width / 2, size.height / 2] as const
+  setCamera(id, pannedInSpace(lookOf(camera), cameraFor(camera, upAxis(), size), [...middle], [middle[0] - right, middle[1] + up]))
+}
 
 export function lookFrom(id: string, side: Side): void {
   const root = cameraFrameOf(getState(), id)
@@ -44,7 +59,7 @@ export function fitCamera(id: string): void {
   const bounds = boundsOf(spaceOf(state.history.board.frames, root), state.scenes)
   // An empty frame shows its axes
   const { min, max } = bounds ?? { min: [-5, -5, -5] as Vec3, max: [5, 5, 5] as Vec3 }
-  const box = placedFrame(layoutIn(state, shownIn(state, root.id), { width: window.innerWidth, height: window.innerHeight }), root.id)?.box
+  const box = placedFrame(layoutIn(state, shownIn(state, root.id), areaSize()), root.id)?.box
   const aspect = box ? (box.max[0] - box.min[0]) / Math.max(1, box.max[1] - box.min[1]) : 1
   const [least, most] = LIMITS.cameraDistance
   const radius = Math.min(most / 10, Math.max(least * 10, distance(min, max) / 2))

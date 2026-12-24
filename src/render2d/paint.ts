@@ -1,5 +1,6 @@
 import type { Layout, PlacedFrame } from '../core/board/layout'
 import type { Scene, SceneObjectOf } from '../core/board/scene'
+import { nameOfFrame } from '../core/code/describe'
 import { apply, reverse, type Affine } from '../core/math/affine'
 import { clipLine, clipPolygon, clipSegment, cornersOf, enlarged } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
@@ -7,6 +8,7 @@ import { length, scale, type Vec2 } from '../core/math/vec'
 import { spaceLabels } from '../render3d/labels'
 import type { SpacePictures } from '../render3d/layer'
 import type { ScreenSpace } from '../render3d/screen'
+import type { Preferences } from '../store/preferences'
 import type { Colours } from './colours'
 import { axisLine, gridLinesOf, labelsOf, TakenPlaces, type GridPlace, type Label } from './grid'
 import { lineLayer, type Cell } from './lines'
@@ -21,19 +23,23 @@ export interface Picture {
   /** The 3D frames, and their pictures. */
   spaces: readonly ScreenSpace[]
   pictures: SpacePictures
+  /** What the user prefers to see. */
+  look: Pick<Preferences, 'angles' | 'showsGrid' | 'showsNumbers'>
   /** The border of a frame that the user is drawing. */
   outline: readonly Vec2[] | null
   colours: Colours
   /** Pixels of the screen for one pixel of the page. */
   pixelRatio: number
+  /** Draws the curves with strokes, for a picture that is no canvas. */
+  hasOnlyStrokes?: boolean
 }
 
 type Context = CanvasRenderingContext2D
 
-export const LABEL_FONT = '600 12px system-ui, "Segoe UI", Roboto, sans-serif'
+const LABEL_FONT = '600 12px system-ui, "Segoe UI", Roboto, sans-serif'
 const BORDER_WIDTH = 2
 /** What lies behind a frame shines through this weakly. */
-const COVER = 0.88
+const COVER = 0.96
 const HANDLE_SIZE = 8
 
 /** Where the frame can be made larger or smaller: the corners and the middle of each side. */
@@ -61,7 +67,7 @@ function measureIn(ctx: Context) {
   }
 }
 
-export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep, selectedId, outline, colours, pixelRatio }: Picture): void {
+export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep, selectedId, outline, colours, look, pixelRatio, hasOnlyStrokes = false }: Picture): void {
   const { size, board, frames } = layout
   const pixel = 1 / pixelRatio
   const all: Box<Vec2> = { min: [0, 0], max: [size.width, size.height] }
@@ -75,14 +81,19 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
   ctx.lineCap = 'butt'
 
   const shown = frames.filter(({ clip }) => clip !== null)
-  const curves = drawCurvesAside(shown, scenes, size, pixelRatio)
-  const labels = chooseLabels(ctx, board && { toScreen: board, visible: all, gridStep }, shown, pictures.canvas ? spaces : [])
+  const curves = hasOnlyStrokes ? new Map<PlacedFrame, Aside>() : drawCurvesAside(shown, scenes, size, pixelRatio)
+  /** The numbers of the board itself are places and no angles. */
+  const placeOf = ({ frame, toScreen, clip }: PlacedFrame): GridPlace =>
+    ({ toScreen, visible: clip!, gridStep: frame.gridStep, ...(look.angles !== 'numbers' && { angles: look.angles }) })
+  const labels = look.showsNumbers
+    ? chooseLabels(ctx, board && { toScreen: board, visible: all, gridStep }, shown, placeOf, pictures.canvas ? spaces : [])
+    : new Map<PlacedFrame | null, Label[]>()
 
   if (board) {
     const place = { toScreen: board, visible: all, gridStep }
-    drawGrid(ctx, place, colours.grid, 0.9, pixel)
+    if (look.showsGrid) drawGrid(ctx, place, colours.grid, 0.9, pixel)
     drawAxes(ctx, place, colours.axis, pixel)
-    drawLabels(ctx, labels.get(null)!, () => colours.label, pixel)
+    drawLabels(ctx, labels.get(null) ?? [], () => colours.label, pixel)
   }
 
   // A frame cuts off the ones inside it, so its clipping stays until the last of them is drawn
@@ -100,6 +111,8 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
   }
   closeDownTo(null)
 
+  for (const placed of shown) if (!isWholeWindow(placed)) drawName(placed)
+
   const selected = shown.find(({ frame }) => frame.id === selectedId)
   if (selected && !isWholeWindow(selected)) drawSelection(selected)
   if (outline) {
@@ -114,6 +127,18 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
 
   function isWholeWindow({ parent }: PlacedFrame) {
     return board === null && parent === null
+  }
+
+  /** Above the top left corner, so that the board and the list of objects have the same names. */
+  function drawName({ frame, border: [[left, top]], box, parent }: PlacedFrame) {
+    if (box.max[0] - box.min[0] < 60 || (parent?.clip && (top - 18 < parent.clip.min[1] || left < parent.clip.min[0]))) return
+    const width = box.max[0] - box.min[0]
+    let text = nameOfFrame(frame)
+    while (text.length > 2 && ctx.measureText(text).width > width) text = `${text.slice(0, -2)}…`
+    ctx.textAlign = 'left'
+    ctx.fillStyle = frame.id === selectedId ? colours.text : colours.label
+    ctx.fillText(text, Math.round(left / pixel) * pixel, Math.round((top - 11) / pixel) * pixel)
+    ctx.textAlign = 'center'
   }
 
   function traceBorder({ border }: PlacedFrame) {
@@ -150,10 +175,10 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
     if (!isWhole) ctx.clip()
     if (frame.mode === '2d') {
       const visible = clip!
-      const place = { toScreen, visible, gridStep: frame.gridStep }
+      const place = placeOf(placed)
       const scene = scenes[frame.id] ?? []
       if (reverse(toScreen)) {
-        drawGrid(ctx, place, colour, 0.55, pixel)
+        if (look.showsGrid) drawGrid(ctx, place, colour, 0.55, pixel)
         if (frame.showsBasis) drawParentGrid(ctx, placed, colours, pixel)
         drawAxes(ctx, place, colours.axis, pixel)
       } else drawFlat(ctx, toScreen, visible, colours.warning)
@@ -288,7 +313,7 @@ function copyCurves(ctx: Context, { layer, cell: { x, y, width, height }, left, 
 const isRectangle = ([a, b, c, d]: PlacedFrame['border']) => a[1] === b[1] && b[0] === c[0] && c[1] === d[1] && d[0] === a[0]
 
 /** The nearest place where a line of this width covers whole pixels of the screen. */
-export function crisp(value: number, width: number, pixel: number): number {
+function crisp(value: number, width: number, pixel: number): number {
   const half = Math.max(1, Math.round(width / pixel)) / 2
   return (Math.round(value / pixel - half) + half) * pixel
 }
@@ -389,7 +414,7 @@ function drawParentGrid(ctx: Context, { frame, outer, toScreen, clip }: PlacedFr
  * The labels that are drawn. The frame on top chooses first. A label is left out when it would lie on
  * another one, or when a border would cut it.
  */
-function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly PlacedFrame[], spaces: readonly ScreenSpace[]): Map<PlacedFrame | null, Label[]> {
+function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly PlacedFrame[], placeOf: (placed: PlacedFrame) => GridPlace, spaces: readonly ScreenSpace[]): Map<PlacedFrame | null, Label[]> {
   const widthOf = measureIn(ctx)
   const taken = new TakenPlaces()
   const chosen = new Map<PlacedFrame | null, Label[]>()
@@ -404,7 +429,7 @@ function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly Pla
     if (placed && Math.min(...sizeOf(placed.clip!)) < 40) continue
     const space = spaces.find(one => one.placed === placed)
     if (placed?.frame.mode === '3d' && !space) continue
-    const place = placed ? { toScreen: placed.toScreen, visible: placed.clip!, gridStep: placed.frame.gridStep } : board
+    const place = placed ? placeOf(placed) : board
     if (!place) continue
     // Its own border, those around it, and those drawn on top of it
     const own = cornersOf(place.visible)

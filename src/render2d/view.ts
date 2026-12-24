@@ -1,13 +1,17 @@
 import type { Layout, PlacedFrame } from '../core/board/layout'
+import { boxOf, viewWithBox } from '../core/board/place'
+import type { View } from '../core/board/schema'
 import type { Size } from '../core/math/camera'
 import type { Vec2 } from '../core/math/vec'
 import { createSpaceLayer } from '../render3d/layer'
 import { screenSpace } from '../render3d/screen'
 import { useDraft } from '../store/draft'
+import { setAreaSize } from '../store/area'
 import { layoutIn, type Shown } from '../store/layout'
-import { useApp, type AppState } from '../store/state'
-import { onThemeChange } from '../store/theme'
-import { onUpAxisChange, upAxis } from '../store/upAxis'
+import { fitAll, outermost, setBoardView } from '../store/looking'
+import { currentBoard, useApp, type AppState } from '../store/state'
+import { useUi } from '../store/ui'
+import { upAxis, usePreferences } from '../store/preferences'
 import { readColours, type Colours } from './colours'
 import { createFormulaLayer } from './formulas'
 import { listenToPointers, type Preview } from './input'
@@ -24,18 +28,15 @@ export interface ViewElements {
   formulas: HTMLElement
   /** The coordinates beside the pointer. */
   readout: HTMLElement
-}
-
-export interface ViewCallbacks {
-  isDrawing(): boolean
-  endDrawing(): void
+  /** The buttons at the selected frame. */
+  tools: HTMLElement
 }
 
 const sameParts = (a: AppState, b: AppState) =>
   a.history.board.frames === b.history.board.frames && a.history.board.view === b.history.board.view &&
   a.history.board.settings === b.history.board.settings && a.scenes === b.scenes && a.selectedId === b.selectedId && a.maximized === b.maximized
 
-export function startView({ canvas, formulas, readout }: ViewElements, shown: Shown, callbacks: ViewCallbacks): () => void {
+export function startView({ canvas, formulas, readout, tools }: ViewElements): () => void {
   const ctx = canvas.getContext('2d', { alpha: false })!
   let size: Size = { width: 0, height: 0 }
   let pixelRatio = 1
@@ -45,6 +46,7 @@ export function startView({ canvas, formulas, readout }: ViewElements, shown: Sh
 
   function layout(): Layout {
     const state = useApp.getState()
+    const shown: Shown = state.maximized ? 'maximized' : 'board'
     if (preview?.kind !== 'frame') return layoutIn(state, shown, size)
     const { id, changes } = preview
     const { board } = state.history
@@ -59,6 +61,19 @@ export function startView({ canvas, formulas, readout }: ViewElements, shown: Sh
   const layer = createFormulaLayer(formulas, redraw)
   const space = createSpaceLayer(redraw)
 
+  /** Above the selected frame, or in it when there is no room. */
+  function placeTools({ board, frames }: Layout, selectedId: string | null) {
+    const placed = board && frames.find(({ frame }) => frame.id === selectedId)
+    const isHidden = !placed?.clip || preview !== null
+    tools.style.visibility = isHidden ? 'hidden' : 'visible'
+    if (isHidden || !placed?.clip) return
+    const { offsetWidth: width, offsetHeight: height } = tools
+    const { min, max } = placed.clip
+    const x = Math.min(size.width - width - 6, Math.max(6, max[0] - width))
+    const y = min[1] - height - 8 >= 6 ? min[1] - height - 8 : Math.min(size.height - height - 6, Math.max(6, min[1] + 8))
+    tools.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
+  }
+
   function draw() {
     request = 0
     if (!(size.width > 0 && size.height > 0)) return
@@ -72,10 +87,40 @@ export function startView({ canvas, formulas, readout }: ViewElements, shown: Sh
       draft: draft && one.frames.some(({ frame }) => frame.id === draft.parentId) ? draft : null,
     })), { frames, scenes, selectedId, colours, up: upAxis(), pixelRatio })
     paint(ctx, {
-      layout: now, scenes, spaces, pictures, selectedId, colours, pixelRatio, gridStep: settings.gridStep,
+      layout: now, scenes, spaces, pictures, selectedId, colours, pixelRatio, gridStep: settings.gridStep, look: usePreferences.getState(),
       outline: preview?.kind === 'outline' ? preview.border : null,
     })
     layer.update(now, spaces, scenes)
+    placeTools(now, selectedId)
+  }
+
+  /** An example looks right on every screen from its first picture. */
+  function fitWhenNew() {
+    if (!useUi.getState().fitsNext || !(size.width > 0 && size.height > 0)) return
+    useUi.setState({ fitsNext: false })
+    fitAll(false)
+  }
+
+  /** The view before a panel took a part of the board area, and the one that this made. */
+  let moved: { size: Size; view: View; next: View } | null = null
+
+  /**
+   * What was at the top left stays there when a panel opens, so nothing jumps. Only the frame in hand moves into what is
+   * left. When the panel closes again and nobody moved the board in between, everything is where it was.
+   */
+  function keepPlace(before: Size) {
+    const { view, frames } = useApp.getState().history.board
+    if (moved && moved.next === view && moved.size.width === size.width && moved.size.height === size.height) {
+      setBoardView(moved.view)
+      moved = null
+      return
+    }
+    setBoardView({ ...view, x: view.x + (size.width - before.width) / 2 / view.zoom, y: view.y - (size.height - before.height) / 2 / view.zoom })
+    if (size.width >= before.width && size.height >= before.height) return
+    const frame = outermost(useApp.getState(), useApp.getState().selectedId ?? (frames.length === 1 ? frames[0].id : ''))
+    if (frame) setBoardView(viewWithBox(currentBoard().view, boxOf(frame), size))
+    const isSecond = moved?.next === view
+    moved = { size: isSecond ? moved!.size : before, view: isSecond ? moved!.view : view, next: currentBoard().view }
   }
 
   /** `whole` is the size in pixels of the screen, when the browser tells it. Otherwise text can be blurred by half a pixel. */
@@ -91,8 +136,12 @@ export function startView({ canvas, formulas, readout }: ViewElements, shown: Sh
       cancelAnimationFrame(request)
       request = 0
     } else if (size.width === width && size.height === height && pixelRatio === ratio) return
+    const before = size
     size = { width, height }
     pixelRatio = ratio
+    setAreaSize(size)
+    if (before.width > 0) keepPlace(before)
+    fitWhenNew()
     draw()
   }
 
@@ -110,23 +159,18 @@ export function startView({ canvas, formulas, readout }: ViewElements, shown: Sh
   const stops = [
     () => observer.disconnect(),
     useApp.subscribe((state, before) => {
-      // Behind the window of a maximized frame nobody sees whether the board moves
-      const isHidden = shown === 'board' && state.maximized !== null && before.maximized !== null
-      if (!isHidden && !sameParts(state, before)) redraw()
+      if (!sameParts(state, before)) redraw()
     }),
-    onThemeChange(() => {
+    usePreferences.subscribe(() => {
       colours = readColours(canvas)
       redraw()
     }),
-    onUpAxisChange(redraw),
     useDraft.subscribe(redraw),
+    useUi.subscribe(fitWhenNew),
     listenToPointers(canvas, {
       layout,
       space: spaceIn,
       gridStep: () => useApp.getState().history.board.settings.gridStep,
-      isInFront: () => shown === 'maximized' || useApp.getState().maximized === null,
-      isDrawing: callbacks.isDrawing,
-      endDrawing: callbacks.endDrawing,
       preview(next) {
         preview = next
         redraw()

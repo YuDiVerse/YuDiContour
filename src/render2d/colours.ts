@@ -4,6 +4,8 @@ export interface Colours {
   grid: string
   axis: string
   label: string
+  /** The name of the selected frame. */
+  text: string
   primary: string
   border: string
   warning: string
@@ -20,10 +22,11 @@ export function readColours(element: Element): Colours {
   const style = getComputedStyle(element)
   const colour = (name: string) => style.getPropertyValue(`--color-${name}`).trim()
   return {
-    background: colour('bg-primary'),
+    background: colour('board'),
     grid: colour('grid-line'),
     axis: colour('axis'),
     label: colour('text-secondary'),
+    text: colour('text-primary'),
     primary: colour('primary'),
     border: colour('frame-border'),
     warning: colour('warning'),

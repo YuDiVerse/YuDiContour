@@ -27,7 +27,7 @@ export interface Draft {
 const AXES: Record<Plane, readonly [number, number, number]> = { xy: [0, 1, 2], xz: [0, 2, 1], yz: [1, 2, 0] }
 const unit = (axis: number) => [0, 1, 2].map(one => (one === axis ? 1 : 0)) as Vec3
 
-export const planeAxes = (plane: Plane): readonly [Vec3, Vec3, Vec3] => {
+const planeAxes = (plane: Plane): readonly [Vec3, Vec3, Vec3] => {
   const [u, v, away] = AXES[plane]
   return [unit(u), unit(v), unit(away)]
 }

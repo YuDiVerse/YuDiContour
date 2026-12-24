@@ -1,0 +1,118 @@
+import { listObjects, nameOfFrame, describeFrame } from '../../core/code/describe'
+import { loadPython } from '../../runtime/python'
+import { minimize } from '../../store/looking'
+import { findFrame, useApp, type Run } from '../../store/state'
+import { goToLine, openPanel, useUi } from '../../store/ui'
+import Icon, { type IconName } from '../../ui/Icon'
+import Link from '../../ui/Link'
+import { countText } from './panel/Results'
+import { frameInHand } from './running'
+import { pressTool, useOpenTool, type ToolName } from './tools'
+import { usePython } from './usePython'
+
+/** What lies above the board. None of it takes a click that is meant for the board. */
+
+/** An empty board asks what to do, because an empty grid tells a new user nothing. */
+export function EmptyBoard() {
+  const isEmpty = useApp(state => state.history.board.frames.length === 0)
+  const isBusy = useOpenTool() !== null
+  if (!isEmpty || isBusy) return null
+  const starts: { tool: ToolName; icon: IconName; text: string }[] = [
+    { tool: 'function', icon: 'function', text: 'A function' },
+    { tool: 'vector', icon: 'vector', text: 'A vector' },
+    { tool: 'surface', icon: 'surface', text: 'A surface in 3D' },
+  ]
+  return (
+    <div className="absolute inset-0 flex items-center justify-center p-4 pointer-events-none">
+      <section aria-label="Start here" className="pointer-events-auto max-w-lg p-5 max-sm:p-4 text-center rounded-xl border bg-panel shadow-xl">
+        <h1 className="text-2xl max-sm:text-xl">What do you want to see?</h1>
+        <div className="flex flex-wrap justify-center gap-2.5 mt-4">
+          {starts.map(({ tool, icon, text }, index) => (
+            <button key={tool} className={`key ${index === 0 ? 'key-main' : ''}`} onClick={() => pressTool(tool)}><Icon name={icon} className="w-4.5 h-4.5" />{text}</button>
+          ))}
+        </div>
+        <p className="mt-4 text-sm text-text-secondary">Or change one of the <Link to={{ page: 'examples' }} className="link">examples</Link>. All tools are in the belt below.</p>
+      </section>
+    </div>
+  )
+}
+
+/** The way back from a frame that fills the board. */
+export function MaximizedHeader() {
+  const frame = useApp(state => findFrame(state, state.maximized?.id ?? null))
+  if (!frame) return null
+  return (
+    <div className="absolute left-3 top-3 flex items-center gap-2 max-w-[calc(100%-1.5rem)]">
+      <button className="key" onClick={minimize} title="Back to the board (Esc)"><Icon name="back" className="w-4 h-4" />Board</button>
+      <h2 className="px-2 py-0.5 rounded-md bg-panel text-sm truncate">{nameOfFrame(frame)}</h2>
+    </div>
+  )
+}
+
+/** Python loads while the user looks around already. The steps are the real ones. */
+export function PythonState() {
+  const python = usePython()
+  if (python.state === 'ready') return null
+  if (python.state === 'failed') {
+    return (
+      <div role="alert" className="message tone-error shadow-lg">
+        <p><b>Python could not start.</b> {python.message}. You can still look around, but no code runs.</p>
+        <button className="key mt-2" onClick={loadPython}>Try again</button>
+      </div>
+    )
+  }
+  return (
+    <p role="status" className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md border bg-panel text-xs text-text-secondary">
+      <span className="flex gap-0.5" aria-hidden="true">
+        {Array.from({ length: python.of }, (_, step) => <i key={step} className={`w-3 h-1.5 rounded-xs ${step < python.step ? 'bg-primary' : step === python.step ? 'bg-primary animate-pulse' : 'bg-line'}`} />)}
+      </span>
+      Loading Python<span className="sr-only">: {python.text}</span>
+    </p>
+  )
+}
+
+/** The first thing that a run has to tell. */
+function newsOf(run: Run | undefined): { text: string; line: number | null; isError: boolean } | null {
+  if (run?.status === 'failed') return { text: run.error.message.trim().split('\n').at(-1)!, line: run.error.line, isError: true }
+  if (run?.status === 'stopped') return { text: run.message, line: null, isError: false }
+  return run?.status === 'done' && run.warnings.length > 0 ? { text: run.warnings[0], line: null, isError: false } : null
+}
+
+/** A picture that is not there, or not whole, always has a reason. It stands here when the panel does not show it. */
+export function RunNews() {
+  const frame = useApp(frameInHand)
+  const run = useApp(state => (frame ? state.runs[frame.id] : undefined))
+  const isInPanel = useUi(state => state.isPanelOpen && state.tab === 'code')
+  const isBusy = useOpenTool() !== null
+  const news = newsOf(run)
+  if (!frame || !news || isInPanel || isBusy) return null
+  return (
+    <div className={`message shadow-lg flex items-center gap-3 ${news.isError ? 'tone-error' : 'tone-warning'}`} data-testid="run-news">
+      <p className="flex-1 min-w-0 line-clamp-3 break-words">{news.line !== null && <b>Line {news.line}: </b>}{news.text}</p>
+      <button className="link shrink-0 min-h-6" onClick={() => (news.line === null ? openPanel('code') : goToLine(frame.id, news.line))}>Show</button>
+    </div>
+  )
+}
+
+/** Tells people who cannot see the picture what a run did. */
+export function Announcer() {
+  const text = useApp(state => {
+    const frame = frameInHand(state)
+    const run = frame && state.runs[frame.id]
+    if (!frame || !run || run.status === 'working') return ''
+    if (run.status === 'stopped') return `${nameOfFrame(frame)}: ${run.message}`
+    if (run.status === 'failed') return `${nameOfFrame(frame)} has a mistake${run.error.line === null ? '' : ` in line ${run.error.line}`}: ${run.error.message}`
+    return [`${nameOfFrame(frame)}: done, ${countText(state.scenes[frame.id]?.length ?? 0)}`, ...run.warnings].join('. ')
+  })
+  return <p role="status" aria-live="polite" className="sr-only" data-testid="announcer">{text}</p>
+}
+
+/** What the canvas shows, for people who cannot see it. The object list has the details. */
+export function BoardText({ id }: { id: string }) {
+  const text = useApp(({ history: { board: { frames } }, scenes, drawnBy }) => {
+    if (frames.length === 0) return 'The board is empty.'
+    const each = frames.slice(0, 10).map(frame => describeFrame(frame, listObjects(scenes[frame.id] ?? [], drawnBy[frame.id] === frame.code ? frame.code : null)))
+    return `${frames.length === 1 ? '1 frame' : `${frames.length} frames`}. ${each.join('. ')}`
+  })
+  return <p id={id} className="sr-only">{text} Press the question mark for the list of keys.</p>
+}

@@ -1,15 +1,11 @@
-import { copyFrame, withDescendants, type Command } from '../core/board/commands'
-import { DEFAULT_BOARD_VIEW, newId, nextFrameName } from '../core/board/create'
+import { applyCommand, copyFrame, withDescendants, type Command } from '../core/board/commands'
+import { newId, nextFrameName } from '../core/board/create'
 import { renewFrames } from '../core/board/file'
-import { allowedView, execute, lookAtBoard, lookIntoFrame, redo, undo, type History } from '../core/board/history'
+import { execute, redo, undo, type ExecuteResult, type History } from '../core/board/history'
 import { hasSameInputs } from '../core/board/inputs'
-import { placedFrame } from '../core/board/layout'
-import { LIMITS } from '../core/board/limits'
-import type { Board, Frame, View } from '../core/board/schema'
-import { CAMERA_ZOOM, resetCamera, zoomCamera, zoomOfCamera } from './cameras'
-import { layoutIn } from './layout'
+import type { Board, Frame } from '../core/board/schema'
 import { hasFinished, hasFinishedOnce, requestRun } from './runner'
-import { currentBoard, findFrame, useApp, type AppState, type Notice } from './state'
+import { currentBoard, useApp, type Notice } from './state'
 
 /** Every way to change the state. The interface calls these, and so will the assistant in phase 13. */
 
@@ -35,10 +31,11 @@ function show(history: History, mayRun: (frame: Frame, before: Frame | undefined
   const ids = new Set(frames.map(({ id }) => id))
   const keep = <T>(record: Readonly<Record<string, T>>) =>
     Object.keys(record).every(id => ids.has(id)) ? record : Object.fromEntries(Object.entries(record).filter(([id]) => ids.has(id)))
-  setState(({ scenes, runs, selectedId, maximized }) => ({
+  setState(({ scenes, runs, drawnBy, selectedId, maximized }) => ({
     history,
     scenes: keep(scenes),
     runs: keep(runs),
+    drawnBy: keep(drawnBy),
     selectedId: selectedId !== null && ids.has(selectedId) ? selectedId : null,
     maximized: maximized && ids.has(maximized.id) ? maximized : null,
   }))
@@ -52,8 +49,11 @@ function show(history: History, mayRun: (frame: Frame, before: Frame | undefined
 
 /** Changes the board, or tells the user why that is not possible. */
 export function dispatch(command: Command): boolean {
+  const { trialId } = getState()
+  // Deleting the frame of an open form is the same as closing the form
+  if (command.type === 'deleteFrames' && trialId !== null && command.ids.includes(trialId)) endTrial(null)
   const { history } = getState()
-  const result = execute(history, command, performance.now())
+  const result = executeBeside(history, command)
   if (!result.ok) {
     notify({ key: 'change', kind: 'error', text: result.message })
     return false
@@ -65,8 +65,53 @@ export function dispatch(command: Command): boolean {
   return true
 }
 
-export const undoChange = () => show(undo(getState().history), hasFinishedOnce)
-export const redoChange = () => show(redo(getState().history), hasFinishedOnce)
+/** A frame of an open form gets its changes, but none of them is a step of undo, and no step has the frame. */
+function executeBeside(history: History, command: Command): ExecuteResult {
+  const { frames } = history.board
+  const trial = frames.find(({ id }) => id === getState().trialId)
+  if (!trial) return execute(history, command, performance.now())
+  if ('id' in command && command.id === trial.id) {
+    const result = applyCommand(history.board, command)
+    return result.ok ? { ok: true, history: { ...history, board: result.board } } : result
+  }
+  const result = execute(withFrames(history, frames.filter(one => one !== trial)), command, performance.now())
+  return result.ok ? { ok: true, history: withFrames(result.history, [...result.history.board.frames, trial]) } : result
+}
+
+/** Undo closes an open form first, because that is the last thing the user did. */
+export function undoChange(): void {
+  if (getState().trialId !== null) endTrial(null)
+  else show(undo(getState().history), hasFinishedOnce)
+}
+
+export function redoChange(): void {
+  if (getState().trialId === null) show(redo(getState().history), hasFinishedOnce)
+}
+
+const withFrames = (history: History, frames: Frame[]): History => ({ ...history, board: { ...history.board, frames } })
+
+/** Shows a frame that is not a part of the board yet, for an open form. */
+export function startTrial(frame: Frame): void {
+  const { history } = getState()
+  setState({ history: withFrames(history, [...history.board.frames, frame]), trialId: frame.id, selectedId: frame.id })
+}
+
+/** Ends that. With a content the frame becomes a part of the board, as one step of undo. */
+export function endTrial(content: Pick<Frame, 'code' | 'parameters'> | null): boolean {
+  const { history, trialId } = getState()
+  const frame = history.board.frames.find(({ id }) => id === trialId)
+  setState({ trialId: null })
+  if (!frame) return false
+  const without = withFrames(history, history.board.frames.filter(one => one !== frame))
+  const result = content && execute(without, { type: 'addFrames', frames: [{ ...frame, ...content }] }, performance.now())
+  if (result?.ok) {
+    show(result.history, hasFinishedOnce)
+    return true
+  }
+  show(without, () => false)
+  if (result) notify({ key: 'change', kind: 'error', text: result.message })
+  return false
+}
 
 export function runByUser(id: string): void {
   const { foreignIds } = getState()
@@ -129,74 +174,3 @@ export const select = (id: string | null) => {
 
 /** One undo brings them back. */
 export const clearBoard = () => dispatch({ type: 'deleteFrames', ids: currentBoard().frames.map(({ id }) => id) })
-
-// Looking around
-
-export const setBoardView = (view: View) => setState(({ history }) => ({ history: lookAtBoard(history, view) }))
-
-/** The view is the one on the screen, so for a maximized frame it is the maximized view. */
-export function setFrameView(id: string, view: View): void {
-  const { history, maximized } = getState()
-  if (maximized?.id !== id) {
-    setState({ history: lookIntoFrame(history, id, { view }) })
-    return
-  }
-  const allowed = allowedView(view, LIMITS.boardZoom)
-  if (!allowed) return
-  setState({
-    history: lookIntoFrame(history, id, { view: { ...allowed, zoom: allowed.zoom * maximized.zoomRatio } }),
-    maximized: { ...maximized, view: allowed },
-  })
-}
-
-/** Shows one frame in the whole window, so much larger that all of it still fits. */
-export function maximize(id: string): void {
-  const state = getState()
-  const frame = findFrame(state, id)
-  if (!frame) return
-  const [width, height] = [window.innerWidth, window.innerHeight]
-  // A frame inside a 3D frame has no place of its own
-  const box = placedFrame(layoutIn(state, 'board', { width, height }), id)?.box
-  if (!box) return
-  const size = (axis: 0 | 1) => Math.max(box.max[axis] - box.min[axis], 1)
-  let zoom = state.history.board.view.zoom
-  for (let next: Frame | undefined = frame; next; next = findFrame(state, next.parentId)) zoom *= next.view.zoom
-  zoom *= Math.min(width / size(0), height / size(1))
-  const maximizedView = allowedView({ ...frame.view, zoom }, LIMITS.boardZoom) ?? { ...frame.view, zoom: LIMITS.boardZoom[0] }
-  setState({
-    selectedId: id,
-    maximized: { id, view: maximizedView, zoomRatio: frame.view.zoom / maximizedView.zoom },
-  })
-}
-
-/** The zoom of what fills the window: the board or the maximized frame. */
-export function currentZoom(state: AppState): { zoom: number; limits: readonly [number, number] } {
-  const { maximized, history: { board } } = state
-  const frame = findFrame(state, maximized?.id ?? null)
-  if (maximized && frame?.mode === '3d') return { zoom: zoomOfCamera(frame.camera), limits: CAMERA_ZOOM }
-  return { zoom: maximized?.view.zoom ?? board.view.zoom, limits: LIMITS.boardZoom }
-}
-
-function zoomTo(zoom: number) {
-  const state = getState()
-  const { maximized, history: { board } } = state
-  const frame = findFrame(state, maximized?.id ?? null)
-  if (!maximized || !frame) {
-    setBoardView({ ...board.view, zoom })
-  } else if (frame.mode === '3d') {
-    zoomCamera(frame, zoom)
-  } else {
-    setFrameView(frame.id, { ...maximized.view, zoom })
-  }
-}
-
-export const zoomBy = (factor: number) => zoomTo(currentZoom(getState()).zoom * factor)
-
-export function resetZoom(): void {
-  const state = getState()
-  const frame = findFrame(state, state.maximized?.id ?? null)
-  if (frame?.mode === '3d') resetCamera(frame.id)
-  else zoomTo(DEFAULT_BOARD_VIEW.zoom)
-}
-
-export const minimize = () => setState({ maximized: null })

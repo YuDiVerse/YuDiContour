@@ -51,7 +51,7 @@ export interface Camera {
   pixelsAt(point: Vec3): number
 }
 
-export const UP: Vec3 = [0, 0, 1]
+const UP: Vec3 = [0, 0, 1]
 
 /** The camera's right, up and backward directions, calculated like `Matrix4.lookAt` in Three.js. */
 function cameraAxes({ position, target, up = UP }: SpaceView): [Vec3, Vec3, Vec3] {

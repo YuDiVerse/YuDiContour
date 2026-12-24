@@ -88,3 +88,46 @@ export function numberLabel(value: number, lastDigit: number): string {
   const [mantissa, exponent] = value.toExponential(Math.min(16, digits)).split('e')
   return `${mantissa.includes('.') ? mantissa.replace(/\.?0+$/, '') : mantissa}e${Number(exponent)}`
 }
+
+// Angles
+
+export type AngleUnit = 'pi' | 'degrees'
+
+/** The steps that people know, as parts of half a turn. Outside of them the usual series goes on. */
+const ANGLE_STEPS: Record<AngleUnit, readonly number[]> = {
+  pi: [1 / 12, 1 / 6, 1 / 4, 1 / 2, 1],
+  degrees: [1 / 180, 5 / 180, 15 / 180, 30 / 180, 45 / 180, 90 / 180, 1],
+}
+
+/** The smallest usual step of an angle that is at least `minimum` radians. */
+export function niceAngle(minimum: number, unit: AngleUnit): number {
+  const part = minimum / Math.PI
+  const known = ANGLE_STEPS[unit]
+  const step = known.find(one => one >= part)
+  if (step !== undefined && (step !== known[0] || part > known[0] / 2)) return step * Math.PI
+  return stepValue(unit === 'pi' ? niceStep(part) : niceStep(part * 180, part > 1 ? 180 : 1)) * (unit === 'pi' ? Math.PI : Math.PI / 180)
+}
+
+function fractionOfPi(index: number, step: number): string {
+  // Twelfths have all the parts above
+  const twelfths = Math.round((index * step * 12) / Math.PI)
+  if (Math.abs((twelfths * Math.PI) / 12 - index * step) > 1e-9 * Math.max(step, Math.abs(index * step))) {
+    return `${Number(((index * step) / Math.PI).toPrecision(8))}π`
+  }
+  const divisor = (a: number, b: number): number => (b === 0 ? a : divisor(b, a % b))
+  const common = divisor(Math.abs(twelfths), 12)
+  const [top, bottom] = [twelfths / common, 12 / common]
+  const start = top === 1 ? 'π' : top === -1 ? '-π' : `${top}π`
+  return bottom === 1 ? start : `${start}/${bottom}`
+}
+
+/** All multiples of a step from `niceAngle`, from `min` to `max` radians. */
+export function angleTicks(min: number, max: number, step: number, unit: AngleUnit): Tick[] {
+  const range = multiplesIn(min, max, step)
+  if (!range || range[1] - range[0] > MAX_TICKS) return []
+  return Array.from({ length: Math.max(0, range[1] - range[0] + 1) }, (_, at) => {
+    const index = range[0] + at
+    const label = index === 0 ? '0' : unit === 'pi' ? fractionOfPi(index, step) : `${Number(((index * step * 180) / Math.PI).toPrecision(10))}°`
+    return { value: index * step, label }
+  })
+}

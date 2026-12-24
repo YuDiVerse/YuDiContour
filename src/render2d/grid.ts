@@ -1,7 +1,7 @@
 import { apply, reverse, type Affine } from '../core/math/affine'
 import { clipLine, cornersOf, enlarged } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
-import { multiplesIn, niceStep, stepValue, ticks, type TickStep } from '../core/math/ticks'
+import { angleTicks, multiplesIn, niceAngle, niceStep, stepValue, ticks, type AngleUnit, type Tick, type TickStep } from '../core/math/ticks'
 import { length, type Vec2 } from '../core/math/vec'
 
 /** Which grid lines and labels a coordinate system shows. This file only calculates, `paint.ts` draws. */
@@ -11,6 +11,8 @@ export interface GridPlace {
   toScreen: Affine<Vec2>
   visible: Box<Vec2>
   gridStep: number
+  /** The x axis counts angles. The values stay radians. */
+  angles?: AngleUnit
 }
 
 export interface GridLine {
@@ -41,7 +43,7 @@ const farthest = (min: number, max: number) => Math.max(Math.abs(min), Math.abs(
  * The lines at the multiples of the grid step times a power of ten. Every tenth line belongs to the
  * next larger step, so a zoom only makes lines weaker or stronger. The axes are not among them.
  */
-export function gridLinesOf({ toScreen, visible, gridStep }: GridPlace): GridLine[] {
+export function gridLinesOf({ toScreen, visible, gridStep, angles }: GridPlace): GridLine[] {
   const range = rangeIn(toScreen, visible)
   if (!range) return []
   const { basis: [i, j] } = toScreen
@@ -52,6 +54,13 @@ export function gridLinesOf({ toScreen, visible, gridStep }: GridPlace): GridLin
     const along = axis === 0 ? j : i
     // The distance between two lines, which is less than the length of the base vector when they are skewed
     const pixels = area / length(along)
+    if (axis === 0 && angles) {
+      lines.push(...angleLines(min, max, pixels, angles).flatMap(({ value, strength }) => {
+        const line = clipLine(apply(toScreen, [value, 0]), along, visible)
+        return line ? [{ from: line[0], to: line[1], strength }] : []
+      }))
+      continue
+    }
     const finest = Math.max(NEAREST_LINES / pixels, farthest(min, max) * FINEST)
     const size = gridStep * 10 ** Math.ceil(Math.log10(finest / gridStep) - 1e-9)
     const numbers = multiplesIn(min, max, size)
@@ -66,6 +75,19 @@ export function gridLinesOf({ toScreen, visible, gridStep }: GridPlace): GridLin
     }
   }
   return lines
+}
+
+/** Between two strong lines of an angle in pixels, and between two weak ones. */
+const [STRONG_ANGLES, WEAK_ANGLES] = [90, 22]
+
+/** Lines at the angles that people know, because tenths of them would mean nothing. */
+function angleLines(min: number, max: number, pixels: number, unit: AngleUnit): { value: number; strength: number }[] {
+  const [strong, weak] = [STRONG_ANGLES, WEAK_ANGLES].map(least => niceAngle(Math.max(least / pixels, farthest(min, max) * FINEST), unit))
+  return angleTicks(min, max, weak, unit).flatMap(({ value }) => {
+    if (value === 0) return []
+    const parts = value / strong
+    return [{ value, strength: Math.abs(parts - Math.round(parts)) < 1e-6 ? 1 : 0.4 }]
+  })
 }
 
 /** The visible part of the axis `v = 0` (0) or `u = 0` (1). */
@@ -108,7 +130,7 @@ function numbersAlong({ origin, basis }: Affine<Vec2>, axis: 0 | 1, visible: Box
  * The numbers on both axes. When an axis is not visible, its numbers stand at the border of the
  * visible part, so that one always sees where one is.
  */
-export function labelsOf({ toScreen, visible, gridStep }: GridPlace, widthOf: (text: string) => number): Label[] {
+export function labelsOf({ toScreen, visible, gridStep, angles }: GridPlace, widthOf: (text: string) => number): Label[] {
   const range = rangeIn(toScreen, visible)
   if (!range) return []
   const back = reverse(toScreen)!
@@ -126,15 +148,20 @@ export function labelsOf({ toScreen, visible, gridStep }: GridPlace, widthOf: (t
 
     // As near as the labels allow. How wide they are depends on the step, and the ends have the longest ones
     let width = 0
+    const unit = axis === 0 ? angles : undefined
     let step: TickStep = niceStep(gridStep, gridStep)
+    let angle = 0
+    /** All numbers from one value to another. */
+    const ticksIn = (from: number, to: number): Tick[] => (unit ? angleTicks(from, to, angle, unit) : ticks(from, to, step))
     for (let round = 0; round < 4; round++) {
       const across = Math.min((width + SPACE_X) / Math.abs(along[0]), (LABEL_HEIGHT + SPACE_Y) / Math.abs(along[1]))
       const least = Math.max(across, LEAST_DISTANCE / size, farthest(min, max) * FINEST)
       if (!Number.isFinite(least)) break
-      step = niceStep(least, gridStep)
-      const unit = stepValue(step)
+      if (unit) angle = niceAngle(least, unit)
+      else step = niceStep(least, gridStep)
+      const apart = unit ? angle : stepValue(step)
       const widest = Math.max(...[min, max].map(end => {
-        const [tick] = ticks(Math.floor(end / unit) * unit, Math.floor(end / unit) * unit, step)
+        const [tick] = ticksIn(Math.floor(end / apart) * apart, Math.floor(end / apart) * apart)
         return tick ? widthOf(tick.label) : 0
       }))
       if (widest <= width) break
@@ -161,7 +188,7 @@ export function labelsOf({ toScreen, visible, gridStep }: GridPlace, widthOf: (t
     }
 
     const offset = back.direction([start[0] - toScreen.origin[0], start[1] - toScreen.origin[1]])[axis]
-    for (const { value, label } of ticks(min, max, step)) {
+    for (const { value, label } of ticksIn(min, max)) {
       // Both axes meet here, and one zero is enough
       if (value === 0 && axisIsVisible[0] && axisIsVisible[1]) continue
       const textWidth = widthOf(label)

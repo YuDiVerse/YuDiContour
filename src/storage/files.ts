@@ -3,19 +3,22 @@ import { LIMITS } from '../core/board/limits'
 import type { Board } from '../core/board/schema'
 
 /** A name that every system accepts. */
-export const fileName = (board: Board) =>
+export const fileName = (name: string, ending: string) =>
   // eslint-disable-next-line no-control-regex
-  `${board.settings.name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^[. ]+|[. ]+$/g, '') || 'board'}.json`
+  `${name.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '-').replace(/^[. ]+|[. ]+$/g, '') || 'board'}.${ending}`
 
-export function downloadBoard(board: Board): void {
-  const url = URL.createObjectURL(new Blob([writeBoard(board)], { type: 'application/json' }))
+export function download(blob: Blob, name: string): void {
+  const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url
-  link.download = fileName(board)
+  link.download = name
   link.click()
   // Some browsers start the download a little later
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
+
+export const downloadBoard = (board: Board) =>
+  download(new Blob([writeBoard(board)], { type: 'application/json' }), fileName(board.settings.name, 'json'))
 
 /** The size is checked first, so that a huge file is not read into memory. */
 export async function readBoardFile(file: File): Promise<ReadResult> {

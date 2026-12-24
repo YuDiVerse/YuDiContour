@@ -13,11 +13,10 @@ export default defineConfig(
     linterOptions: { reportUnusedDisableDirectives: 'error' },
     plugins: { 'react-hooks': reactHooks },
     rules: {
-      // The plugin's recommended set also has the React Compiler rules. The old components break many
-      // of them, and phases 5 to 7 replace those components, so only the two classic rules are on.
-      'react-hooks/rules-of-hooks': 'error',
+      ...reactHooks.configs.recommended.rules,
       'react-hooks/exhaustive-deps': 'error',
 
+      '@typescript-eslint/no-explicit-any': 'error',
       'no-new-func': 'error',
       'no-eval': 'error',
       'no-implied-eval': 'error',

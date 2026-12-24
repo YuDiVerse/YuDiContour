@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CurveObject, Scene, SceneObject } from '../../src/core/board/scene'
 import type { RunResult } from '../../src/runtime/python'
-import { clearBoard, dispatch, runByUser, setBoardView } from '../../src/store/actions'
+import { clearBoard, dispatch, runByUser } from '../../src/store/actions'
+import { setBoardView } from '../../src/store/looking'
 import { stopRun, watchViews } from '../../src/store/runner'
 import { useApp } from '../../src/store/state'
 import { done, failed, python, setStatus, stopped } from './fakePython'
@@ -48,14 +49,14 @@ describe('a run', () => {
     expect(getState().runs.a).toEqual({ status: 'done', warnings: [], output: 'hello' })
   })
 
-  it('shows the error and removes the old picture', async () => {
+  it('shows the error, and keeps the last picture that worked', async () => {
     runs.mockResolvedValueOnce(done([vector]))
     runByUser('a')
     await isDone()
     runs.mockResolvedValueOnce(failed('ZeroDivisionError', 3))
     runByUser('a')
     await vi.waitFor(() => expect(getState().runs.a).toMatchObject({ status: 'failed', error: { message: 'ZeroDivisionError', line: 3 } }))
-    expect(getState().scenes.a).toEqual([])
+    expect(getState().scenes.a).toEqual([vector])
   })
 
   it('waits until Python is ready', async () => {

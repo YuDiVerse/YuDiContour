@@ -1,8 +1,9 @@
 import { axesOf, slidersOf } from '../core/board/inputs'
 import type { Scene } from '../core/board/scene'
-import type { Frame } from '../core/board/schema'
+import type { Frame, Parameter } from '../core/board/schema'
 import type { SeenIn } from '../runtime/protocol'
 import { forgetFrame, pythonStatus, renewPython, runPython, samplePython, stopPython } from '../runtime/python'
+import { onAreaChange } from './area'
 import { isStillGood, seenIn } from './seen'
 import { findFrame, useApp, type Run } from './state'
 
@@ -36,8 +37,9 @@ let lastId = 0
 /** Changes when another board opens. The id is not enough, because a copy of a board gets a new one */
 let session = 0
 
-/** Code that a form tries out in a frame, before the user adds it. */
-const previews = new Map<string, string>()
+/** What a form tries out in a frame, before the user adds it. */
+type Content = Pick<Frame, 'code'> & { parameters: readonly Parameter[] }
+const previews = new Map<string, Content>()
 
 /**
  * The code that finished last, by frame. Only code that has finished before runs
@@ -67,24 +69,28 @@ export function resetRunner(): void {
 
 const setRun = (id: string, run: Run) => useApp.setState(({ runs }) => ({ runs: { ...runs, [id]: run } }))
 
+const setScene = (id: string, scene: Scene, code: string) =>
+  useApp.setState(({ scenes, drawnBy }) => ({ scenes: { ...scenes, [id]: scene }, drawnBy: { ...drawnBy, [id]: code } }))
+
 /** A frame without code has no picture. Python is not needed for that. */
 function clearPicture(id: string) {
   waiting.delete(id)
   sampledFor.delete(id)
   finished.delete(id)
   const without = <T>(record: Readonly<Record<string, T>>) => Object.fromEntries(Object.entries(record).filter(([one]) => one !== id))
-  useApp.setState(({ scenes, runs }) => ({ scenes: without(scenes), runs: without(runs) }))
+  useApp.setState(({ scenes, runs, drawnBy }) => ({ scenes: without(scenes), runs: without(runs), drawnBy: without(drawnBy) }))
 }
 
 /**
- * Shows what the frame would look like with this code. Null ends that, and the frame shows its own code
+ * Shows what the frame would look like with this code and these sliders. Null ends that, and the frame shows its own code
  * again. An error leaves the last picture, because the user is still typing.
  */
-export function previewCode(id: string, code: string | null): void {
+export function previewCode(id: string, content: Content | null): void {
   const frame = findFrame(useApp.getState(), id)
-  if (code !== null) {
-    if (!frame || previews.get(id) === code) return
-    previews.set(id, code)
+  if (content !== null) {
+    const old = previews.get(id)
+    if (!frame || (old?.code === content.code && old.parameters === content.parameters)) return
+    previews.set(id, content)
     useApp.setState({ preview: { id, status: 'working' } })
     requestRun(id)
     return
@@ -97,10 +103,10 @@ export function previewCode(id: string, code: string | null): void {
 
 /** Runs the code of a frame soon. `isDraft`: more changes are coming, so be quick, and draw it well after the last one. */
 export function requestRun(id: string, { isByUser = false, isDraft = false }: Partial<Wanted> = {}): void {
-  const code = previews.get(id) ?? findFrame(useApp.getState(), id)?.code
+  const { code } = previews.get(id) ?? findFrame(useApp.getState(), id) ?? {}
   if (code !== undefined && isBlank(code)) {
     clearPicture(id)
-    if (isByUser) setRun(id, { status: 'done', output: '', warnings: ['There is no code to run yet. Add something with the tools below the board, or write Python here'] })
+    if (isByUser) setRun(id, { status: 'done', output: '', warnings: ['There is no code to run yet. Add something with the tools below the board, or write Python here.'] })
     return
   }
   const before = waiting.get(id)
@@ -157,7 +163,7 @@ async function runFrame(id: string, { isByUser, isDraft }: Wanted) {
   const startedIn = session
   const view = seenIn(state, frame)
   const preview = previews.get(id)
-  const code = preview ?? frame.code
+  const { code, parameters } = preview ?? frame
   const mention = (text?: string) => {
     if (isWanted(id, startedIn) && preview === undefined) setRun(id, { status: 'working', ...(text && { text }) })
   }
@@ -166,7 +172,7 @@ async function runFrame(id: string, { isByUser, isDraft }: Wanted) {
 
   running = id
   const result = await runPython({
-    id: ++lastId, frame: id, code, sliders: slidersOf(frame), axes: axesOf(frame), view, draft: isDraft,
+    id: ++lastId, frame: id, code, sliders: slidersOf({ parameters }), axes: axesOf(frame), view, draft: isDraft,
   }, text => { if (text !== null || isMentioned) mention(text ?? undefined) }).finally(() => {
     running = null
     clearTimeout(timer)
@@ -184,7 +190,7 @@ async function runFrame(id: string, { isByUser, isDraft }: Wanted) {
   if (preview !== undefined) {
     // The user typed on, or closed the form
     if (previews.get(id) !== preview) return
-    if (isGood && result.type === 'result') useApp.setState(({ scenes }) => ({ scenes: { ...scenes, [id]: result.scene } }))
+    if (isGood && result.type === 'result') setScene(id, result.scene, code)
     const problem = result.type === 'stopped' ? result.message : result.error?.message
     useApp.setState({
       preview: problem ? { id, status: 'failed', message: problem }
@@ -192,8 +198,8 @@ async function runFrame(id: string, { isByUser, isDraft }: Wanted) {
     })
     return followView()
   }
-  // A stopped run says nothing new, so the last picture stays
-  if (result.type === 'result') useApp.setState(({ scenes }) => ({ scenes: { ...scenes, [id]: result.scene } }))
+  // After a mistake or a stop the last picture stays, so that the user does not lose sight of it
+  if (result.type === 'result' && isGood) setScene(id, result.scene, code)
   // The user pressed Run again, so this is not the result to wait for
   if (waiting.get(id)?.isByUser) return
   if (result.type === 'stopped') return setRun(id, { status: 'stopped', message: result.message })
@@ -260,5 +266,5 @@ export function watchViews(): void {
       forgetFrame(id)
     }
   })
-  window.addEventListener('resize', followView)
+  onAreaChange(followView)
 }

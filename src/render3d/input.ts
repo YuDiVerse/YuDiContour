@@ -1,20 +1,16 @@
 import { draftPoint, problemWith, canDrawIn, withPoint } from '../core/board/draft'
 import { LIMITS } from '../core/board/limits'
 import { pickFrame } from '../core/board/pick'
-import { upVector } from '../core/board/space'
-import { orbited, pannedInSpace, zoomedInSpace, type Look } from '../core/math/orbit'
+import { pannedInSpace, zoomedInSpace, type Look } from '../core/math/orbit'
 import type { Vec2 } from '../core/math/vec'
 import { select } from '../store/actions'
-import { setCamera } from '../store/cameras'
+import { setCamera, turnCamera } from '../store/cameras'
 import { draftFor, draftParent, finishDraft, setDraft, useDraft } from '../store/draft'
 import { useApp } from '../store/state'
-import { upAxis } from '../store/upAxis'
 import type { ScreenSpace } from './screen'
 
 /** What the pointer does in a 3D frame. `render2d/input.ts` finds the frame and calls these. Points are pixels of the page. */
 
-/** Half a turn for about 400 pixels. */
-const RADIANS_PER_PIXEL = 0.008
 /** Points of a new frame snap to steps of at least this many pixels. */
 const SNAP_PIXELS = 18
 
@@ -22,7 +18,7 @@ const inPicture = ({ corner }: ScreenSpace, [x, y]: Vec2): Vec2 => [x - corner[0
 const lookOf = ({ placed: { frame: { camera } } }: ScreenSpace) => ({ position: camera.position, target: camera.target }) as Look
 
 export const turnSpace = (space: ScreenSpace, from: Vec2, to: Vec2) =>
-  setCamera(space.placed.frame.id, orbited(lookOf(space), upVector(upAxis()), (from[0] - to[0]) * RADIANS_PER_PIXEL, (to[1] - from[1]) * RADIANS_PER_PIXEL))
+  turnCamera(space.placed.frame, from[0] - to[0], to[1] - from[1])
 
 export const panSpace = (space: ScreenSpace, from: Vec2, to: Vec2) =>
   setCamera(space.placed.frame.id, pannedInSpace(lookOf(space), space.camera, inPicture(space, from), inPicture(space, to)))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { niceStep, snapToStep, stepValue, ticks } from '../../../src/core/math/ticks'
+import { angleTicks, niceAngle, niceStep, snapToStep, stepValue, ticks } from '../../../src/core/math/ticks'
 
 describe('ticks', () => {
   it.each([[1, 1], [1.01, 2], [2, 2], [3, 5], [5.1, 10], [0.03, 0.05], [0.1, 0.1], [700, 1000], [1.5e-7, 2e-7], [3e11, 5e11]])(
@@ -61,5 +61,30 @@ describe('steps in units of a base', () => {
     expect(snapToStep(-0.04, { factor: 1, exponent: -1 })).toBe(0)
     expect(Object.is(snapToStep(-0.04, { factor: 1, exponent: -1 }), 0)).toBe(true)
     expect(snapToStep(7, niceStep(3, 3))).toBe(6)
+  })
+})
+
+describe('angles', () => {
+  const labels = (min: number, max: number, least: number, unit: 'pi' | 'degrees') =>
+    angleTicks(min * Math.PI, max * Math.PI, niceAngle(least * Math.PI, unit), unit).map(({ label }) => label)
+
+  it('names parts of π as in textbooks', () => {
+    expect(labels(-1, 1, 0.4, 'pi')).toEqual(['-π', '-π/2', '0', 'π/2', 'π'])
+    expect(labels(0, 1, 0.2, 'pi')).toEqual(['0', 'π/4', 'π/2', '3π/4', 'π'])
+    expect(labels(0, 0.5, 0.1, 'pi')).toEqual(['0', 'π/6', 'π/3', 'π/2'])
+    expect(labels(0, 30, 6, 'pi')).toEqual(['0', '10π', '20π', '30π'])
+    expect(labels(0, 0.02, 0.009, 'pi')).toEqual(['0', '0.01π', '0.02π'])
+  })
+
+  it('names degrees', () => {
+    expect(labels(-1, 1, 0.4, 'degrees')).toEqual(['-180°', '-90°', '0', '90°', '180°'])
+    expect(labels(0, 4, 0.9, 'degrees')).toEqual(['0', '180°', '360°', '540°', '720°'])
+    expect(labels(0, 0.01, 0.002, 'degrees')).toEqual(['0', '0.5°', '1°', '1.5°'])
+  })
+
+  it('gives values in radians', () => {
+    const [, first] = angleTicks(0, 1, niceAngle(0.5, 'degrees'), 'degrees')
+    expect(first.label).toBe('30°')
+    expect(first.value).toBeCloseTo(Math.PI / 6, 14)
   })
 })

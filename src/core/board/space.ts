@@ -1,5 +1,5 @@
 import type { Affine } from '../math/affine'
-import { compose, reverse } from '../math/affine'
+import { compose } from '../math/affine'
 import { orthographicCamera, perspectiveCamera, type Camera as SpaceCamera, type Size } from '../math/camera'
 import { contentTransform } from '../math/frames'
 import { distance, length, type Vec3 } from '../math/vec'
@@ -65,9 +65,6 @@ export function viewOf({ position, target, isOrthographic }: Camera) {
 
 /** The floor of a frame inside another one goes this far from its origin, in its own units. */
 export const floorSize = ({ gridStep }: Frame) => 3 * Math.max(1, gridStep)
-
-/** False when the base vectors are nearly in one plane. */
-export const isSolid = ({ toWorld }: SpaceFrame) => reverse(toWorld) !== null
 
 /** The longest base vector in the space of the root. */
 export const longestOf = ({ basis }: Affine<Vec3>) => Math.max(...basis.map(length))

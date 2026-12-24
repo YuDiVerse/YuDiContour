@@ -16,17 +16,15 @@ npm run dev
 
 The app uses two ports: 3000 for itself and 3001 for Python, which runs apart from it. The first start downloads the Python packages, about 31 MB.
 
-Open http://localhost:3000, press **Draw Frame**, drag on the board, open **Code Editor** and run:
+Open http://localhost:3000 and take one of the examples, or press **New board** and choose a tool from the belt: a function, a vector, a curve, a surface or a matrix. Each tool has a short form and writes one line of Python for you. The tab **Code** shows it, and there you can write your own:
 
 ```python
-import numpy as np
-
 draw([2, 1], color='#ff0000')
-plot(lambda x: np.sin(x), -5, 5)
+plot('sin(a*x)', -5, 5)
 plot_implicit('x**2 + y**2 - 4', -5, 5, -5, 5)
 ```
 
-Functions: `draw`, `draw_points`, `plot`, `plot_parametric`, `plot_implicit`, `plot_surface`, `plot_implicit_3d`, `fill_determinant`, `show_formula`, `draw_matrix`. Details: [drawing with Python](docs/python-api.md).
+`a` is a slider, which the last tool of the belt makes. The page **Reference** in the app explains all drawing functions, and `?` lists the keys.
 
 ## Checks
 
@@ -34,10 +32,10 @@ Functions: `draw`, `draw_points`, `plot`, `plot_parametric`, `plot_implicit`, `p
 npm run verify
 ```
 
-This runs the types, lint, a search for unused files, unit tests, build and browser tests. `npm install` also sets up a git hook that runs the same checks on the commits you push. Nothing is tested in GitHub Actions.
+This runs the types, lint, a search for unused files and exports, unit tests, build and browser tests. `npm install` also sets up a git hook that runs the same checks on the commits you push. Nothing is tested in GitHub Actions.
 
 `npm run bench` measures the speed of the plots and checks their breaks. Nothing else should use the computer meanwhile.
 
 ## Built with
 
-React, TypeScript, Vite, Tailwind CSS, Three.js, KaTeX and Pyodide.
+React, TypeScript, Vite, Tailwind CSS, CodeMirror, Three.js, KaTeX and Pyodide.

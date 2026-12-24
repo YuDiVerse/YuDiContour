@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { countPictures, countsOf, expect, test, type Board } from './fixtures'
+import { boardFile, countPictures, countsOf, expect, SLOW, test } from './fixtures'
 
 /** The pictures of 3D frames, in the production build and in development. */
 
@@ -12,7 +12,7 @@ const BLUE: Colour = [0, 0, 1]
 const PINK: Colour = [1, 0, 1]
 
 /** The rectangle around all strong pixels of one colour on the board, however much light is on them. */
-const seen = (page: Page, colour: Colour, part?: Part) => page.locator('canvas').first().evaluate((canvas: HTMLCanvasElement, { colour, part }) => {
+const seen = (page: Page, colour: Colour, part?: Part) => page.locator('canvas.board-canvas').evaluate((canvas: HTMLCanvasElement, { colour, part }) => {
   const { x: left, y: top, width, height } = part ?? { x: 0, y: 0, width: canvas.width, height: canvas.height }
   const { data } = canvas.getContext('2d')!.getImageData(left, top, width, height)
   const found = { count: 0, left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity }
@@ -30,14 +30,7 @@ const seen = (page: Page, colour: Colour, part?: Part) => page.locator('canvas')
 }, { colour, part })
 const amount = async (page: Page, colour: Colour, part?: Part) => (await seen(page, colour, part)).count
 
-const spaceFrame = (id: string, [x, y]: [number, number], size: number, code: string) => ({
-  id, parentId: null, mode: '3d', origin: [x + size / 2, y + size / 2, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
-  bounds: { x, y, width: size, height: size }, gridStep: 1, view: { x: 0, y: 0, zoom: 1 },
-  camera: { position: [12, 7, 8], target: [0, 0, 0] }, code, parameters: [],
-})
-const boardFile = (frames: object[]) => ({
-  format: 'yudimath-board', version: 2, id: 'space', settings: { name: 'Space', gridStep: 1 }, view: { x: 0, y: 0, zoom: 40 }, frames,
-})
+const spaceFrame = (x: number, y: number, size: number, code: string) => ({ mode: '3d' as const, x, y, width: size, height: size, code })
 
 /** Three.js tells its developer tools about every renderer. The tests listen there, so the app needs no way in for them. */
 interface Renderer { info: { memory: { geometries: number; textures: number } }; getContext(): WebGL2RenderingContext }
@@ -54,13 +47,6 @@ const memory = (page: Page) => page.evaluate(() => {
   return { geometries, textures }
 })
 
-async function makeSpace(board: Board, page: Page, code: string) {
-  await board.open()
-  await board.drawFrame()
-  await page.getByRole('button', { name: '3D', exact: true }).click()
-  await board.run(code)
-}
-
 const EVERYTHING = `
 draw([0, 0, 4], color='#ff0000')
 plot_parametric('3*cos(t)', '3*sin(t)', '-3', 0, 2*np.pi, color='#00ff00')
@@ -70,43 +56,43 @@ show_formula(r'\\frac{1}{2}', [0, 0, 3])
 `
 
 test('shows what the code of a 3D frame on the board draws, with z up, and is still afterwards', async ({ board, page }) => {
-  await makeSpace(board, page, EVERYTHING)
+  await board.open()
+  await board.drawFrame('3d')
+  await board.run(EVERYTHING)
   for (const colour of [GREEN, BLUE, PINK]) await expect.poll(() => amount(page, colour)).toBeGreaterThan(300)
   await expect(page.locator('.formula-group .katex')).toBeVisible()
-  await expect(page.locator('canvas')).toHaveCount(1)
+  await expect(page.locator('main canvas')).toHaveCount(1)
 
-  // The vector goes along z. The frame goes from x = 290 to 740 and from y = 200 to 550, and zero is in its middle
-  const axis = { x: 510, y: 200, width: 11, height: 350 }
+  // The vector goes along z. The frame goes from x = -7 to 2 and from y = -3 to 4 on the board, and zero is in its middle
+  const canvas = (await board.canvas.boundingBox())!
+  const [x, y] = [canvas.width / 2 - 125, canvas.height / 2 - 25]
+  const axis = { x: Math.round(x) - 5, y: Math.round(y) - 175, width: 11, height: 350 }
   const up = await seen(page, RED, axis)
   expect(up.bottom - up.top).toBeGreaterThan(70)
-  expect(up.top).toBeLessThan(290)
-  expect(up.bottom).toBeLessThan(380)
+  expect(up.top).toBeLessThan(y - 85)
+  expect(up.bottom).toBeLessThan(y + 5)
 
   await board.saved()
-  await page.mouse.move(20, 700)
+  await page.mouse.move(...await board.at(-8, -5))
   await page.waitForTimeout(500)
   await countPictures(page)
   await page.waitForTimeout(3000)
   expect(await countsOf(page)).toEqual({ pictures: 0, requests: 0 })
 
   // Turning it shows another picture
-  await page.mouse.move(400, 300)
-  await page.mouse.down()
-  await page.mouse.move(400, 480)
-  await page.mouse.up()
+  await board.drag(await board.at(-5, 2), await board.at(-5, -1.6))
   await expect.poll(async () => { const now = await seen(page, RED, axis); return now.bottom - now.top }).not.toBe(up.bottom - up.top)
 })
 
 test('shows 20 frames in 3D at the same time, and again after the graphics card stopped', async ({ board, page }) => {
   await listenForRenderer(page)
-  await board.open()
-  const places = Array.from({ length: 20 }, (_, index): [number, number] => [-8 + 4 * (index % 5), 4 - 3.4 * Math.floor(index / 5)])
-  await board.openFile(boardFile(places.map((place, index) => spaceFrame(`frame${index}`, place, 3, "draw_points([[0, 0, 0]], color='#ff00ff', size=20)"))))
-  await board.runAll()
-  // On the screen: 640 + 40·x, and 400 - 40·y for the upper border
-  const parts = places.map(([x, y]) => ({ x: 640 + 40 * x, y: 400 - 40 * (y + 3), width: 120, height: 120 }))
+  const places = Array.from({ length: 20 }, (_, index): [number, number] => [-9.5 + 4 * (index % 5), 3.7 - 3.6 * Math.floor(index / 5)])
+  await board.show(boardFile(places.map(place => spaceFrame(...place, 3, "draw_points([[0, 0, 0]], color='#ff00ff', size=20)")), 40))
+  const canvas = (await board.canvas.boundingBox())!
+  // From the middle of the canvas: 40·x to the right, and 40·y up for the lower border
+  const parts = places.map(([x, y]) => ({ x: Math.round(canvas.width / 2 + 40 * x), y: Math.round(canvas.height / 2 - 40 * (y + 3)), width: 120, height: 120 }))
   const amounts = () => Promise.all(parts.map(part => amount(page, PINK, part)))
-  await expect.poll(async () => Math.min(...await amounts()), { timeout: 45_000 }).toBeGreaterThan(100)
+  await expect.poll(async () => Math.min(...await amounts()), SLOW).toBeGreaterThan(100)
 
   await page.evaluate(() => {
     const { renderer } = globalThis as unknown as { renderer: Renderer }
@@ -120,27 +106,26 @@ test('shows 20 frames in 3D at the same time, and again after the graphics card 
   await expect(page.getByRole('alert')).toHaveCount(0)
   await expect.poll(async () => Math.min(...await amounts())).toBeGreaterThan(100)
   // The background is still that of the board, and not black
-  const light = await page.locator('canvas').first().evaluate((canvas: HTMLCanvasElement, { x, y }) =>
-    Math.min(...canvas.getContext('2d')!.getImageData(x + 100, y + 100, 15, 15).data), parts[0])
-  expect(light).toBeGreaterThan(100)
+  const corner = await board.canvas.evaluate((canvas: HTMLCanvasElement, { x, y }) =>
+    Array.from(canvas.getContext('2d')!.getImageData(x + 100, y + 100, 15, 15).data), parts[0])
+  expect(Math.min(...corner.filter((_, index) => index % 4 === 2))).toBeGreaterThan(20)
 })
 
 test('shows its own picture again after another frame filled the window twice', async ({ board, page }) => {
-  await board.open()
   const point = (colour: string) => `draw_points([[0, 0, 0]], color='${colour}', size=60)`
-  await board.openFile(boardFile([spaceFrame('a', [-15.5, -7.5], 15, point('#ff00ff')), spaceFrame('b', [0.5, -7.5], 15, point('#00ff00'))]))
-  await board.runAll()
+  await board.show(boardFile([spaceFrame(-10.5, -5, 10, point('#ff00ff')), spaceFrame(0.5, -5, 10, point('#00ff00'))], 40))
   await expect.poll(async () => Math.min(await amount(page, PINK), await amount(page, GREEN))).toBeGreaterThan(500)
   const [pink, green] = [await amount(page, PINK), await amount(page, GREEN)]
   // Both together need more than half of the pixels of a frame that fills the window, so the 3D canvas keeps its size
-  await page.mouse.click(400, 500)
+  await page.mouse.click(...await board.at(-8, -3, 40))
+  const back = page.getByRole('button', { name: 'Board', exact: true })
   for (let time = 0; time < 2; time++) {
-    await page.getByRole('button', { name: 'Maximize' }).click()
-    await expect(page.locator('canvas')).toHaveCount(2)
-    await page.waitForTimeout(300)
+    await page.keyboard.press('m')
+    await expect(back).toBeVisible()
+    await expect.poll(() => amount(page, GREEN)).toBe(0)
     await page.keyboard.press('Escape')
-    await expect(page.locator('canvas')).toHaveCount(1)
-    await page.waitForTimeout(300)
+    await expect(back).toBeHidden()
+    await expect.poll(() => amount(page, GREEN)).toBeGreaterThan(0.9 * green)
   }
   expect(Math.abs(await amount(page, PINK) / pink - 1)).toBeLessThan(0.05)
   expect(Math.abs(await amount(page, GREEN) / green - 1)).toBeLessThan(0.05)
@@ -149,18 +134,45 @@ test('shows its own picture again after another frame filled the window twice', 
 test('frees everything of frames that are deleted', async ({ board, page }) => {
   await listenForRenderer(page)
   await board.open()
-  await board.drawFrame()
-  await page.getByRole('button', { name: '3D', exact: true }).click()
+  await board.drawFrame('3d')
   await expect.poll(() => page.evaluate(() => 'renderer' in globalThis)).toBe(true)
-  await page.getByRole('button', { name: 'Delete', exact: true }).click()
+  await page.keyboard.press('Delete')
   await expect.poll(async () => (await memory(page)).geometries).toBe(0)
   const start = await memory(page)
 
+  await page.getByRole('button', { name: 'Share' }).click()
   await board.openFile(boardFile(Array.from({ length: 50 }, (_, index) =>
-    spaceFrame(`frame${index}`, [-9 + 1.8 * (index % 10), 4 - 1.8 * Math.floor(index / 10)], 1.6, EVERYTHING.replaceAll('#ff00ff', '#ff00ff80')))))
+    spaceFrame(-9 + 1.8 * (index % 10), 4 - 1.8 * Math.floor(index / 10), 1.6, EVERYTHING.replaceAll('#ff00ff', '#ff00ff80')))))
   await board.runAll()
-  await expect.poll(async () => (await memory(page)).geometries, { timeout: 45_000 }).toBeGreaterThan(50 * 8)
-  await expect(page.getByText('Saved in this browser')).toBeVisible()
-  await page.getByTitle('Clear Board').click()
+  await expect.poll(async () => (await memory(page)).geometries, SLOW).toBeGreaterThan(50 * 8)
+  await board.saved()
+  await board.tab('Properties')
+  await page.getByRole('button', { name: 'Delete all frames' }).click()
   await expect.poll(() => memory(page)).toEqual(start)
+})
+
+test('makes a surface with its form, and saves it as a picture', async ({ board, page }) => {
+  await board.open()
+  await board.tools.getByRole('button', { name: 'Surface' }).click()
+  const form = page.getByRole('form')
+  await form.getByRole('textbox').first().fill('4 - x**2 - y**2')
+  await expect(page.getByTestId('written-line')).toContainText("plot_surface('4 - x**2 - y**2'")
+  await page.keyboard.press('Enter')
+  await expect(form).toBeHidden()
+  await expect(page.getByTestId('announcer')).toContainText('done, 1 object')
+
+  await page.getByRole('button', { name: 'Share' }).click()
+  await expect(page.getByRole('img', { name: 'How the picture will look' })).toBeVisible()
+  const colours = await page.getByRole('img', { name: 'How the picture will look' }).evaluate(async (image: HTMLImageElement) => {
+    await image.decode()
+    const canvas = Object.assign(document.createElement('canvas'), { width: image.naturalWidth, height: image.naturalHeight })
+    const ctx = canvas.getContext('2d')!
+    ctx.drawImage(image, 0, 0)
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+    let coloured = 0
+    for (let at = 0; at < data.length; at += 4) if (Math.max(data[at], data[at + 1], data[at + 2]) - Math.min(data[at], data[at + 1], data[at + 2]) > 90) coloured++
+    return coloured / (canvas.width * canvas.height)
+  })
+  // The surface with its colours of the height fills a good part of the picture
+  expect(colours).toBeGreaterThan(0.05)
 })

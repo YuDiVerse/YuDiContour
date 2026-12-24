@@ -25,11 +25,11 @@ export interface Case {
 }
 
 /** 60 pixels for each unit: x from -10 to 10 in 1200 pixels. */
-export const VIEW_2D: SeenIn = {
+const VIEW_2D: SeenIn = {
   mode: '2d',
   seen: { toScreen: { origin: [600, 400], basis: [[60, 0], [0, -60]] }, visible: { min: [0, 0], max: [1200, 800] } },
 }
-export const VIEW_3D: SeenIn = {
+const VIEW_3D: SeenIn = {
   mode: '3d',
   seen: { toScreen: { origin: [0, 0, 0], basis: [[60, 0, 0], [0, 60, 0], [0, 0, 60]] }, visible: { min: [-2400, -2400, -2400], max: [2400, 2400, 2400] } },
 }

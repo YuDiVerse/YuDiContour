@@ -9,7 +9,7 @@ It is a proof of concept being rebuilt in 15 phases. Start at [docs/README.md](d
 | Command | What it does |
 |---|---|
 | `npm run dev` | Development server on port 3000 |
-| `npm run verify` | Every check: types, lint, unused files, unit tests, build, browser tests. One to two minutes |
+| `npm run verify` | Every check: types, lint, unused files and exports, unit tests, build, browser tests. One to two minutes |
 | `npm run test:unit -- tests/core/math/camera.test.ts` | One unit test file |
 | `npm run build:app && npm run test:e2e` | Browser tests. They need a fresh build |
 | `npm run bench` | Speed of the plots, their breaks and the drawing, about 100 seconds. Nothing else may use the computer. `node bench/run.ts tan` runs some cases |
@@ -31,18 +31,20 @@ Browser tests need Chromium once per machine: `npx playwright install chromium`.
 
 ## Code
 
-- TypeScript in strict mode. Do not add `any`. Lint warnings are capped in `package.json`; the number may only go down.
+- TypeScript in strict mode. `any` is an error, and so is every lint warning.
 - Mathematical code is pure: no React, no DOM, no Three.js. Test it against values with a known answer, not against its own output.
-- One function per job. Search before writing a transform or an evaluator: the old code has four copies of one of them.
+- One function per job. Search before writing a transform or an evaluator.
 - An error the user caused must be shown to the user. A plot that silently draws nothing is a bug.
 - Existing source files use CRLF line endings and new ones use LF. Keep a file's own endings, so that diffs stay readable.
 
 ## Where things are
 
-- `src/components`, `src/hooks`: React interface
+- `src/app`: the pages and their loading. `src/features`: the React interface. `board` has the board page with its keys (`keys.ts`), tools (`tools.ts`) and the panel, `home` the start page and the examples, `docs` the reference, `dialogs` the windows. `src/ui`: parts without knowledge of boards. `src/styles/index.css` has the colours of both themes and the classes `key`, `slot`, `field` and `message`
+- `src/core/code`: reads and writes lines of Python for the forms (`builders.ts`), the object list (`describe.ts`) and the reference, whose text comes from the docstrings in `sandbox/python/yudimath`
 - `src/core/math`: transforms, cameras, picking, curves and surfaces. Look here first. `clip.ts` cuts lines and areas
 - `src/core/board`: what a board contains, where its frames lie on the screen (`layout.ts`), its limits, the commands that change it, undo and the file format
-- `src/store`: the state of the app, its actions, running code and saving. Every change that undo covers is a command
+- `src/store`: the state of the app, its actions, running code and saving. Every change that undo covers is a command. `route.ts` has the addresses, `building.ts` the open form, `preferences.ts` the settings, `looking.ts` moves the view
+- `src/examples`: the example boards. After a change run `node scripts/example-pictures.mjs` for their pictures. `src/export`: pictures as PNG and SVG
 - `src/storage`: boards in IndexedDB and in files. `src/runtime`: starts, stops and asks Python, and checks its answers
 - `sandbox`: the page and worker on the second origin. `sandbox/python/yudimath` has the drawing functions, `sandbox/plots.ts` connects them to `src/core/math`, `sandbox/headers.ts` has the policies of both origins
 - `src/render2d`: draws the board. `objects.ts` has one renderer for each type of a scene, `lines.ts` draws curves with WebGL, `view.ts` decides when to draw, `input.ts` has mouse, touch and pen

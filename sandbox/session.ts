@@ -43,7 +43,9 @@ const partOf = (order: PlotOrder, { mode, seen }: SeenIn) =>
 /** What a frame has after its run. */
 interface FrameState {
   kept: Kept[]
-  warnings: { index: number | null; text: string }[]
+  warnings: { index: number | null; text: string; /** Only for something that is outside of what the user sees */ line?: number | null }[]
+  /** The lines of the plots that can be seen, by the index of the plot. */
+  seen: Map<number, number | null>
 }
 
 /** Thrown through the maths when the user's function has an error. Python knows the error already. */
@@ -145,6 +147,15 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
     return `${place} is outside the visible part of the frame`
   }
 
+  const isOutside = (plotted: Plotted, hasValues: boolean) => isEmpty(plotted) && hasValues && !plotted.missing
+
+  function noteWarning(state: FrameState, index: number, { order: { line }, result }: { order: PlotOrder; result: NonNullable<ReturnType<typeof plotWith>> }) {
+    state.warnings = state.warnings.filter(warning => warning.index !== index)
+    state.seen.delete(index)
+    if (!isEmpty(result.plotted)) state.seen.set(index, line)
+    if (result.warning) state.warnings.push({ index, text: result.warning, ...(result.isOutside && { line }) })
+  }
+
   function plotWith(order: PlotOrder, values: PythonValues, view: SeenIn, draft: boolean) {
     const { evaluate, end } = evaluatorOf(values)
     let known: Kept['known'] | null = null
@@ -163,7 +174,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
       const plotted = calculate(order, keep, view, draft)
       // The whole graph is outside the visible part. Its values now tell later whether the function is the same
       if (plotted && !known && order.type === 'graph') keep([gridLines(order.x, KNOWN_INPUTS - 1)])
-      return plotted && { plotted: { ...plotted, object: withLine(plotted.object, order.line) }, known, warning: warningFor(order, plotted, hasValues, values.problem, view) }
+      return plotted && { isOutside: isOutside(plotted, hasValues), plotted: { ...plotted, object: withLine(plotted.object, order.line) }, known, warning: warningFor(order, plotted, hasValues, values.problem, view) }
     } finally {
       end()
     }
@@ -188,7 +199,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
     }
     const problem = addToScene(result.plotted.object)
     if (problem) return problem
-    if (result.warning) state.warnings.push({ index, text: result.warning })
+    noteWarning(state, index, { order, result })
     if ((order.type === 'graph' || order.type === 'parametric' || order.type === 'implicit') && result.known) {
       state.kept.push({ order, values: values.copy(), index, known: result.known, part: draft ? 'draft' : partOf(order, view) })
     }
@@ -199,8 +210,10 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
     frames.delete(frame)
   }
 
-  const textsOf = ({ warnings }: FrameState) => {
-    const texts = [...new Set(warnings.map(({ text }) => text))]
+  /** A loop that draws a family of curves has some of them outside. One that is seen is enough. */
+  const textsOf = ({ warnings, seen }: FrameState) => {
+    const lines = new Set(seen.values())
+    const texts = [...new Set(warnings.filter(({ line }) => line === undefined || !lines.has(line)).map(({ text }) => text))]
     return texts.length > 20 ? [...texts.slice(0, 20), `There are ${texts.length - 20} more warnings`] : texts
   }
 
@@ -212,7 +225,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
     run({ id, frame, code, sliders, axes, view, draft }) {
       forget(frame)
       rounds = 0
-      const state: FrameState = { kept: [], warnings: [] }
+      const state: FrameState = { kept: [], warnings: [], seen: new Map() }
       current = { view, draft, scene: [], points: 0, characters: 0, state }
       frames.set(frame, state)
       try {
@@ -245,8 +258,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
           if (!result || result.plotted.object.type !== 'curve') return { type: 'changed', id }
           kept.part = part
           curves.push({ index, curve: result.plotted.object })
-          state.warnings = state.warnings.filter(warning => warning.index !== index)
-          if (result.warning) state.warnings.push({ index, text: result.warning })
+          noteWarning(state, index, { order, result })
         }
       } catch (error) {
         // The run shows the error to the user, with its line

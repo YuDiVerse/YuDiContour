@@ -9,9 +9,11 @@ import { niceStep, numberLabel, snapToStep, stepValue, type TickStep } from '../
 import { distance, length, type Vec2, type Vec3 } from '../core/math/vec'
 import type { ScreenSpace } from '../render3d/screen'
 import { clickDraft, hasDraftParent, hasSelection, hoverDraft, panSpace, selectInSpace, turnSpace, zoomSpace } from '../render3d/input'
-import { addFrame, dispatch, select, setBoardView, setFrameView } from '../store/actions'
-import { finishDraft } from '../store/draft'
+import { addFrame, dispatch, select } from '../store/actions'
+import { finishDraft, useDraft } from '../store/draft'
+import { maximize, minimize, setBoardView, setFrameView } from '../store/looking'
 import { useApp } from '../store/state'
+import { setDrawing, useUi } from '../store/ui'
 import { isPagePinched } from './pageZoom'
 import { handlesOf } from './paint'
 
@@ -32,11 +34,6 @@ export interface InputHost {
   space(placed: PlacedFrame): ScreenSpace
   /** The step of the board. */
   gridStep(): number
-  /** False for the board while a maximized frame covers it. */
-  isInFront(): boolean
-  /** The user pressed "Draw Frame". */
-  isDrawing(): boolean
-  endDrawing(): void
   preview(preview: Preview | null): void
   /** Text beside the pointer, or null for none. */
   readout(text: string | null, at: Vec2): void
@@ -76,12 +73,14 @@ const snapSteps = ({ basis }: Affine<Vec2>, gridStep: number) =>
   basis.map(vector => niceStep(SNAP_PIXELS / length(vector), gridStep)) as [TickStep, TickStep]
 
 /** The coordinates of a point, with as many digits as a pixel can show. */
-export function coordinatesText(toScreen: Affine<Vec2>, point: Vec2): string | null {
+function coordinatesText(toScreen: Affine<Vec2>, point: Vec2): string | null {
   const at = reverse(toScreen)?.point(point)
   if (!at) return null
   const [u, v] = at.map((value, axis) => numberLabel(value, Math.floor(Math.log10(1 / length(toScreen.basis[axis])))))
   return `(${u}, ${v})`.replaceAll('-', '−').replaceAll('e−', 'e-')
 }
+
+const isDrawing = () => useUi.getState().isDrawing
 
 export function listenToPointers(element: HTMLElement, host: InputHost): () => void {
   const pointers = new Map<number, Vec2>()
@@ -275,11 +274,11 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
         // Only a click, so the user can try again
         if (!(width > 0 && height > 0)) return
         addFrame(newFrame({
-          id: newId(), parentId: parent?.frame.id ?? null, mode: '2d',
+          id: newId(), parentId: parent?.frame.id ?? null, mode: useDraft.getState().mode,
           origin: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, 0],
           bounds: { x: min[0], y: min[1], width, height },
         }))
-        host.endDrawing()
+        setDrawing(false)
       },
       cancel: () => host.preview(null),
     }
@@ -303,7 +302,7 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
 
   /** The 3D frame under the pointer, when the user draws a frame inside it. Otherwise a new frame lies on the board. */
   function drawingSpaceAt(point: Vec2): ScreenSpace | null {
-    const placed = host.isDrawing() ? frameAt(host.layout(), point) : null
+    const placed = isDrawing() ? frameAt(host.layout(), point) : null
     const space = placed?.frame.mode === '3d' ? host.space(placed) : null
     return space && hasDraftParent(space) ? space : null
   }
@@ -311,7 +310,7 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
   function startDraw(point: Vec2): Gesture | null {
     const space = drawingSpaceAt(point)
     if (!space) return startDrawing(point)
-    return startTurn(space.placed.frame.id, point, now => { if (clickDraft(now, point)) host.endDrawing() })
+    return startTurn(space.placed.frame.id, point, now => { if (clickDraft(now, point)) setDrawing(false) })
   }
 
   function startPress(point: Vec2, near: number, isPan: boolean): Gesture {
@@ -335,8 +334,8 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
     const placed = frameAt(layout, point)
     const drawing = drawingSpaceAt(point)
     if (drawing) hoverDraft(drawing, point)
-    const grip = host.isDrawing() ? null : gripAt(point, NEAR.mouse)
-    element.style.cursor = host.isDrawing() ? 'crosshair' : grip ? grip.handle ? CURSORS[`${grip.handle.x},${grip.handle.y}`] : 'move' : 'grab'
+    const grip = isDrawing() ? null : gripAt(point, NEAR.mouse)
+    element.style.cursor = isDrawing() ? 'crosshair' : grip ? grip.handle ? CURSORS[`${grip.handle.x},${grip.handle.y}`] : 'move' : 'grab'
     const toScreen = placed ? placed.toScreen : layout.board
     host.readout(toScreen && placed?.frame.mode !== '3d' ? coordinatesText(toScreen, point) : null, point)
   }
@@ -359,7 +358,7 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
       gesture = startPinch()
       return
     }
-    gesture = host.isDrawing() && !isPan ? startDraw(point) : startPress(point, isMouse ? NEAR.mouse : NEAR.touch, isPan)
+    gesture = isDrawing() && !isPan ? startDraw(point) : startPress(point, isMouse ? NEAR.mouse : NEAR.touch, isPan)
     if (element.style.cursor === 'grab') element.style.cursor = 'grabbing'
   }
 
@@ -406,24 +405,33 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
     if (pointers.size === 0) showHover(point)
   }
 
+  /** Twice on a frame fills the board area with it, and twice again goes back. */
+  const onDouble = (event: MouseEvent) => {
+    if (isDrawing()) return
+    const layout = host.layout()
+    const placed = frameAt(layout, positionOf(event))
+    if (!layout.board) minimize()
+    else if (placed) maximize(placed.frame.id)
+  }
+
   const onKey = (event: KeyboardEvent) => {
     const isOnField = event.target instanceof Element && event.target.closest('button, input, textarea, select') !== null
-    if (event.key === 'Enter' && host.isInFront() && host.isDrawing() && !isOnField && finishDraft()) {
+    if (event.key === 'Enter' && isDrawing() && !isOnField && finishDraft()) {
       event.preventDefault()
-      return host.endDrawing()
+      return setDrawing(false)
     }
-    if (event.key !== 'Escape' || !host.isInFront() || (!gesture && !host.isDrawing())) return
+    if (event.key !== 'Escape' || (!gesture && !isDrawing())) return
     // Otherwise the same key would also close the maximized frame
     event.stopImmediatePropagation()
     gesture?.cancel()
     gesture = null
-    if (host.isDrawing()) host.endDrawing()
+    if (isDrawing()) setDrawing(false)
   }
 
   const listeners: [string, (event: never) => void][] = [
     ['pointerdown', onDown], ['pointermove', onMove], ['pointerup', onUp], ['pointercancel', onLost],
     ['lostpointercapture', onLost], ['pointerleave', onLeave],
-    ['contextmenu', onOtherButton], ['mousedown', onOtherButton],
+    ['contextmenu', onOtherButton], ['mousedown', onOtherButton], ['dblclick', onDouble],
   ]
   for (const [name, listener] of listeners) element.addEventListener(name, listener as EventListener)
   element.addEventListener('wheel', onWheel, { passive: false })

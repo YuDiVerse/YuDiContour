@@ -1,7 +1,7 @@
 import type { Scene, SceneObject } from '../board/scene'
 import type { Frame } from '../board/schema'
 import type { Vec } from '../math/vec'
-import { lineOf, readCall, type Call } from './call'
+import { isName, lineOf, readCall, type Call } from './call'
 import { fromPython } from './formula'
 
 /** What a frame shows, in words. For the object list, and for people who cannot see the board. */
@@ -16,10 +16,19 @@ const shorter = (text: string, most = 60) => (text.length > most ? `${text.slice
 /** The formulas that a call has as texts. A function of Python has none that can be shown. */
 const formulasOf = (call: Call | null) => (call?.positional ?? []).flatMap(({ value }) => (typeof value === 'string' ? [fromPython(value).replaceAll('-', '−')] : []))
 
+/** The ends come after the functions, and only a colour comes after them. */
 function rangeOf(call: Call | null, names: readonly string[]): string {
-  const rest = (call?.positional ?? []).filter(({ value }) => typeof value !== 'string')
-  if (rest.length < 2 * names.length) return ''
-  return names.map((name, index) => `${name} from ${fromPython(rest[2 * index].text)} to ${fromPython(rest[2 * index + 1].text)}`).join(', ').replaceAll('-', '−')
+  const list = [...(call?.positional ?? [])]
+  while (typeof list.at(-1)?.value === 'string') list.pop()
+  const start = list.length - 2 * names.length
+  if (start < 1) return ''
+  return names.map((name, index) => `${name} from ${fromPython(list[start + 2 * index].text)} to ${fromPython(list[start + 2 * index + 1].text)}`).join(', ').replaceAll('-', '−')
+}
+
+/** `wave(x, y)` for a function of Python that has a name. */
+function namedFunction(call: Call | null, variables: string): string | undefined {
+  const text = call?.positional[0]?.text
+  return text !== undefined && isName(text) ? `${text}(${variables})` : undefined
 }
 
 export interface Description {
@@ -40,44 +49,79 @@ export function describeObject(object: SceneObject, call: Call | null = null): D
     }
     case 'formula': return call?.name === 'draw_matrix' ? titled('Matrix as numbers', `At ${tuple(object.position)}`) : titled(`Text ${object.formula}`, `At ${tuple(object.position)}`)
     case 'curve': switch (object.source) {
-      case 'plot': return titled(first ? `y = ${first}` : 'Function', rangeOf(call, ['x']))
+      case 'plot': {
+        const formula = first ?? namedFunction(call, 'x')
+        return titled(formula ? `y = ${formula}` : 'Function', rangeOf(call, ['x']))
+      }
       case 'plot_implicit': return titled(first ? `${first} = 0` : 'Curve of an equation', rangeOf(call, ['x', 'y']))
       default: return titled(second ? `Path (${[first, second, third].filter(Boolean).join(', ')})` : 'Path', rangeOf(call, ['t']))
     }
-    case 'mesh': return object.source === 'plot_surface'
-      ? titled(first ? `z = ${first}` : 'Surface', rangeOf(call, ['x', 'y']))
-      : titled(first ? `${first} = 0` : 'Surface of an equation', rangeOf(call, ['x', 'y', 'z']))
+    case 'mesh': {
+      if (object.source !== 'plot_surface') return titled(first ? `${first} = 0` : 'Surface of an equation', rangeOf(call, ['x', 'y', 'z']))
+      const formula = first ?? namedFunction(call, 'x, y')
+      return titled(formula ? `z = ${formula}` : 'Surface', rangeOf(call, ['x', 'y']))
+    }
+  }
+}
+
+/** What many objects of one line are called together. */
+function manyOf(object: SceneObject): string {
+  switch (object.type) {
+    case 'vector': return 'vectors'
+    case 'determinant': return object.dimension === 2 ? 'areas' : 'volumes'
+    case 'points': return 'groups of points'
+    case 'formula': return 'texts'
+    case 'curve': return object.source === 'plot' ? 'functions' : object.source === 'plot_implicit' ? 'curves of an equation' : 'paths'
+    case 'mesh': return 'surfaces'
   }
 }
 
 export interface ListedObject extends Description {
+  /** The first one, when there are many from the same line. */
   object: SceneObject
-  /** The line that drew only this object, so that it can be changed and deleted. */
+  /** The line that drew it, as long as the code is still the same. */
   line: number | null
+  /** The line draws only this, so it can be changed and deleted. */
+  isAlone: boolean
 }
 
 /**
- * The objects of a frame, in the order in which they were drawn. `code` is the code that drew them, or
- * null when the user changed it since then, because its lines can be others now.
+ * The objects of a frame, in the order in which they were drawn. Many from the same line, such as from a loop, are
+ * one item. `code` is the code that drew them, or null when the user changed it since then, because its lines can be
+ * others now.
  */
 export function listObjects(scene: Scene, code: string | null): ListedObject[] {
-  const counts = new Map<number, number>()
-  for (const { line } of scene) if (line) counts.set(line, (counts.get(line) ?? 0) + 1)
-  return scene.map(object => {
-    const isAlone = object.line !== undefined && counts.get(object.line) === 1
-    const text = code !== null && isAlone ? lineOf(code, object.line!) : undefined
+  const keyOf = (object: SceneObject) => `${object.line} ${manyOf(object)}`
+  const counts = new Map<string, number>()
+  const onLine = new Map<number | undefined, number>()
+  for (const object of scene) {
+    counts.set(keyOf(object), (counts.get(keyOf(object)) ?? 0) + 1)
+    onLine.set(object.line, (onLine.get(object.line) ?? 0) + 1)
+  }
+  const isListed = new Set<string>()
+  return scene.flatMap((object): ListedObject[] => {
+    const line = code !== null && object.line ? object.line : null
+    const count = object.line ? counts.get(keyOf(object))! : 1
+    if (count > 1) {
+      if (isListed.has(keyOf(object))) return []
+      isListed.add(keyOf(object))
+      return [{ object, title: `${count} ${manyOf(object)}`, detail: '', line, isAlone: false }]
+    }
+    const text = line !== null && onLine.get(object.line) === 1 ? lineOf(code!, line) : undefined
     // A line in a loop or an `if` can be alone and still belong to more
     const call = text !== undefined && !/^\s/.test(text) ? readCall(text) : null
-    return { object, ...describeObject(object, call), line: call ? object.line! : null }
+    return [{ object, ...describeObject(object, call), line, isAlone: call !== null }]
   })
 }
 
 export const nameOfFrame = ({ name, mode }: Pick<Frame, 'name' | 'mode'>) => name ?? `${mode.toUpperCase()} frame`
 
-/** One sentence for a screen reader. */
-export function describeFrame(frame: Frame, objects: readonly Description[]): string {
+/** What a frame has in it, in one sentence. */
+export function describeObjects(objects: readonly Description[]): string {
   const shown = objects.slice(0, 5).map(({ title }) => title)
   const more = objects.length - shown.length
-  const what = shown.length === 0 ? 'Empty' : shown.join('; ') + (more > 0 ? `; and ${more} more` : '')
-  return `${nameOfFrame(frame)}, ${frame.mode.toUpperCase()}. ${what}`
+  return shown.length === 0 ? 'Empty' : shown.join('; ') + (more > 0 ? `; and ${more} more` : '')
 }
+
+/** For a screen reader. */
+export const describeFrame = (frame: Frame, objects: readonly Description[]) => `${nameOfFrame(frame)}, ${frame.mode.toUpperCase()}. ${describeObjects(objects)}`

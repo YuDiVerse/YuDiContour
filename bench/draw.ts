@@ -1,5 +1,5 @@
 import { expect, type Browser, type Page } from '@playwright/test'
-import { Board } from '../e2e/fixtures.ts'
+import { Board, boardFile } from '../e2e/fixtures.ts'
 import { countResults, resultsOf } from './count.ts'
 
 /**
@@ -56,45 +56,35 @@ export const DRAW_CASES: DrawCase[] = [
   },
 ]
 
-const boardFile = (frames: BenchFrame[]) => JSON.stringify({
-  format: 'yudimath-board', version: 2, id: 'bench',
-  settings: { name: 'Bench', gridStep: 1 },
-  view: { x: 0, y: 0, zoom: 50 },
-  frames: frames.map(({ x, y, size, code, mode = '2d' }, index) => ({
-    id: `frame${index}`, parentId: null, mode,
-    origin: [x + size / 2, y + size / 2, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
-    bounds: { x, y, width: size, height: size }, gridStep: 1, view: { x: 0, y: 0, zoom: 1 },
-    camera: { position: [12, 7, 8], target: [0, 0, 0] }, code, parameters: [],
-  })),
-})
-
-export async function openBench(page: Page, frames: BenchFrame[]): Promise<number> {
+async function openBench(page: Page, frames: BenchFrame[]): Promise<number> {
   await page.addInitScript(countResults)
-  const board = new Board(page)
-  await board.open()
-  await page.getByLabel('Board file').setInputFiles({ name: 'bench.json', mimeType: 'application/json', buffer: Buffer.from(boardFile(frames)) })
-  await page.getByRole('button', { name: 'Open as a new board' }).click()
-  await page.getByRole('button', { name: 'Run all frames' }).click({ timeout: 45_000 })
+  await new Board(page).show(boardFile(frames.map(({ size, ...frame }) => ({ ...frame, width: size, height: size }))))
   await expect.poll(async () => (await resultsOf(page)).results, { timeout: 30_000 }).toBeGreaterThanOrEqual(frames.length)
   await page.waitForTimeout(500)
   return (await resultsOf(page)).points
 }
+
+/** The board has 1400 by 900 pixels in this window, as it had before there was a panel beside it. */
+export const WINDOW = { width: 1816, height: 1033 }
 
 export interface DrawTime { median: number; slow: number; pictures: number }
 
 const SECONDS = 2.5
 
 export async function measureDrawing(browser: Browser, url: string, { name, frames, move, points }: DrawCase): Promise<DrawTime> {
-  const page = await browser.newPage({ baseURL: url, viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 })
+  const page = await browser.newPage({ baseURL: url, viewport: WINDOW, deviceScaleFactor: 2 })
   try {
     const drawn = await openBench(page, frames)
     if (drawn < points) throw new Error(`${name} has only ${drawn} points instead of ${points}`)
+    const locator = page.locator('canvas.board-canvas')
+    const box = (await locator.boundingBox())!
+    const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
     // Beside the frames, so that the board moves
-    const start = move === 'pan' ? { x: 1380, y: 450 } : { x: 700, y: 450 }
-    const centers = frames.map(({ x, y, size }) => ({ x: 700 + 50 * (x + size / 2), y: 450 - 50 * (y + size / 2) }))
+    const start = move === 'pan' ? { x: box.x + box.width - 20, y: middle.y } : middle
+    const centers = frames.map(({ x, y, size }) => ({ x: middle.x + 50 * (x + size / 2), y: middle.y - 50 * (y + size / 2) }))
     await page.mouse.move(start.x, start.y)
     if (move === 'pan') await page.mouse.down()
-    const times = await page.locator('canvas').first().evaluate(async (canvas: HTMLCanvasElement, { move, start, centers, seconds }) => {
+    const times = await locator.evaluate(async (canvas: HTMLCanvasElement, { move, start, centers, seconds }) => {
       // A picture is there when the app has drawn a line on its canvas
       let drawings = 0
       const stroke = CanvasRenderingContext2D.prototype.stroke

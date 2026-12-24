@@ -79,12 +79,12 @@ show_formula(r'\href{javascript:document.title="hacked"}{x} \includegraphics{' +
 
 test('hostile Python reaches nothing outside', async ({ board, page, forbidden }) => {
   await board.open()
-  const [title, url] = [await page.title(), page.url()]
   await board.drawFrame()
   await board.saved()
+  const [title, url] = [await page.title(), page.url()]
   const frames = await page.evaluate(() => document.querySelectorAll('*').length > 0 && window.frames.length)
   await board.run(HOSTILE.replaceAll('HOST', forbidden.host))
-  const printed = page.getByRole('region', { name: 'Printed text' })
+  const { printed } = board
   await expect(printed).toContainText('wasm')
   const lines = (await printed.locator('pre').innerText()).trim().split('\n')
   expect(lines).toHaveLength(17)
@@ -96,7 +96,7 @@ test('hostile Python reaches nothing outside', async ({ board, page, forbidden }
   expect([await page.title(), page.url(), await page.evaluate(() => window.frames.length)]).toEqual([title, url, frames])
   expect((await board.stored()).length).toBe(1)
   await board.run("draw([1, 1], color='#ff0000')")
-  await expect(page.getByText('Code executed successfully')).toBeVisible()
+  await board.done()
 })
 
 test('not even any JavaScript in the worker can reach something outside', async ({ board, page, forbidden }) => {
@@ -153,13 +153,13 @@ test('both pages have a strict policy, and nobody else can show them', async ({ 
   expect((await page.request.get(`${sandbox}/..%2f..%2fpackage.json`)).status()).toBe(404)
 })
 
-test('asks no other server for anything, also when it loads packages', async ({ board, page, profile, baseURL }) => {
+test('asks no other server for anything, also when it loads packages', async ({ board, profile, baseURL }) => {
   const hosts = new Set<string>()
   profile.on('request', request => { if (/^(http|ws)/.test(request.url())) hosts.add(new URL(request.url()).origin) })
   await board.open()
   await board.drawFrame()
   await board.run("from scipy import special\nprint(special.gamma(5))\nshow_formula(r'\\int_0^1 x^2', [1, 1])\nplot(special.gamma, 1, 3)")
-  await expect(page.getByRole('region', { name: 'Printed text' })).toContainText('24.0', { timeout: 30_000 })
+  await expect(board.printed).toContainText('24.0', { timeout: 30_000 })
   expect([...hosts].sort()).toEqual([baseURL, baseURL!.replace(/\d+$/, port => String(Number(port) + 1))])
 })
 
@@ -172,42 +172,42 @@ test('stops code that never ends, by hand and after ten seconds', async ({ board
   const loading = Date.now() - opened
   await board.drawFrame()
   await board.run("draw([1, 1], color='#ff0000')")
-  await expect(page.getByText('Code executed successfully')).toBeVisible()
-  const stop = page.getByRole('button', { name: 'Stop', exact: true })
+  await board.done()
+  const stop = page.getByRole('tabpanel').getByRole('button', { name: 'Stop', exact: true })
 
   await spareIsReady()
   await board.run('while True: pass')
   await expect(stop).toBeVisible()
   // The page works as always
   await board.editor.fill('while True: a = 1')
-  await page.getByRole('button', { name: 'Undo (Ctrl+Z)' }).click({ timeout: 1000 })
-  await expect(board.editor).not.toHaveValue('while True: a = 1')
+  await page.getByRole('button', { name: 'Undo' }).click({ timeout: 1000 })
+  await expect(board.editor).not.toContainText('a = 1')
   await stop.click()
-  await expect(page.getByText('Stopped', { exact: true })).toBeVisible()
+  await expect(page.getByRole('tabpanel').getByText('Stopped', { exact: true })).toBeVisible()
 
   const started = Date.now()
   await board.run("draw([2, 1], color='#ff0000')")
-  await expect(page.getByText('Code executed successfully')).toBeVisible()
+  await board.done()
   expect(Date.now() - started).toBeLessThan(1000)
 
   await spareIsReady()
   const loopStarted = Date.now()
   await board.run('while True: pass')
-  await expect(page.getByText('The code was stopped after 10 seconds')).toBeVisible({ timeout: 12_000 })
+  await expect(page.getByRole('tabpanel').getByText('The code was stopped after 10 seconds')).toBeVisible({ timeout: 12_000 })
   expect(Date.now() - loopStarted).toBeGreaterThan(9500)
   await board.run("draw([2, 1], color='#ff0000')")
-  await expect(page.getByText('Code executed successfully')).toBeVisible({ timeout: 1000 })
+  await board.done({ timeout: 1000 })
 })
 
-test('starts every run with new names, and shows printed text and the line of an error', async ({ board, page }) => {
+test('starts every run with new names, and shows printed text and the line of an error', async ({ board }) => {
   await board.open()
   await board.drawFrame()
   await board.run("secret = 5\nprint('set', secret)")
-  const printed = page.getByRole('region', { name: 'Printed text' })
+  const { printed } = board
   await expect(printed).toContainText('set 5')
   await board.run('print("before")\nprint(secret)')
-  await expect(page.getByText('Error in line 2')).toBeVisible()
-  await expect(page.locator('.code-editor-error-message')).toContainText("name 'secret' is not defined")
+  await expect(board.error.getByText('There is a mistake in line 2')).toBeVisible()
+  await expect(board.error).toContainText("name 'secret' is not defined")
   await expect(printed).toContainText('before')
 })
 
@@ -215,35 +215,36 @@ test('samples the curve again after a zoom', async ({ board, page }) => {
   await board.open()
   await board.drawFrame()
   await board.run("plot('sin(40*x)', -3, 3, color='#ff0000')")
-  await expect(page.getByText('Code executed successfully')).toBeVisible()
+  await board.done()
   // Dragging a slider or zooming must not run the code again when it only needs more points
   const before = await board.drawnIn('red')
-  for (let step = 0; step < 6; step++) await page.getByTitle(/^Zoom in/i).click()
+  for (let step = 0; step < 6; step++) await page.getByRole('button', { name: 'Zoom in' }).click()
   await expect.poll(async () => (await board.drawnIn('red')).height).toBeGreaterThan(before.height * 1.2)
-  await expect(page.getByText('Code executed successfully')).toBeVisible()
+  await board.done()
 })
 
-test('loads a package after a syntax error, and says when it cannot be downloaded', async ({ board, page, profile }) => {
+test('loads a package after a syntax error, and says when it cannot be downloaded', async ({ board, profile }) => {
   await profile.route(/sympy.*\.whl/, route => route.abort())
   await board.open()
   await board.drawFrame()
   await board.run('import sympy\nprint(sympy.Integer(2) + 3')
-  await expect(page.getByText('Error in line 2')).toBeVisible()
+  await expect(board.error.getByText('There is a mistake in line 2')).toBeVisible()
   await board.run('import sympy\nprint(sympy.Integer(2) + 3)')
-  await expect(page.locator('.code-editor-error-message')).toContainText('A package could not be loaded')
+  await expect(board.error).toContainText('A package could not be loaded')
   await profile.unroute(/sympy.*\.whl/)
   await board.run('import sympy\nprint(sympy.Integer(2) + 3)')
-  await expect(page.getByRole('region', { name: 'Printed text' })).toContainText('5', { timeout: 30_000 })
+  await expect(board.printed).toContainText('5', { timeout: 30_000 })
 })
 
 test('says when Python cannot start, and tries again', async ({ board, page, profile }) => {
   await profile.route(/assets\/worker-.*\.js/, route => route.abort())
-  await page.goto('/')
+  await page.goto('/board/new')
   await expect(page.getByRole('alert')).toContainText('Python could not start')
   await profile.unroute(/assets\/worker-.*\.js/)
   await page.getByRole('button', { name: 'Try again' }).click()
-  await expect(page.getByTestId('loading')).toBeHidden({ timeout: 45_000 })
+  await expect(page.getByRole('alert')).toBeHidden()
+  await board.ready()
   await board.drawFrame()
   await board.run('draw([1, 1])')
-  await expect(page.getByText('Code executed successfully')).toBeVisible()
+  await board.done()
 })

@@ -13,7 +13,8 @@ import { done, python } from './fakePython'
 interface Waiting { start: () => void; signal: AbortSignal }
 const locks = new Map<string, Waiting[]>()
 
-function request(name: string, { signal }: { signal: AbortSignal }, whileHeld: () => Promise<void> | undefined) {
+function request(name: string, { signal, ifAvailable }: { signal: AbortSignal; ifAvailable?: boolean }, whileHeld: (lock?: unknown) => Promise<void> | undefined) {
+  if (ifAvailable) return Promise.resolve(whileHeld(locks.get(name)?.length ? null : {}))
   return new Promise<void>((resolve, reject) => {
     const queue = locks.get(name) ?? locks.set(name, []).get(name)!
     const entry: Waiting = {
@@ -36,9 +37,8 @@ function request(name: string, { signal }: { signal: AbortSignal }, whileHeld: (
 /** The code that ran, in all tabs */
 let ran: string[] = []
 
-async function openTab(openBoardId?: string) {
-  sessionStorage.clear()
-  if (openBoardId) sessionStorage.setItem('yudimath-open-board', openBoardId)
+async function openTab(id = 'new') {
+  history.replaceState(null, '', `/board/${id}`)
   vi.resetModules()
   vi.doMock('../../src/runtime/python', () => ({
     ...python,
@@ -49,13 +49,22 @@ async function openTab(openBoardId?: string) {
   }))
   const session = await import('../../src/store/session')
   const actions = await import('../../src/store/actions')
+  const looking = await import('../../src/store/looking')
+  const { navigate, routeNow } = await import('../../src/store/route')
   const { useApp } = await import('../../src/store/state')
   await session.startSession()
+  /** What the session does happens in order, so this ends after everything that was asked before. */
+  const settled = () => session.deleteBoard('no-such-board')
+  const openBoard = async (one: string | null) => {
+    navigate({ page: 'board', id: one })
+    await settled()
+  }
+  await settled()
   const state = useApp.getState
   const board = () => state().history.board
   const saved = () => vi.waitFor(() => expect(state().saving).toBe('saved'), { timeout: 3000 })
   const notice = (key: string) => state().notices.find(one => one.key === key)
-  return { ...session, ...actions, state, board, saved, notice }
+  return { ...session, ...actions, ...looking, navigate, routeNow, openBoard, createBoard: () => openBoard(null), state, board, saved, notice }
 }
 
 beforeEach(() => {
@@ -79,10 +88,13 @@ describe('saving', () => {
     await vi.waitFor(() => expect(first.state().runs.a?.status).toBe('done'))
     expect(first.state().saving).toBe('pending')
     await first.saved()
+    // From now on the board has its own address
+    expect(first.routeNow()).toEqual({ page: 'board', id: first.board().id })
+    expect(location.pathname).toBe(`/board/${first.board().id}`)
 
     locks.clear()
     ran = []
-    const second = await openTab()
+    const second = await openTab(first.board().id)
     expect(second.board()).toEqual(first.board())
     expect(second.state().history.past).toEqual([])
     // The code of b never finished, so it could lock the page again
@@ -109,6 +121,7 @@ describe('saving', () => {
     await tab.createBoard()
     expect(tab.board().id).toBe(id)
     expect(tab.notice('leave')?.text).toContain('you would lose them')
+    expect(tab.state().isOpen).toBe(true)
 
     put.mockRestore()
     draw(tab, 'b')
@@ -146,9 +159,7 @@ describe('saving', () => {
     expect(tab.board().frames).toHaveLength(1)
     tab.notice('leave')!.action!.run()
     await vi.waitFor(() => expect(tab.board().frames).toEqual([]))
-    draw(tab, 'b')
-    await tab.deleteBoard()
-    expect(tab.board().frames).toEqual([])
+    expect(tab.routeNow()).toEqual({ page: 'board', id: null })
   })
 })
 
@@ -166,11 +177,38 @@ describe('several boards', () => {
     expect(tab.board()).toEqual(first)
     expect(tab.state().boards.map(({ name }) => name)).toEqual(['My board 2', 'My board'])
 
-    await tab.deleteBoard()
-    expect(tab.board()).toEqual(second)
-    await tab.deleteBoard()
+    await tab.deleteBoard(second.id)
+    expect(tab.board()).toEqual(first)
+    expect(tab.state().boards.map(({ id }) => id)).toEqual([first.id])
+    await tab.deleteBoard(first.id)
     expect(tab.board().frames).toEqual([])
     expect(tab.state().boards).toEqual([])
+    // Going back to its address does not bring it back
+    tab.navigate({ page: 'board', id: first.id })
+    await vi.waitFor(() => expect(tab.notice('file')?.text).toContain('does not exist'))
+    expect(tab.routeNow()).toEqual({ page: 'home' })
+  })
+
+  it('opens a new board for each example, and saves it only when something changes', async () => {
+    const tab = await openTab()
+    tab.navigate({ page: 'example', name: 'tangent' })
+    await vi.waitFor(() => expect(tab.board().frames).toHaveLength(1))
+    // We wrote its code, so it runs at once
+    await vi.waitFor(() => expect(ran).toHaveLength(1))
+    await tab.createBoard()
+    expect(tab.state().boards).toEqual([])
+    tab.navigate({ page: 'example', name: 'tangent' })
+    await vi.waitFor(() => expect(tab.board().frames).toHaveLength(1))
+    const [{ id }] = tab.board().frames
+    tab.dispatch({ type: 'changeFrame', id, changes: { name: 'Mine' } })
+    await vi.waitFor(() => expect(tab.state().boards).toHaveLength(1), { timeout: 3000 })
+    expect(tab.routeNow()).toEqual({ page: 'board', id: tab.board().id })
+  })
+
+  it('goes to the examples when there is no such example', async () => {
+    const tab = await openTab()
+    tab.navigate({ page: 'example', name: 'nothing' })
+    await vi.waitFor(() => expect(tab.routeNow()).toEqual({ page: 'examples' }))
   })
 
   it('opens an import next to the other boards, with new ids, and does not run it', async () => {
@@ -204,9 +242,9 @@ describe('several boards', () => {
     const { store } = await import('../../src/storage/boards')
     const damaged = { ...newBoard('damaged'), view: { x: 0, y: 0, zoom: 1e9 } }
     await store({ id: 'damaged', updatedAt: 1, board: damaged, finished: [], foreign: [] })
-    await tab.openBoard('damaged')
+    tab.navigate({ page: 'board', id: 'damaged' })
+    await vi.waitFor(() => expect(tab.notice('file')).toMatchObject({ kind: 'error', text: expect.stringMatching(/cannot be opened.*view/) }))
     expect(tab.board()).toBe(before)
-    expect(tab.notice('file')).toMatchObject({ kind: 'error', text: expect.stringMatching(/cannot be opened.*view/) })
   })
 })
 
@@ -215,7 +253,7 @@ describe('two tabs', () => {
     const first = await openTab()
     draw(first, 'a')
     await first.saved()
-    const second = await openTab()
+    const second = await openTab(first.board().id)
     return { first, second }
   }
   /** Closing a tab gives its locks back. */
@@ -242,7 +280,7 @@ describe('two tabs', () => {
     await first.saved()
     draw(first, 'late')
     // The second tab reads the board, and then the first one saves and gives the lock back at once
-    const opening = openTab()
+    const opening = openTab(first.board().id)
     await vi.waitFor(() => expect([...locks.values()].some(queue => queue.length === 2)).toBe(true), { interval: 1 })
     await close(first)
     const second = await opening

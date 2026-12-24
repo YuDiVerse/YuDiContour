@@ -15,17 +15,20 @@ describe('describeObject', () => {
     expect(describeObject(curve('plot'), readCall("plot('a*x**2', -5, 2*np.pi)"))).toEqual({ title: 'y = a·x²', detail: 'x from −5 to 2π' })
     expect(describeObject(curve('plot_parametric'), readCall("plot_parametric('cos(t)', 'sin(t)', 0, 1)")).title).toBe('Path (cos(t), sin(t))')
     expect(describeObject(curve('plot_implicit'), readCall("plot_implicit('x**2 - 4', -5, 5, -5, 5)")).title).toBe('x² − 4 = 0')
-    expect(describeObject(curve('plot'), readCall('plot(f, 0, 1)')).title).toBe('Function')
+    expect(describeObject(curve('plot'), readCall('plot(f, 0, 1)')).title).toBe('y = f(x)')
+    expect(describeObject(curve('plot'), readCall('plot(lambda x: x, 0, 1)'))).toEqual({ title: 'Function', detail: 'x from 0 to 1' })
     expect(describeObject({ type: 'determinant', dimension: 2, vectors: [[2, 0], [1, 1]], determinant: 2, color })).toEqual({ title: 'Area of (2, 0) and (1, 1)', detail: 'Determinant 2' })
     expect(describeObject({ type: 'points', dimension: 2, points: new Float64Array([1, 2, 3, 4]), size: 7, color }).title).toBe('2 points')
   })
 })
 
 describe('listObjects', () => {
-  it('gives the line of an object that has one for itself', () => {
+  it('puts the objects of a loop together, and knows which line draws only one', () => {
     const code = 'draw([2, -3.5])\nfor i in range(2):\n    draw([i, 1])\nif True:\n    draw([1, 1])\nplot("x", 0, 1); draw([0, 1])'
-    const list = listObjects([vector(1), vector(3), vector(3), vector(5), curve('plot', 6)], code)
-    expect(list.map(({ line }) => line)).toEqual([1, null, null, null, null])
+    const list = listObjects([vector(1), vector(3), curve('plot', 6), vector(3), vector(5), vector(6)], code)
+    expect(list.map(({ title, line, isAlone }) => [title, line, isAlone])).toEqual([
+      ['Vector (2, −3.5)', 1, true], ['2 vectors', 3, false], ['Function', 6, false], ['Vector (2, −3.5)', 5, false], ['Vector (2, −3.5)', 6, false],
+    ])
   })
 
   it('does not trust the lines of code that has changed', () => {

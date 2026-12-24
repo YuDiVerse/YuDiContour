@@ -3,6 +3,7 @@
 import ast
 import builtins
 import contextlib
+import difflib
 import importlib
 import io
 import json
@@ -115,7 +116,7 @@ def run(code, frame):
     except SystemExit:
         pass
     except BaseException as problem:
-        error = _describe(problem, code)
+        error = _describe(problem, code, variables)
     finally:
         sys.stdout, sys.stderr = before[:2]
         np.seterr(**before[2])
@@ -125,7 +126,23 @@ def run(code, frame):
     return json.dumps({"output": "".join(output.parts), "error": error})
 
 
-def _describe(problem, code):
+#: Letters that people write for the variables of a formula
+FORMULA_LETTERS = ("x", "y", "z", "t")
+
+
+def _hint(name, variables):
+    """What the user can have meant by a name that is not known."""
+    if name in FORMULA_LETTERS:
+        return "Write a formula between quotes, such as plot('sin(x)')"
+    if not name.startswith("_") and hasattr(np, name):
+        return f"Write np.{name}, or write the whole formula between quotes, such as plot('sin(x)')"
+    known = {key: key for key in (*variables, *dir(builtins)) if not key.startswith("_")}
+    from_numpy = {key: f"np.{key}" for key in np.__all__ if key not in known}
+    close = difflib.get_close_matches(name, [*known, *from_numpy], n=1, cutoff=0.7)
+    return f"Did you mean {(from_numpy | known)[close[0]]}?" if close else None
+
+
+def _describe(problem, code, variables):
     line = None
     frames = []
     # Lets the traceback quote the code
@@ -145,6 +162,9 @@ def _describe(problem, code):
     if isinstance(problem, ModuleNotFoundError):
         text = f"There is no module {problem.name!r} here. Code can import NumPy, SciPy, SymPy, pandas and scikit-learn"
         return {"message": text, "line": line, "details": ""}
+    hint = _hint(problem.name, variables) if type(problem) is NameError and problem.name else None
+    if hint:
+        text = f"{text}. {hint}"
     # The messages of our own functions say it all. For others the kind is part of the message
     ours = isinstance(problem, _host.LimitError) or type(problem).__module__.startswith("yudimath.")
     message = text if ours and text else f"{kind}: {text}" if text else kind

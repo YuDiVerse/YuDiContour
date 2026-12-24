@@ -268,6 +268,11 @@ describe('warnings', () => {
     expect(warnings(code)).toEqual([expect.stringMatching(message)])
   })
 
+  it('says nothing about a family of curves with some of them outside', () => {
+    expect(warnings("for k in range(9):\n  plot(lambda x: 9*k + 0*x, -5, 5)")).toEqual([])
+    expect(warnings("plot('x', -5, 5)\nplot('x + 100', -5, 5)")).toEqual([expect.stringMatching(/^Line 2: .*outside/)])
+  })
+
   it('says it once for a loop, with the line', () => {
     expect(warnings("a = 1\nfor k in range(9):\n  plot('log(x)', -5, -1)")).toEqual([expect.stringMatching(/^Line 3: plot\(\)/)])
     expect(warnings("plot('x', -5, 5)", VIEW_3D)).toEqual(['A 3D frame cannot show plot()'])

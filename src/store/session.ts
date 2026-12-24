@@ -3,12 +3,14 @@ import { checkBoard, renewBoard } from '../core/board/file'
 import { startHistory, withBoardId } from '../core/board/history'
 import { LIMITS } from '../core/board/limits'
 import type { Board } from '../core/board/schema'
-import { loadPython, onPythonStatus } from '../runtime/python'
+import { onPythonStatus } from '../runtime/python'
 import { loadAllStored, loadStored, removeStored, store } from '../storage/boards'
 import { downloadBoard } from '../storage/files'
 import { dismiss, dispatch, markForeign, notify } from './actions'
+import { navigate, replaceRoute, routeNow, useRoute, type Route } from './route'
 import { hasFinished, rememberFinished, requestRun, resetRunner, resumeRuns, watchViews } from './runner'
 import { currentBoard, emptyState, useApp } from './state'
+import { useUi } from './ui'
 
 /**
  * Which board is open, and saving it. Only one tab saves a board. The others that show it wait for
@@ -20,14 +22,14 @@ const { getState, setState } = useApp
 const SAVE_AFTER_MS = 500
 /** After a reload the old page can still hold the lock for a moment. */
 const LOCK_WAIT_MS = 500
-/** Each tab keeps its own board, also when it is reloaded. */
-const OPEN_BOARD_KEY = 'yudimath-open-board'
 
 /** The `updatedAt` of the stored board that this tab shows, or 0 when it is not stored. */
 let savedAt = 0
 /** An empty new board is not worth saving. */
 let isWorthSaving = false
 let hasUnsavedChanges = false
+/** The address that the open board belongs to. Null: no board is open. */
+let openRoute: Route | null = null
 let ownsBoard = false
 let releaseLock = () => {}
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -46,7 +48,9 @@ async function save(): Promise<void> {
   clearTimeout(timer)
   if (!hasUnsavedChanges || !ownsBoard) return
   hasUnsavedChanges = false
-  const { history: { board }, foreignIds } = getState()
+  const { history, foreignIds, trialId } = getState()
+  // What a form tries out is not a part of the board
+  const board = { ...history.board, frames: history.board.frames.filter(({ id }) => id !== trialId) }
   const updatedAt = Math.max(Date.now(), savedAt + 1)
   const idsOf = (frames: Board['frames']) => frames.map(({ id }) => id)
   try {
@@ -56,8 +60,9 @@ async function save(): Promise<void> {
       foreign: idsOf(board.frames.filter(({ id }) => foreignIds.has(id))),
     })
     savedAt = updatedAt
+    setAddress(board.id)
     setState(({ boards }) => ({
-      boards: [{ id: board.id, name: board.settings.name }, ...boards.filter(({ id }) => id !== board.id)],
+      boards: [{ id: board.id, name: board.settings.name, updatedAt }, ...boards.filter(({ id }) => id !== board.id)],
       saving: hasUnsavedChanges ? 'pending' : 'saved',
     }))
     dismiss('saving')
@@ -72,6 +77,14 @@ async function save(): Promise<void> {
       action: { label: 'Export board', run: () => downloadBoard(currentBoard()) },
     })
   }
+}
+
+/** From the first time that it is saved, a board has its own address. */
+function setAddress(id: string) {
+  const route: Route = { page: 'board', id }
+  const isShown = openRoute === routeNow()
+  openRoute = route
+  if (isShown) replaceRoute(route)
 }
 
 function saveSoon() {
@@ -90,10 +103,19 @@ async function leaveFor(next: () => Promise<void>): Promise<void> {
   while (hasUnsavedChanges && ownsBoard && getState().saving !== 'failed') await save()
   // Only looking around in a second tab is no loss
   if (!hasUnsavedChanges || (!ownsBoard && getState().history.past.length === 0)) return next()
+  // The page goes on with this board, so its address does too
+  if (openRoute) replaceRoute(openRoute)
+  setState({ isOpen: true })
   notify({
     key: 'leave', kind: 'error',
     text: 'The changes on this board are not saved, and you would lose them. Export it first if you want to keep it.',
-    action: { label: 'Leave without saving', run: () => void inOrder(next) },
+    action: {
+      label: 'Leave without saving',
+      run: () => void inOrder(async () => {
+        await next()
+        if (openRoute) replaceRoute(openRoute)
+      }),
+    },
   })
 }
 
@@ -166,7 +188,6 @@ async function saveAsCopy(): Promise<void> {
   const id = newId()
   setState({ history: withBoardId(history, id) })
   dispatch({ type: 'changeSettings', changes: { name: `${history.board.settings.name.slice(0, LIMITS.nameLength - 7)} (copy)` } })
-  sessionStorage.setItem(OPEN_BOARD_KEY, id)
   savedAt = 0
   isWorthSaving = true
   await takeBoard(id)
@@ -196,13 +217,13 @@ async function readStored(id: string): Promise<Stored | null> {
 /** Puts a board on the screen in place of the current one. */
 function show(board: Board, { updatedAt = 0, finished = [], foreign = [] }: Partial<Stored> = {}) {
   resetRunner()
-  sessionStorage.setItem(OPEN_BOARD_KEY, board.id)
+  clearTimeout(timer)
   savedAt = updatedAt
   isWorthSaving = updatedAt > 0
   hasUnsavedChanges = false
   ownsBoard = false
   setState(({ boards, notices }) => ({
-    ...emptyState(), boards, history: startHistory(board),
+    ...emptyState(), boards, areBoardsKnown: true, isOpen: true, history: startHistory(board),
     // The others are about the board that was open
     notices: notices.filter(({ key }) => key === 'saving' || key === 'file' || key === '3d'),
   }))
@@ -232,18 +253,6 @@ async function openStored(stored: Stored): Promise<void> {
   await takeBoard(stored.board.id)
 }
 
-export const openBoard = (id: string) => inOrder(async () => {
-  dismiss('file')
-  const stored = id === currentBoard().id ? null : await findStored(id)
-  if (stored) await leaveFor(() => openStored(stored))
-})
-
-/** Opens the board with this id, or a new one when that is not possible. */
-async function openOrNew(id: string | undefined) {
-  const stored = id === undefined ? null : await findStored(id)
-  await (stored ? openStored(stored) : openNew())
-}
-
 async function openNew() {
   const names = new Set(getState().boards.map(({ name }) => name))
   let name = 'My board'
@@ -253,40 +262,93 @@ async function openNew() {
   await takeBoard(board.id)
 }
 
-export const createBoard = () => inOrder(() => leaveFor(openNew))
+/** A new board with the frames of an example. We wrote its code, so it runs at once. */
+async function openExample(name: string): Promise<boolean> {
+  const [{ exampleBoard }, { tryoutBoard }] = await Promise.all([import('../examples/examples'), import('../examples/tryouts')])
+  const board = exampleBoard(name) ?? tryoutBoard(name)
+  if (!board) return false
+  show(board, { finished: board.frames.map(({ id }) => id) })
+  useUi.setState({ fitsNext: true })
+  await takeBoard(board.id)
+  return true
+}
+
+/** Opens what an address names. When there is no such board, the start page says why. */
+const openRouteNow = (route: Route) => inOrder(async () => {
+  if (route !== routeNow() || route === openRoute || (route.page !== 'board' && route.page !== 'example')) return
+  if (route.page === 'board' && route.id !== null && route.id === currentBoard().id && openRoute) {
+    openRoute = route
+    setState({ isOpen: true })
+    return
+  }
+  dismiss('file')
+  // The board of the last page is not shown under the new address
+  setState({ isOpen: false })
+  const stored = route.page === 'board' && route.id !== null ? await findStored(route.id) : null
+  if (route.page === 'board' && route.id !== null && !stored) return replaceRoute({ page: 'home' })
+  await leaveFor(async () => {
+    openRoute = route
+    if (stored) return openStored(stored)
+    if (route.page === 'board') return openNew()
+    if (await openExample(route.name)) return
+    openRoute = null
+    replaceRoute({ page: 'examples' })
+  })
+})
 
 /** Opens a board from a file next to the ones that are there. */
 export const openImported = (imported: Board) => inOrder(() => leaveFor(async () => {
   const board = renewBoard(imported, newId)
+  navigate({ page: 'board', id: board.id })
+  openRoute = routeNow()
   show(board, { foreign: board.frames.map(({ id }) => id) })
   isWorthSaving = true
   await takeBoard(board.id)
   saveSoon()
 }))
 
-/** This cannot be undone, so the interface asks first. */
-export const deleteBoard = () => inOrder(async () => {
-  if (!ownsBoard) return tellAboutOtherTab()
-  const { id } = currentBoard()
+/** True when no other tab has this board open. */
+async function isFree(id: string): Promise<boolean> {
+  if (!navigator.locks || (id === currentBoard().id && ownsBoard)) return true
+  return navigator.locks.request(`yudimath-board-${id}`, { ifAvailable: true }, lock => lock !== null)
+}
+
+/** This cannot be undone, so the interface asks first. It also deletes boards that cannot be opened. */
+export const deleteBoard = (id: string) => inOrder(async () => {
+  dismiss('file')
   try {
-    if (savedAt > 0) await removeStored(id)
+    if (!await isFree(id)) {
+      return notify({ key: 'file', kind: 'error', text: 'This board is open in another tab. Close that tab first.' })
+    }
+    await removeStored(id)
   } catch (error) {
     console.error('[session] Deleting failed:', error)
-    notify({ key: 'saving', kind: 'error', text: 'This browser could not delete the board.' })
-    return
+    return notify({ key: 'file', kind: 'error', text: 'This browser could not delete the board.' })
   }
-  clearTimeout(timer)
-  // A run that finishes now must not bring it back
-  isWorthSaving = false
-  hasUnsavedChanges = false
+  if (id === currentBoard().id) {
+    // A run that finishes now must not bring it back
+    releaseLock()
+    show(newBoard(newId()))
+    openRoute = null
+  }
   setState(({ boards }) => ({ boards: boards.filter(board => board.id !== id) }))
-  await openOrNew(getState().boards[0]?.id)
 })
 
-/** Starts Python and opens the last board. Called once, before React. */
+async function listBoards() {
+  try {
+    const records = (await loadAllStored()) as { id: string; updatedAt?: number; board?: { settings?: { name?: unknown } } }[]
+    records.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    setState({ boards: records.map(({ id, updatedAt = 0, board }) => ({ id, updatedAt, name: String(board?.settings?.name ?? 'Damaged board') })) })
+  } catch (error) {
+    console.error('[session] There is no database:', error)
+    notify({ key: 'saving', kind: 'error', text: 'This browser does not let the app save boards. Export your board as a file to keep it.' })
+  }
+  setState({ areBoardsKnown: true })
+}
+
+/** Lists the boards, and opens the one of the address. Called once, before React. */
 export function startSession(): Promise<void> {
   onPythonStatus(resumeRuns)
-  loadPython()
   watchViews()
 
   useApp.subscribe((state, before) => {
@@ -299,17 +361,12 @@ export function startSession(): Promise<void> {
   })
   window.addEventListener('pagehide', () => void save())
 
-  return inOrder(async () => {
-    try {
-      const records = (await loadAllStored()) as { id: string; updatedAt?: number; board?: { settings?: { name?: unknown } } }[]
-      records.sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
-      setState({ boards: records.map(({ id, board }) => ({ id, name: String(board?.settings?.name ?? 'Damaged board') })) })
-    } catch (error) {
-      console.error('[session] There is no database:', error)
-      notify({ key: 'saving', kind: 'error', text: 'This browser does not let the app save boards. Export your board as a file to keep it.' })
-    }
-    const { boards } = getState()
-    const lastId = sessionStorage.getItem(OPEN_BOARD_KEY)
-    await openOrNew((boards.find(({ id }) => id === lastId) ?? boards[0])?.id)
+  const opened = inOrder(listBoards)
+  useRoute.subscribe(({ route }) => {
+    // Another page: what was changed a moment ago is saved now
+    void inOrder(save)
+    void openRouteNow(route)
   })
+  void openRouteNow(routeNow())
+  return opened
 }

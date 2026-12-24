@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { PALETTES } from '../../src/store/preferences'
 
 const css = readFileSync('src/styles/index.css', 'utf8')
 const coloursIn = (start: string) => {
@@ -21,16 +22,26 @@ function contrast(a: string, b: string): number {
 }
 
 describe.each([['dark', dark], ['light', light]])('the %s theme', (_, colours) => {
-  it('has text that can be read on the board and on a panel', () => {
-    expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 10)
-    for (const name of ['text-primary', 'text-secondary', 'base-i', 'base-j']) {
-      for (const behind of ['bg-primary', 'panel-bg']) expect(contrast(colours.get(name)!, colours.get(behind)!), `${name} on ${behind}`).toBeGreaterThan(4.5)
+  const against = (names: string[], behind: string[], least: number) => {
+    for (const name of names) {
+      for (const other of behind) expect(contrast(colours.get(name)!, colours.get(other)!), `${name} on ${other}`).toBeGreaterThanOrEqual(least)
     }
+  }
+
+  it('has text that can be read wherever it is', () => {
+    expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 10)
+    against(['text-primary', 'text-secondary', 'primary', 'success', 'warning', 'error'], ['board', 'panel', 'raised'], 4.5)
+    against(['base-i', 'base-j', 'base-k'], ['board'], 4.5)
+    against([...colours.keys()].filter(name => name.startsWith('code-')), ['board', 'panel'], 4.5)
+    against(['on-primary'], ['primary'], 4.5)
   })
 
-  it('has axes and borders that can be seen', () => {
-    for (const name of ['axis', 'frame-border', 'primary', 'warning', ...Array.from({ length: 8 }, (_, level) => `level-${level}`)]) {
-      expect(contrast(colours.get(name)!, colours.get('bg-primary')!), name).toBeGreaterThan(3)
-    }
+  it('has lines, borders of fields and a focus ring that can be seen', () => {
+    against(['axis', 'frame-border', ...Array.from({ length: 8 }, (_, level) => `level-${level}`)], ['board'], 3)
+    against(['edge', 'focus'], ['board', 'panel', 'raised'], 3)
+  })
+
+  it.each(Object.entries(PALETTES))('has a board on which every %s colour can be seen', (_, palette) => {
+    for (const colour of palette) expect(contrast(colour, colours.get('board')!), colour).toBeGreaterThanOrEqual(3)
   })
 })
