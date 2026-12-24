@@ -111,7 +111,7 @@ function OpenForm({ building }: { building: Building }) {
 
       <div>
         <h3 className="mb-1 text-sm font-medium">The line of Python that this writes</h3>
-        <pre className="p-2 rounded-md border bg-board text-xs whitespace-pre-wrap break-words" data-testid="written-line">{written.line ?? '…'}</pre>
+        <pre className="px-3 py-2.5 rounded-xl bg-raised font-mono text-xs whitespace-pre-wrap break-words" data-testid="written-line">{written.line ?? '…'}</pre>
       </div>
       <div aria-live="polite" className="text-sm">
         {preview?.status === 'failed' && <p className="message tone-error whitespace-pre-wrap break-words">{preview.message}</p>}
@@ -166,7 +166,7 @@ function MatrixFields({ form, mode, problems }: { form: Form; mode: Mode; proble
   return (
     <div className="space-y-3">
       <div className="flex items-stretch justify-center gap-2">
-        <span className="w-2 border-2 border-r-0 border-text-primary" aria-hidden="true" />
+        <span className="w-2 border-[1.5px] border-r-0 border-text-primary" aria-hidden="true" />
         <div className="grid gap-1.5 py-1.5" style={{ gridTemplateColumns: `repeat(${columns}, minmax(2.75rem, 5rem))` }}>
           {matrix.flatMap((row, r) => row.map((value, c) => (
             <input
@@ -176,7 +176,7 @@ function MatrixFields({ form, mode, problems }: { form: Form; mode: Mode; proble
             />
           )))}
         </div>
-        <span className="w-2 border-2 border-l-0 border-text-primary" aria-hidden="true" />
+        <span className="w-2 border-[1.5px] border-l-0 border-text-primary" aria-hidden="true" />
       </div>
       {problem && <p className="text-xs text-error text-center">{problem[1]}</p>}
       {way === 'area'

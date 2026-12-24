@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import type { Frame, Parameter } from '../../core/board/schema'
 import { nameOfFrame } from '../../core/code/describe'
 import { dispatch, select } from '../../store/actions'
 import { wantsStillness } from '../../store/preferences'
-import { findFrame, useApp } from '../../store/state'
-import { openPanel } from '../../store/ui'
+import { findFrame, useApp, type AppState } from '../../store/state'
+import { openPanel, useUi } from '../../store/ui'
 import Icon from '../../ui/Icon'
+import Slider from '../../ui/Slider'
 import { onStep, sweep } from './sweep'
 
 const change = (frameId: string, name: string, value: number) => {
@@ -56,39 +58,51 @@ function SliderRow({ frame, slider }: { frame: Frame; slider: Parameter }) {
   const { name, value, min, max, step } = slider
   usePlaying(frame.id, name, isPlaying)
   return (
-    <div role="group" aria-label={`Slider ${name}`} className="flex items-center gap-1.5 min-w-0">
-      <button className="key key-flat key-icon" aria-pressed={isPlaying} onClick={() => setIsPlaying(!isPlaying)} aria-label={isPlaying ? `Stop ${name}` : `Play ${name}`} title={isPlaying ? 'Stop' : 'Move it by itself'}>
+    <div role="group" aria-label={`Slider ${name}`} className="flex items-center gap-1 min-w-0">
+      <button className="key key-flat key-icon -ml-2.5" aria-pressed={isPlaying} onClick={() => setIsPlaying(!isPlaying)} aria-label={isPlaying ? `Stop ${name}` : `Play ${name}`} title={isPlaying ? 'Stop' : 'Move it by itself'}>
         <Icon name={isPlaying ? 'pause' : 'run'} className="w-4 h-4" />
       </button>
-      <button
-        className="shrink-0 min-h-7 pointer-coarse:min-h-11 pointer-coarse:min-w-9 max-w-24 truncate font-mono text-sm font-semibold hover:underline"
-        title="Change the name and the range"
-        onClick={() => { select(frame.id); openPanel('properties') }}
-      >
-        {name}
-      </button>
-      <input
-        type="range" className="slider" aria-label={name} min={min} max={max} step={step} value={value}
-        onPointerDown={() => setIsPlaying(false)}
-        onChange={({ target }) => { setIsPlaying(false); change(frame.id, name, Number(target.value)) }}
-      />
-      <output className="w-13 shrink-0 text-right font-mono text-sm">{valueText(slider)}</output>
+      <div className="flex-1 min-w-0">
+        <div className="flex items-baseline justify-between gap-3">
+          <button
+            className="min-h-6 min-w-11 text-left truncate font-medium hover:underline underline-offset-3"
+            title="Change the name and the range"
+            onClick={() => { select(frame.id); openPanel('properties') }}
+          >
+            {name}
+          </button>
+          <output className="shrink-0 font-mono text-sm">{valueText(slider)}</output>
+        </div>
+        <Slider
+          className="-mt-0.5 pointer-coarse:-my-2" aria-label={name} min={min} max={max} step={step} value={value}
+          onPointerDown={() => setIsPlaying(false)}
+          onChange={next => { setIsPlaying(false); change(frame.id, name, next) }}
+        />
+      </div>
     </div>
   )
 }
 
-/** The sliders of all frames, between the board and the tools, so that they never cover a picture. */
+/** The frames whose sliders are shown. One that fills the board has the board for itself. */
+const withSliders = ({ history: { board: { frames } }, maximized }: AppState) =>
+  frames.filter(({ id, parameters }) => parameters.length > 0 && (maximized === null || id === maximized.id))
+
+export const useHasSliders = () => useApp(state => withSliders(state).length > 0)
+
+/** The sliders of all frames, beside the board, so that they never cover a picture. */
 export default function Sliders() {
-  const frames = useApp(state => state.history.board.frames)
-  const maximizedId = useApp(state => state.maximized?.id ?? null)
-  const shown = frames.filter(({ id, parameters }) => parameters.length > 0 && (maximizedId === null || id === maximizedId))
+  const shown = useApp(useShallow(withSliders))
+  const isPanelOpen = useUi(state => state.isPanelOpen)
   if (shown.length === 0) return null
   return (
-    <section aria-label="Sliders" className="px-3 py-1.5 border-t bg-panel max-h-[28vh] max-sm:max-h-[24vh] overflow-y-auto">
-      {shown.map(frame => (
-        <div key={frame.id} className="flex items-baseline gap-3 max-sm:block">
-          {shown.length > 1 && <h3 className="w-28 shrink-0 text-xs text-text-secondary truncate max-sm:mt-1">{nameOfFrame(frame)}</h3>}
-          <div className="flex-1 grid gap-x-6 grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]">
+    <section aria-label="Sliders" className="board-sliders px-5 pt-4 pb-3 space-y-4 short:px-4 short:pt-2 short:pb-1">
+      {shown.map((frame, index) => (
+        <div key={frame.id}>
+          <div className="flex items-center gap-2 mb-1">
+            <h2 className="flex-1 min-w-0 truncate py-0.5 text-xl short:text-lg">{nameOfFrame(frame)}</h2>
+            {!isPanelOpen && index === 0 && <button className="key min-h-9! short:min-h-8!" onClick={() => { select(frame.id); openPanel('code') }}><Icon name="code" className="w-4 h-4" />Python</button>}
+          </div>
+          <div className="grid gap-x-6 gap-y-1 grid-cols-[repeat(auto-fit,minmax(min(13rem,100%),1fr))]">
             {frame.parameters.map(slider => <SliderRow key={slider.name} frame={frame} slider={slider} />)}
           </div>
         </div>

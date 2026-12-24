@@ -10,7 +10,7 @@ import Icon from '../../ui/Icon'
 const MOST_PROBLEMS = 5
 
 /** Opens a board from a file. `canAdd`: there is an open board that can take the frames. */
-export default function OpenFile({ canAdd = false }: { canAdd?: boolean }) {
+export default function OpenFile({ canAdd = false, className = 'key' }: { canAdd?: boolean; className?: string }) {
   const input = useRef<HTMLInputElement>(null)
   const [read, setRead] = useState<ReadResult | null>(null)
   const close = () => setRead(null)
@@ -21,7 +21,7 @@ export default function OpenFile({ canAdd = false }: { canAdd?: boolean }) {
   }
   return (
     <>
-      <button className="key" onClick={() => input.current?.click()}><Icon name="open" className="w-4 h-4" />Open a file</button>
+      <button className={className} onClick={() => input.current?.click()}><Icon name="open" />Open a file</button>
       <input
         ref={input} type="file" accept=".json,application/json" aria-label="Board file" hidden
         onChange={async ({ target }) => {

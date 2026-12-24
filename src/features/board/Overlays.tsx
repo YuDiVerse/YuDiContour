@@ -23,15 +23,15 @@ export function EmptyBoard() {
     { tool: 'surface', icon: 'surface', text: 'A surface in 3D' },
   ]
   return (
-    <div className="absolute inset-0 flex items-center justify-center p-4 pointer-events-none">
-      <section aria-label="Start here" className="pointer-events-auto max-w-lg p-5 max-sm:p-4 text-center rounded-xl border bg-panel shadow-xl">
-        <h1 className="text-2xl max-sm:text-xl">What do you want to see?</h1>
-        <div className="flex flex-wrap justify-center gap-2.5 mt-4">
-          {starts.map(({ tool, icon, text }, index) => (
-            <button key={tool} className={`key ${index === 0 ? 'key-main' : ''}`} onClick={() => pressTool(tool)}><Icon name={icon} className="w-4.5 h-4.5" />{text}</button>
+    <div className="absolute inset-0 pb-(--dock) flex items-center justify-center pointer-events-none">
+      <section aria-label="Start here" className="pointer-events-auto max-w-2xl p-4 text-center">
+        <h1 className="text-5xl max-sm:text-4xl short:text-2xl">What do you want to see?</h1>
+        <div className="flex flex-wrap justify-center gap-3 mt-7 short:mt-3">
+          {starts.map(({ tool, icon, text }) => (
+            <button key={tool} className="key key-large card" onClick={() => pressTool(tool)}><Icon name={icon} className="text-link" />{text}</button>
           ))}
         </div>
-        <p className="mt-4 text-sm text-text-secondary">Or change one of the <Link to={{ page: 'examples' }} className="link">examples</Link>. All tools are in the belt below.</p>
+        <p className="mt-6 short:mt-2 text-text-secondary">Or change one of the <Link to={{ page: 'examples' }} className="link">examples</Link>.</p>
       </section>
     </div>
   )
@@ -42,9 +42,9 @@ export function MaximizedHeader() {
   const frame = useApp(state => findFrame(state, state.maximized?.id ?? null))
   if (!frame) return null
   return (
-    <div className="absolute left-3 top-3 flex items-center gap-2 max-w-[calc(100%-1.5rem)]">
-      <button className="key" onClick={minimize} title="Back to the board (Esc)"><Icon name="back" className="w-4 h-4" />Board</button>
-      <h2 className="px-2 py-0.5 rounded-md bg-panel text-sm truncate">{nameOfFrame(frame)}</h2>
+    <div className="absolute left-3 top-1 flex items-center gap-1 max-w-[calc(100%-1.5rem)]">
+      <button className="key key-flat" onClick={minimize} title="Back to the board (Esc)"><Icon name="smaller" className="w-4.5 h-4.5" />Show the board</button>
+      <h2 className="sr-only">{nameOfFrame(frame)}</h2>
     </div>
   )
 }
@@ -55,16 +55,16 @@ export function PythonState() {
   if (python.state === 'ready') return null
   if (python.state === 'failed') {
     return (
-      <div role="alert" className="message tone-error shadow-lg">
+      <div role="alert" className="message tone-error shadow-(--float)">
         <p><b>Python could not start.</b> {python.message}. You can still look around, but no code runs.</p>
         <button className="key mt-2" onClick={loadPython}>Try again</button>
       </div>
     )
   }
   return (
-    <p role="status" className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md border bg-panel text-xs text-text-secondary">
-      <span className="flex gap-0.5" aria-hidden="true">
-        {Array.from({ length: python.of }, (_, step) => <i key={step} className={`w-3 h-1.5 rounded-xs ${step < python.step ? 'bg-primary' : step === python.step ? 'bg-primary animate-pulse' : 'bg-line'}`} />)}
+    <p role="status" className="card inline-flex items-center gap-2.5 px-4 py-2 rounded-full! text-xs text-text-secondary">
+      <span className="flex gap-1" aria-hidden="true">
+        {Array.from({ length: python.of }, (_, step) => <i key={step} className={`w-4 h-1 rounded-full ${step < python.step ? 'bg-primary' : step === python.step ? 'bg-primary animate-pulse' : 'bg-line'}`} />)}
       </span>
       Loading Python<span className="sr-only">: {python.text}</span>
     </p>
@@ -87,7 +87,7 @@ export function RunNews() {
   const news = newsOf(run)
   if (!frame || !news || isInPanel || isBusy) return null
   return (
-    <div className={`message shadow-lg flex items-center gap-3 ${news.isError ? 'tone-error' : 'tone-warning'}`} data-testid="run-news">
+    <div className={`message shadow-(--float) w-full flex items-center gap-3 ${news.isError ? 'tone-error' : 'tone-warning'}`} data-testid="run-news">
       <p className="flex-1 min-w-0 line-clamp-3 break-words">{news.line !== null && <b>Line {news.line}: </b>}{news.text}</p>
       <button className="link shrink-0 min-h-6" onClick={() => (news.line === null ? openPanel('code') : goToLine(frame.id, news.line))}>Show</button>
     </div>

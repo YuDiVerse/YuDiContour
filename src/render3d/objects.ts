@@ -10,6 +10,7 @@ import { usualRange } from '../core/math/usualRange'
 import { cross, dot, length, type Vec, type Vec3 } from '../core/math/vec'
 import type { Colours } from '../render2d/colours'
 import { arrowMaterial, curveMaterial, floorMaterial, glassMaterial, pointMaterial, surfaceMaterial, thinLineMaterial } from './materials'
+import { SURFACE_LAYER } from './shadow'
 
 /**
  * The objects of Three.js for what a frame shows. They are made once for each result of the code. The
@@ -21,12 +22,12 @@ import { arrowMaterial, curveMaterial, floorMaterial, glassMaterial, pointMateri
  */
 
 /** The opaque surfaces come first by themselves. */
-const ORDER = { floor: 1, lines: 2, arrows: 3, points: 4, glass: 5 }
+export const ORDER = { shadow: 1, floor: 2, lines: 3, arrows: 4, points: 5, glass: 6 }
 
 const LINE_WIDTH = 2
 const BASIS_WIDTH = 3
-/** A surface has about this many lines across. */
-const SURFACE_LINES = 14
+/** A surface has at most this many lines of equal height, and at least 40% of them. */
+const MOST_LINES = 30
 
 export function matrixOf({ origin: o, basis: [i, j, k] }: Affine<Vec3>): THREE.Matrix4 {
   return new THREE.Matrix4().set(i[0], j[0], k[0], o[0], i[1], j[1], k[1], o[1], i[2], j[2], k[2], o[2], 0, 0, 0, 1)
@@ -48,7 +49,7 @@ const around = (toWorld: Affine<Vec3>, center: Vec3): Affine<Vec3> => ({ origin:
 
 const inSpace = (point: Vec): Vec3 => [point[0], point[1], point[2] ?? 0]
 
-function bytesOf(colour: string): [number, number, number, number] {
+export function bytesOf(colour: string): [number, number, number, number] {
   const { rgb, alpha } = splitColour(colour)
   return [parseInt(rgb.slice(1, 3), 16), parseInt(rgb.slice(3, 5), 16), parseInt(rgb.slice(5, 7), 16), Math.round(255 * alpha)]
 }
@@ -207,8 +208,8 @@ interface Area {
   normals: Float64Array
   triangles: Uint32Array
   colours: Uint8Array
-  /** The coordinates in steps of the lines on it. Halves have no line. */
-  cells: Float32Array
+  /** The height in steps of the lines on it. Halves have no line. */
+  levels: Float32Array
 }
 
 const isSeeThrough = ({ color }: { color?: string }) => color !== undefined && splitColour(color).alpha < 1
@@ -219,28 +220,22 @@ function evenColours(colour: string, count: number): Uint8Array {
   return colours
 }
 
-/** The lines on a surface are at round coordinates, for a graph only at those of x and y. */
-function cellsOf({ positions, grid, source }: MeshObject): Float32Array {
-  const cells = new Float32Array(positions.length).fill(0.5)
-  const axes = source === 'plot_surface' ? 2 : 3
-  const size = Math.max(...Array.from({ length: axes }, (_, axis) => {
-    const [low, high] = usualRange(positions, axis, 3) ?? [0, 0]
-    return high - low
-  }))
-  if (!grid || !(size > 0)) return cells
-  const step = stepValue(niceStep(size / SURFACE_LINES))
-  for (let axis = 0; axis < axes; axis++) {
-    // Whole tens change nothing, and small numbers are exact
-    const start = 10 * Math.floor(positions[axis] / step / 10)
-    for (let at = axis; at < positions.length; at += 3) cells[at] = positions[at] / step - start
-  }
-  return cells
+/** The lines on a surface are at round heights. */
+function levelsOf({ positions, grid }: MeshObject): Float32Array {
+  const levels = new Float32Array(positions.length / 3).fill(0.5)
+  const [low, high] = usualRange(positions, 2, 3) ?? [0, 0]
+  if (!grid || !(high > low)) return levels
+  const step = stepValue(niceStep((high - low) / MOST_LINES))
+  // Every fifth line is stronger, so whole tens change nothing, and small numbers are exact
+  const start = 10 * Math.floor(low / step / 10)
+  for (let at = 0; at < levels.length; at++) levels[at] = positions[3 * at + 2] / step - start
+  return levels
 }
 
-const surfaceArea = (object: MeshObject, toWorld: Affine<Vec3>): Area => ({
+const surfaceArea = (object: MeshObject, toWorld: Affine<Vec3>, heights: readonly string[]): Area => ({
   toWorld, positions: object.positions, normals: object.normals, triangles: object.triangles,
-  colours: object.color === undefined ? coloursByHeight(object.positions) : evenColours(object.color, object.positions.length / 3),
-  cells: cellsOf(object),
+  colours: object.color === undefined ? coloursByHeight(object.positions, heights) : evenColours(object.color, object.positions.length / 3),
+  levels: levelsOf(object),
 })
 
 /** Large triangles cannot be sorted among small ones, so each side has this many cells across. */
@@ -272,7 +267,7 @@ function determinantArea({ vectors, color }: SceneObjectOf<'determinant'>, toWor
   const count = positions.length / 3
   return {
     toWorld, positions: Float64Array.from(positions), normals: Float64Array.from(normals), triangles: Uint32Array.from(triangles),
-    colours: evenColours(color, count), cells: new Float32Array(3 * count).fill(0.5),
+    colours: evenColours(color, count), levels: new Float32Array(count).fill(0.5),
   }
 }
 
@@ -289,7 +284,7 @@ function determinantEdges({ vectors, color }: SceneObjectOf<'determinant'>) {
   return lines
 }
 
-function areaObject({ toWorld, positions, normals, triangles, colours, cells }: Area): THREE.Object3D {
+function areaObject({ toWorld, positions, normals, triangles, colours, levels }: Area): THREE.Object3D {
   const center = middleOf([{ points: positions, dimension: 3 }])
   const points = new Float32Array(positions.length)
   writePoints(positions, 3, center, points, 0)
@@ -297,9 +292,11 @@ function areaObject({ toWorld, positions, normals, triangles, colours, cells }: 
   geometry.setAttribute('position', new THREE.BufferAttribute(points, 3))
   geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(normals), 3))
   geometry.setAttribute('colour', colourAttribute(colours))
-  geometry.setAttribute('cell', new THREE.BufferAttribute(cells, 3))
+  geometry.setAttribute('level', new THREE.BufferAttribute(levels, 1))
   geometry.setIndex(new THREE.BufferAttribute(triangles, 1))
-  return place(new THREE.Mesh(geometry, surfaceMaterial), around(toWorld, center))
+  const mesh = place(new THREE.Mesh(geometry, surfaceMaterial), around(toWorld, center))
+  mesh.layers.enable(SURFACE_LAYER)
+  return mesh
 }
 
 /**
@@ -319,10 +316,10 @@ export class Glass {
     const inWorld = new Float64Array(count)
     const normals = new Float32Array(count)
     const colours = new Uint8Array((4 * count) / 3)
-    const cells = new Float32Array(count)
+    const levels = new Float32Array(count / 3)
     this.triangles = new Uint32Array(areas.reduce((sum, { triangles }) => sum + triangles.length, 0))
     let [first, next] = [0, 0]
-    for (const { toWorld: { origin: o, basis: [i, j, k] }, positions, normals: n, triangles, colours: paint, cells: grid } of areas) {
+    for (const { toWorld: { origin: o, basis: [i, j, k] }, positions, normals: n, triangles, colours: paint, levels: heights } of areas) {
       // Base vectors that are not at right angles turn a normal in another way than a point
       const [ni, nj, nk] = [cross(j, k), cross(k, i), cross(i, j)]
       for (let at = 0; at < positions.length; at += 3) {
@@ -334,7 +331,7 @@ export class Glass {
         for (let axis = 0; axis < 3; axis++) normals[first + at + axis] /= size
       }
       colours.set(paint, (4 * first) / 3)
-      cells.set(grid, first)
+      levels.set(heights, first / 3)
       for (let at = 0; at < triangles.length; at++) this.triangles[next + at] = triangles[at] + first / 3
       first += positions.length
       next += triangles.length
@@ -353,7 +350,7 @@ export class Glass {
     geometry.setAttribute('position', new THREE.BufferAttribute(points, 3))
     geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
     geometry.setAttribute('colour', colourAttribute(colours))
-    geometry.setAttribute('cell', new THREE.BufferAttribute(cells, 3))
+    geometry.setAttribute('level', new THREE.BufferAttribute(levels, 1))
     this.sorted = new THREE.BufferAttribute(this.triangles.slice(), 1).setUsage(THREE.DynamicDrawUsage)
     geometry.setIndex(this.sorted)
     this.object = place(new THREE.Mesh(geometry, glassMaterial), { origin: center, basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }, ORDER.glass)
@@ -391,13 +388,13 @@ export class Glass {
 // Frames
 
 /** What the code of a frame drew. The transparent areas are apart, because they are sorted together with those of other frames. */
-export function sceneObjects(scene: Scene, toWorld: Affine<Vec3>): { objects: THREE.Object3D[]; glass: Area[] } {
+export function sceneObjects(scene: Scene, toWorld: Affine<Vec3>, { heights }: Pick<Colours, 'heights'>): { objects: THREE.Object3D[]; glass: Area[] } {
   const all = <T extends Scene[number]['type']>(type: T) => scene.filter((object): object is SceneObjectOf<T> => object.type === type)
   const objects: (THREE.Object3D | null)[] = []
   const [vectors, lines, determinants] = [all('vector'), all('curve'), all('determinant')]
 
   const areas = [
-    ...all('mesh').filter(({ triangles }) => triangles.length > 0).map(object => ({ isGlass: isSeeThrough(object), area: surfaceArea(object, toWorld) })),
+    ...all('mesh').filter(({ triangles }) => triangles.length > 0).map(object => ({ isGlass: isSeeThrough(object), area: surfaceArea(object, toWorld, heights) })),
     ...determinants.map(object => ({ isGlass: isSeeThrough(object), area: determinantArea(object, toWorld) })),
   ]
   for (const { isGlass, area } of areas) if (!isGlass) objects.push(areaObject(area))
@@ -458,7 +455,7 @@ export interface FloorPlace {
   endless?: { weak: number }
 }
 
-const FLOOR_STRENGTH = 0.55
+const FLOOR_STRENGTH = 0.8
 
 type Floor = THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
 

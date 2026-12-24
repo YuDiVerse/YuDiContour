@@ -3,10 +3,12 @@ import { checkBoard, renewBoard } from '../core/board/file'
 import { startHistory, withBoardId } from '../core/board/history'
 import { LIMITS } from '../core/board/limits'
 import type { Board } from '../core/board/schema'
+import type { BuilderName } from '../core/code/builders'
 import { onPythonStatus } from '../runtime/python'
 import { loadAllStored, loadStored, removeStored, store } from '../storage/boards'
 import { downloadBoard } from '../storage/files'
 import { dismiss, dispatch, markForeign, notify } from './actions'
+import { pictureSoon, startPictures } from './pictures'
 import { navigate, replaceRoute, routeNow, useRoute, type Route } from './route'
 import { hasFinished, rememberFinished, requestRun, resetRunner, resumeRuns, watchViews } from './runner'
 import { currentBoard, emptyState, useApp } from './state'
@@ -67,6 +69,7 @@ async function save(): Promise<void> {
     }))
     dismiss('saving')
     dismiss('leave')
+    pictureSoon(board.id)
   } catch (error) {
     console.error('[session] Saving failed:', error)
     hasUnsavedChanges = true
@@ -253,22 +256,27 @@ async function openStored(stored: Stored): Promise<void> {
   await takeBoard(stored.board.id)
 }
 
-async function openNew() {
+async function openNew(tool: BuilderName | null = null) {
   const names = new Set(getState().boards.map(({ name }) => name))
   let name = 'My board'
   for (let number = 2; names.has(name); number++) name = `My board ${number}`
   const board = newBoard(newId(), name)
   show(board)
+  useUi.setState({ opensTool: tool })
   await takeBoard(board.id)
 }
 
 /** A new board with the frames of an example. We wrote its code, so it runs at once. */
-async function openExample(name: string): Promise<boolean> {
+async function openExample(name: string, values: Readonly<Record<string, number>> = {}): Promise<boolean> {
   const [{ exampleBoard }, { tryoutBoard }] = await Promise.all([import('../examples/examples'), import('../examples/tryouts')])
-  const board = exampleBoard(name) ?? tryoutBoard(name)
-  if (!board) return false
+  const found = exampleBoard(name) ?? tryoutBoard(name)
+  if (!found) return false
+  const board = { ...found, frames: found.frames.map(frame => ({ ...frame, parameters: frame.parameters.map(one => ({ ...one, value: values[one.name] ?? one.value })) })) }
   show(board, { finished: board.frames.map(({ id }) => id) })
   useUi.setState({ fitsNext: true })
+  // A space fills the board, because that is the best way to look at it
+  const [frame] = board.frames
+  if (frame.mode === '3d') setState({ selectedId: frame.id, maximized: { id: frame.id, view: frame.view, zoomRatio: 1 } })
   await takeBoard(board.id)
   return true
 }
@@ -285,12 +293,12 @@ const openRouteNow = (route: Route) => inOrder(async () => {
   // The board of the last page is not shown under the new address
   setState({ isOpen: false })
   const stored = route.page === 'board' && route.id !== null ? await findStored(route.id) : null
-  if (route.page === 'board' && route.id !== null && !stored) return replaceRoute({ page: 'home' })
+  if (route.page === 'board' && route.id !== null && !stored) return replaceRoute({ page: 'boards' })
   await leaveFor(async () => {
     openRoute = route
     if (stored) return openStored(stored)
-    if (route.page === 'board') return openNew()
-    if (await openExample(route.name)) return
+    if (route.page === 'board') return openNew(route.tool)
+    if (await openExample(route.name, route.values)) return
     openRoute = null
     replaceRoute({ page: 'examples' })
   })
@@ -350,6 +358,7 @@ async function listBoards() {
 export function startSession(): Promise<void> {
   onPythonStatus(resumeRuns)
   watchViews()
+  startPictures()
 
   useApp.subscribe((state, before) => {
     if (state.history.board.id !== before.history.board.id) return

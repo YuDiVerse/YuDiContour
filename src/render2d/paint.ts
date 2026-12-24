@@ -30,14 +30,18 @@ export interface Picture {
   colours: Colours
   /** Pixels of the screen for one pixel of the page. */
   pixelRatio: number
+  /** Where the canvas lies in the window, for the light from below that both share. Without it the background is even. */
+  within?: { left: number; top: number; width: number; height: number }
   /** Draws the curves with strokes, for a picture that is no canvas. */
   hasOnlyStrokes?: boolean
 }
 
 type Context = CanvasRenderingContext2D
 
-const LABEL_FONT = '600 12px system-ui, "Segoe UI", Roboto, sans-serif'
-const BORDER_WIDTH = 2
+const LABEL_FONT = '500 12px "Geist Variable", system-ui, "Segoe UI", Roboto, sans-serif'
+const BORDER_WIDTH = 1.5
+/** Of a frame on the board. It gets smaller with the frame. */
+const RADIUS = 16
 /** What lies behind a frame shines through this weakly. */
 const COVER = 0.96
 const HANDLE_SIZE = 8
@@ -67,7 +71,7 @@ function measureIn(ctx: Context) {
   }
 }
 
-export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep, selectedId, outline, colours, look, pixelRatio, hasOnlyStrokes = false }: Picture): void {
+export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep, selectedId, outline, colours, look, pixelRatio, within, hasOnlyStrokes = false }: Picture): void {
   const { size, board, frames } = layout
   const pixel = 1 / pixelRatio
   const all: Box<Vec2> = { min: [0, 0], max: [size.width, size.height] }
@@ -75,6 +79,7 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
   ctx.globalAlpha = 1
   ctx.fillStyle = colours.background
   ctx.fillRect(0, 0, size.width, size.height)
+  if (within && colours.glow !== colours.background) drawGlow(ctx, size, within, colours)
   ctx.font = LABEL_FONT
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -141,11 +146,13 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
     ctx.textAlign = 'center'
   }
 
-  function traceBorder({ border }: PlacedFrame) {
+  function traceBorder({ border, parent }: PlacedFrame) {
     ctx.beginPath()
     if (isRectangle(border)) {
       const [[left, top], , [right, bottom]] = clampBorder(border)
-      ctx.rect(left, top, right - left, bottom - top)
+      const radius = parent ? 0 : Math.min(RADIUS, (right - left) / 8, (bottom - top) / 8)
+      if (radius > 1) ctx.roundRect(left, top, right - left, bottom - top, radius)
+      else ctx.rect(left, top, right - left, bottom - top)
     } else tracePolygon(ctx, clipPolygon(border, enlarged(all, 10)))
   }
 
@@ -164,11 +171,13 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
       traceBorder(placed)
       // The space behind a 3D picture has a depth of its own, and the grid of the board would disturb it
       ctx.globalAlpha = frame.mode === '3d' ? 1 : COVER
-      ctx.fillStyle = colours.background
+      ctx.fillStyle = colours.panel
       ctx.fill()
-      ctx.globalAlpha = 0.08
-      ctx.fillStyle = colour
-      ctx.fill()
+      if (level > 0) {
+        ctx.globalAlpha = 0.07
+        ctx.fillStyle = colour
+        ctx.fill()
+      }
       ctx.globalAlpha = 1
     }
     ctx.save()
@@ -178,7 +187,7 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
       const place = placeOf(placed)
       const scene = scenes[frame.id] ?? []
       if (reverse(toScreen)) {
-        if (look.showsGrid) drawGrid(ctx, place, colour, 0.55, pixel)
+        if (look.showsGrid) drawGrid(ctx, place, level === 0 ? colours.grid : colour, level === 0 ? 1 : 0.4, pixel)
         if (frame.showsBasis) drawParentGrid(ctx, placed, colours, pixel)
         drawAxes(ctx, place, colours.axis, pixel)
       } else drawFlat(ctx, toScreen, visible, colours.warning)
@@ -202,9 +211,11 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
     if (!isWhole) {
       // Inside its own clipping only the inner half would be there, so the border is wider and drawn in it
       traceBorder(placed)
-      ctx.strokeStyle = frame.id === selectedId ? colours.primary : colours.border
+      ctx.strokeStyle = frame.id === selectedId ? colours.primary : level === 0 ? colours.border : colour
       ctx.lineWidth = 2 * BORDER_WIDTH
+      ctx.globalAlpha = frame.id === selectedId ? 1 : 0.5
       ctx.stroke()
+      ctx.globalAlpha = 1
     }
   }
 
@@ -243,12 +254,27 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
     for (const { at: [x, y] } of handlesOf(placed)) {
       if (x < -HANDLE_SIZE || y < -HANDLE_SIZE || x > size.width + HANDLE_SIZE || y > size.height + HANDLE_SIZE) continue
       ctx.beginPath()
-      ctx.rect(crisp(x - HANDLE_SIZE / 2, 2, pixel), crisp(y - HANDLE_SIZE / 2, 2, pixel), HANDLE_SIZE, HANDLE_SIZE)
+      ctx.arc(x, y, HANDLE_SIZE / 2, 0, 2 * Math.PI)
       ctx.fill()
       ctx.stroke()
     }
     ctx.restore()
   }
+}
+
+/** The same as `.glow` in `src/styles/index.css`: an ellipse of light from below the window. */
+function drawGlow(ctx: Context, { width, height }: Layout['size'], within: NonNullable<Picture['within']>, colours: Colours) {
+  const [x, y] = [0.45 * within.width - within.left, 1.08 * within.height - within.top]
+  const [across, up] = [0.9 * within.width, 0.7 * within.height]
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(across, up)
+  const light = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
+  light.addColorStop(0, colours.glow)
+  light.addColorStop(0.72, colours.background)
+  ctx.fillStyle = light
+  ctx.fillRect(-x / across, -y / up, width / across, height / up)
+  ctx.restore()
 }
 
 /** The visible part of the picture of a 3D frame, in pixels of the screen from its corner. */

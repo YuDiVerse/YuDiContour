@@ -3,8 +3,9 @@ import type { Route } from '../store/route'
 /** Each page is a download of its own, so the first one is there soon. */
 export const loadPage = {
   home: () => import('../features/home/HomePage'),
+  boards: () => import('../features/home/BoardsPage'),
   board: () => import('../features/board/BoardPage'),
-  examples: () => import('../features/home/ExamplesPage'),
+  examples: () => import('../features/home/HomePage'),
   docs: () => import('../features/docs/DocsPage'),
 }
 

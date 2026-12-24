@@ -12,27 +12,28 @@ import { loadPage } from './pages'
 
 const BoardPage = lazyPart('board', loadPage.board)
 const HomePage = lazyPart('start page', loadPage.home)
-const ExamplesPage = lazyPart('examples', loadPage.examples)
+const BoardsPage = lazyPart('list of boards', loadPage.boards)
 const DocsPage = lazyPart('reference', loadPage.docs)
 
 function MissingPage() {
   return (
     <PageShell>
-      <h1 className="pt-16 text-4xl">There is no page here</h1>
-      <p className="mt-3 text-text-secondary">The address may have a mistake. Your boards are on the <Link to={{ page: 'home' }} className="link">start page</Link>.</p>
+      <h1 className="pt-16 text-5xl max-sm:text-4xl">There is no page here</h1>
+      <p className="mt-4 text-text-secondary">The address may have a mistake. Everything of yours is in <Link to={{ page: 'boards' }} className="link">My boards</Link>.</p>
     </PageShell>
   )
 }
 
 const TITLES: Record<Exclude<Route['page'], 'board' | 'example'>, string> = {
-  home: 'YuDiMath: move the maths and see what it does', examples: 'Examples – YuDiMath', docs: 'Reference – YuDiMath', missing: 'No page here – YuDiMath',
+  home: 'Contour: maths you can move', examples: 'Examples – Contour', boards: 'My boards – Contour', docs: 'Reference – Contour', missing: 'No page here – Contour',
 }
 
 function Page({ page }: { page: Route['page'] }) {
   switch (page) {
-    case 'home': return <HomePage />
+    // The examples are the lower part of the start page
+    case 'home': case 'examples': return <HomePage />
+    case 'boards': return <BoardsPage />
     case 'board': case 'example': return <BoardPage />
-    case 'examples': return <ExamplesPage />
     case 'docs': return <DocsPage />
     case 'missing': return <MissingPage />
   }
@@ -42,7 +43,7 @@ export default function App() {
   const page = useRoute(state => state.route.page)
   const isBoard = page === 'board' || page === 'example'
   const name = useApp(state => (state.isOpen ? state.history.board.settings.name : 'Board'))
-  useEffect(() => { document.title = isBoard ? `${name} – YuDiMath` : TITLES[page] }, [isBoard, page, name])
+  useEffect(() => { document.title = isBoard ? `${name} – Contour` : TITLES[page] }, [isBoard, page, name])
 
   useEffect(() => (isBoard ? undefined : loadAhead()), [isBoard])
 

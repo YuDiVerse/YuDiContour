@@ -14,6 +14,9 @@ export const PICTURE = {
   pixel: { value: 1 },
   /** Pixels of the screen for one of the page. */
   ratio: { value: 1 },
+  /** The lines of equal height, and the light on the edges. Both come from the theme. */
+  contour: { value: new THREE.Vector4() },
+  rim: { value: new THREE.Vector4() },
 }
 
 /** Without perspective the last number of the matrix is 1. */
@@ -36,16 +39,19 @@ vec3 cut(vec3 p, vec3 other) {
 vec3 along(vec3 v) { float l = length(v); return l > 0.0 ? v / l : vec3(0.0); }
 `
 
-/** The light comes from above the viewer's shoulder, and turns with the viewer. */
+/** The light comes from the upper left, and turns with the viewer. A second one behind the things draws their edges. */
 const LIGHT = `
-const vec3 LIGHT = vec3(0.27, 0.53, 0.80);
+const vec3 LIGHT = normalize(vec3(-0.42, 0.72, 0.62));
+uniform vec4 rim;
 /* dark is what is left of the colour on the side without light */
 vec3 lit(vec3 colour, vec3 normal, vec3 toViewer, float dark, float shine) {
   vec3 n = normalize(normal);
   if (dot(n, toViewer) < 0.0) n = -n;
-  float light = max(0.0, dot(n, LIGHT));
-  float glance = pow(max(0.0, dot(n, normalize(LIGHT + toViewer))), 40.0);
-  return colour * (dark + (1.05 - dark) * light) + shine * glance;
+  float light = 0.5 + 0.5 * dot(n, LIGHT);
+  float glance = max(0.0, dot(n, normalize(LIGHT + toViewer)));
+  float edge = pow(1.0 - max(0.0, dot(n, toViewer)), 3.0);
+  vec3 shaded = colour * (dark + (1.04 - dark) * light * light);
+  return mix(shaded, rim.rgb, rim.a * edge * step(0.001, shine)) + shine * (0.35 * pow(glance, 9.0) + 0.65 * pow(glance, 60.0));
 }
 `
 
@@ -59,28 +65,28 @@ const make = (vertexShader: string, fragmentShader: string, parts: THREE.ShaderM
 })
 
 const SURFACE = [`
-in vec4 colour; in vec3 cell;
-out vec4 paint; out vec3 grid; out vec3 facing; out vec3 toViewer;
+in vec4 colour; in float level;
+out vec4 paint; out float height; out vec3 facing; out vec3 toViewer;
 void main() {
   vec4 at = modelViewMatrix * vec4(position, 1.0);
-  paint = colour; grid = cell;
+  paint = colour; height = level;
   facing = normalMatrix * normal;
   toViewer = isFlat() ? vec3(0.0, 0.0, 1.0) : -at.xyz;
   gl_Position = projectionMatrix * at;
 }`, `
-uniform float ratio;
-in vec4 paint; in vec3 grid; in vec3 facing; in vec3 toViewer;
+uniform float ratio; uniform vec4 contour;
+in vec4 paint; in float height; in vec3 facing; in vec3 toViewer;
 void main() {
-  /* Lines at whole numbers of the grid, one pixel wide */
-  vec3 change = fwidth(grid);
-  vec3 away = abs(fract(grid - 0.5) - 0.5) / max(change, vec3(1e-9));
-  vec3 lines = 1.0 - clamp(away - 0.5 * ratio + 0.5, 0.0, 1.0);
-  /* A part of the surface that lies in a plane of the grid is not a line, and lines near each other are only a shadow */
-  float most = max(change.x, max(change.y, change.z));
-  lines *= smoothstep(0.02, 0.1, change / max(most, 1e-9)) * (1.0 - smoothstep(0.1, 0.35, change));
-  float line = max(lines.x, max(lines.y, lines.z));
-  vec3 shaded = lit(paint.rgb, facing, normalize(toViewer), 0.5, 0.12);
-  result = vec4(mix(shaded, shaded * 0.45, 0.7 * line), paint.a);
+  /* Lines at whole numbers, and every fifth one is stronger, as on a map */
+  float change = max(fwidth(height), 1e-9);
+  float nearest = round(height);
+  float isFifth = step(abs(nearest - 5.0 * round(nearest / 5.0)), 0.25);
+  float away = abs(height - nearest) / change;
+  float line = 1.0 - clamp(away - mix(0.45, 0.85, isFifth) * ratio + 0.5, 0.0, 1.0);
+  /* Lines near each other are only a shadow */
+  line *= 1.0 - smoothstep(0.16, 0.42, change / ratio);
+  vec3 shaded = lit(paint.rgb, facing, normalize(toViewer), 0.42, 0.2);
+  result = vec4(mix(shaded, contour.rgb, contour.a * mix(0.75, 1.6, isFifth) * line), paint.a);
 }`] as const
 
 const LINE = [`
@@ -139,8 +145,11 @@ void main() {
   float away = length(from);
   float strength = clamp((1.0 - away) * 0.5 * pixels + 0.5, 0.0, 1.0);
   if (strength < 0.05) discard;
-  /* Darker to the border, like a ball */
-  result = vec4(paint.rgb * mix(1.0, 0.72, smoothstep(0.35, 1.0, away)), paint.a * strength);
+  /* A ball in the light */
+  vec3 normal = vec3(from.x, -from.y, sqrt(max(0.0, 1.0 - away * away)));
+  float light = 0.5 + 0.5 * dot(normal, LIGHT);
+  float glance = pow(max(0.0, dot(normal, normalize(LIGHT + vec3(0.0, 0.0, 1.0)))), 30.0);
+  result = vec4(paint.rgb * (0.45 + 0.62 * light) + 0.35 * glance, paint.a * strength);
 }`] as const
 
 /** A plane with a grid. Its corners are -1 and 1, and `start + size * corner` are its coordinates in steps of the grid. */

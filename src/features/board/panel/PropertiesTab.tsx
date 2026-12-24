@@ -8,7 +8,7 @@ import { cameraFrameOf, fitCamera, lookFrom, resetCamera, setCamera } from '../.
 import { maximize, minimize, setFrameView } from '../../../store/looking'
 import { hasFinished } from '../../../store/runner'
 import { findFrame, useApp } from '../../../store/state'
-import { useUi } from '../../../store/ui'
+import { openDialog, useUi } from '../../../store/ui'
 import { Checkbox, Choice, NumberField } from '../../../ui/fields'
 import Icon from '../../../ui/Icon'
 import { valueText } from '../Sliders'
@@ -18,8 +18,8 @@ import { problemWithSlider } from './sliderProblem'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="px-4 py-4 border-b last:border-b-0 space-y-3">
-      <h2 className="text-base">{title}</h2>
+    <section className="px-5 pt-2 pb-6 space-y-3">
+      <h2 className="text-lg">{title}</h2>
       {children}
     </section>
   )
@@ -37,7 +37,7 @@ function BoardProperties() {
   const { frames, settings: { gridStep } } = useApp(state => state.history.board)
   return (
     <>
-      <p className="px-4 pt-4 text-sm text-text-secondary">Select a frame to see its properties. These belong to the whole board.</p>
+      <p className="px-5 pt-1 pb-4 text-sm text-text-secondary">Select a frame to see its properties. These belong to the whole board.</p>
       <Section title="Grid">
         <NumberField label="Distance between two grid lines" value={gridStep} min={LEAST_STEP} max={MOST_STEP} onChange={step => dispatch({ type: 'changeSettings', changes: { gridStep: step } })} />
       </Section>
@@ -47,6 +47,12 @@ function BoardProperties() {
           <p className="text-xs text-text-secondary">Undo brings them back.</p>
         </Section>
       )}
+      <Section title="App">
+        <div className="flex flex-wrap gap-2">
+          <button className="key" onClick={() => openDialog('settings')}><Icon name="settings" className="w-4 h-4" />Settings</button>
+          <button className="key" onClick={() => openDialog('shortcuts')}><Icon name="help" className="w-4 h-4" />Keys and touch</button>
+        </div>
+      </Section>
     </>
   )
 }
@@ -137,7 +143,7 @@ function SliderItem({ frame: { id, code, parameters }, slider }: { frame: Frame;
     if (dispatch({ type: 'setContent', id, code: renamed(code, slider.name, name), parameters: set({ ...slider, name }) }) && wasDrawn) runByUser(id)
   }
   return (
-    <li className="rounded-lg border bg-board">
+    <li className="rounded-[13px] bg-raised">
       <details name="sliders">
         <summary className="flex items-center gap-2 min-h-10 pointer-coarse:min-h-11 px-3 font-mono text-sm">
           <Icon name="down" className="w-4 h-4 text-text-secondary" />

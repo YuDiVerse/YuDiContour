@@ -7,8 +7,8 @@ const CALM_MS = 1500
 /** What some browsers say about the connection and the machine. */
 interface Hints { connection?: { saveData?: boolean; type?: string }; deviceMemory?: number }
 
-/** Python is a large download, so nobody gets it unasked who pays for it or has a small machine. */
-function mayLoad(): boolean {
+/** Python and the 3D view are large, so nobody gets them unasked who pays for them or has a small machine. */
+export function mayLoad(): boolean {
   const { connection, deviceMemory = 8 } = navigator as Hints
   return !connection?.saveData && connection?.type !== 'cellular' && deviceMemory >= 4
 }

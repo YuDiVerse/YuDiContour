@@ -27,7 +27,7 @@ def plot(formula, x_min=None, x_max=None, color=None):
     color: Such as '#00ff00', or '#00ff0080' for a transparent one.
 
     >>> plot('sin(x) + x/2', -5, 5)
-    >>> plot(lambda x: np.exp(-x**2), -5, 5, color='#ec4899')
+    >>> plot(lambda x: np.exp(-x**2), -5, 5, color='#d6457f')
     """
     thing = {"type": "graph", "x": _check.span(x_min, x_max, "x", "plot"), "color": _check.colour(color)}
     _host.plot(thing, Values(_function(formula, "x", "plot"), 1, 1, "plot"))
@@ -46,7 +46,7 @@ def plot_parametric(x_func, y_func=None, z_func=None, t_min=None, t_max=None, co
     color: Such as '#00ff00', or '#00ff0080' for a transparent one.
 
     >>> plot_parametric('3*cos(t)', '2*sin(t)', 0, 2*np.pi)
-    >>> plot_parametric(lambda t: [t*np.cos(t)/4, t*np.sin(t)/4], 0, 12, color='#ec4899')
+    >>> plot_parametric(lambda t: [t*np.cos(t)/4, t*np.sin(t)/4], 0, 12, color='#d6457f')
     """
     name = "plot_parametric"
     given = [x_func, y_func, z_func, t_min, t_max]

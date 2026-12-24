@@ -5,6 +5,7 @@ import { lazyPart } from '../ui/lazyPart'
 const DIALOGS = {
   settings: lazyPart('settings', () => import('../features/dialogs/Settings')),
   shortcuts: lazyPart('list of keys', () => import('../features/dialogs/Shortcuts')),
+  search: lazyPart('search', () => import('../features/dialogs/Search')),
   share: lazyPart('window for sharing', () => import('../features/dialogs/Share')),
 }
 

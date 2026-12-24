@@ -49,18 +49,18 @@ const highlighting = HighlightStyle.define([
 
 const theme = EditorView.theme({
   '&': { height: '100%', backgroundColor: 'var(--color-board)', color: colour('name') },
-  '&.cm-focused': { outline: '3px solid var(--color-focus)', outlineOffset: '-3px' },
+  '&.cm-focused': { outline: '2px solid var(--color-focus)', outlineOffset: '-2px' },
   '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.6' },
   '.cm-content': { caretColor: 'var(--color-text-primary)', padding: '8px 0' },
   '.cm-cursor': { borderLeft: '2px solid var(--color-text-primary)' },
   '.cm-gutters': { backgroundColor: 'transparent', color: 'var(--color-text-secondary)', border: 'none' },
   '.cm-gutter-lint': { width: '1em' },
   '.cm-activeLine, .cm-activeLineGutter': { backgroundColor: 'color-mix(in srgb, var(--color-text-primary) 6%, transparent)' },
-  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { background: 'color-mix(in srgb, var(--color-sun-3) 40%, transparent)' },
+  '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground': { background: 'color-mix(in srgb, var(--color-primary) 32%, transparent)' },
   '.cm-selectionMatch, .cm-searchMatch': { backgroundColor: 'color-mix(in srgb, var(--color-warning) 30%, transparent)' },
   '.cm-searchMatch.cm-searchMatch-selected': { backgroundColor: 'color-mix(in srgb, var(--color-warning) 60%, transparent)' },
   '&.cm-focused .cm-matchingBracket': { backgroundColor: 'transparent', outline: '1px solid var(--color-edge)' },
-  '.cm-panels, .cm-tooltip': { backgroundColor: 'var(--color-panel)', color: 'var(--color-text-primary)', border: '1px solid var(--color-edge)', borderRadius: '6px' },
+  '.cm-panels, .cm-tooltip': { backgroundColor: 'var(--color-panel)', color: 'var(--color-text-primary)', border: '1px solid var(--color-line)', borderRadius: '13px', overflow: 'hidden' },
   '.cm-tooltip': { boxShadow: '0 8px 24px rgb(0 0 0 / 0.35)' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-mono)', maxHeight: '14em' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li': { padding: '3px 8px' },
@@ -70,8 +70,8 @@ const theme = EditorView.theme({
   '.cm-diagnostic-error': { borderLeft: '4px solid var(--color-error)' },
   '.cm-panel.cm-search': { padding: '6px', fontFamily: 'var(--font-sans)' },
   '.cm-panel.cm-search input, .cm-panel.cm-search button': { fontSize: '13px', minHeight: '28px' },
-  '.cm-textfield': { backgroundColor: 'var(--color-board)', color: 'inherit', border: '1px solid var(--color-edge)', borderRadius: '4px' },
-  '.cm-button': { backgroundImage: 'none', backgroundColor: 'var(--color-raised)', color: 'inherit', border: '1px solid var(--color-edge)', borderRadius: '4px' },
+  '.cm-textfield': { backgroundColor: 'var(--color-board)', color: 'inherit', border: '1px solid var(--color-edge)', borderRadius: '8px' },
+  '.cm-button': { backgroundImage: 'none', backgroundColor: 'var(--color-raised)', color: 'inherit', border: '1px solid var(--color-edge)', borderRadius: '8px' },
   '.cm-panel.cm-search [name=close]': { color: 'inherit', fontSize: '18px', minWidth: '28px' },
 })
 

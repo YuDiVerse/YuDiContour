@@ -1,85 +1,72 @@
-import { useState } from 'react'
+import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import PageShell from '../../app/PageShell'
-import { EXAMPLES } from '../../examples/examples'
-import { navigate } from '../../store/route'
-import { deleteBoard } from '../../store/session'
-import { useApp } from '../../store/state'
-import Dialog from '../../ui/Dialog'
-import Icon from '../../ui/Icon'
+import { EXAMPLES, type Example } from '../../examples/examples'
+import { themeName, usePreferences } from '../../store/preferences'
+import { useRoute } from '../../store/route'
 import Link from '../../ui/Link'
-import OpenFile from '../dialogs/OpenFile'
+import Slider from '../../ui/Slider'
 import ExampleCard from './ExampleCard'
-import Hero from './Hero'
-import { timeText } from './timeText'
+import { STAGED, type Staged } from './scenes'
+import StageView, { posterOf } from './StageView'
 
-const SHOWN_EXAMPLES = 6
-const SHOWN_BOARDS = 8
+const exampleOf = ({ name }: Staged): Example => EXAMPLES.find(one => one.name === name)!
+const sliderOf = (staged: Staged) => exampleOf(staged).sliders.find(({ name }) => name === staged.slider)!
+const digitsOf = (step: number) => String(step).split('.')[1]?.length ?? 0
 
-const surprise = () => navigate({ page: 'example', name: EXAMPLES[Math.floor(Math.random() * EXAMPLES.length)].name })
+/** One thing to move, large, before anything has to be learned or loaded. */
+function First() {
+  const [staged, setStaged] = useState(STAGED[0])
+  const { title, text } = exampleOf(staged)
+  const { value: usual, min, max, step } = sliderOf(staged)
+  const [value, setValue] = useState(usual)
+  const [isChanged, setIsChanged] = useState(false)
+  const theme = usePreferences(() => themeName())
+  // The slider follows the finger, also when a surface takes longer
+  const drawn = useDeferredValue(value)
+  const scene = useMemo(() => staged.make(drawn), [staged, drawn])
 
-type Listed = ReturnType<typeof useApp.getState>['boards'][number]
-
-function Boards() {
-  const boards = useApp(state => state.boards)
-  const [showsAll, setShowsAll] = useState(false)
-  const [now] = useState(() => Date.now())
-  const [deleting, setDeleting] = useState<Listed | null>(null)
-  if (boards.length === 0) return null
+  const choose = (next: Staged) => {
+    setStaged(next)
+    setValue(sliderOf(next).value)
+    setIsChanged(true)
+  }
   return (
-    <section aria-labelledby="boards" className="mt-10">
-      <h2 id="boards" className="text-2xl">Your boards</h2>
-      <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {(showsAll ? boards : boards.slice(0, SHOWN_BOARDS)).map(board => (
-          <li key={board.id} className="flex items-center rounded-lg border-2 bg-panel hover:border-edge">
-            <Link to={{ page: 'board', id: board.id }} className="flex-1 min-w-0 px-4 py-3 rounded-lg">
-              <strong className="block truncate">{board.name}</strong>
-              <span className="text-xs text-text-secondary">{timeText(board.updatedAt, now)}</span>
-            </Link>
-            <button className="key key-flat key-icon mr-1" onClick={() => setDeleting(board)} aria-label={`Delete ${board.name}`} title="Delete"><Icon name="trash" className="w-4 h-4" /></button>
-          </li>
+    <section className="first" aria-labelledby="first-title">
+      <StageView staged={staged} scene={scene} title={title} isChanged={isChanged} />
+      <div role="group" aria-label="Choose what to see" className="first-strip">
+        {STAGED.map(one => (
+          <button key={one.name} aria-pressed={one === staged} onClick={() => choose(one)} className="first-pick" title={exampleOf(one).title}>
+            <img src={posterOf(one.name, theme, true)} alt="" width={320} height={225} decoding="async" />
+            <span>{exampleOf(one).title}</span>
+          </button>
         ))}
-      </ul>
-      {boards.length > SHOWN_BOARDS && !showsAll && <button className="key mt-4" onClick={() => setShowsAll(true)}>Show all {boards.length} boards</button>}
-      {deleting && (
-        <Dialog
-          title="Delete this board?" onClose={() => setDeleting(null)}
-          actions={(
-            <>
-              <button className="key" onClick={() => setDeleting(null)}>Keep it</button>
-              <button className="key key-danger" onClick={() => { void deleteBoard(deleting.id); setDeleting(null) }}>Delete for ever</button>
-            </>
-          )}
-        >
-          <p><b>{deleting.name}</b> goes away with all its frames and its code. This cannot be undone.</p>
-        </Dialog>
-      )}
+      </div>
+      <div className="first-text">
+        <h1 id="first-title">{title}</h1>
+        <p>{text}</p>
+      </div>
+      <div className="first-slider">
+        <label className="block">
+          <span className="flex justify-between gap-3 mb-1.5">{staged.label}<output className="font-mono font-medium">{value.toFixed(digitsOf(step))}</output></span>
+          <Slider value={value} min={min} max={max} step={step} onChange={next => { setValue(next); setIsChanged(true) }} />
+        </label>
+      </div>
+      <Link to={{ page: 'example', name: staged.name, values: { [staged.slider]: value } }} className="first-open key key-main key-large">Open this board</Link>
     </section>
   )
 }
 
 export default function HomePage() {
+  const isAtExamples = useRoute(state => state.route.page === 'examples')
+  useEffect(() => { if (isAtExamples) document.getElementById('examples')?.scrollIntoView() }, [isAtExamples])
   return (
-    <PageShell>
-      <section className="grid lg:grid-cols-[1fr_1.15fr] items-center gap-x-10 gap-y-4 pt-10 max-sm:pt-6">
-        <div>
-          <h1 className="text-5xl max-sm:text-4xl leading-[1.05]! [font-stretch:125%]"><span className="sunset-text">Move the maths</span> and see what it does</h1>
-          <p className="mt-4 max-w-md text-lg max-sm:text-base text-text-secondary">A board without an end for functions, vectors, matrices and surfaces. Fill in a short form or write Python, then drag a slider and watch.</p>
-          <div className="flex flex-wrap items-center gap-3 mt-6">
-            <Link to={{ page: 'board', id: null }} className="key key-main text-base! min-h-11! px-5!"><Icon name="plus" />New board</Link>
-            <button className="key text-base! min-h-11!" onClick={surprise}><Icon name="dice" />Surprise me</button>
-            <OpenFile />
-          </div>
-        </div>
-        <Hero />
-      </section>
-      <Boards />
-      <section aria-labelledby="examples" className="mt-12">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-6">
-          <h2 id="examples" className="text-2xl">Take one and change it</h2>
-          <Link to={{ page: 'examples' }} className="link">All {EXAMPLES.length} examples</Link>
-        </div>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {EXAMPLES.slice(0, SHOWN_EXAMPLES).map(example => <ExampleCard key={example.name} example={example} />)}
+    <PageShell isWide>
+      <First />
+      <section id="examples" aria-labelledby="examples-title" className="page-width scroll-mt-20 pt-8">
+        <h2 id="examples-title" className="text-4xl max-sm:text-3xl">All examples</h2>
+        <p className="mt-3 max-w-xl text-text-secondary">Each one opens as a board of your own. Move its sliders, then look at the code and change it. You cannot break anything.</p>
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {EXAMPLES.map(example => <ExampleCard key={example.name} example={example} />)}
         </div>
       </section>
     </PageShell>

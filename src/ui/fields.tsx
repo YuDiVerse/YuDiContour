@@ -79,12 +79,12 @@ export function Choice<T extends string>({ label, options, value, onChange, isLa
   return (
     <fieldset className="min-w-0">
       <legend className={isLabelHidden ? 'sr-only' : 'mb-1 text-sm font-medium'}>{label}</legend>
-      <div className="flex p-1 gap-1 rounded-lg border border-edge bg-board">
+      <div className="flex p-1 gap-0.5 rounded-[14px] bg-raised">
         {options.map(option => (
           <label
             key={option.value}
-            className={`relative flex-1 flex items-center justify-center min-h-7 pointer-coarse:min-h-9 px-2 rounded-md text-sm font-semibold text-center has-focus-visible:outline-3 has-focus-visible:outline-focus ${
-              option.isDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} ${value === option.value ? 'bg-primary text-on-primary' : 'text-text-secondary hover:text-text-primary'}`}
+            className={`relative flex-1 flex items-center justify-center min-h-7 pointer-coarse:min-h-9 px-2 rounded-[10px] text-sm font-medium text-center transition-colors has-focus-visible:outline-2 has-focus-visible:outline-focus ${
+              option.isDisabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} ${value === option.value ? 'bg-(--solid) text-(--on-solid)' : 'text-text-secondary hover:text-text-primary'}`}
           >
             <input
               type="radio"

@@ -44,7 +44,7 @@ Browser tests need Chromium once per machine: `npx playwright install chromium`.
 - `src/core/math`: transforms, cameras, picking, curves and surfaces. Look here first. `clip.ts` cuts lines and areas
 - `src/core/board`: what a board contains, where its frames lie on the screen (`layout.ts`), its limits, the commands that change it, undo and the file format
 - `src/store`: the state of the app, its actions, running code and saving. Every change that undo covers is a command. `route.ts` has the addresses, `building.ts` the open form, `preferences.ts` the settings, `looking.ts` moves the view
-- `src/examples`: the example boards. After a change run `node scripts/example-pictures.mjs` for their pictures. `src/export`: pictures as PNG and SVG
+- `src/examples`: the example boards. After a change run `node scripts/pictures.mjs` for their pictures. `src/export`: pictures as PNG and SVG
 - `src/storage`: boards in IndexedDB and in files. `src/runtime`: starts, stops and asks Python, and checks its answers
 - `sandbox`: the page and worker on the second origin. `sandbox/python/yudimath` has the drawing functions, `sandbox/plots.ts` connects them to `src/core/math`, `sandbox/headers.ts` has the policies of both origins
 - `src/render2d`: draws the board. `objects.ts` has one renderer for each type of a scene, `lines.ts` draws curves with WebGL, `view.ts` decides when to draw, `input.ts` has mouse, touch and pen

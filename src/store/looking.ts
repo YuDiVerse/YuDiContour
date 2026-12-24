@@ -4,7 +4,7 @@ import { placedFrame } from '../core/board/layout'
 import { LIMITS } from '../core/board/limits'
 import { boxOf, viewOfBoxes, viewWithBox } from '../core/board/place'
 import type { Frame, View } from '../core/board/schema'
-import { areaSize } from './area'
+import { areaSize, freeSize, fromFree, toFree } from './area'
 import { CAMERA_ZOOM, cameraFrameOf, fitCamera, panCamera, turnCamera, zoomCamera, zoomOfCamera } from './cameras'
 import { layoutIn } from './layout'
 import { wantsStillness } from './preferences'
@@ -112,22 +112,27 @@ export function showFrame(id: string): void {
   const frame = outermost(state, id)
   if (!frame || state.maximized) return
   const { view } = state.history.board
-  const next = viewWithBox(view, boxOf(frame), areaSize())
+  const next = fromFree(viewWithBox(toFree(view), boxOf(frame), freeSize()))
   if (next.x !== view.x || next.y !== view.y || next.zoom !== view.zoom) flyTo(next)
 }
 
 /** Shows all of what fills the board area: every frame, or everything in the maximized one. */
 export function fitAll(isSmooth = true): void {
   const state = getState()
-  const { maximized, history: { board: { frames } } } = state
-  const frame = findFrame(state, maximized?.id ?? null)
+  const frame = findFrame(state, state.maximized?.id ?? null)
   if (frame?.mode === '3d') return fitCamera(frame.id)
   if (frame) {
-    const { width, height } = areaSize()
-    return setFrameView(frame.id, { x: 0, y: 0, zoom: Math.min(width / 12, height / 8) })
+    const { width, height } = freeSize()
+    return setFrameView(frame.id, fromFree({ x: 0, y: 0, zoom: Math.min(width / 12, height / 8) }))
   }
-  const boxes = frames.filter(({ parentId }) => parentId === null).map(boxOf)
-  const view = viewOfBoxes(boxes, areaSize(), 2 * DEFAULT_BOARD_VIEW.zoom) ?? DEFAULT_BOARD_VIEW
+  fitBoard(isSmooth)
+}
+
+/** Shows all frames on the board, also while one of them fills it. */
+export function fitBoard(isSmooth: boolean): void {
+  const boxes = currentBoard().frames.filter(({ parentId }) => parentId === null).map(boxOf)
+  const fitting = viewOfBoxes(boxes, freeSize(), 2 * DEFAULT_BOARD_VIEW.zoom)
+  const view = fitting ? fromFree(fitting) : DEFAULT_BOARD_VIEW
   if (isSmooth) flyTo(view)
   else setBoardView(view)
 }

@@ -5,6 +5,7 @@ import { orthonormalBasis, unitBasis, type Basis } from '../../../core/math/basi
 import { length, type Vec2, type Vec3 } from '../../../core/math/vec'
 import { dispatch } from '../../../store/actions'
 import { Checkbox, NumberField } from '../../../ui/fields'
+import Slider from '../../../ui/Slider'
 
 const AXES = ['x', 'y', 'z'] as const
 const VECTORS = [
@@ -74,10 +75,7 @@ export default function BasisFields({ frame }: { frame: Frame }) {
           {AXES.slice(0, size).map((axis, index) => (
             <div key={axis} className="flex items-center gap-2">
               <span className="w-3 text-xs font-mono text-text-secondary">{axis}</span>
-              <input
-                type="range" className="slider" aria-label={`${name} ${axis}, slider`} min={-REACH} max={REACH} step={0.05} value={basis[row][index]} style={{ accentColor: colour }}
-                onChange={({ target }) => change(row, index, Number(target.value))}
-              />
+              <Slider aria-label={`${name} ${axis}, slider`} min={-REACH} max={REACH} step={0.05} value={basis[row][index]} colour={colour} onChange={value => change(row, index, value)} />
               <div className="w-20 shrink-0 -mt-1"><NumberField label="" name={`${name} ${axis}`} value={Number(basis[row][index].toFixed(6))} onChange={value => change(row, index, value)} /></div>
             </div>
           ))}

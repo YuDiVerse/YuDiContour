@@ -37,9 +37,9 @@ export default function SidePanel() {
   }
   return (
     <div className="h-full flex flex-col min-h-0">
-      <div className="@container flex shrink-0 border-b">
+      <div className="@container flex items-center gap-1 shrink-0 p-2">
         <div
-          ref={list} role="tablist" aria-label="Panel" className="flex flex-1"
+          ref={list} role="tablist" aria-label="Panel" className="flex flex-1 gap-0.5 p-1 rounded-[14px] bg-raised"
           onKeyDown={event => {
             if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
             event.preventDefault()
@@ -48,11 +48,11 @@ export default function SidePanel() {
         >
           {TABS.map(({ name, label, icon }) => (
             <button key={name} id={`tab-${name}`} role="tab" aria-selected={tab === name} aria-controls="tab-panel" tabIndex={tab === name ? 0 : -1} className="tab" onClick={() => openPanel(name)}>
-              <span className="inline-flex items-center gap-1.5"><Icon name={icon} className="w-4 h-4 @max-[22rem]:hidden" />{label}</span>
+              <span className="inline-flex items-center gap-1.5"><Icon name={icon} className="w-4 h-4 @max-[20rem]:hidden" />{label}</span>
             </button>
           ))}
         </div>
-        <button className="key key-flat key-icon my-auto mx-1 lg:hidden" onClick={togglePanel} aria-label="Close the panel"><Icon name="down" /></button>
+        <button className="key key-flat key-icon lg:hidden" onClick={togglePanel} aria-label="Close the panel"><Icon name="down" /></button>
       </div>
       <div id="tab-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="flex-1 min-h-0 overflow-y-auto">
         <Suspense fallback={<p role="status" className="p-4 text-sm text-text-secondary">Loading the editor…</p>}>

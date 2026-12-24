@@ -10,13 +10,13 @@ import Link from '../../ui/Link'
 /** The reference. The functions come from the docstrings of the Python package, so they cannot be out of date. */
 
 function Code({ children }: { children: string }) {
-  return <pre className="p-3 rounded-lg border bg-panel text-sm font-mono overflow-x-auto" tabIndex={0}>{children}</pre>
+  return <pre className="p-4 rounded-2xl bg-panel shadow-[0_0_0_1px_var(--ring)] text-sm font-mono overflow-x-auto" tabIndex={0}>{children}</pre>
 }
 
 function FunctionPart({ one: { name, summary, details, arguments: list, examples } }: { one: DocumentedFunction }) {
   return (
     <section id={name} aria-labelledby={`${name}-title`} className="pt-6 border-t scroll-mt-16">
-      <h3 id={`${name}-title`} className="font-mono text-xl break-words [font-stretch:normal]">
+      <h3 id={`${name}-title`} className="font-mono text-xl break-words">
         {name}<span className="font-normal text-base text-text-secondary">({list.map(argument => (isOptional(argument) ? `${argument.name}=…` : argument.name)).join(', ')})</span>
       </h3>
       <p className="mt-2">{summary}</p>
@@ -48,23 +48,23 @@ const TOPICS = [['start', 'How it works'], ['functions', 'Drawing functions'], [
 export default function DocsPage() {
   return (
     <PageShell>
-      <div className="lg:grid grid-cols-[14rem_minmax(0,1fr)] gap-12 pt-10 max-sm:pt-6">
+      <div className="lg:grid grid-cols-[14rem_minmax(0,1fr)] gap-12 pt-6">
         <nav aria-label="On this page" className="max-lg:hidden sticky top-20 self-start max-h-[calc(100dvh-6rem)] overflow-y-auto text-sm">
           <ul className="space-y-1">
             {TOPICS.map(([id, title]) => (
               <li key={id}>
-                <a href={`#${id}`} className="block py-1 font-semibold hover:text-primary">{title}</a>
-                {id === 'functions' && <ul className="ml-3">{DRAWING_FUNCTIONS.map(({ name }) => <li key={name}><a href={`#${name}`} className="block py-0.5 font-mono text-text-secondary hover:text-primary">{name}</a></li>)}</ul>}
+                <a href={`#${id}`} className="block py-1 font-medium hover:text-link">{title}</a>
+                {id === 'functions' && <ul className="ml-3">{DRAWING_FUNCTIONS.map(({ name }) => <li key={name}><a href={`#${name}`} className="block py-0.5 font-mono text-text-secondary hover:text-text-primary">{name}</a></li>)}</ul>}
               </li>
             ))}
           </ul>
         </nav>
         <div className="min-w-0 max-w-2xl">
-          <h1 className="text-4xl max-sm:text-3xl">Drawing with Python</h1>
+          <h1 className="text-5xl max-sm:text-4xl">Drawing with Python</h1>
           <Topic id="start" title="How it works">
-            <p>You do not need Python to use a board. Every tool in the belt writes one line of it for you, and here is what these lines mean.</p>
+            <p>You do not need Python to use a board. Every tool of a board writes one line of it for you, and here is what these lines mean.</p>
             <p>Each frame has its own code. It knows the functions on this page without an import. It also has NumPy as <code>np</code>, the module <code>math</code>, and the sliders of the frame by their names.</p>
-            <Code>{"# With a slider a\nplot('sin(a*x)', -5, 5)\ndraw([1, a], color='#ec4899')"}</Code>
+            <Code>{"# With a slider a\nplot('sin(a*x)', -5, 5)\ndraw([1, a], color='#d6457f')"}</Code>
           </Topic>
           <Topic id="functions" title="Drawing functions">
             <p>Those that start with <code>plot</code> draw something with a formula. Every one of them takes <code>color</code>.</p>
@@ -76,7 +76,7 @@ export default function DocsPage() {
           </Topic>
           <Topic id="formulas" title="Functions and formulas">
             <p>A curve or a surface needs a formula as text, or a function.</p>
-            <p><b>A formula</b>, such as <code>'sin(a*x)'</code>, uses the operators of Python, so a power is <code>x**2</code>. It knows the variables of the plot, the sliders of the frame, <code>pi</code>, <code>e</code>, <code>tau</code> and the usual functions. In the forms of the belt you can also write x² or 2x.</p>
+            <p><b>A formula</b>, such as <code>'sin(a*x)'</code>, uses the operators of Python, so a power is <code>x**2</code>. It knows the variables of the plot, the sliders of the frame, <code>pi</code>, <code>e</code>, <code>tau</code> and the usual functions. In the forms of the tools you can also write x² or 2x.</p>
             <p><b>A function</b>, such as <code>lambda x: np.sin(x)</code>, gets a whole NumPy array at once. If it cannot take one, it is called once for each value, which is much slower. <code>plot_parametric</code> also takes one function that gives <code>[x, y]</code> or <code>[x, y, z]</code>.</p>
           </Topic>
           <Topic id="detail" title="More detail">

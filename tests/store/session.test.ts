@@ -186,7 +186,7 @@ describe('several boards', () => {
     // Going back to its address does not bring it back
     tab.navigate({ page: 'board', id: first.id })
     await vi.waitFor(() => expect(tab.notice('file')?.text).toContain('does not exist'))
-    expect(tab.routeNow()).toEqual({ page: 'home' })
+    expect(tab.routeNow()).toEqual({ page: 'boards' })
   })
 
   it('opens a new board for each example, and saves it only when something changes', async () => {

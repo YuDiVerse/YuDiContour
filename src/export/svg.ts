@@ -66,6 +66,11 @@ export class SvgContext {
   rect(x: number, y: number, width: number, height: number) {
     this.path += `M${this.x(x)} ${this.y(y)}h${this.long(width)}v${this.long(height)}h${this.long(-width)}Z`
   }
+  roundRect(x: number, y: number, width: number, height: number, radius: number) {
+    const r = this.long(radius)
+    const [across, down] = [this.long(width - 2 * radius), this.long(height - 2 * radius)]
+    this.path += `M${this.x(x + radius)} ${this.y(y)}h${across}a${r} ${r} 0 0 1 ${r} ${r}v${down}a${r} ${r} 0 0 1 -${r} ${r}h-${across}a${r} ${r} 0 0 1 -${r} -${r}v-${down}a${r} ${r} 0 0 1 ${r} -${r}Z`
+  }
   /** Always a whole circle. */
   arc(x: number, y: number, radius: number) {
     const r = this.long(radius)

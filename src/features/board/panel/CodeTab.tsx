@@ -29,7 +29,7 @@ function Help({ call }: { call: CallAtCursor | null }) {
     <>
       <p className="font-mono break-words">
         {one.name}({one.arguments.map((argument, index) => (
-          <span key={argument.name}>{index > 0 && ', '}<span className={argument === active ? 'font-bold text-primary underline underline-offset-4' : ''}>{argument.name}{isOptional(argument) && '=…'}</span></span>
+          <span key={argument.name}>{index > 0 && ', '}<span className={argument === active ? 'font-bold text-link underline underline-offset-4' : ''}>{argument.name}{isOptional(argument) && '=…'}</span></span>
         ))})
       </p>
       <p>{active?.text ? <><b>{active.name}:</b> {active.text}</> : one.summary}</p>
@@ -49,8 +49,8 @@ export default function CodeTab() {
 
   if (!frame) {
     return (
-      <div className="p-4 space-y-3 text-sm">
-        <p className="text-text-secondary">{frames.length === 0 ? 'Code belongs to a frame, and there is none yet. Add one with the tools below the board.' : 'Every frame has its own code. Which one do you want to see?'}</p>
+      <div className="px-5 pt-1 space-y-3 text-sm">
+        <p className="text-text-secondary">{frames.length === 0 ? 'Code belongs to a frame, and there is none yet. Add one with the tools on the board.' : 'Every frame has its own code. Which one do you want to see?'}</p>
         {frames.map(one => <button key={one.id} className="key w-full justify-start" onClick={() => select(one.id)}><Icon name="frame" className="w-4 h-4" />{nameOfFrame(one)}</button>)}
       </div>
     )
@@ -61,14 +61,14 @@ export default function CodeTab() {
   const error = run?.status === 'failed' && run.error.line !== null ? { line: run.error.line, message: run.error.message } : null
   return (
     <div className="h-full flex flex-col min-h-0">
-      <div className="flex items-center gap-2 px-3 py-2">
-        <h2 className="flex-1 truncate text-sm">{nameOfFrame(frame)}</h2>
+      <div className="flex items-center gap-2 pl-5 pr-2 pb-2">
+        <h2 className="flex-1 truncate text-lg">{nameOfFrame(frame)}</h2>
         <button className={`key ${isWorking ? '' : 'key-main'}`} onClick={() => (isWorking ? stopRun(id) : runByUser(id))} disabled={python.state !== 'ready' && !isWorking} title={isWorking ? 'Stop the code' : 'Run this code (Ctrl+Enter)'}>
           <Icon name={isWorking ? 'stop' : 'run'} className="w-4 h-4" />{isWorking ? 'Stop' : 'Run'}
         </button>
       </div>
       {isForeign && <p className="message tone-warning mx-3 mb-2">This code comes from a file. It does not run before you press Run.</p>}
-      <div className="flex-1 min-h-32 border-y">
+      <div className="flex-1 min-h-32">
         <Suspense fallback={<pre tabIndex={0} className="h-full p-3 overflow-auto bg-board font-mono whitespace-pre-wrap" style={{ fontSize: size }}>{code}</pre>}>
           <Editor
             key={id} label={`Python code of ${nameOfFrame(frame)}`} code={code} size={size} sliders={parameters.map(({ name }) => name)}
@@ -78,7 +78,7 @@ export default function CodeTab() {
           />
         </Suspense>
       </div>
-      <div className="shrink-0 max-h-[55%] overflow-y-auto px-3 py-2 space-y-2 text-xs text-text-secondary">
+      <div className="shrink-0 max-h-[55%] overflow-y-auto px-4 py-3 space-y-2 text-xs text-text-secondary">
         {run && <Results run={run} id={id} />}
         <Help call={call} />
       </div>

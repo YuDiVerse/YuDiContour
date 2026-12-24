@@ -114,7 +114,7 @@ test('shows hostile formulas without harm', async ({ board, page }) => {
   await expect(page.locator('.formula-group').locator('a, img, script, iframe')).toHaveCount(0)
   // The page still answers, and nothing of a formula ran
   await page.mouse.click(...await board.at(-3, 1))
-  expect(await page.title()).toContain('YuDiMath')
+  expect(await page.title()).toContain('Contour')
 })
 
 test('recomputes a plot when a slider moves, and the play button moves it', async ({ board, page }) => {

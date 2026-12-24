@@ -6,9 +6,10 @@ import type { Vec2 } from '../core/math/vec'
 import { createSpaceLayer } from '../render3d/layer'
 import { screenSpace } from '../render3d/screen'
 import { useDraft } from '../store/draft'
-import { setAreaSize } from '../store/area'
+import { freeSize, fromFree, setAreaSize, toFree } from '../store/area'
+import { startBuilding } from '../store/building'
 import { layoutIn, type Shown } from '../store/layout'
-import { fitAll, outermost, setBoardView } from '../store/looking'
+import { fitBoard, outermost, setBoardView } from '../store/looking'
 import { currentBoard, useApp, type AppState } from '../store/state'
 import { useUi } from '../store/ui'
 import { upAxis, usePreferences } from '../store/preferences'
@@ -40,6 +41,8 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
   const ctx = canvas.getContext('2d', { alpha: false })!
   let size: Size = { width: 0, height: 0 }
   let pixelRatio = 1
+  /** Where the canvas lies in the window. */
+  let within = { left: 0, top: 0, width: 1, height: 1 }
   let colours: Colours = readColours(canvas)
   let preview: Preview | null = null
   let request = 0
@@ -88,17 +91,19 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
     })), { frames, scenes, selectedId, colours, up: upAxis(), pixelRatio })
     paint(ctx, {
       layout: now, scenes, spaces, pictures, selectedId, colours, pixelRatio, gridStep: settings.gridStep, look: usePreferences.getState(),
-      outline: preview?.kind === 'outline' ? preview.border : null,
+      outline: preview?.kind === 'outline' ? preview.border : null, within,
     })
     layer.update(now, spaces, scenes)
     placeTools(now, selectedId)
   }
 
-  /** An example looks right on every screen from its first picture. */
-  function fitWhenNew() {
-    if (!useUi.getState().fitsNext || !(size.width > 0 && size.height > 0)) return
-    useUi.setState({ fitsNext: false })
-    fitAll(false)
+  /** What a new board waits for. An example looks right on every screen from its first picture. */
+  function startWhenNew() {
+    const { fitsNext, opensTool } = useUi.getState()
+    if ((!fitsNext && !opensTool) || !(size.width > 0 && size.height > 0)) return
+    useUi.setState({ fitsNext: false, opensTool: null })
+    if (fitsNext) fitBoard(false)
+    if (opensTool) startBuilding(opensTool)
   }
 
   /** The view before a panel took a part of the board area, and the one that this made. */
@@ -118,7 +123,7 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
     setBoardView({ ...view, x: view.x + (size.width - before.width) / 2 / view.zoom, y: view.y - (size.height - before.height) / 2 / view.zoom })
     if (size.width >= before.width && size.height >= before.height) return
     const frame = outermost(useApp.getState(), useApp.getState().selectedId ?? (frames.length === 1 ? frames[0].id : ''))
-    if (frame) setBoardView(viewWithBox(currentBoard().view, boxOf(frame), size))
+    if (frame) setBoardView(fromFree(viewWithBox(toFree(currentBoard().view), boxOf(frame), freeSize())))
     const isSecond = moved?.next === view
     moved = { size: isSecond ? moved!.size : before, view: isSecond ? moved!.view : view, next: currentBoard().view }
   }
@@ -139,9 +144,11 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
     const before = size
     size = { width, height }
     pixelRatio = ratio
+    const { left, top } = canvas.getBoundingClientRect()
+    within = { left, top, width: window.innerWidth, height: window.innerHeight }
     setAreaSize(size)
     if (before.width > 0) keepPlace(before)
-    fitWhenNew()
+    startWhenNew()
     draw()
   }
 
@@ -166,7 +173,7 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
       redraw()
     }),
     useDraft.subscribe(redraw),
-    useUi.subscribe(fitWhenNew),
+    useUi.subscribe(startWhenNew),
     listenToPointers(canvas, {
       layout,
       space: spaceIn,

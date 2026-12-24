@@ -3,7 +3,7 @@ import { cancelBuilding, startBuilding, useBuilding } from '../../store/building
 import { setDrawing, useUi } from '../../store/ui'
 import type { IconName } from '../../ui/Icon'
 
-/** The tools of the belt below the board. The number of a tool is its place here. */
+/** The tools of the dock. The number of a tool is its place here. */
 
 export type ToolName = 'frame' | BuilderName | 'parameter'
 

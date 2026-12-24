@@ -1,15 +1,24 @@
-/** Three base vectors on a block. */
-export default function Logo({ className = 'w-8 h-8' }: { className?: string }) {
+const POINTS = 48
+
+/** A line of equal height around a peak. */
+function ring(radius: number, x: number, y: number, turn: number): string {
+  const points = Array.from({ length: POINTS }, (_, index) => {
+    const angle = (2 * Math.PI * index) / POINTS
+    const r = radius * (1 + 0.13 * Math.cos(2 * angle + turn) + 0.07 * Math.cos(3 * angle - 1.7 * turn))
+    return `${(x + r * Math.cos(angle)).toFixed(1)} ${(y + r * Math.sin(angle)).toFixed(1)}`
+  })
+  return `M${points.join('L')}Z`
+}
+
+const LINES = ring(18, 23.6, 24.4, 0.5) + ring(10.6, 24.8, 23.2, 0.62)
+const PEAK = ring(4.2, 25.6, 22.2, 0.8)
+
+/** A hill on a map. `public/favicon.svg` is the same picture. */
+export default function Logo({ className = 'w-7 h-7' }: { className?: string }) {
   return (
-    <svg viewBox="0 0 32 32" className={`shrink-0 ${className}`} aria-hidden="true">
-      <defs>
-        <linearGradient id="sunset" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#ff7a59" /><stop offset="0.5" stopColor="#ff5c9d" /><stop offset="1" stopColor="#a06bff" />
-        </linearGradient>
-      </defs>
-      <rect width="32" height="32" rx="6" fill="url(#sunset)" />
-      <path d="M0 25h32v1a6 6 0 0 1-6 6H6a6 6 0 0 1-6-6z" fill="#000" opacity="0.18" />
-      <path d="M9 23V8M6 11l3-3.5 3 3.5M9 23h15M21 20l3.5 3-3.5 3M9 23 21 11M16.5 10.5H21.5V15.5" fill="none" stroke="#1d0610" strokeWidth="2.75" strokeLinecap="round" strokeLinejoin="round" />
+    <svg viewBox="0 0 48 48" fill="none" strokeLinejoin="round" className={`shrink-0 ${className}`} aria-hidden="true">
+      <path d={LINES} stroke="currentColor" strokeWidth={3.6} />
+      <path d={PEAK} fill="var(--color-primary)" />
     </svg>
   )
 }

@@ -19,9 +19,9 @@ export interface Preferences {
 
 /** For new things, one after the other. Every colour can be seen on a light and on a dark board. */
 export const PALETTES = {
-  vivid: ['#3b82f6', '#ec4899', '#0d9f6e', '#e8590c', '#8b5cf6', '#ef4444', '#0891b2', '#b7791f'],
+  vivid: ['#ef5222', '#3b82f6', '#0d9f6e', '#8b5cf6', '#d6457f', '#b7791f', '#0891b2', '#ef4444'],
   /** After Okabe and Ito, for people who see fewer colours. */
-  distinct: ['#0077bb', '#d55e00', '#009e73', '#cc6fa5', '#aa7a00', '#5b7fd1', '#b0413e', '#6b7280'],
+  distinct: ['#0077bb', '#d55e00', '#009e73', '#c9679f', '#aa7a00', '#5b7fd1', '#b0413e', '#6b7280'],
   calm: ['#5b84b1', '#b56576', '#5f8f6b', '#b07d4f', '#8478a8', '#a65e5e', '#4f8a94', '#8a7f55'],
 } as const
 

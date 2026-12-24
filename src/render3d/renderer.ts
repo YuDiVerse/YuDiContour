@@ -9,7 +9,8 @@ import { dot, length, scale, subtract, type Vec3 } from '../core/math/vec'
 import type { Colours } from '../render2d/colours'
 import { draftObjects } from './draftObjects'
 import { PICTURE } from './materials'
-import { floorObject, frameObjects, free, Glass, place, sceneObjects, segments, setFloor, type Area } from './objects'
+import { bytesOf, floorObject, frameObjects, free, Glass, ORDER, place, sceneObjects, segments, setFloor, type Area } from './objects'
+import { Shadow, SURFACE_LAYER } from './shadow'
 
 /**
  * One WebGL canvas for the pictures of all 3D frames, because a browser allows only about 16 of them.
@@ -38,6 +39,8 @@ export interface PictureSettings {
   colours: Colours
   up: UpAxis
   pixelRatio: number
+  /** Only what the code drew, without axes and a floor. */
+  isBare?: boolean
 }
 
 /** Where the picture of a frame is on the canvas. It is smaller than the part of the frame when the graphics card has no room for all pixels. */
@@ -55,6 +58,7 @@ interface Space {
   glass: { areas: readonly Area[]; sorted: Glass } | null
   endless: { colours: Colours; floor: ReturnType<typeof floorObject>; axes: THREE.Object3D[] } | null
   draft: { of: Draft; objects: THREE.Object3D[] } | null
+  shadow: { of: Shadow; key: readonly unknown[] } | null
   /** What the last picture showed. The same again needs no drawing. */
   last: readonly unknown[]
 }
@@ -100,6 +104,7 @@ export class SpaceRenderer {
     // Three.js itself allows the restart and sends everything to the graphics card again
     this.canvas.addEventListener('webglcontextlost', () => onChange(false))
     this.canvas.addEventListener('webglcontextrestored', () => {
+      for (const { shadow } of this.spaces.values()) if (shadow) shadow.key = []
       this.forgetPictures()
       onChange(true)
     })
@@ -121,11 +126,12 @@ export class SpaceRenderer {
     }
   }
 
-  private release({ drawn, looks, glass, endless, draft }: Space) {
+  private release({ drawn, looks, glass, endless, draft, shadow }: Space) {
     for (const { objects } of [...drawn.values(), ...looks.values()]) removeAll(objects)
     if (glass) free(glass.sorted.object)
     if (endless) removeAll([endless.floor, ...endless.axes])
     if (draft) removeAll(draft.objects)
+    shadow?.of.free()
   }
 
   /** Draws the pictures that changed, and tells where they all are. */
@@ -171,14 +177,14 @@ export class SpaceRenderer {
   private spaceFor(id: string): Space {
     let space = this.spaces.get(id)
     if (!space) {
-      space = { scene: new THREE.Scene(), drawn: new Map(), looks: new Map(), glass: null, endless: null, draft: null, last: [] }
+      space = { scene: new THREE.Scene(), drawn: new Map(), looks: new Map(), glass: null, endless: null, draft: null, shadow: null, last: [] }
       this.spaces.set(id, space)
     }
     return space
   }
 
   /** Makes the objects again whose reason changed, and nothing else. True when there was one. */
-  private update(space: Space, frames: readonly SpaceFrame[], { scenes, selectedId, colours }: PictureSettings, draft: Draft | null): boolean {
+  private update(space: Space, frames: readonly SpaceFrame[], { scenes, selectedId, colours, up, isBare = false }: PictureSettings, draft: Draft | null): boolean {
     let isChanged = false
     const ids = new Set(frames.map(({ frame }) => frame.id))
     const renew = (parts: Map<string, Part>, id: string, key: readonly unknown[], toWorld: Affine<Vec3>, make: () => Pick<Part, 'objects' | 'glass'>) => {
@@ -204,9 +210,9 @@ export class SpaceRenderer {
       const level = parent ? levels.get(parent)! + 1 : 0
       levels.set(one, level)
       const lies = numbersOf(toWorld)
-      renew(space.drawn, id, [scenes[id], ...lies], toWorld, () => sceneObjects(scenes[id] ?? [], toWorld))
-      renew(space.looks, id, [colours, gridStep, id === selectedId, level, ...lies], toWorld, () =>
-        ({ objects: frameObjects(one, colours, level, id === selectedId), glass: [] }))
+      renew(space.drawn, id, [scenes[id], colours, ...lies], toWorld, () => sceneObjects(scenes[id] ?? [], toWorld, colours))
+      renew(space.looks, id, [colours, gridStep, id === selectedId, level, isBare, ...lies], toWorld, () =>
+        ({ objects: isBare ? [] : frameObjects(one, colours, level, id === selectedId), glass: [] }))
     }
 
     const areas = frames.flatMap(({ frame }) => space.drawn.get(frame.id)!.glass)
@@ -220,7 +226,7 @@ export class SpaceRenderer {
     if (space.endless?.colours !== colours) {
       if (space.endless) removeAll([space.endless.floor, ...space.endless.axes])
       const none: Affine<Vec3> = { origin: [0, 0, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }
-      const axes = [colours.baseI, colours.baseJ, colours.baseK].map(colour => segments([{ from: [-1, 0, 0], to: [1, 0, 0], colour: `${colour}c0` }], none))
+      const axes = [colours.baseI, colours.baseJ, colours.baseK].map(colour => segments([{ from: [-1, 0, 0], to: [1, 0, 0], colour: `${colour}90` }], none))
       space.endless = { colours, floor: floorObject(colours.grid), axes }
       space.scene.add(space.endless.floor, ...axes)
       isChanged = true
@@ -232,7 +238,26 @@ export class SpaceRenderer {
       if (space.draft && space.draft.objects.length > 0) space.scene.add(...space.draft.objects)
       isChanged = true
     }
-    return isChanged
+    return this.updateShadow(space, up, colours) || isChanged
+  }
+
+  /** Under everything that is opaque. True when it is another one now. */
+  private updateShadow(space: Space, up: UpAxis, colours: Colours): boolean {
+    const surfaces = [...space.drawn.values()].flatMap(({ objects }) => objects)
+      .filter((object): object is THREE.Mesh => object instanceof THREE.Mesh && object.layers.isEnabled(SURFACE_LAYER))
+    if (surfaces.length === 0 && !space.shadow) return false
+    const key = [up, colours, ...surfaces]
+    if (space.shadow && isSame(space.shadow.key, key)) return false
+    if (!space.shadow) {
+      const shadow = new Shadow()
+      shadow.floor.renderOrder = ORDER.shadow
+      space.scene.add(shadow.floor)
+      space.shadow = { of: shadow, key }
+    }
+    space.shadow.key = key
+    const [red, green, blue, alpha] = bytesOf(colours.shadow).map(value => value / 255)
+    space.shadow.of.update(this.gl, space.scene, surfaces, up, [red, green, blue, alpha])
+    return true
   }
 
   private drawPicture({ root, frames, size, part, draft }: WantedPicture, cell: PictureCell, settings: PictureSettings) {
@@ -248,12 +273,16 @@ export class SpaceRenderer {
     space.last = now
 
     const camera = cameraFor(root.camera, up, size)
-    this.placeEndless(space, root, camera, up, pixelRatio)
+    this.placeEndless(space, root, camera, up, pixelRatio, settings.isBare ?? false)
+    if (space.shadow) space.shadow.of.floor.visible &&= space.shadow.of.isSeenFrom(position)
     space.glass?.sorted.sort(camera.axes[2])
 
     const pixels = Math.tan((viewOf(root.camera).fov * Math.PI) / 360) * 2 / size.height
     PICTURE.pixel.value = pixelRatio * pixels * (isOrthographic ? length(subtract(position as Vec3, target as Vec3)) : 1)
     PICTURE.ratio.value = (pixelRatio * cell.height) / part.height
+    const colour = (name: 'contour' | 'rim') => bytesOf(settings.colours[name]).map(value => value / 255) as [number, number, number, number]
+    PICTURE.contour.value.set(...colour('contour'))
+    PICTURE.rim.value.set(...colour('rim'))
     // Three.js counts from the bottom
     const bottom = this.canvas.height - cell.y - cell.height
     this.gl.setScissorTest(true)
@@ -280,7 +309,7 @@ export class SpaceRenderer {
   }
 
   /** The axes and the floor of the root have no end. They are moved to the part that the camera sees. */
-  private placeEndless(space: Space, root: Frame, camera: SpaceCamera, up: UpAxis, pixelRatio: number) {
+  private placeEndless(space: Space, root: Frame, camera: SpaceCamera, up: UpAxis, pixelRatio: number, isBare: boolean) {
     const { floor, axes } = space.endless!
     const target = root.camera.target as Vec3
     const away = length(subtract(root.camera.position as Vec3, target))
@@ -291,7 +320,7 @@ export class SpaceRenderer {
 
     axes.forEach((axis, index) => {
       const vector = basis[index]
-      axis.visible = length(vector) > 0
+      axis.visible = !isBare && length(vector) > 0
       if (axis.visible) place(axis, { origin: scale(vector, nearest(vector)), basis: [scale(vector, (AXIS_REACH * away) / length(vector)), [0, 0, 0], [0, 0, 0]] }, axis.renderOrder)
     })
 
@@ -300,7 +329,7 @@ export class SpaceRenderer {
     const [i, j] = [basis[first], basis[second]]
     const pixels = (camera.pixelsAt(target) / pixelRatio) * Math.min(length(i), length(j))
     const { gridStep } = root
-    floor.visible = pixels > 0 && Number.isFinite(pixels) && longestOf(toWorld) > 0
+    floor.visible = !isBare && pixels > 0 && Number.isFinite(pixels) && longestOf(toWorld) > 0
     if (!floor.visible) return
     const finest = NEAREST_LINES / pixels / gridStep
     const step = gridStep * 10 ** Math.ceil(Math.log10(finest) - 1e-9)

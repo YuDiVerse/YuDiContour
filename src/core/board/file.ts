@@ -30,12 +30,12 @@ export function readBoard(text: string): ReadResult {
 /** Checks a board that is already an object, for example one from the browser's database. */
 export function checkBoard(data: unknown): ReadResult {
   const { format, version } = (typeof data === 'object' && data !== null ? data : {}) as Record<string, unknown>
-  if (format !== BOARD_FORMAT) return failed('This is not a YuDiMath board.')
+  if (format !== BOARD_FORMAT) return failed('This is not a Contour board.')
   if (typeof version === 'number' && version > BOARD_VERSION) {
-    return failed('This board was made with a newer version of YuDiMath. Reload the page to get the newest version.')
+    return failed('This board was made with a newer version of Contour. Reload the page to get the newest version.')
   }
   if (typeof version === 'number' && version >= 1 && version < BOARD_VERSION) {
-    return failed('This board was made with an older version of YuDiMath, which cannot be read any more.')
+    return failed('This board was made with an older version of Contour, which cannot be read any more.')
   }
   const result = boardSchema.safeParse(data)
   if (!result.success) return failed(...describeIssues(result.error.issues))

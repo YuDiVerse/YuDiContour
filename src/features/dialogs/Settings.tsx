@@ -18,15 +18,15 @@ export default function Settings() {
     <Dialog title="Settings" onClose={() => openDialog(null)}>
       <p className="mb-5 text-sm text-text-secondary">These belong to this browser. A board that you share does not change them for others.</p>
       <Part title="Look">
-        <Choice label="Theme" value={now.theme} onChange={theme => prefer({ theme })} options={[{ value: 'system', text: 'As the system' }, { value: 'light', text: 'Light' }, { value: 'dark', text: 'Dark' }]} />
+        <Choice label="Theme" value={now.theme} onChange={theme => prefer({ theme })} options={[{ value: 'system', text: 'As my device' }, { value: 'light', text: 'Light' }, { value: 'dark', text: 'Dark' }]} />
         <fieldset>
           <legend className="mb-1 text-sm font-medium">Colours for new things</legend>
           <div className="grid gap-2 sm:grid-cols-3">
             {(Object.keys(PALETTES) as Preferences['palette'][]).map(name => (
-              <label key={name} className={`relative p-2 rounded-lg border-2 text-sm font-medium cursor-pointer has-focus-visible:outline-3 has-focus-visible:outline-focus ${now.palette === name ? 'border-primary' : 'border-line hover:border-edge'}`}>
+              <label key={name} className={`relative p-3 rounded-2xl border-2 text-sm font-medium cursor-pointer has-focus-visible:outline-2 has-focus-visible:outline-focus ${now.palette === name ? 'border-primary' : 'border-line hover:border-edge'}`}>
                 <input type="radio" name="palette" checked={now.palette === name} onChange={() => prefer({ palette: name })} className="absolute inset-0 opacity-0 cursor-pointer" />
                 {PALETTE_NAMES[name]}
-                <span className="flex mt-1.5 h-4 rounded-sm overflow-hidden" aria-hidden="true">{PALETTES[name].map(color => <i key={color} className="flex-1" style={{ background: color }} />)}</span>
+                <span className="flex mt-2 h-4 rounded-md overflow-hidden" aria-hidden="true">{PALETTES[name].map(color => <i key={color} className="flex-1" style={{ background: color }} />)}</span>
               </label>
             ))}
           </div>

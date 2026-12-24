@@ -1,16 +1,17 @@
-import { boxOf } from '../core/board/place'
-import { layoutOf, placedFrame, type Layout } from '../core/board/layout'
-import type { View } from '../core/board/schema'
+import { boxOf, viewOfBoxes } from '../core/board/place'
+import { layoutOf, layoutOfMaximized, placedFrame, type Layout } from '../core/board/layout'
+import type { Frame, View } from '../core/board/schema'
 import { nameOfFrame } from '../core/code/describe'
 import { boxAround } from '../core/math/clip'
+import type { Size } from '../core/math/camera'
 import type { Box } from '../core/math/curve'
 import type { Vec2 } from '../core/math/vec'
-import { readColours } from '../render2d/colours'
+import { coloursOf, readColours, type Colours } from '../render2d/colours'
 import { createFormulaLayer } from '../render2d/formulas'
 import { paint, visiblePart } from '../render2d/paint'
 import { createSpaceLayer } from '../render3d/layer'
 import { screenSpace } from '../render3d/screen'
-import { upAxis, usePreferences } from '../store/preferences'
+import { upAxis, usePreferences, type Preferences } from '../store/preferences'
 import { useApp } from '../store/state'
 import { drawFormulas, fontStyles, type Surface } from './ink'
 import { SvgContext } from './svg'
@@ -62,15 +63,54 @@ const nextPicture = () => new Promise(resolve => setTimeout(resolve, 30))
 export async function makePicture({ frameId, format, scale }: PictureOrder): Promise<Blob> {
   const layout = layoutFor(frameId)
   if (!layout) throw new Error('There is nothing to save. Add a frame first.')
+  const { frames, settings } = useApp.getState().history.board
+  return draw(layout, {
+    format, pixelRatio: format === 'svg' ? SVG_RATIO : scale, colours: readColours(document.documentElement), look: usePreferences.getState(),
+    title: frameId === null ? settings.name : nameOfFrame(frames.find(({ id }) => id === frameId)!),
+  })
+}
+
+const CARD: Size = { width: 840, height: 525 }
+const CARD_RATIO = 960 / CARD.width
+
+/** The open board for the list of boards: a single frame fills the picture, and several are there with some space around them. Null for an empty board. */
+export async function makeCard(theme: 'light' | 'dark'): Promise<Blob | null> {
+  const { trialId, history: { board } } = useApp.getState()
+  const frames = board.frames.filter(({ id }) => id !== trialId)
+  const outer = frames.filter(({ parentId }) => parentId === null)
+  if (outer.length === 0) return null
+  const colours = coloursOf(theme)
+  return draw(cardLayout(frames, outer), {
+    format: 'webp', pixelRatio: CARD_RATIO, title: board.settings.name, isBare: true,
+    // It lies on a card
+    colours: { ...colours, background: colours.panel }, look: { ...usePreferences.getState(), showsNumbers: false },
+  })
+}
+
+function cardLayout(frames: readonly Frame[], outer: readonly Frame[]): Layout {
+  if (outer.length > 1) return layoutOf(frames, viewOfBoxes(outer.map(boxOf), CARD, LAYOUT_ZOOM)!, CARD)
+  const [{ id, view, bounds: { width, height } }] = outer
+  return layoutOfMaximized(frames, id, { ...view, zoom: view.zoom * Math.max(CARD.width / width, CARD.height / height) }, CARD)
+}
+
+interface Drawing {
+  format: 'png' | 'svg' | 'webp'
+  pixelRatio: number
+  colours: Colours
+  look: Preferences
+  title: string
+  /** Without axes and a floor in 3D. */
+  isBare?: boolean
+}
+
+async function draw(layout: Layout, { format, pixelRatio, colours, look, title, isBare = false }: Drawing): Promise<Blob> {
   const { scenes, history: { board: { frames, settings } } } = useApp.getState()
   const { size } = layout
-  const pixelRatio = format === 'svg' ? SVG_RATIO : scale
   const [width, height] = [Math.round(size.width * pixelRatio), Math.round(size.height * pixelRatio)]
-  const colours = readColours(document.documentElement)
 
   const container = document.createElement('div')
   container.setAttribute('aria-hidden', 'true')
-  container.style.cssText = `position:fixed;left:0;top:0;width:${size.width}px;height:${size.height}px;visibility:hidden;pointer-events:none;z-index:-1;font-size:15px`
+  container.style.cssText = `position:fixed;left:0;top:0;width:${size.width}px;height:${size.height}px;visibility:hidden;pointer-events:none;z-index:-1;font-size:15px;color:${colours.text}`
   document.body.append(container)
   let isWaiting = true
   const again = () => { isWaiting = true }
@@ -81,7 +121,7 @@ export async function makePicture({ frameId, format, scale }: PictureOrder): Pro
     const drawSpaces = () => space.draw(spaces.map(one => ({
       root: one.placed.frame, frames: one.frames, part: visiblePart(one, pixelRatio), draft: null,
       size: { width: Math.round(one.size.width * pixelRatio), height: Math.round(one.size.height * pixelRatio) },
-    })), { frames, scenes, selectedId: null, colours, up: upAxis(), pixelRatio })
+    })), { frames, scenes, selectedId: null, colours, up: upAxis(), pixelRatio, isBare })
 
     const end = performance.now() + PATIENCE_MS
     let pictures = drawSpaces()
@@ -104,15 +144,14 @@ export async function makePicture({ frameId, format, scale }: PictureOrder): Pro
     // Nothing waits between the 3D picture and its copy, because the board uses the same graphics card
     pictures = drawSpaces()
     paint(surface as CanvasRenderingContext2D, {
-      layout, scenes, spaces, pictures, selectedId: null, colours, pixelRatio, gridStep: settings.gridStep, look: usePreferences.getState(), outline: null, hasOnlyStrokes: true,
+      layout, scenes, spaces, pictures, selectedId: null, colours, pixelRatio, gridStep: settings.gridStep, look, outline: null, hasOnlyStrokes: true,
     })
     const fonts = drawFormulas(surface, container, pixelRatio)
     if (svg) {
-      const title = frameId === null ? settings.name : nameOfFrame(frames.find(({ id }) => id === frameId)!)
       return new Blob([svg.finish(title, await fontStyles(fonts), size.width, size.height)], { type: 'image/svg+xml' })
     }
     return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob =>
-      (blob ? resolve(blob) : reject(new Error('This browser has no memory for such a large picture. Choose a smaller size.'))), 'image/png'))
+      (blob ? resolve(blob) : reject(new Error('This browser has no memory for such a large picture. Choose a smaller size.'))), `image/${format}`, 0.85))
   } finally {
     formulas.remove()
     space.remove()

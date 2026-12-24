@@ -9,7 +9,7 @@ export interface Example {
   title: string
   /** What one sees, and what to try. */
   text: string
-  subject: 'Functions' | 'Linear algebra' | 'Curves' | 'Surfaces' | 'Motion' | 'Data'
+  subject: 'AI' | 'Functions' | 'Linear algebra' | 'Curves' | 'Surfaces' | 'Motion' | 'Data'
   mode: Mode
   /** Width and height of the frame, in units of the board. */
   size: readonly [number, number]
@@ -23,6 +23,56 @@ export interface Example {
 const slider = (name: string, value: number, min: number, max: number, step: number): Parameter => ({ name, value, min, max, step })
 
 export const EXAMPLES: readonly Example[] = [
+  {
+    name: 'network', title: 'How a network learns', subject: 'AI', mode: '3d', size: [14, 10],
+    text: 'Training is a walk downhill. With little momentum it stays in the first valley. Give it more.',
+    camera: { position: [4.6, -6.4, 4.6], target: [0, 0, 0.1] },
+    sliders: [slider('momentum', 0.6, 0, 0.98, 0.01), slider('rate', 0.1, 0.01, 0.2, 0.01), slider('steps', 150, 1, 300, 1)],
+    code: `# How wrong a network is, for every choice of its two weights
+def loss(x, y):
+    def hill(height, a, b, width):
+        return height * np.exp(-((x - a)**2 + (y - b)**2) / width)
+    return (0.088*(x**2 + y**2) - hill(0.8525, 1.15, -0.75, 0.75) - hill(0.385, -1.2, 0.7, 0.55)
+            + hill(0.55, -0.35, -1.45, 0.6) + hill(0.4125, 1.1, 1.5, 0.7))
+
+plot_surface(loss, -2.7, 2.7, -2.7, 2.7)
+
+# Each step goes downhill, and keeps a part of the step before
+x, y, dx, dy, e = -2.2, 2.0, 0, 0, 0.001
+path = [(x, y)]
+for step in range(int(steps)):
+    dx = momentum*dx - rate * (loss(x + e, y) - loss(x - e, y)) / (2*e)
+    dy = momentum*dy - rate * (loss(x, y + e) - loss(x, y - e)) / (2*e)
+    x, y = x + dx, y + dy
+    path.append((x, y))
+
+x, y = np.array(path).T
+z = loss(x, y) + 0.04
+plot_parametric(lambda t: [np.interp(t, np.arange(len(x)), one) for one in (x, y, z)], 0, len(x) - 1, color='#8b5cf6')
+draw_points(np.column_stack([x, y, z])[::10], size=8, color='#8b5cf6')
+draw_points([[x[-1], y[-1], z[-1] + 0.05]], size=20, color='#8b5cf6')`,
+  },
+  {
+    name: 'words', title: 'Words in space', subject: 'AI', mode: '3d', size: [13, 10],
+    text: 'A language model gives every word a place. Words that mean the same are neighbours, in all languages.',
+    camera: { position: [3.3, -5.3, 3.5], target: [0, 0, 1.15] },
+    sliders: [slider('languages', 4, 1, 4, 1)],
+    code: `# A small model of such a space. A real one has a thousand directions, and not three
+meanings = {
+    '#3b82f6': ([-1.75, -0.7, 0.55], ['water', 'agua', 'Wasser', 'вода']),
+    '#ef5222': ([1.65, -0.95, 1.05], ['fire', 'fuego', 'Feuer', 'вогонь']),
+    '#d6457f': ([0.35, 1.3, 2.05], ['love', 'amor', 'Liebe', 'любов']),
+    '#b7791f': ([-1.1, 1.0, 1.95], ['light', 'luz', 'Licht', 'світло']),
+}
+# How far each language is from the middle of a meaning
+places = np.array([[0, 0, 0], [0.66, 0.2, 0.2], [-0.3, -0.28, 0.46], [0.2, -0.4, -0.42]])
+
+for color, (middle, words) in meanings.items():
+    draw(np.array(middle) * 0.86, color=color)
+    for place, word in list(zip(places, words))[:int(languages)]:
+        draw_points([middle + place], size=14, color=color)
+        show_formula(rf'\\text{{{word}}}', middle + place + [0.12, 0, 0.14], size=15)`,
+  },
   {
     name: 'ripple', title: 'A ripple in 3D', subject: 'Surfaces', mode: '3d', size: [14, 10],
     text: 'Waves run away from the middle. Press play at t, and drag the picture to turn it.',
@@ -45,8 +95,8 @@ for n in range(-8, 9):
     plot_parametric(lambda t: [a*t + b*n, c*t + d*n], -8, 8, color='#0891b260')
 
 # Its columns are the places where (1, 0) and (0, 1) go
-fill_determinant([[a, b], [c, d]], color='#ec489950')
-draw([a, c], color='#e8590c')
+fill_determinant([[a, b], [c, d]], color='#ef522250')
+draw([a, c], color='#d6457f')
 draw([b, d], color='#0d9f6e')
 draw_matrix([[a, b], [c, d]], [3.2, 4.2], size=24)`,
   },
@@ -59,7 +109,7 @@ gap = 5 - wheel
 plot_parametric(
     lambda t: [gap*np.cos(t) + pen*np.cos(gap*t/wheel) * 0.7,
                gap*np.sin(t) - pen*np.sin(gap*t/wheel) * 0.7],
-    0, 2*np.pi*turns, color='#ec4899')
+    0, 2*np.pi*turns, color='#ef5222')
 plot_parametric('5*cos(t)', '5*sin(t)', 0, 2*np.pi, color='#3b82f660')`,
   },
   {
@@ -69,11 +119,11 @@ plot_parametric('5*cos(t)', '5*sin(t)', 0, 2*np.pi, color='#3b82f660')`,
     code: `# A circle to the left, and the sine to the right
 x, y = np.cos(angle) - 1.5, np.sin(angle)
 plot_parametric('cos(t) - 1.5', 'sin(t)', 0, 2*np.pi, color='#3b82f6')
-plot_parametric(lambda t: [-1.5 + t*np.cos(angle), t*np.sin(angle)], 0, 1, color='#e8590c')
+plot_parametric(lambda t: [-1.5 + t*np.cos(angle), t*np.sin(angle)], 0, 1, color='#d6457f')
 
-plot('sin(x)', 0, 2*np.pi, color='#ec489950')
+plot('sin(x)', 0, 2*np.pi, color='#ef522250')
 if angle > 0:
-    plot('sin(x)', 0, angle, color='#ec4899')
+    plot('sin(x)', 0, angle, color='#ef5222')
 
 # The same height on both sides
 plot_parametric(lambda t: [t, y + 0*t], x, angle, color='#0d9f6e80')
@@ -91,10 +141,10 @@ def derivative(x):
 
 slope = derivative(p)
 plot(f, -6, 6, color='#3b82f6')
-plot(lambda x: f(p) + slope*(x - p), -6, 6, color='#ec4899')
+plot(lambda x: f(p) + slope*(x - p), -6, 6, color='#ef5222')
 plot(derivative, -6, 6, color='#0d9f6e60')
-draw_points([[p, f(p)]], size=11, color='#ec4899')
-show_formula(rf"f'({p:.2f}) = {slope:.2f}", [-3.4, -3.4], size=20, color='#ec4899')`,
+draw_points([[p, f(p)]], size=11, color='#ef5222')
+show_formula(rf"f'({p:.2f}) = {slope:.2f}", [-3.4, -3.4], size=20, color='#ef5222')`,
   },
   {
     name: 'fourier', title: 'A square from circles', subject: 'Functions', mode: '2d', size: [14, 8], look: [0, 0, 1.4],
@@ -104,7 +154,7 @@ show_formula(rf"f'({p:.2f}) = {slope:.2f}", [-3.4, -3.4], size=20, color='#ec489
 odd = np.arange(1, 2*int(terms), 2)
 
 plot(lambda x: np.sign(np.sin(x)), -5, 5, color='#3b82f670')
-plot(lambda x: sum(4/(np.pi*k) * np.sin(k*x) for k in odd), -5, 5, color='#ec4899')`,
+plot(lambda x: sum(4/(np.pi*k) * np.sin(k*x) for k in odd), -5, 5, color='#ef5222')`,
   },
   {
     name: 'taylor', title: 'Taylor polynomials', subject: 'Functions', mode: '2d', size: [15, 9], look: [0, 0, 1.05],
@@ -118,8 +168,8 @@ plot(lambda x: sum(4/(np.pi*k) * np.sin(k*x) for k in odd), -5, 5, color='#ec489
     return result
 
 plot('sin(x)', -7, 7, color='#3b82f6')
-plot(taylor, -7, 7, color='#e8590c')
-draw_points([[0, 0]], size=10, color='#e8590c')`,
+plot(taylor, -7, 7, color='#d6457f')
+draw_points([[0, 0]], size=10, color='#d6457f')`,
   },
   {
     name: 'eigenvectors', title: 'Find the eigenvectors', subject: 'Linear algebra', mode: '2d', size: [12, 10], look: [0, 0, 1.2],
@@ -130,7 +180,7 @@ v = np.array([np.cos(angle), np.sin(angle)])
 
 # Every place that M can send a vector of length 1 to
 plot_parametric(lambda t: [M[0, 0]*np.cos(t) + M[0, 1]*np.sin(t), M[1, 0]*np.cos(t) + M[1, 1]*np.sin(t)],
-                0, 2*np.pi, color='#ec489950')
+                0, 2*np.pi, color='#ef522250')
 plot_parametric('cos(t)', 'sin(t)', 0, 2*np.pi, color='#3b82f650')
 
 # The answer, in case you want to see it
@@ -138,7 +188,7 @@ values, vectors = np.linalg.eig(M)
 for one in vectors.T:
     plot_parametric(lambda t: [t*one[0], t*one[1]], -5, 5, color='#0d9f6e50')
 
-draw(M @ v, color='#ec4899')
+draw(M @ v, color='#ef5222')
 draw(v, color='#3b82f6')
 draw_matrix(M, [1.6, 3.6], size=22)`,
   },
@@ -147,10 +197,10 @@ draw_matrix(M, [1.6, 3.6], size=22)`,
     text: 'Points whose distances to two centres have the same product. One oval becomes two.',
     sliders: [slider('size', 2.05, 0.5, 3.5, 0.01)],
     code: `# The two centres are at (-2, 0) and (2, 0)
-for one, color in [(size, '#ec4899'), (size + 0.4, '#8b5cf680'), (size + 0.8, '#3b82f660')]:
+for one, color in [(size, '#ef5222'), (size + 0.4, '#8b5cf680'), (size + 0.8, '#3b82f660')]:
     plot_implicit(lambda x, y: ((x - 2)**2 + y**2) * ((x + 2)**2 + y**2) - one**4,
                   -5, 5, -4, 4, color=color)
-draw_points([[-2, 0], [2, 0]], size=9, color='#e8590c')`,
+draw_points([[-2, 0], [2, 0]], size=9, color='#d6457f')`,
   },
   {
     name: 'lorenz', title: 'The butterfly of chaos', subject: 'Motion', mode: '3d', size: [13, 10],
@@ -161,6 +211,10 @@ draw_points([[-2, 0], [2, 0]], size=9, color='#e8590c')`,
 def speed(x, y, z):
     return 10*(y - x), x*(r - z) - y, x*y - 8/3*z
 
+def draw_path(points, color):
+    count = np.arange(len(points))
+    plot_parametric(lambda t: [np.interp(t, count, one) for one in points.T], 0, len(points) - 1, color=color)
+
 x, y, z = 1.0, 1.0, 20.0
 dt, path = 0.01, []
 for step in range(6000):
@@ -169,9 +223,31 @@ for step in range(6000):
     x, y, z = x + p*dt, y + q*dt, z + s*dt
     path.append((x, y, z))
 
-path = np.array(path).T
-times = np.arange(len(path[0]))
-plot_parametric(lambda t: [np.interp(t, times, one) for one in path], 0, len(times) - 1, color='#ec4899')`,
+# The colour is the time
+colors = ['#8b5cf6', '#b04fc0', '#d6457f', '#ef5222', '#e07a1f', '#b7791f']
+for color, part in zip(colors, np.array_split(np.array(path), len(colors))):
+    draw_path(part, color)`,
+  },
+  {
+    name: 'waves', title: 'Two waves meet', subject: 'Functions', mode: '3d', size: [13, 10],
+    text: 'Where the waves agree, the surface rises. Where they do not, it stays still.',
+    camera: { position: [5.4, -7.6, 6.6], target: [0, 0, -0.2] },
+    sliders: [slider('distance', 2.2, 0, 5, 0.1), slider('t', 0, 0, 6.28, 0.02)],
+    code: `# Two stones fall into the water, and each one makes rings
+def rings(x, y, middle):
+    r = np.sqrt((x - middle)**2 + y**2)
+    return np.cos(4.4*r - t) / (1 + 0.8*r)
+
+plot_surface(lambda x, y: 0.42 * (rings(x, y, -distance/2) + rings(x, y, distance/2)), -3, 3, -3, 3, resolution=140)`,
+  },
+  {
+    name: 'torus', title: 'A circle around a circle', subject: 'Surfaces', mode: '3d', size: [13, 10],
+    text: 'One circle turns around another one, and the result is a surface.',
+    camera: { position: [2.4, -4.6, 3.8], target: [0, 0, -0.1] },
+    sliders: [slider('thickness', 0.58, 0.1, 1.2, 0.01)],
+    code: `# All points whose distance from the large circle is the thickness
+plot_implicit_3d(lambda x, y, z: (np.sqrt(x**2 + y**2) - 1.35)**2 + z**2 - thickness**2,
+                 -2.7, 2.7, -2.7, 2.7, -1.35, 1.35, resolution=70)`,
   },
   {
     name: 'gyroid', title: 'A surface without an end', subject: 'Surfaces', mode: '3d', size: [13, 10],
@@ -180,7 +256,7 @@ plot_parametric(lambda t: [np.interp(t, times, one) for one in path], 0, len(tim
     sliders: [slider('c', 0, -1.3, 1.3, 0.05)],
     code: `# All points where this sum is c
 plot_implicit_3d('sin(x)*cos(y) + sin(y)*cos(z) + sin(z)*cos(x) - c',
-                 -4, 4, -4, 4, -4, 4, resolution=60, grid=False)`,
+                 -4, 4, -4, 4, -4, 4, resolution=60)`,
   },
   {
     name: 'regression', title: 'A line through data', subject: 'Data', mode: '2d', size: [13, 9], look: [0, 0, 1.1],
@@ -194,8 +270,8 @@ y = 0.6*x + 0.5 + noise * random.normal(size=len(x))
 m, b = np.polyfit(x, y, 1)
 
 draw_points(np.column_stack([x, y]), size=7, color='#3b82f6b0')
-plot(lambda x: m*x + b, -5.5, 5.5, color='#ec4899')
-show_formula(rf'y = {m:.2f}x {b:+.2f}', [-5, 3.8], size=22, color='#ec4899')`,
+plot(lambda x: m*x + b, -5.5, 5.5, color='#ef5222')
+show_formula(rf'y = {m:.2f}x {b:+.2f}', [-5, 3.8], size=22, color='#ef5222')`,
   },
 ]
 

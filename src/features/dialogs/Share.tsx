@@ -104,7 +104,7 @@ export default function Share() {
       </section>
       <section className="mt-6">
         <h3 className="mb-1 text-base">As a file</h3>
-        <p className="mb-3 text-sm text-text-secondary">The file has the whole board with its code and sliders. Others can open it in YuDiMath and go on with it.</p>
+        <p className="mb-3 text-sm text-text-secondary">The file has the whole board with its code and sliders. Others can open it in Contour and go on with it.</p>
         <div className="flex flex-wrap gap-2.5">
           <button className="key" onClick={() => downloadBoard(currentBoard())}><Icon name="share" className="w-4 h-4" />Save as a file</button>
           <OpenFile canAdd />

@@ -4,7 +4,7 @@ import { placedNewFrame } from '../../../core/board/place'
 import type { Frame, Parameter } from '../../../core/board/schema'
 import { nameOfFrame } from '../../../core/code/describe'
 import { dispatch, select } from '../../../store/actions'
-import { areaSize } from '../../../store/area'
+import { freeSize, toFree } from '../../../store/area'
 import { showFrame } from '../../../store/looking'
 import { currentBoard, useApp } from '../../../store/state'
 import { showList, useUi } from '../../../store/ui'
@@ -55,5 +55,5 @@ export default function SliderForm() {
 
 function addedFrame(): Frame {
   const { frames, view } = currentBoard()
-  return { ...placedNewFrame(frames, view, areaSize(), { id: newId(), mode: '2d' }), name: nextFrameName(frames) }
+  return { ...placedNewFrame(frames, toFree(view), freeSize(), { id: newId(), mode: '2d' }), name: nextFrameName(frames) }
 }

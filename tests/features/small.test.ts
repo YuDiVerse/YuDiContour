@@ -3,7 +3,6 @@ import { newParameter } from '../../src/core/board/create'
 import { onStep, sweep } from '../../src/features/board/sweep'
 import { valueText } from '../../src/features/board/Sliders'
 import { problemWithSlider } from '../../src/features/board/panel/sliderProblem'
-import { projected } from '../../src/features/home/surface'
 import { timeText } from '../../src/features/home/timeText'
 
 describe('a slider that moves by itself', () => {
@@ -56,15 +55,4 @@ describe('the time of a board', () => {
     expect(timeText(now - 1000 * seconds, now)).toBe(text)
   })
   it('is empty when nobody knows it', () => expect(timeText(0, now)).toBe(''))
-})
-
-describe('the surface of the start page', () => {
-  it('has its middle in the middle, and what is nearer is larger', () => {
-    expect(projected(0, 0, 0, 0)).toEqual([0, -0])
-    const [near, far] = [projected(1, -3, 0, 0), projected(1, 3, 0, 0)]
-    expect(near[0]).toBeGreaterThan(1)
-    expect(far[0]).toBeLessThan(1)
-    // Up in space is up on the screen
-    expect(projected(0, 0, 1, 0)[1]).toBeLessThan(0)
-  })
 })

@@ -6,7 +6,7 @@ import type { Frame, Mode, Parameter } from '../core/board/schema'
 import { modesFor, readForm, startForm, writeForm, type BuilderName, type Form, type Written } from '../core/code/builders'
 import { appendLine, lineOf, replaceLine } from '../core/code/call'
 import { dispatch, endTrial, notify, runByUser, select, startTrial } from './actions'
-import { areaSize } from './area'
+import { freeSize, toFree } from './area'
 import { showFrame } from './looking'
 import { nextColour } from './preferences'
 import { hasFinishedOnce, previewCode } from './runner'
@@ -68,7 +68,7 @@ function tryNewFrame(mode: Mode): string | null {
     notify({ key: 'change', kind: 'error', text: `A board can have up to ${LIMITS.frames} frames.` })
     return null
   }
-  const frame = { ...placedNewFrame(frames, view, areaSize(), { id: newId(), mode }), name: nextFrameName(frames) }
+  const frame = { ...placedNewFrame(frames, toFree(view), freeSize(), { id: newId(), mode }), name: nextFrameName(frames) }
   startTrial(frame)
   showFrame(frame.id)
   return frame.id

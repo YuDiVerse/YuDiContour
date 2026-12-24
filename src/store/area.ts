@@ -1,3 +1,4 @@
+import type { View } from '../core/board/schema'
 import type { Size } from '../core/math/camera'
 
 /** The part of the window that shows the board. The panels take the rest. `render2d/view.ts` measures it. */
@@ -17,3 +18,17 @@ export function onAreaChange(listener: () => void): () => void {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
 }
+
+/** What the dock covers of the area, in pixels from its left and its lower side. */
+let covered = { left: 0, bottom: 0 }
+export const setCovered = (next: typeof covered) => { covered = next }
+
+/** The part that nothing covers. A frame that is brought into view lies there. */
+export function freeSize(): Size {
+  const { width, height } = areaSize()
+  return { width: Math.max(1, width - covered.left), height: Math.max(1, height - covered.bottom) }
+}
+
+/** A view has the middle of the whole area. This one has the middle of the free part, with the same picture. */
+export const toFree = ({ x, y, zoom }: View): View => ({ x: x + covered.left / 2 / zoom, y: y + covered.bottom / 2 / zoom, zoom })
+export const fromFree = ({ x, y, zoom }: View): View => ({ x: x - covered.left / 2 / zoom, y: y - covered.bottom / 2 / zoom, zoom })

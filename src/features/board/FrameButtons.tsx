@@ -18,7 +18,7 @@ export default function FrameButtons() {
   const { id, code } = frame
   const name = nameOfFrame(frame)
   return (
-    <div role="group" aria-label={`Buttons of ${name}`} className="frame-buttons flex items-center p-0.5 rounded-lg border bg-panel shadow-lg">
+    <div role="group" aria-label={`Buttons of ${name}`} className="frame-buttons card flex items-center p-1 rounded-[17px]!">
       {code.trim() !== '' && (
         <button className="key key-flat key-icon" onClick={() => (isWorking ? stopRun(id) : runByUser(id))} disabled={!isReady && !isWorking} aria-label={`${isWorking ? 'Stop' : 'Run'} ${name}`} title={isWorking ? 'Stop the code' : 'Run the code (R)'}>
           <Icon name={isWorking ? 'stop' : 'run'} className="w-4.5 h-4.5" />

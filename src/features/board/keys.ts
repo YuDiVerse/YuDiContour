@@ -13,7 +13,7 @@ import { closeTool, pressTool, TOOLS } from './tools'
 export const SHORTCUTS: readonly { title: string; keys: readonly { keys: readonly string[]; text: string }[] }[] = [
   {
     title: 'Make', keys: [
-      { keys: ['1', '…', String(TOOLS.length)], text: 'Take a tool from the belt' },
+      { keys: ['1', '…', String(TOOLS.length)], text: 'Take a tool' },
       { keys: ['Ctrl', 'Enter'], text: 'Run the code' },
       { keys: ['R'], text: 'Run the code' },
       { keys: ['Ctrl', 'Z'], text: 'Undo' },

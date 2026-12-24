@@ -8,6 +8,7 @@ import { Glass, matrixOf, sceneObjects } from '../../src/render3d/objects'
 import { frame } from '../core/board/helpers'
 import { randomVec, seededRandom } from '../core/math/helpers'
 
+const COLOURS = { heights: ['#000000', '#ffffff'] }
 const NONE: Affine<Vec3> = { origin: [0, 0, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }
 const attribute = (object: Object3D, name: string) => (object as ThreeMesh).geometry.getAttribute(name)
 
@@ -18,7 +19,7 @@ describe('transparent triangles', () => {
     const areas = [0, 1].map(which => ({
       toWorld: which ? { origin: [3, 0, 1], basis: [[1, 1, 0], [0, 2, 0], [0, 0, 1]] } as Affine<Vec3> : NONE,
       positions: Float64Array.from({ length: 9 * count }, () => 10 * random()), normals: new Float64Array(9 * count).fill(1),
-      triangles: Uint32Array.from({ length: 3 * count }, (_, index) => index), colours: new Uint8Array(12 * count), cells: new Float32Array(9 * count),
+      triangles: Uint32Array.from({ length: 3 * count }, (_, index) => index), colours: new Uint8Array(12 * count), levels: new Float32Array(3 * count),
     }))
     const glass = new Glass(areas)
     const points = attribute(glass.object, 'position')
@@ -53,7 +54,7 @@ describe('the objects of a scene', () => {
     const { toWorld } = spaceOf([root, inner], root)[1]
     const corners: Vec3[] = [[1e7, 0, 0], [1e7 + 0.25, 0, 0], [1e7, 0.5, 0]]
     const scene: Scene = [{ type: 'mesh', source: 'plot_surface', positions: Float64Array.from(corners.flat()), normals: new Float64Array(9), triangles: Uint32Array.of(0, 1, 2), color: '#ff0000', grid: false }]
-    const { objects: [mesh], glass } = sceneObjects(scene, toWorld)
+    const { objects: [mesh], glass } = sceneObjects(scene, toWorld, COLOURS)
     expect(glass).toEqual([])
     points(mesh, 'position').forEach((point, index) => placed(mesh, point).forEach((value, axis) => expect(value).toBeCloseTo(apply(toWorld, corners[index])[axis], 6)))
     expect([...attribute(mesh, 'colour').array.slice(0, 4)]).toEqual([255, 0, 0, 255])
@@ -69,7 +70,7 @@ describe('the objects of a scene', () => {
     const { objects } = sceneObjects([
       { type: 'mesh', source: 'plot_surface', positions, normals: new Float64Array(3 * count), triangles: Uint32Array.of(0, 1, 2), grid: false },
       vector([1e8, 0, 0]), vector([1, 1, 1]),
-    ], NONE)
+    ], NONE, COLOURS)
     const at = (index: number) => Array.from(positions.subarray(3 * index, 3 * index + 3)) as Vec3
     points(objects[0], 'position').forEach((point, index) => {
       if (at(index)[2] < 10) placed(objects[0], point).forEach((value, axis) => expect(value).toBeCloseTo(at(index)[axis], 4))
@@ -82,7 +83,7 @@ describe('the objects of a scene', () => {
       { type: 'curve', source: 'plot', points: Float64Array.of(0, 0, 1, 0, 5, 5, 6, 5, 7, 5), dimension: 2, ends: Uint32Array.of(2, 5), color: '#00ff00' },
       { type: 'curve', source: 'plot_parametric', points: Float64Array.of(0, 0, 1, 0, 0, 2), dimension: 3, ends: Uint32Array.of(2), color: '#0000ff' },
     ]
-    const { objects: [lines] } = sceneObjects(scene, NONE)
+    const { objects: [lines] } = sceneObjects(scene, NONE, COLOURS)
     const colours = attribute(lines, 'colour')
     const opacity = Array.from({ length: colours.count }, (_, at) => colours.getW(at))
     expect(opacity).toEqual([1, 0, 1, 1, 0, 1])
@@ -93,7 +94,7 @@ describe('the objects of a scene', () => {
       { type: 'determinant', vectors: [[1, 0], [0, 1]], dimension: 2, determinant: 1, color: '#ff000040' },
       { type: 'vector', start: [1, 1, 1], end: [1, 1, 1], color: '#ff0000' },
     ]
-    const { objects, glass } = sceneObjects(scene, NONE)
+    const { objects, glass } = sceneObjects(scene, NONE, COLOURS)
     expect(glass).toHaveLength(1)
     expect(objects.map(({ type }) => type)).toEqual(['Mesh', 'Points'])
   })

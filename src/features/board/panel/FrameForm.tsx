@@ -3,7 +3,7 @@ import { newId } from '../../../core/board/create'
 import { PLANES } from '../../../core/board/draft'
 import { placedNewFrame } from '../../../core/board/place'
 import { addFrame } from '../../../store/actions'
-import { areaSize } from '../../../store/area'
+import { freeSize, toFree } from '../../../store/area'
 import { choosePlane, draftParent, finishDraft, setDraft, useDraft } from '../../../store/draft'
 import { showFrame } from '../../../store/looking'
 import { currentBoard, useApp } from '../../../store/state'
@@ -30,7 +30,7 @@ function OnBoard() {
   const mode = useDraft(state => state.mode)
   const add = () => {
     const { frames, view } = currentBoard()
-    const frame = placedNewFrame(frames, view, areaSize(), { id: newId(), mode })
+    const frame = placedNewFrame(frames, toFree(view), freeSize(), { id: newId(), mode })
     close()
     addFrame(frame)
     showFrame(frame.id)
