@@ -285,6 +285,13 @@ describe('warnings', () => {
     expect(warnings("plot('x', -5, 5)\nplot('x + 100', -5, 5)")).toEqual([expect.stringMatching(/^Line 2: .*outside/)])
   })
 
+  it('says that an equation is never true, also when another one of the loop is seen', () => {
+    expect(warnings('for c in [4, -1]:\n  plot_implicit(lambda x, y: x**2 + y**2 - c, -5, 5, -5, 5)')).toEqual([expect.stringMatching(/^Line 2: .*never zero/)])
+    // A family of circles, some of them outside
+    const small = { ...VIEW_2D, seen: { ...VIEW_2D.seen, toScreen: { origin: [600, 600], basis: [[600, 0], [0, -600]] } } } as typeof VIEW_2D
+    expect(warnings('for c in [0.25, 16]:\n  plot_implicit(lambda x, y: x**2 + y**2 - c, -5, 5, -5, 5)', small)).toEqual([])
+  })
+
   it('says it once for a loop, with the line', () => {
     expect(warnings("a = 1\nfor k in range(9):\n  plot('log(x)', -5, -1)")).toEqual([expect.stringMatching(/^Line 3: plot\(\)/)])
     expect(warnings("plot('x', -5, 5)", VIEW_3D)).toEqual(['A 3D frame cannot show plot()'])
@@ -319,6 +326,16 @@ describe('sampling again for another view', () => {
     const xs = again.curves[0].curve.points.filter((_, index) => index % 2 === 0)
     expect(Math.max(...xs)).toBeLessThan(0.2)
     expect(Math.max(...before.points.filter((_, index) => index % 2 === 0))).toBe(5)
+  })
+
+  it('gives the curves for a picture without a change for the window', () => {
+    // Zoomed in, an implicit curve is traced on the visible part only
+    run("plot_implicit('y - x', -10, 10, -10, 10)\nplot('x + 1', 0, 5)", { frame: 'a', view: near })
+    const largest = (reply: ReturnType<typeof session.sample>) => reply.type === 'sampled' && reply.curves.map(({ curve }) => Math.max(...curve.points))
+    const picture = session.sample({ id: 1, frame: 'a', view: VIEW_2D, isExport: true })
+    expect(largest(picture)).toEqual([expect.closeTo(10, 9), 6])
+    // Later the window shows all of it too, and still gets the long curve
+    expect(largest(session.sample({ id: 2, frame: 'a', view: VIEW_2D }))).toEqual([expect.closeTo(10, 9), 6])
   })
 
   it('asks for a new run when a function has changed or is gone', () => {

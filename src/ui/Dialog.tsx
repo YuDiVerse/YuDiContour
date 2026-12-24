@@ -27,6 +27,8 @@ export default function Dialog({ title, onClose, children, actions, isText }: Di
       ref={dialog}
       aria-labelledby={heading}
       onCancel={event => {
+        // A field for a file sends the same event when the user chooses no file
+        if (event.target !== event.currentTarget) return
         event.preventDefault()
         onClose()
       }}

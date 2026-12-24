@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { BuilderName } from '../core/code/builders'
+import { select } from './actions'
 
 /** What of the interface is open. It belongs to this visit only. */
 
@@ -34,4 +35,8 @@ export const togglePanel = () => useUi.setState(({ isPanelOpen }) => ({ isPanelO
 export const openDialog = (dialog: DialogName | null) => useUi.setState({ dialog })
 /** The form for a new frame is there as long as the user can draw one. */
 export const setDrawing = (isDrawing: boolean) => useUi.setState(({ form }) => ({ isDrawing, form: isDrawing ? 'frame' : form === 'frame' ? null : form }))
-export const goToLine = (id: string, line: number) => useUi.setState({ isPanelOpen: true, tab: 'code', goTo: { id, line } })
+/** The panel shows the code of the selected frame, so the frame of the line is selected too. */
+export function goToLine(id: string, line: number): void {
+  select(id)
+  useUi.setState({ isPanelOpen: true, tab: 'code', goTo: { id, line } })
+}

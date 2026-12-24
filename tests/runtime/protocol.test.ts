@@ -55,7 +55,7 @@ describe('messages from the app', () => {
   const run = { type: 'run', id: 1, frame: 'a', code: '', sliders: { a: 1 }, axes: { origin: [0, 0], basis: [[1, 0], [0, 1]] }, view, draft: false }
 
   it('accepts the requests', () => {
-    for (const request of [run, { type: 'sample', id: 1, frame: 'a', view }, { type: 'forget', frame: 'a' }]) expect(readRequest(request)).toBe(request)
+    for (const request of [run, { type: 'sample', id: 1, frame: 'a', view }, { type: 'sample', id: 1, frame: 'a', view, isExport: true }, { type: 'forget', frame: 'a' }]) expect(readRequest(request)).toBe(request)
   })
 
   it.each([

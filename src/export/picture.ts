@@ -12,7 +12,9 @@ import { paint, visiblePart } from '../render2d/paint'
 import { createSpaceLayer } from '../render3d/layer'
 import { screenSpace } from '../render3d/screen'
 import { upAxis, usePreferences, type Preferences } from '../store/preferences'
-import { useApp } from '../store/state'
+import { scenesFor } from '../store/runner'
+import { seenInPicture } from '../store/seen'
+import { useApp, type AppState } from '../store/state'
 import { drawFormulas, fontStyles, type Surface } from './ink'
 import { SvgContext } from './svg'
 
@@ -32,7 +34,7 @@ const LONG_SIDE = 1000
 const MARGIN = 28
 /** The graphics card gives the 3D pictures of an SVG this many pixels for each one of the page. */
 const SVG_RATIO = 2
-/** Formulas and the 3D view have to load the first time. */
+/** Formulas and the 3D view have to load the first time, and Python can be busy with a run. */
 const PATIENCE_MS = 15_000
 
 const LAYOUT_ZOOM = 50
@@ -64,7 +66,7 @@ export async function makePicture({ frameId, format, scale }: PictureOrder): Pro
   const layout = layoutFor(frameId)
   if (!layout) throw new Error('There is nothing to save. Add a frame first.')
   const { frames, settings } = useApp.getState().history.board
-  return draw(layout, {
+  return draw(layout, await scenesOf(layout), {
     format, pixelRatio: format === 'svg' ? SVG_RATIO : scale, colours: readColours(document.documentElement), look: usePreferences.getState(),
     title: frameId === null ? settings.name : nameOfFrame(frames.find(({ id }) => id === frameId)!),
   })
@@ -73,18 +75,23 @@ export async function makePicture({ frameId, format, scale }: PictureOrder): Pro
 const CARD: Size = { width: 840, height: 525 }
 const CARD_RATIO = 960 / CARD.width
 
-/** The open board for the list of boards: a single frame fills the picture, and several are there with some space around them. Null for an empty board. */
-export async function makeCard(theme: 'light' | 'dark'): Promise<Blob | null> {
+/** The open board for the list of boards, in both themes: a single frame fills the picture, and several are there with some space around them. Null for an empty board. */
+export async function makeCards(): Promise<{ light: Blob; dark: Blob } | null> {
   const { trialId, history: { board } } = useApp.getState()
   const frames = board.frames.filter(({ id }) => id !== trialId)
   const outer = frames.filter(({ parentId }) => parentId === null)
   if (outer.length === 0) return null
-  const colours = coloursOf(theme)
-  return draw(cardLayout(frames, outer), {
-    format: 'webp', pixelRatio: CARD_RATIO, title: board.settings.name, isBare: true,
-    // It lies on a card
-    colours: { ...colours, background: colours.panel }, look: { ...usePreferences.getState(), showsNumbers: false },
-  })
+  const layout = cardLayout(frames, outer)
+  const scenes = await scenesOf(layout)
+  const inTheme = (theme: 'light' | 'dark') => {
+    const colours = coloursOf(theme)
+    return draw(layout, scenes, {
+      format: 'webp', pixelRatio: CARD_RATIO, title: board.settings.name, isBare: true,
+      // It lies on a card
+      colours: { ...colours, background: colours.panel }, look: { ...usePreferences.getState(), showsNumbers: false },
+    })
+  }
+  return { light: await inTheme('light'), dark: await inTheme('dark') }
 }
 
 function cardLayout(frames: readonly Frame[], outer: readonly Frame[]): Layout {
@@ -92,6 +99,8 @@ function cardLayout(frames: readonly Frame[], outer: readonly Frame[]): Layout {
   const [{ id, view, bounds: { width, height } }] = outer
   return layoutOfMaximized(frames, id, { ...view, zoom: view.zoom * Math.max(CARD.width / width, CARD.height / height) }, CARD)
 }
+
+type Scenes = AppState['scenes']
 
 interface Drawing {
   format: 'png' | 'svg' | 'webp'
@@ -103,8 +112,14 @@ interface Drawing {
   isBare?: boolean
 }
 
-async function draw(layout: Layout, { format, pixelRatio, colours, look, title, isBare = false }: Drawing): Promise<Blob> {
-  const { scenes, history: { board: { frames, settings } } } = useApp.getState()
+/** The curves of the screen are cut off where the screen ends, so a picture has its own. Without Python it has those of the screen. */
+const scenesOf = async (layout: Layout): Promise<Scenes> => await Promise.race([
+  scenesFor(seenInPicture(layout, useApp.getState().history.board.frames)),
+  new Promise<null>(resolve => setTimeout(() => resolve(null), PATIENCE_MS)),
+]) ?? useApp.getState().scenes
+
+async function draw(layout: Layout, scenes: Scenes, { format, pixelRatio, colours, look, title, isBare = false }: Drawing): Promise<Blob> {
+  const { frames, settings } = useApp.getState().history.board
   const { size } = layout
   const [width, height] = [Math.round(size.width * pixelRatio), Math.round(size.height * pixelRatio)]
 

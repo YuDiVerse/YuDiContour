@@ -4,10 +4,13 @@ import { stopRun } from '../../store/runner'
 import { findFrame, useApp, type AppState } from '../../store/state'
 import { usePython } from './usePython'
 
-/** The frame that Code, Properties and Run mean: the selected one, the maximized one, or the only one. */
+/** The frame that the user chose: the selected one, or else the maximized one. */
+export const chosenFrame = (state: AppState): Frame | undefined => findFrame(state, state.selectedId ?? state.maximized?.id ?? null)
+
+/** The frame that Code and Run mean: the chosen one or the only one. */
 export function frameInHand(state: AppState): Frame | undefined {
   const { frames } = state.history.board
-  return findFrame(state, state.selectedId ?? state.maximized?.id ?? null) ?? (frames.length === 1 ? frames[0] : undefined)
+  return chosenFrame(state) ?? (frames.length === 1 ? frames[0] : undefined)
 }
 
 /** The frames that Run means. Without a selected one they are all that have code. */

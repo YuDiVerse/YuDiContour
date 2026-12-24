@@ -133,6 +133,10 @@ function moveByArrow([x, y]: readonly [number, number], isResize: boolean) {
   dispatch({ type: 'changeFrame', id: frame.id, changes: { bounds: { x: bounds.x, y: bounds.y + bounds.height - height, width, height } } })
 }
 
+/** Moving, zooming and the arrows go on while a key is down. Everything else happens once for each press. */
+const goesOn = (event: KeyboardEvent) => !event.ctrlKey && !event.metaKey && !event.altKey &&
+  (event.key in ARROWS || letterOf(event) in MOVES || ['+', '=', '-'].includes(event.key))
+
 /** True when the key did something. */
 function press(event: KeyboardEvent, mover: ReturnType<typeof createMover>): boolean {
   const { key, target, shiftKey } = event
@@ -182,10 +186,16 @@ function press(event: KeyboardEvent, mover: ReturnType<typeof createMover>): boo
 export function useKeys(): void {
   useEffect(() => {
     const mover = createMover()
+    /** Whether the key that is down did something, because then the browser must not react to its repetitions either. */
+    let wasUsed = false
     const onDown = (event: KeyboardEvent) => {
       // A window above the board has the keys for itself, and so has a part that used this one already
-      if (event.defaultPrevented || document.querySelector('dialog[open]')) return
-      if (press(event, mover)) event.preventDefault()
+      if (event.defaultPrevented || document.querySelector('dialog[open]')) {
+        wasUsed = false
+        return
+      }
+      if (!event.repeat || goesOn(event)) wasUsed = press(event, mover)
+      if (wasUsed) event.preventDefault()
     }
     const onUp = (event: KeyboardEvent) => mover.release(letterOf(event))
     window.addEventListener('keydown', onDown)

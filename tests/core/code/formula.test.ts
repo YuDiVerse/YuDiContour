@@ -21,6 +21,21 @@ describe('toPython', () => {
     ['sin^2(x)', 'sin(x)**2'],
     ['sin²x', 'sin(x)**2'],
     ['sin cos x', 'sin(cos(x))'],
+    ['sin⁻¹(x)', 'arcsin(x)'],
+    ['sin^-1(x)', 'arcsin(x)'],
+    ['sin^(-1)(x)', 'arcsin(x)'],
+    ['cos⁻¹ 2x + 1', 'arccos(2*x) + 1'],
+    ['np.tan^-1 x', 'np.arctan(x)'],
+    ['2sinh⁻¹(x)cosh⁻¹(x)tanh⁻¹(x)', '2*arcsinh(x)*arccosh(x)*arctanh(x)'],
+    ['sec⁻¹(x + 1)', 'arccos(1/(x + 1))'],
+    ['csc⁻¹(x)', 'arcsin(1/(x))'],
+    ['cot⁻¹(x)', '(pi/2 - arctan(x))'],
+    ['sin cos⁻¹ x', 'sin(arccos(x))'],
+    // Only the power -1 of a function that has an inverse means something else
+    ['sin⁻²(x)', 'sin(x)**(-2)'],
+    ['sin^-2 x', 'sin(x)**(-2)'],
+    ['ln^-1(x)', 'ln(x)**(-1)'],
+    ['sin(x)^-1', 'sin(x)**-1'],
     ['√x', 'sqrt(x)'],
     ['√(x+1)', 'sqrt(x + 1)'],
     ['|x|', 'abs(x)'],
@@ -86,12 +101,15 @@ describe('fromPython', () => {
     ['e**(-x)', 'e^(-x)'],
     ['2*pi*x', '2π·x'],
     ['1e3*x', '1e3·x'],
+    ['x**2**3', 'x^2³'],
+    ['2*e+3', '2·e+3'],
+    ['2*e**x', '2e^x'],
   ])('writes %s as %s', (code, text) => {
     expect(fromPython(code)).toBe(text)
   })
 
   it('gives a text that means the same', () => {
-    for (const code of ['x**2 + 2*x', 'a*sin(b*x)', '2*pi*x', 'e**(-x)', '3*(x + 1)', 'sqrt(x)/2']) {
+    for (const code of ['x**2 + 2*x', 'a*sin(b*x)', '2*pi*x', 'e**(-x)', '3*(x + 1)', 'sqrt(x)/2', 'x**2**3', 'x**2**x', '2*e + 3', '2*e - 3*x', '1.5*e*x']) {
       expect(graph(fromPython(code), ['a', 'b']).code).toBe(code)
     }
   })

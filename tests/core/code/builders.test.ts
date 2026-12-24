@@ -46,6 +46,15 @@ it('reads a comma as in 1,5', () => {
   expect(lineOf({ ...start('vector'), values: { x: '1,5', y: '−2', z: '0' } })).toBe("draw([1.5, -2], color='#3b82f6')")
 })
 
+it.each([
+  ["plot('x**2**3', 0, 1, color='#ff0000')"],
+  ["plot('2*e+3', 0, 2*np.e+3, color='#ff0000')", "plot('2*e + 3', 0, 2*np.e + 3, color='#ff0000')"],
+  ["plot('np.sin(x)**(2)', -np.pi/2, np.sqrt(2), color='#ff0000')", "plot('sin(x)**2', -np.pi/2, np.sqrt(2), color='#ff0000')"],
+  ["draw([1e-3*2, .5], color='#ff0000')"],
+])('writes %s with the same meaning', (line, back = line) => {
+  expect(lineOf(readForm(line)!)).toBe(back)
+})
+
 it('keeps arguments that it does not show', () => {
   const line = "plot_implicit('x*y - 1', -5, 5, -5, 5, color='#ff0000', resolution=400)"
   expect(lineOf(readForm(line)!)).toBe(line)
@@ -54,6 +63,9 @@ it('keeps arguments that it does not show', () => {
 it.each([
   'plot(lambda x: x**2, -5, 5)', "plot('x', x_min=0, x_max=1, color='#ff0000')", 'draw([1, 2])', "draw(v, color='#ff0000')", "print('x')", 'x = 1',
   "draw([1, 2], color=c)", "draw_matrix(m, [0, 0])",
+  // The text for the form would mean something else
+  "draw([v[0], 1], color='#ff0000')", "draw([1_000, 1], color='#ff0000')", "draw([1, 2j], color='#ff0000')", "plot('x', 0, f(2), color='#ff0000')",
+  "plot('x|1', 0, 1, color='#ff0000')", "draw_matrix([[1, v[0]]], [0, 0])", "draw([1, 2)], color='#ff0000')",
 ])('leaves %s to the editor', line => {
   expect(readForm(line)).toBeNull()
 })

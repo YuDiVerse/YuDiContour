@@ -5,6 +5,7 @@ import type { Session } from '../../sandbox/session'
 import type { SceneObject } from '../../src/core/board/scene'
 import { modesFor, startForm, WAYS, writeForm, type BuilderName, type Form } from '../../src/core/code/builders'
 import { FORMULA_CONSTANTS, FORMULA_FUNCTIONS, toValue } from '../../src/core/code/formula'
+import { renamed } from '../../src/core/code/rename'
 import { startPython, VIEW_2D, VIEW_3D } from './python'
 
 /** What the forms write has to run in the real Python and draw what the user asked for. */
@@ -79,6 +80,31 @@ describe('the picture is the one that was asked for', () => {
     expect(draw({ ...start('matrix', 'area'), matrix }, '2d', { k: 3 })).toMatchObject({ vectors: [[2, 0], [1, 3]], determinant: 6 })
     expect(draw({ ...start('matrix', 'numbers'), matrix }, '2d', { k: 3 })).toMatchObject({ formula: String.raw`\begin{bmatrix} 2 & 1 \\ 0 & 3 \end{bmatrix}`, position: [1, 3] })
   })
+})
+
+it('understands sin⁻¹ and the others as the inverse functions', () => {
+  // Of a value in their range, the inverse gives the value back
+  for (const name of ['sin', 'cos', 'tan', 'sinh', 'cosh', 'tanh', 'sec', 'csc', 'cot']) {
+    const object = draw(start('function', undefined, { formula: `${name}⁻¹(${name}(x))`, xMin: '0.2', xMax: '1.4' }), '2d')
+    const points = object.type === 'curve' ? [...object.points] : []
+    expect(points.length).toBeGreaterThan(3)
+    for (let at = 0; at < points.length; at += 2) expect(points[at + 1]).toBeCloseTo(points[at], 9)
+  }
+})
+
+it('draws the same after a slider got another name', () => {
+  const run = (code: string, sliders: Record<string, number>) => {
+    const { error, scene, output } = session.run({ id: ++id, frame: 'f', code, sliders, axes: axesOf(VIEW_2D), view: VIEW_2D, draft: false })
+    expect(error).toBeNull()
+    return { scene, output }
+  }
+  for (const code of [
+    "f = 'a*x'\nplot(f, -1, a)\nprint(f'{a:.1f}', [a for a in range(int(a))])",
+    "def f(x):\n  return a*x\na = a + 1\nplot(f, 0, 1)\nplot('a', 0, 1)",
+    'b = a\nfor a in range(3): draw([a, b])\nprint(a)',
+    'for i in range(3):\n  draw([a, i])\n  a /= 2',
+    'def f(a, b=a):\n  return a + b\nprint(f(a=a), (lambda a: a)(3), a)',
+  ]) expect(run(renamed(code, 'a', 'speed'), { speed: 2 })).toEqual(run(code, { a: 2 }))
 })
 
 it('knows the same names as Python', () => {

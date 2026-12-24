@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { LIMITS } from '../../../src/core/board/limits'
 import { boxOf, placedNewFrame, viewOfBoxes, viewWithBox } from '../../../src/core/board/place'
 import { frameSchema, type Frame, type View } from '../../../src/core/board/schema'
 
@@ -33,6 +34,12 @@ describe('placedNewFrame', () => {
     expect(bounds.width * zoom).toBeGreaterThan(400)
     expect(bounds.width * zoom).toBeLessThan(620)
     expect(view.zoom).toBeGreaterThan(0)
+  })
+
+  it('can be added when the board is zoomed out as far as it goes', () => {
+    const frame = placedNewFrame([], { x: 0, y: 0, zoom: LIMITS.boardZoom[0] }, DESKTOP, { id: 'a', mode: '2d' })
+    expect(frameSchema.safeParse(frame).success).toBe(true)
+    expect(frame.view.zoom).toBe(LIMITS.frameZoom[1])
   })
 })
 

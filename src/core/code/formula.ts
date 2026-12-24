@@ -99,6 +99,16 @@ function tokensOf(text: string, known: ReadonlySet<string>, unknown: Set<string>
 
 const SPACED = new Set(['+', '-', '=', '==', '<', '>', '<=', '>=', '!=', 'if', 'else', 'and', 'or', 'not', '&'])
 
+/** What `sin⁻¹` means. Of the other functions the power -1 is one divided by the value. */
+const INVERSES: Record<string, (inside: string, prefix: string) => string> = {
+  ...Object.fromEntries(['sin', 'cos', 'tan', 'sinh', 'cosh', 'tanh'].map(name =>
+    [name, (inside: string, prefix: string) => `${prefix}arc${name}(${inside})`])),
+  sec: inside => `arccos(1/(${inside}))`,
+  csc: inside => `arcsin(1/(${inside}))`,
+  // From 0 to pi, so it has no jump
+  cot: inside => `(pi/2 - arctan(${inside}))`,
+}
+
 /** Writes the tokens as Python: `*` where it was left out, and brackets around the argument of `sin 2x`. */
 function write(tokens: readonly Token[]): string {
   let at = 0
@@ -147,12 +157,15 @@ function write(tokens: readonly Token[]): string {
     const { text: name } = tokens[at++]
     let power = ''
     // sin²(x) is (sin x)²
-    if (tokens[at]?.text === '**' && (tokens[at + 1]?.kind === 'number' || tokens[at + 1]?.kind === 'open')) {
-      at++
-      power = tokens[at].kind === 'open' ? skipBrackets() : tokens[at++].text
-      if (!/^\w+$/.test(power)) power = `(${power})`
+    const isNegative = tokens[at]?.text === '**' && tokens[at + 1]?.text === '-' && tokens[at + 2]?.kind === 'number'
+    if (isNegative || (tokens[at]?.text === '**' && (tokens[at + 1]?.kind === 'number' || tokens[at + 1]?.kind === 'open'))) {
+      at += isNegative ? 2 : 1
+      power = (isNegative ? '-' : '') + (tokens[at].kind === 'open' ? skipBrackets() : tokens[at++].text)
     }
     const inside = tokens[at]?.kind === 'open' ? skipBrackets() : readArgument()
+    const [, prefix, short] = /^((?:np|math)\.)?(.*)$/.exec(name)!
+    if (power === '-1' && Object.hasOwn(INVERSES, short)) return INVERSES[short](inside, prefix ?? '')
+    if (power && !/^\w+$/.test(power)) power = `(${power})`
     return `${name}(${inside})${power && `**${power}`}`
   }
 
@@ -231,15 +244,25 @@ export function toPython(text: string, { variables, sliders = [], result }: Form
   return { code, unknown: [...unknown] }
 }
 
-/** Python as people write it, for a form or a list: `x**2` is x². */
+/** Python as people write it, for a form or a list: `x**2` is x². In `x**2**3` the 2 has a power of its own, and `2e+3` is a number. */
 export function fromPython(code: string): string {
   return code
     .replace(/\b(np|math)\./g, '')
     .replace(/\bpi\b/g, 'π')
-    .replace(/\s*\*\*\s*(\d+)(?![\d.])/g, (_, digits: string) => [...digits].map(digit => SUPERSCRIPTS[Number(digit)]).join(''))
+    .replace(/\s*\*\*\s*(\d+)(?![\d.]|\s*\*\*)/g, (_, digits: string) => [...digits].map(digit => SUPERSCRIPTS[Number(digit)]).join(''))
     .replace(/\*\*/g, '^')
-    .replace(/(?<![\p{L}\d.])(\d+(?:\.\d+)?)\*(?=[\p{L}(])/gu, '$1')
+    .replace(/(?<![\p{L}\d.])(\d+(?:\.\d+)?)\*(?![eE][+-]?\d)(?=[\p{L}(])/gu, '$1')
     .replace(/\*/g, '·')
+}
+
+/** A formula or a number without the spaces, brackets and prefixes that `toPython` changes and that mean nothing. */
+const bare = (code: string) => code.replace(/\s+|\b(np|math)\./g, '').replace(/\*\*\((\w+)\)/g, '**$1')
+
+/** The text for a form, or null when the form would write something else back than what the code says. */
+export function textForForm(code: string): string | null {
+  const text = fromPython(code)
+  const back = toPython(text, { variables: [] })
+  return back.problem === undefined && bare(back.code) === bare(code) ? text : null
 }
 
 /** The names of NumPy for the short names of a formula. */

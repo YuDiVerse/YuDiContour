@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { newId, newParameter, nextFrameName } from '../../../core/board/create'
 import { placedNewFrame } from '../../../core/board/place'
 import type { Frame, Parameter } from '../../../core/board/schema'
+import { problemWithSlider } from '../../../core/board/sliderProblem'
 import { nameOfFrame } from '../../../core/code/describe'
 import { dispatch, select } from '../../../store/actions'
 import { freeSize, toFree } from '../../../store/area'
@@ -11,7 +12,6 @@ import { showList, useUi } from '../../../store/ui'
 import { frameInHand } from '../running'
 import FormShell from './FormShell'
 import SliderFields from './SliderFields'
-import { problemWithSlider } from './sliderProblem'
 
 const close = () => useUi.setState({ form: null })
 

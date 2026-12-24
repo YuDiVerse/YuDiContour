@@ -39,11 +39,11 @@ async function take(): Promise<void> {
   waiting = null
   isTaking = true
   try {
-    const { makeCard } = await import('../export/picture')
-    const [light, dark] = [await makeCard('light'), await makeCard('dark')]
+    const { makeCards } = await import('../export/picture')
+    const cards = await makeCards()
     // Another board can be open by now, and an empty one has no picture
-    if (!light || !dark || currentBoard().id !== id) return
-    await storePicture({ id, light, dark })
+    if (!cards || currentBoard().id !== id) return
+    await storePicture({ id, ...cards })
     usePictures.setState(taken => ({ [id]: (taken[id] ?? 0) + 1 }))
   } catch (error) {
     console.error('[pictures]', error)

@@ -3,10 +3,11 @@ import { newId, newParameter, nextFrameName } from '../core/board/create'
 import { LIMITS } from '../core/board/limits'
 import { placedNewFrame } from '../core/board/place'
 import type { Frame, Mode, Parameter } from '../core/board/schema'
+import { problemWithSlider } from '../core/board/sliderProblem'
 import { modesFor, readForm, startForm, writeForm, type BuilderName, type Form, type Written } from '../core/code/builders'
 import { appendLine, lineOf, replaceLine } from '../core/code/call'
-import { dispatch, endTrial, notify, runByUser, select, startTrial } from './actions'
 import { freeSize, toFree } from './area'
+import { dismiss, dispatch, endTrial, notify, runByUser, select, setForm, startTrial } from './actions'
 import { showFrame } from './looking'
 import { nextColour } from './preferences'
 import { hasFinishedOnce, previewCode } from './runner'
@@ -55,11 +56,12 @@ function contentOf(building: Building, frame: Frame): { code: string; parameters
 
 function set(building: Building): void {
   useBuilding.setState({ building })
+  dismiss('change')
   const frame = frameOf(useApp.getState(), building)
   if (!frame) return
   // While something is wrong, the last picture stays
   const content = contentOf(building, frame)
-  if (content) previewCode(frame.id, content)
+  if (content) previewCode(frame.id, { code: content.code, sliders: building.sliders })
 }
 
 function tryNewFrame(mode: Mode): string | null {
@@ -81,7 +83,6 @@ export function startBuilding(builder: BuilderName): void {
   const count = state.history.board.frames.reduce((sum, { id }) => sum + (state.scenes[id]?.length ?? 0), 0)
   const form = startForm(builder, nextColour(count))
   const selected = targetsOf(state, form).find(({ id }) => id === (state.maximized?.id ?? state.selectedId))
-  if (!selected && state.maximized) useApp.setState({ maximized: null })
   const frameId = selected?.id ?? tryNewFrame(modesFor(form)[0])
   if (frameId === null) return
   open({ form, frameId, isNewFrame: !selected, line: null, sliders: [] })
@@ -140,9 +141,19 @@ const withoutTaken = (sliders: readonly Parameter[], id: string) => {
   return sliders.filter(({ name }) => !names.has(name))
 }
 
+/** Makes a slider for each of these names, or says why one of them is not possible. */
 export function addSliders(names: readonly string[]): void {
   const building = now()
-  if (building) set({ ...building, sliders: [...building.sliders, ...names.map(name => newParameter(name))] })
+  const frame = building && frameOf(useApp.getState(), building)
+  if (!building || !frame) return
+  const sliders = [...building.sliders]
+  for (const name of names) {
+    const slider = newParameter(name)
+    const problem = problemWithSlider(slider, [...frame.parameters, ...sliders])
+    if (problem) return notify({ key: 'change', kind: 'error', text: `${name} cannot be a slider. ${problem}` })
+    sliders.push(slider)
+  }
+  set({ ...building, sliders })
 }
 
 const stop = () => useBuilding.setState({ building: null })
@@ -152,27 +163,33 @@ export function cancelBuilding(): void {
   const building = now()
   if (!building) return
   stop()
+  dismiss('change')
   leaveFrame(building)
 }
 
-/** Adds what the form shows. False while something in it is wrong. */
+setForm({ isOpen: () => now() !== null, close: cancelBuilding })
+
+/** Adds what the form shows. False while something in it is wrong. Then it stays open, and the user is told why. */
 export function finishBuilding(): boolean {
   const building = now()
   const frame = building && frameOf(useApp.getState(), building)
   const content = frame && contentOf(building, frame)
   if (!building || !frame || !content) return false
+  if (!(building.isNewFrame ? endTrial(content) : dispatch({ type: 'setContent', id: frame.id, ...content }))) return false
   stop()
-  const isDone = building.isNewFrame ? endTrial(content) : dispatch({ type: 'setContent', id: frame.id, ...content })
   previewCode(frame.id, null)
   // Python can still be loading, and then nothing has run yet
   const added = findFrame(useApp.getState(), frame.id)
   if (added && !hasFinishedOnce(added)) runByUser(frame.id)
-  if (isDone) showList()
-  return isDone
+  showList()
+  return true
 }
 
 /** Undo, another board and deleting can take the frame away, and then there is nothing to build in. */
 useApp.subscribe((state, before) => {
   const building = now()
-  if (building && state.history.board !== before.history.board && !frameOf(state, building)) stop()
+  if (building && state.history.board !== before.history.board && !frameOf(state, building)) {
+    stop()
+    previewCode(building.frameId, null)
+  }
 })

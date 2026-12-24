@@ -22,6 +22,8 @@ import { useUi } from './ui'
 const { getState, setState } = useApp
 
 const SAVE_AFTER_MS = 500
+/** While one change follows the other, for example when a slider plays, the board is saved this often. */
+const SAVE_AT_LEAST_MS = 5000
 /** After a reload the old page can still hold the lock for a moment. */
 const LOCK_WAIT_MS = 500
 
@@ -35,6 +37,8 @@ let openRoute: Route | null = null
 let ownsBoard = false
 let releaseLock = () => {}
 let timer: ReturnType<typeof setTimeout> | undefined
+/** When the first change came that `timer` is for. */
+let changedAt: number | null = null
 
 /** Opening and saving take time, so they happen one after the other. */
 let queue: Promise<unknown> = Promise.resolve()
@@ -46,8 +50,13 @@ function inOrder<T>(task: () => Promise<T>): Promise<T> {
 
 // Saving
 
-async function save(): Promise<void> {
+function stopTimer() {
   clearTimeout(timer)
+  changedAt = null
+}
+
+async function save(): Promise<void> {
+  stopTimer()
   if (!hasUnsavedChanges || !ownsBoard) return
   hasUnsavedChanges = false
   const { history, foreignIds, trialId } = getState()
@@ -96,7 +105,8 @@ function saveSoon() {
   if (!ownsBoard) return
   if (getState().saving === 'saved') setState({ saving: 'pending' })
   clearTimeout(timer)
-  timer = setTimeout(() => void inOrder(save), SAVE_AFTER_MS)
+  changedAt ??= performance.now()
+  timer = setTimeout(() => void inOrder(save), Math.max(0, Math.min(SAVE_AFTER_MS, changedAt + SAVE_AT_LEAST_MS - performance.now())))
 }
 
 /** Runs `next`, which replaces the open board, after saving it. When that is not possible, the user decides. */
@@ -220,7 +230,7 @@ async function readStored(id: string): Promise<Stored | null> {
 /** Puts a board on the screen in place of the current one. */
 function show(board: Board, { updatedAt = 0, finished = [], foreign = [] }: Partial<Stored> = {}) {
   resetRunner()
-  clearTimeout(timer)
+  stopTimer()
   savedAt = updatedAt
   isWorthSaving = updatedAt > 0
   hasUnsavedChanges = false

@@ -1,6 +1,6 @@
 import type { Mode } from '../board/schema'
-import { partsOf, pythonText, readCall, writeCall, type Argument, type Call } from './call'
-import { fromPython, toPython, toValue, type Formula } from './formula'
+import { partsOf, pythonText, readCall, writeCall, type Call } from './call'
+import { textForForm, toPython, toValue, type Formula } from './formula'
 
 /**
  * The forms for people who do not write Python. Each one writes one ordinary line of code, and reads such
@@ -203,8 +203,6 @@ export function readForm(line: string): Form | null {
   return null
 }
 
-const textOf = ({ text }: Argument) => fromPython(text)
-
 function readInto(form: Form, way: Way, { positional, named }: Call): Form | null {
   const { color, ...rest } = Object.fromEntries(named)
   if (color && typeof color.value !== 'string') return null
@@ -212,18 +210,24 @@ function readInto(form: Form, way: Way, { positional, named }: Call): Form | nul
   // `x_min=0` stands for a field of the form, so the form would write it twice
   if (Object.keys(rest).some(name => !['size', 'resolution', 'grid'].includes(name))) return null
   const values: Record<string, string> = { ...form.values }
+  let isReadable = true
+  const read = (code: string): string => {
+    const text = textForForm(code)
+    isReadable &&= text !== null
+    return text ?? ''
+  }
   let matrix = form.matrix
   const given = [...positional]
 
   if (form.builder === 'matrix') {
-    const rows = given.length > 0 && partsOf(given.shift()!)?.map(text => partsOf({ text, value: undefined })?.map(fromPython))
+    const rows = given.length > 0 && partsOf(given.shift()!)?.map(text => partsOf({ text, value: undefined })?.map(read))
     if (!rows || rows.length === 0 || rows.some(row => !row || row.length !== rows[0]?.length)) return null
     matrix = rows as string[][]
   }
   if (form.builder === 'vector' || form.way === 'numbers') {
     const parts = given.length === 1 && partsOf(given[0])
     if (!parts || parts.length < 2 || parts.length > 3) return null
-    ;['x', 'y', 'z'].forEach((name, index) => { values[name] = fromPython(parts[index] ?? '0') })
+    ;['x', 'y', 'z'].forEach((name, index) => { values[name] = read(parts[index] ?? '0') })
   } else if (form.builder !== 'matrix') {
     const formulas: string[] = []
     while (typeof given[0]?.value === 'string') formulas.push(given.shift()!.value as string)
@@ -231,14 +235,15 @@ function readInto(form: Form, way: Way, { positional, named }: Call): Form | nul
     const isPath = form.way === 'path'
     if (isPath ? formulas.length < 2 || formulas.length > 3 : formulas.length !== 1) return null
     if (given.length !== 2 * way.ranges.length) return null
-    formulas.forEach((code, index) => { values[names[index]] = fromPython(code) })
+    formulas.forEach((code, index) => { values[names[index]] = read(code) })
     // A path of the plane lies at the height 0 of a 3D frame
     if (isPath && formulas.length === 2) values.z = '0'
     way.ranges.forEach(({ from, to }, index) => {
-      values[from] = textOf(given[2 * index])
-      values[to] = textOf(given[2 * index + 1])
+      values[from] = read(given[2 * index].text)
+      values[to] = read(given[2 * index + 1].text)
     })
   } else if (given.length > 0) return null
+  if (!isReadable) return null
 
   return {
     ...form, values, matrix,

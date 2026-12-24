@@ -101,6 +101,29 @@ describe('saving', () => {
     await vi.waitFor(() => expect(ran).toEqual(['draw([1, 2])']))
   })
 
+  it('saves while one change follows the other, as when a slider plays', async () => {
+    const tab = await openTab()
+    const { id } = tab.board()
+    const { loadStored } = await import('../../src/storage/boards')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    try {
+      draw(tab, 'a')
+      for (let step = 1; step <= 30; step++) {
+        tab.dispatch({ type: 'setParameters', id: 'a', parameters: [{ name: 'k', value: step, min: 0, max: 50, step: 1 }] })
+        await vi.advanceTimersByTimeAsync(200)
+        // Nothing is written for each of the changes
+        if (step === 20) expect(await loadStored(id)).toBeUndefined()
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+    await vi.waitFor(async () => {
+      const stored = await loadStored(id) as { board: Board } | undefined
+      // The value after 5 seconds, or a later one, because a board that gets its address is saved once more
+      expect(stored?.board.frames[0].parameters[0].value).toBeGreaterThanOrEqual(25)
+    })
+  })
+
   it('does not save an empty board that nobody used', async () => {
     const tab = await openTab()
     tab.setBoardView({ x: 1, y: 2, zoom: 100 })
