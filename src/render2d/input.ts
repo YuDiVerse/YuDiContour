@@ -289,6 +289,7 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
 
   /** What of the selected frame can be moved at a point: a handle, its border, or nothing. */
   function gripAt(point: Vec2, near: number): { placed: PlacedFrame; handle: { x: number; y: number } | null } | null {
+    if (useUi.getState().isViewer) return null
     const layout = host.layout()
     const placed = placedFrame(layout, useApp.getState().selectedId)
     if (!placed?.clip || (layout.board === null && !placed.parent)) return null

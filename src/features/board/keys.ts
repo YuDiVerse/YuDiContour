@@ -5,7 +5,7 @@ import { fitAll, lookBy, maximize, minimize, showFrame, zoomInHand } from '../..
 import { usePreferences } from '../../store/preferences'
 import { findFrame, useApp } from '../../store/state'
 import { openDialog, togglePanel, useUi } from '../../store/ui'
-import { frameInHand, runShown } from './running'
+import { frameInHand } from './running'
 import { closeTool, pressTool, TOOLS } from './tools'
 
 /** Every shortcut of the board. The dialog "Keyboard and mouse" shows `SHORTCUTS`. */
@@ -121,10 +121,10 @@ function goBack(): boolean {
   return true
 }
 
-function moveByArrow([x, y]: readonly [number, number], isResize: boolean) {
+function moveByArrow([x, y]: readonly [number, number], isResize: boolean, canEdit: boolean) {
   const state = useApp.getState()
   const frame = findFrame(state, state.selectedId)
-  if (!frame || state.maximized) return lookBy(60 * x, 60 * y, true)
+  if (!frame || state.maximized || !canEdit) return lookBy(60 * x, 60 * y, true)
   const step = (findFrame(state, frame.parentId) ?? state.history.board.settings).gridStep
   if (!isResize) return void dispatch({ type: 'moveFrame', id: frame.id, by: [x * step, y * step, 0] })
   const { bounds } = frame
@@ -137,15 +137,22 @@ function moveByArrow([x, y]: readonly [number, number], isResize: boolean) {
 const goesOn = (event: KeyboardEvent) => !event.ctrlKey && !event.metaKey && !event.altKey &&
   (event.key in ARROWS || letterOf(event) in MOVES || ['+', '=', '-'].includes(event.key))
 
+interface Board {
+  /** What Run does. */
+  run: () => void
+  /** False on the page of a shared board. There the keys only look around. */
+  canEdit: boolean
+}
+
 /** True when the key did something. */
-function press(event: KeyboardEvent, mover: ReturnType<typeof createMover>): boolean {
+function press(event: KeyboardEvent, mover: ReturnType<typeof createMover>, { run, canEdit }: Board): boolean {
   const { key, target, shiftKey } = event
   if (event.ctrlKey || event.metaKey) {
     if (event.altKey) return false
-    if (key === 'Enter') { runShown(); return true }
+    if (key === 'Enter') { run(); return true }
     const letter = letterOf(event)
     // A field of a form has its own undo
-    if (isTyping(target)) return false
+    if (isTyping(target) || !canEdit) return false
     if (letter === 'z') (shiftKey ? redoChange : undoChange)()
     else if (letter === 'y' && !shiftKey) redoChange()
     else return false
@@ -156,17 +163,18 @@ function press(event: KeyboardEvent, mover: ReturnType<typeof createMover>): boo
   if (key === 'Escape') return !(target instanceof HTMLElement && target.isContentEditable) && goBack()
   if (isTyping(target)) return false
   const { selectedId } = useApp.getState()
-  if ((key === 'Delete' || (key === 'Backspace' && isOnBoard(target))) && selectedId !== null) return dispatch({ type: 'deleteFrames', ids: [selectedId] })
-  if (key in ARROWS && isOnBoard(target)) { moveByArrow(ARROWS[key], shiftKey); return true }
+  if (canEdit && (key === 'Delete' || (key === 'Backspace' && isOnBoard(target))) && selectedId !== null) return dispatch({ type: 'deleteFrames', ids: [selectedId] })
+  if (key in ARROWS && isOnBoard(target)) { moveByArrow(ARROWS[key], shiftKey, canEdit); return true }
 
   if (!usePreferences.getState().usesSingleKeys) return false
-  const tool = shiftKey ? undefined : TOOLS[Number(key) - 1]
+  const tool = shiftKey || !canEdit ? undefined : TOOLS[Number(key) - 1]
   if (tool) { pressTool(tool.name); return true }
   const letter = letterOf(event)
   if (letter in MOVES) { mover.press(letter, shiftKey); return true }
+  if (!canEdit && (letter === '\\' || letter === '?')) return false
   switch (letter) {
     case 'n': selectNext(shiftKey ? -1 : 1); break
-    case 'r': runShown(); break
+    case 'r': run(); break
     case 'm': {
       const frame = frameInHand(useApp.getState())
       if (useApp.getState().maximized) minimize()
@@ -183,7 +191,7 @@ function press(event: KeyboardEvent, mover: ReturnType<typeof createMover>): boo
   return true
 }
 
-export function useKeys(): void {
+export function useKeys({ run, canEdit }: Board): void {
   useEffect(() => {
     const mover = createMover()
     /** Whether the key that is down did something, because then the browser must not react to its repetitions either. */
@@ -194,7 +202,7 @@ export function useKeys(): void {
         wasUsed = false
         return
       }
-      if (!event.repeat || goesOn(event)) wasUsed = press(event, mover)
+      if (!event.repeat || goesOn(event)) wasUsed = press(event, mover, { run, canEdit })
       if (wasUsed) event.preventDefault()
     }
     const onUp = (event: KeyboardEvent) => mover.release(letterOf(event))
@@ -208,5 +216,5 @@ export function useKeys(): void {
       window.removeEventListener('keyup', onUp)
       window.removeEventListener('blur', mover.stop)
     }
-  }, [])
+  }, [run, canEdit])
 }

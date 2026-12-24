@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { byteLength, LIMITS } from '../../../src/core/board/limits'
-import { readBoard, renewBoard, writeBoard } from '../../../src/core/board/file'
+import { readBoard, renewBoard, withoutSource, writeBoard } from '../../../src/core/board/file'
 import { boardOf, frame } from './helpers'
 
 const problems = (text: string) => {
@@ -80,6 +80,13 @@ describe('reading a board', () => {
       frame('a', null, { mode: '3d', parameters: [{ name: 'k', value: -0.1, min: -100, max: 100, step: 0.1 }], code: 'print("é 😀 </script>")' }), frame('b', 'a', { mode: '3d' }))
     expect(readBoard(writeBoard(board))).toEqual({ ok: true, board })
     expect(readBoard(`\uFEFF${writeBoard(board)}`)).toEqual({ ok: true, board })
+  })
+
+  it('knows which shared board it is a copy of, and does not tell others', () => {
+    const copy = { ...boardOf(frame('a')), source: { link: 'abcdefghijklmnopqrstu_-1', title: 'Theirs' } }
+    expect(readBoard(writeBoard(copy))).toEqual({ ok: true, board: copy })
+    expect(writeBoard(withoutSource(copy))).toBe(writeBoard(boardOf(frame('a'))))
+    for (const link of ['javascript:alert(1)', '../boards/00000000000000', '']) expect(readBoard(writeBoard({ ...copy, source: { link, title: 'x' } })).ok).toBe(false)
   })
 
   it('gives new ids that still fit together', () => {

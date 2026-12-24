@@ -43,6 +43,9 @@ interface Pending {
 const origin = (): string => import.meta.env.VITE_SANDBOX_ORIGIN as string | undefined ||
   `${location.protocol}//${location.hostname}:${Number(location.port || (location.protocol === 'https:' ? 443 : 80)) + 1}`
 
+/** Only one page of the sandbox may be inside the page of somebody else, see `sandboxHeaders`. */
+const pagePath = () => (location.pathname.startsWith('/embed/') ? '/embed' : '/')
+
 let page: Promise<Window> | null = null
 /** The first one runs the code, the second one waits. */
 let workers: PythonWorker[] = []
@@ -87,7 +90,7 @@ function openPage(): Promise<Window> {
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin')
     frame.title = 'Python'
     frame.hidden = true
-    frame.src = `${origin()}/`
+    frame.src = origin() + pagePath()
     document.body.append(frame)
   })
 }

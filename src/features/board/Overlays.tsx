@@ -90,13 +90,14 @@ export function RunNews() {
   const isNamed = useApp(state => frameInHand(state) === undefined)
   const run = useApp(state => (frame ? state.runs[frame.id] : undefined))
   const isInPanel = useUi(state => state.isPanelOpen && state.tab === 'code')
+  const isViewer = useUi(state => state.isViewer)
   const isBusy = useOpenTool() !== null
   const news = newsOf(run)
   if (!frame || !news || isInPanel || isBusy) return null
   return (
     <div className={`message shadow-(--float) w-full flex items-center gap-3 ${news.isError ? 'tone-error' : 'tone-warning'}`} data-testid="run-news">
       <p className="flex-1 min-w-0 line-clamp-3 break-words">{isNamed && `${nameOfFrame(frame)}. `}{news.line !== null && <b>Line {news.line}: </b>}{news.text}</p>
-      <button className="link shrink-0 min-h-6" onClick={() => { if (news.line !== null) return goToLine(frame.id, news.line); select(frame.id); openPanel('code') }}>Show</button>
+      {!isViewer && <button className="link shrink-0 min-h-6" onClick={() => { if (news.line !== null) return goToLine(frame.id, news.line); select(frame.id); openPanel('code') }}>Show</button>}
     </div>
   )
 }
@@ -132,10 +133,11 @@ function resultOf(frame: Frame, { runs, scenes }: AppState): string {
 
 /** What the canvas shows, for people who cannot see it. The object list has the details. */
 export function BoardText({ id }: { id: string }) {
+  const isViewer = useUi(state => state.isViewer)
   const text = useApp(({ history: { board: { frames } }, scenes, drawnBy }) => {
     if (frames.length === 0) return 'The board is empty.'
     const each = frames.slice(0, 10).map(frame => describeFrame(frame, listObjects(scenes[frame.id] ?? [], drawnBy[frame.id] === frame.code ? frame.code : null)))
     return `${frames.length === 1 ? '1 frame' : `${frames.length} frames`}. ${each.join('. ')}`
   })
-  return <p id={id} className="sr-only">{text} Press the question mark for the list of keys.</p>
+  return <p id={id} className="sr-only">{text}{!isViewer && ' Press the question mark for the list of keys.'}</p>
 }

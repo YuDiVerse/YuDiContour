@@ -624,6 +624,21 @@
   }
 }
 
+/* The picture of a shared board, which the page has before its first script. It lies where the board will be */
+.share-first {
+  position: fixed;
+  inset: 4rem 0 0;
+  z-index: 1;
+  padding: 0 1rem 1rem;
+  pointer-events: none;
+}
+
+.share-first img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 /*
  * The board page. The dock floats over the lower end of the board, and `src/store/area.ts` knows how much it covers.
  * The sliders and the panel take room of their own: at the right side of a wide window, and below the board on a narrow one.

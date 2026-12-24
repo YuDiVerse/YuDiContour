@@ -90,6 +90,9 @@ const lessonSchema = z.strictObject({
   at: z.number().check(z.int(), z.minimum(0)),
 }).check(z.refine(({ steps, at }) => at < steps.length, 'must be at a step that it has'))
 
+/** The secret part of the address of a shared board: 144 random bits. */
+export const LINK = /^[A-Za-z0-9_-]{24}$/
+
 export const BOARD_FORMAT = 'yudimath-board'
 export const BOARD_VERSION = 2
 
@@ -101,6 +104,8 @@ export const boardSchema = z.strictObject({
   view: viewSchema(LIMITS.boardZoom),
   frames: z.array(frameSchema).check(z.maxLength(LIMITS.frames)),
   lesson: z.optional(lessonSchema),
+  /** The shared board that this one is a copy of. */
+  source: z.optional(z.strictObject({ link: z.string().check(z.regex(LINK)), title: settingsSchema.shape.name })),
 })
 
 export type Mode = z.infer<typeof mode>

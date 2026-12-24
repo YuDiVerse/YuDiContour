@@ -36,7 +36,7 @@ export default function PropertiesTab() {
 const [LEAST_STEP, MOST_STEP] = LIMITS.gridStep
 
 function BoardProperties() {
-  const { frames, settings: { gridStep } } = useApp(state => state.history.board)
+  const { frames, source, settings: { gridStep } } = useApp(state => state.history.board)
   const isInAccount = (useOpenRecord()?.version ?? 0) > 0
   return (
     <>
@@ -44,6 +44,12 @@ function BoardProperties() {
       <Section title="Grid">
         <NumberField label="Distance between two grid lines" value={gridStep} min={LEAST_STEP} max={MOST_STEP} onChange={step => dispatch({ type: 'changeSettings', changes: { gridStep: step } })} />
       </Section>
+      {source && (
+        <Section title="Copied from">
+          <p className="text-sm"><a href={`/s/${source.link}`} target="_blank" rel="noopener" className="link break-words">{source.title}</a></p>
+          <p className="text-xs text-text-secondary">Only you see this, also when you share this board.</p>
+        </Section>
+      )}
       {isInAccount && (
         <Section title="Older versions">
           <button className="key" onClick={() => openDialog('versions')}><Icon name="clock" className="w-4 h-4" />Show older versions</button>

@@ -1,4 +1,4 @@
-import { readBoard, tooLarge, writeBoard, type ReadResult } from '../core/board/file'
+import { readBoard, tooLarge, withoutSource, writeBoard, type ReadResult } from '../core/board/file'
 import { LIMITS } from '../core/board/limits'
 import type { Board } from '../core/board/schema'
 
@@ -18,7 +18,7 @@ export function download(blob: Blob, name: string): void {
 }
 
 export const downloadBoard = (board: Board) =>
-  download(new Blob([writeBoard(board)], { type: 'application/json' }), fileName(board.settings.name, 'json'))
+  download(new Blob([writeBoard(withoutSource(board))], { type: 'application/json' }), fileName(board.settings.name, 'json'))
 
 /** The size is checked first, so that a huge file is not read into memory. */
 export async function readBoardFile(file: File): Promise<ReadResult> {

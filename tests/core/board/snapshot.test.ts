@@ -48,10 +48,14 @@ describe('a scene that is shared', () => {
   })
 
   it('is refused when all frames together are too much', async () => {
-    const half = new Float64Array(2 * 400_000)
-    const large: Scene = [{ type: 'points', color: '#000000', dimension: 2, points: half, size: 1 }]
-    expect(await packScenes({ a: large, b: large })).not.toBeNull()
-    expect(await packScenes({ a: large, b: large, c: large })).toBeNull()
+    const half = new Float64Array(3 * 400_000)
+    const surface: Scene = [{ type: 'mesh', source: 'drawn', grid: false, positions: half, normals: half, triangles: Uint32Array.of(0, 1, 2) }]
+    expect(await packScenes({ a: surface, b: surface })).not.toBeNull()
+    expect(await packScenes({ a: surface, b: surface, c: surface })).toBeNull()
+    // They are drawn again for each picture, so fewer of them are allowed
+    const dots: Scene = [{ type: 'points', color: '#000000', dimension: 2, points: new Float64Array(2 * 80_000), size: 1 }]
+    expect(await packScenes({ a: dots, b: dots, c: surface })).not.toBeNull()
+    expect(await packScenes({ a: dots, b: dots, c: dots })).toBeNull()
     const texts: Scene = Array.from({ length: 9 }, () => ({ type: 'formula', formula: 'x'.repeat(4000), position: [0, 0] }))
     expect(await packScenes({ a: texts })).not.toBeNull()
     expect(await packScenes({ a: texts, b: texts })).toBeNull()

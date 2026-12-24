@@ -10,6 +10,7 @@ import { useKeys } from './keys'
 import LessonCard, { useHasLesson } from './LessonCard'
 import { Announcer, BoardText, CloudNews, EmptyBoard, MaximizedHeader, PythonState, RunNews } from './Overlays'
 import SidePanel from './panel/SidePanel'
+import { runShown } from './running'
 import Sliders, { useHasSliders } from './Sliders'
 import TopBar from './TopBar'
 import { useOpenTool } from './tools'
@@ -24,7 +25,7 @@ export default function BoardPage() {
   const hasSliders = useHasSliders()
   const hasLesson = useHasLesson()
   const hasPanel = isPanelOpen || hasForm
-  useKeys()
+  useKeys({ run: runShown, canEdit: true })
 
   // The board is there first. Two pictures later the browser has shown it
   useEffect(() => {

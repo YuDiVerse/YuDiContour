@@ -149,14 +149,14 @@ const runAll = (frames: readonly Frame[]) => {
   for (const { id } of frames) if (foreignIds.has(id)) runByUser(id)
 }
 
-/** Frames from a file or from another person do not run by themselves. This tells the user, with a way to do it. */
+/** Frames from a file or from a board that somebody else shared do not run by themselves. This tells the user, with a way to do it. */
 export function markForeign(ids: readonly string[]): void {
   setState(({ foreignIds }) => ({ foreignIds: new Set([...foreignIds, ...ids]) }))
   const { foreignIds } = getState()
   if (!currentBoard().frames.some(({ id }) => foreignIds.has(id))) return
   notify({
     key: 'foreign', kind: 'info',
-    text: 'Code from a file does not run by itself. Look at it first, or run it if you trust where it comes from.',
+    text: 'Code from somebody else does not run by itself. Look at it first, or run it if you trust where it comes from.',
     action: { label: 'Run all frames', run: () => runAll(currentBoard().frames) },
   })
 }

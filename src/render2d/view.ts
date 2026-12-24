@@ -94,22 +94,24 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
     })), { frames, scenes, selectedId, colours, up: upAxis(), pixelRatio })
     paint(ctx, {
       layout: now, scenes, spaces, pictures, selectedId, colours, pixelRatio, gridStep: settings.gridStep, look: usePreferences.getState(),
-      outline: preview?.kind === 'outline' ? preview.border : null, within,
+      outline: preview?.kind === 'outline' ? preview.border : null, within, isFixed: useUi.getState().isViewer,
     })
     layer.update(now, spaces, scenes)
     placeTools(now, selectedId)
+    // The page of a shared board shows a picture until then
+    if (spaces.length === 0 || pictures.canvas || pictures.message === null || !pictures.message.startsWith('Loading')) canvas.dataset.drawn = ''
   }
 
   /** What a new board waits for. An example looks right on every screen from its first picture. */
   function startWhenNew() {
-    const { fitsNext, opensTool } = useUi.getState()
+    const { fitsNext, opensTool, isViewer } = useUi.getState()
     if ((!fitsNext && !opensTool) || !(size.width > 0 && size.height > 0)) return
     useUi.setState({ fitsNext: false, opensTool: null })
     if (fitsNext) {
       fitBoard(false)
       // The board around a single frame only takes its room
       const { frames } = currentBoard()
-      if (frames.length === 1 && Math.min(size.width, size.height) < SMALL_BOARD && !useApp.getState().maximized) maximize(frames[0].id)
+      if (frames.length === 1 && (isViewer || Math.min(size.width, size.height) < SMALL_BOARD) && !useApp.getState().maximized) maximize(frames[0].id)
     }
     if (opensTool) startBuilding(opensTool)
   }

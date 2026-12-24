@@ -8,6 +8,9 @@ const failed = (...problems: string[]): ReadResult => ({ ok: false, problems })
 
 export const writeBoard = (board: Board): string => JSON.stringify(board)
 
+/** For others. The link of the board that this one was copied from is not meant for everybody. */
+export const withoutSource = ({ source: _, ...board }: Board): Board => board
+
 export const tooLarge = (bytes: number) =>
   `The board has ${Math.ceil(bytes / 1024).toLocaleString('en')} KB. The limit is ${LIMITS.boardBytes / 1024} KB.`
 

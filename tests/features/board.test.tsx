@@ -42,7 +42,7 @@ describe('a slider that plays', () => {
 
 describe('a key that stays down', () => {
   function Board() {
-    useKeys()
+    useKeys({ run: () => {}, canEdit: true })
     return null
   }
   const press = (key: string, options: KeyboardEventInit = {}) => fireEvent.keyDown(document.body, { key, ...options })

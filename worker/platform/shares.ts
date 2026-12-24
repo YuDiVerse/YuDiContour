@@ -1,4 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types'
+import { LINK } from '../../src/core/board/schema'
 
 /** The table of the shared boards, for their owners and for visitors. `admin.ts` has the questions of the administrators. */
 
@@ -29,7 +30,7 @@ function newLink(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(18))
   return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_')
 }
-export const isLink = (text: string) => /^[A-Za-z0-9_-]{24}$/.test(text)
+export const isLink = (text: string) => LINK.test(text)
 
 export const sharesOf = async (db: D1Database, owner: string) =>
   (await db.prepare(`SELECT ${COLUMNS} FROM shares WHERE owner = ?`).bind(owner).all<ShareRow>()).results

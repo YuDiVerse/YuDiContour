@@ -19,6 +19,8 @@ export const SHARED = {
   jsonBytes: 4 * 1024 * 1024,
   objects: 4_000,
   points: 1_000_000,
+  /** Of everything but surfaces. Nobody has pressed Run when a visitor sees them, and without a graphics card 100,000 can take seconds. */
+  flatPoints: 200_000,
   formulaCharacters: LIMITS.formulaCharacters,
 } as const
 
@@ -112,11 +114,11 @@ const dimensionOf = ({ type, dimension }: Record<string, unknown>) => (type === 
 const sizesOf = (scenes: Scenes) => {
   const objects = Object.values(scenes).flat()
   const sum = (count: (object: SceneObject) => number) => objects.reduce((all, object) => all + count(object), 0)
-  return { objects: objects.length, points: sum(pointCount), formulas: sum(formulaLength) }
+  return { objects: objects.length, points: sum(pointCount), flatPoints: sum(object => (object.type === 'mesh' ? 0 : pointCount(object))), formulas: sum(formulaLength) }
 }
 const isSmall = (scenes: Scenes) => {
-  const { objects, points, formulas } = sizesOf(scenes)
-  return objects <= SHARED.objects && points <= SHARED.points && formulas <= SHARED.formulaCharacters
+  const { objects, points, flatPoints, formulas } = sizesOf(scenes)
+  return objects <= SHARED.objects && points <= SHARED.points && flatPoints <= SHARED.flatPoints && formulas <= SHARED.formulaCharacters
 }
 
 /** Null when that is too much for one shared board. */

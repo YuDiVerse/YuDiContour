@@ -1,5 +1,6 @@
 import type { ProblemCode } from '../../worker/errors'
 import type { BoardRow } from '../../worker/platform/boards'
+import type { Reason } from '../core/board/shareFile'
 
 /** Asks our API. It never throws anything but an `ApiProblem`, also when nobody answers. */
 
@@ -36,13 +37,14 @@ export class ApiProblem extends Error {
 
 const TIMEOUT_MS = 15_000
 
-async function send<T>(method: string, path: string, token: string, body: object | Bytes | undefined, read: (answer: Response) => Promise<T>): Promise<T> {
+/** `token`: null for what everybody may ask. */
+async function send<T>(method: string, path: string, token: string | null, body: object | Bytes | undefined, read: (answer: Response) => Promise<T>): Promise<T> {
   let answer: Response
   let data: unknown
   try {
     answer = await fetch(`/api${path}`, {
       method, signal: AbortSignal.timeout(TIMEOUT_MS), body: body instanceof Uint8Array ? body : body && JSON.stringify(body),
-      headers: { Authorization: `Bearer ${token}`, ...body && { 'Content-Type': body instanceof Uint8Array ? 'application/octet-stream' : 'application/json' } },
+      headers: { ...token !== null && { Authorization: `Bearer ${token}` }, ...body && { 'Content-Type': body instanceof Uint8Array ? 'application/octet-stream' : 'application/json' } },
       // Our API never leads to another address, so only a login in front of it does
       redirect: 'manual',
     })
@@ -58,7 +60,7 @@ async function send<T>(method: string, path: string, token: string, body: object
 }
 
 type Bytes = Uint8Array<ArrayBuffer>
-const ask = <T>(method: string, path: string, token: string, body?: object | Bytes) => send(method, path, token, body, answer => answer.json() as Promise<T>)
+const ask = <T>(method: string, path: string, token: string | null, body?: object | Bytes) => send(method, path, token, body, answer => answer.json() as Promise<T>)
 const bytesOf = async (answer: Response): Promise<Bytes> => new Uint8Array(await answer.arrayBuffer())
 
 export const getAccount = (token: string) => ask<Account>('GET', '/account', token)
@@ -87,3 +89,9 @@ export const listVersions = async (token: string, id: string) => (await ask<{ ve
 export const getVersion = (token: string, id: string, version: number) => send('GET', `/boards/${id}/versions/${version}`, token, undefined, bytesOf)
 export const getPicture = (token: string, id: string) => send('GET', `/boards/${id}/picture`, token, undefined, bytesOf)
 export const savePicture = (token: string, id: string, pictures: Bytes) => ask<CloudBoard>('PUT', `/boards/${id}/picture`, token, pictures)
+
+// Shared boards, for everybody. What the parts mean is in worker/public.ts
+
+/** See `splitShown`. */
+export const getShown = (link: string) => send('GET', `/public/boards/${link}`, null, undefined, bytesOf)
+export const reportBoard = (link: string, reason: Reason, text: string) => ask<object>('POST', `/public/boards/${link}/report`, null, { reason, text })

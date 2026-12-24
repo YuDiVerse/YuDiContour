@@ -73,6 +73,7 @@ export const valueText = ({ value, step }: Pick<Parameter, 'value' | 'step'>) =>
 
 function SliderRow({ frame, slider }: { frame: Frame; slider: Parameter }) {
   const [isPlaying, setIsPlaying] = useState(false)
+  const isViewer = useUi(state => state.isViewer)
   const { name, value, min, max, step } = slider
   usePlaying(frame.id, name, isPlaying)
   return (
@@ -82,13 +83,15 @@ function SliderRow({ frame, slider }: { frame: Frame; slider: Parameter }) {
       </button>
       <div className="flex-1 min-w-0">
         <div className="flex items-baseline justify-between gap-3">
-          <button
-            className="min-h-6 min-w-11 text-left truncate font-medium hover:underline underline-offset-3"
-            title="Change the name and the range"
-            onClick={() => { select(frame.id); openPanel('properties') }}
-          >
-            {name}
-          </button>
+          {isViewer ? <span className="min-h-6 truncate font-medium">{name}</span> : (
+            <button
+              className="min-h-6 min-w-11 text-left truncate font-medium hover:underline underline-offset-3"
+              title="Change the name and the range"
+              onClick={() => { select(frame.id); openPanel('properties') }}
+            >
+              {name}
+            </button>
+          )}
           <output className="shrink-0 font-mono text-sm">{valueText(slider)}</output>
         </div>
         <Slider
@@ -113,7 +116,7 @@ export const useHasSliders = () => useApp(state => withSliders(state).length > 0
 export default function Sliders() {
   const shown = useApp(useShallow(withSliders))
   const lesson = useApp(state => state.history.board.lesson)
-  const isPanelOpen = useUi(state => state.isPanelOpen)
+  const hasCodeButton = useUi(state => !state.isPanelOpen && !state.isViewer)
   if (shown.length === 0) return null
   return (
     <section aria-label="Sliders" className="board-sliders px-5 pt-4 pb-3 space-y-4 short:px-4 short:pt-2 short:pb-1">
@@ -121,7 +124,7 @@ export default function Sliders() {
         <div key={frame.id}>
           <div className="flex items-center gap-2 mb-1">
             <h2 className="flex-1 min-w-0 truncate py-0.5 text-xl short:text-lg">{nameOfFrame(frame)}</h2>
-            {!isPanelOpen && index === 0 && <button className="key min-h-9! short:min-h-8!" onClick={() => { select(frame.id); openPanel('code') }}><Icon name="code" className="w-4 h-4" />Python</button>}
+            {hasCodeButton && index === 0 && <button className="key min-h-9! short:min-h-8!" onClick={() => { select(frame.id); openPanel('code') }}><Icon name="code" className="w-4 h-4" />Python</button>}
           </div>
           <div className="grid gap-x-6 gap-y-1 grid-cols-[repeat(auto-fit,minmax(min(13rem,100%),1fr))]">
             {/* The next step of a lesson stops a slider that plays */}

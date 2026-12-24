@@ -32,6 +32,8 @@ export interface Picture {
   pixelRatio: number
   /** Where the canvas lies in the window, for the light from below that both share. Without it the background is even. */
   within?: { left: number; top: number; width: number; height: number }
+  /** Nobody can move or resize the frames, so the selected one has no handles. */
+  isFixed?: boolean
   /** Draws the curves with strokes, for a picture that is no canvas. */
   hasOnlyStrokes?: boolean
 }
@@ -71,7 +73,7 @@ function measureIn(ctx: Context) {
   }
 }
 
-export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep, selectedId, outline, colours, look, pixelRatio, within, hasOnlyStrokes = false }: Picture): void {
+export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep, selectedId, outline, colours, look, pixelRatio, within, isFixed = false, hasOnlyStrokes = false }: Picture): void {
   const { size, board, frames } = layout
   const pixel = 1 / pixelRatio
   const all: Box<Vec2> = { min: [0, 0], max: [size.width, size.height] }
@@ -119,7 +121,7 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
   for (const placed of shown) if (!isWholeWindow(placed)) drawName(placed)
 
   const selected = shown.find(({ frame }) => frame.id === selectedId)
-  if (selected && !isWholeWindow(selected)) drawSelection(selected)
+  if (selected && !isFixed && !isWholeWindow(selected)) drawSelection(selected)
   if (outline) {
     ctx.beginPath()
     tracePolygon(ctx, clipPolygon(outline, enlarged(all, 10)))

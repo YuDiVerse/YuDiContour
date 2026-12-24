@@ -1,0 +1,97 @@
+import { create } from 'zustand'
+import { ApiProblem, getShown } from '../cloud/api'
+import { unpackContent } from '../core/board/content'
+import { newId } from '../core/board/create'
+import { renewBoard } from '../core/board/file'
+import { startHistory } from '../core/board/history'
+import { hasSameInputs } from '../core/board/inputs'
+import { LINK, type Board, type Frame } from '../core/board/schema'
+import { splitShown } from '../core/board/shareFile'
+import { unpackScenes, type Scenes } from '../core/board/snapshot'
+import { loadPython, onPythonStatus } from '../runtime/python'
+import { runByUser } from './actions'
+import { hasFinished, requestRun, resumeRuns, stopRun, watchViews } from './runner'
+import { currentBoard, useApp } from './state'
+import { useUi } from './ui'
+
+/**
+ * The page of a shared board, for everybody who has its link. It has no account and saves nothing. The board comes
+ * from a stranger: its stored picture is there at once, and its code waits until the visitor runs it or changes a number.
+ */
+
+export type ViewerStep = 'loading' | 'missing' | 'offline' | 'damaged' | 'ready'
+
+export const useViewer = create<{ step: ViewerStep; /** The visitor wants the code to run, so Python is loading or there */ isRunning: boolean }>(() => ({ step: 'loading', isRunning: false }))
+
+const [, place, secret = ''] = location.pathname.split('/')
+/** It is inside the page of somebody else. */
+export const isEmbedded = place === 'embed'
+export const sharedLink = secret
+
+async function read(link: string): Promise<{ board: Board; scenes: Scenes } | ViewerStep> {
+  let bytes
+  try {
+    bytes = await getShown(link)
+  } catch (error) {
+    return error instanceof ApiProblem && error.code === 'not-found' ? 'missing' : 'offline'
+  }
+  const parts = splitShown(bytes)
+  const [content, scenes] = parts ? await Promise.all([unpackContent(parts.content), unpackScenes(parts.scenes)]) : []
+  return content?.ok && scenes ? { board: content.content.board, scenes } : 'damaged'
+}
+
+/** `isMissing`: the server has said that there is nothing. */
+export async function openShared(isMissing: boolean): Promise<void> {
+  useViewer.setState({ step: 'loading' })
+  const found = isMissing || !LINK.test(sharedLink) ? 'missing' : await read(sharedLink)
+  if (typeof found === 'string') return useViewer.setState({ step: found })
+  const { board, scenes } = found
+  useUi.setState({ isPanelOpen: false, isViewer: true, fitsNext: true })
+  useApp.setState({
+    isOpen: true, history: startHistory(board), foreignIds: new Set(board.frames.map(({ id }) => id)),
+    scenes: Object.fromEntries(board.frames.filter(({ id }) => Object.hasOwn(scenes, id)).map(({ id }) => [id, scenes[id]])),
+  })
+  onPythonStatus(resumeRuns)
+  watchViews()
+  // The first slider that moves, and the first step of a lesson, need the code
+  useApp.subscribe((state, before) => {
+    if (useViewer.getState().isRunning || state.history.board.frames === before.history.board.frames) return
+    const old = new Map(before.history.board.frames.map(frame => [frame.id, frame]))
+    const isNew = (frame: Frame) => !old.has(frame.id) || !hasSameInputs(old.get(frame.id)!, frame)
+    const { frames } = state.history.board
+    if (!frames.some(isNew)) return
+    allowRuns()
+    for (const { id } of [...frames.filter(isNew), ...frames.filter(frame => !isNew(frame))]) requestRun(id)
+  })
+  useViewer.setState({ step: 'ready' })
+}
+
+function allowRuns() {
+  useViewer.setState({ isRunning: true })
+  useApp.setState({ foreignIds: new Set() })
+  loadPython()
+}
+
+const hasCode = ({ code }: Frame) => code.trim() !== ''
+export const useHasCode = () => useApp(state => state.history.board.frames.some(hasCode))
+export const useIsWorking = () => useApp(state => Object.values(state.runs).some(({ status }) => status === 'working'))
+
+/** Runs all code of the board, or stops it. */
+export function runShared(): void {
+  const { runs } = useApp.getState()
+  const working = Object.keys(runs).filter(id => runs[id].status === 'working')
+  if (working.length > 0) return working.forEach(stopRun)
+  if (!useViewer.getState().isRunning) allowRuns()
+  currentBoard().frames.filter(hasCode).forEach(({ id }) => runByUser(id))
+}
+
+/** Puts the board, as it is now, to the boards of this browser and of the account, and opens it there. */
+export async function copyShared(): Promise<void> {
+  const { storeBoard } = await import('./cloud')
+  const shown = currentBoard()
+  const board = { ...renewBoard(shown, newId), source: { link: sharedLink, title: shown.settings.name } }
+  // What the visitor has not run does not run by itself there either
+  const idsOf = (isWanted: (frame: Frame) => boolean) => board.frames.filter((_, index) => isWanted(shown.frames[index])).map(({ id }) => id)
+  await storeBoard({ id: board.id, updatedAt: Date.now(), board, finished: idsOf(hasFinished), foreign: idsOf(frame => !hasFinished(frame)) }, true)
+  location.assign(`/board/${board.id}`)
+}

@@ -19,7 +19,11 @@ const ABOUT = 'An interactive board for maths. Move it, turn it, and change its 
 function pageOf(template: string, { title, about, isInGallery }: Shown, link: string, origin: string): string {
   const [name, text] = [escapeText(title), escapeText(about || ABOUT)]
   const picture = `/api/public/boards/${link}`
+  // The picture is the first thing to load, before the scripts take all connections
+  const [light, dark] = ['(prefers-color-scheme: light)', 'not (prefers-color-scheme: light)']
   const head = [
+    `<link rel="preload" as="image" fetchpriority="high" media="${light}" href="${picture}/light"><link rel="preload" as="image" fetchpriority="high" media="${dark}" href="${picture}/dark">`,
+    `<link rel="preload" as="fetch" crossorigin href="${picture}">`,
     `<meta name="description" content="${text}">`,
     ...isInGallery ? [`<link rel="canonical" href="${origin}/s/${link}">`] : ['<meta name="robots" content="noindex">'],
     `<meta property="og:type" content="website"><meta property="og:site_name" content="Contour">`,
@@ -27,9 +31,8 @@ function pageOf(template: string, { title, about, isInGallery }: Shown, link: st
     `<meta property="og:image" content="${origin}${picture}/card"><meta property="og:image:type" content="image/jpeg">`,
     `<meta property="og:image:width" content="${CARD_SIZE.width}"><meta property="og:image:height" content="${CARD_SIZE.height}">`,
     `<meta name="twitter:card" content="summary_large_image">`,
-    `<link rel="preload" as="fetch" crossorigin href="${picture}">`,
   ].join('\n    ')
-  const first = `<picture class="share-first"><source media="(prefers-color-scheme: light)" srcset="${picture}/light"><img alt="${name}" src="${picture}/dark"></picture>`
+  const first = `<picture class="share-first"><source media="${light}" srcset="${picture}/light"><img alt="${name}" fetchpriority="high" src="${picture}/dark"></picture>`
   // Functions, because a text in place of them could have signs with a meaning, such as $&
   return template
     .replace(/<title>[^<]*<\/title>/, () => `<title>${name} · Contour</title>`)
