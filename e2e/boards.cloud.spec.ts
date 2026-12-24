@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Page, type Request } from '@playwright/test'
 import { expectNoProblems } from './access'
 import { button, newUser, secondDevice, title } from './account'
 import { Board } from './fixtures'
@@ -155,12 +155,20 @@ test('sends a session of ten minutes with at most 40 saves', async ({ page }) =>
   await expect(nameField(page)).toHaveValue('Pace')
   const saves: string[] = []
   page.on('request', request => { if (request.method() === 'PUT' && !request.url().endsWith('/picture')) saves.push(request.url()) })
+  // The clock of the page also ends a request that takes 15 seconds, so it must not run ahead of the real server
+  const open = new Set<Request>()
+  page.on('request', request => { if (request.url().includes('/api/')) open.add(request) })
+  for (const end of ['requestfinished', 'requestfailed'] as const) page.on(end as 'requestfinished', request => { open.delete(request) })
+  const wait = async () => {
+    await page.clock.runFor(4000)
+    await expect.poll(() => open.size, { intervals: [10], timeout: 10_000 }).toBe(0)
+  }
   // A change every four seconds for ten minutes, so there never is a pause of five
   for (let change = 1; change <= 150; change++) {
     await nameField(page).fill(`Pace ${change}`)
-    await page.clock.runFor(4000)
+    await wait()
   }
-  await page.clock.runFor(30_000)
+  for (let second = 0; second < 32; second += 4) await wait()
   await inAccount(page)
   test.info().annotations.push({ type: 'saves', description: String(saves.length) })
   expect(saves.length).toBeGreaterThan(5)
