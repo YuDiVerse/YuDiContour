@@ -3,22 +3,28 @@
 // It checks everything first, says what it will change and asks. The order matters: the database gets its new
 // tables before the code that uses them, and the sandbox is there before the app that opens it.
 import { spawnSync } from 'node:child_process'
+import { lookup, Resolver } from 'node:dns/promises'
 import { readFileSync, writeFileSync } from 'node:fs'
+import { request, type RequestOptions } from 'node:https'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
+import { unstable_readConfig as readConfig } from 'wrangler'
 import { FIREBASE_API } from '../sandbox/headers.ts'
 import { addHosting } from './hosting.ts'
 import { PLACES } from './places.ts'
 import { PYODIDE_VERSION } from './python-files.ts'
 
-const root = fileURLToPath(new URL('..', import.meta.url))
+// Wrangler finds the login of a folder by its exact name, and "y:" is not "Y:" for it. Then it takes the default login,
+// without a word. The terminal of an editor often starts in "y:"
+const root = fileURLToPath(new URL('..', import.meta.url)).replace(/^[a-z]:/, drive => drive.toUpperCase())
 const options = process.argv.slice(2)
 const wrong = options.filter(option => option !== '--preview')
 if (wrong.length > 0) stop(`Unknown option ${wrong.join(' ')}. There is only --preview`)
 const name = options.includes('--preview') ? 'preview' : 'production'
 const { app, sandbox, firebase } = PLACES[name]
 const database = name === 'preview' ? 'contour-preview' : 'contour'
+const config = readConfig({ config: join(root, 'wrangler.jsonc'), env: name })
 
 function stop(message: string): never {
   console.error(`\nStopped: ${message}.`)
@@ -46,6 +52,16 @@ async function confirm(question: string): Promise<void> {
   if (answer.trim() !== 'yes') stop('you did not write "yes", and nothing was changed after the last step above')
 }
 
+/** Everything must land in the account that has the domain, and not in another one of the same person. */
+function checkAccount(): void {
+  run('npx wrangler whoami')
+  const { isGood, text } = read('npx wrangler whoami --json')
+  const accounts = isGood ? (JSON.parse(text) as { accounts?: { id: string }[] }).accounts ?? [] : []
+  if (!accounts.some(one => one.id === config.account_id)) {
+    stop('this login cannot use the account in wrangler.jsonc. Run "npx wrangler auth activate yudiverse-prod" in this folder, see docs/accounts.md')
+  }
+}
+
 /** Makes the database at the first deploy, and writes its id into the configuration. The id is no secret. */
 function prepareDatabase(): void {
   const path = join(root, 'wrangler.jsonc')
@@ -53,6 +69,9 @@ function prepareDatabase(): void {
   if (!found.isGood) stop('Cloudflare did not give the list of databases')
   const idOf = (text: string) => (JSON.parse(text) as { name: string; uuid: string }[]).find(one => one.name === database)?.uuid
   let id = idOf(found.text)
+  const known = config.d1_databases[0]?.database_id
+  // A new and empty database in place of the one with the accounts would look like a good deploy
+  if (known && known !== id) stop(`the database ${known} of wrangler.jsonc is not in this account. If it is really gone, remove its id there to get a new one`)
   if (!id) {
     // People in the EU and the UK can use the app, so their data stays in the EU. This cannot be changed later
     run(`npx wrangler d1 create ${database} --jurisdiction eu`)
@@ -63,27 +82,54 @@ function prepareDatabase(): void {
   if (text.includes(id)) return
   const entry = `"database_name": "${database}"`
   if (!text.includes(`${entry},`)) stop(`${entry} is missing in wrangler.jsonc`)
-  // Also takes the place of an id of a database that does not exist any more
-  writeFileSync(path, text.replace(new RegExp(`${entry}(, "database_id": "[^"]*")?`), `${entry}, "database_id": "${id}"`))
+  writeFileSync(path, text.replace(entry, `${entry}, "database_id": "${id}"`))
   console.log('The id of the database is in wrangler.jsonc now. Commit it.')
 }
 
+const names = new Resolver({ timeout: 3000, tries: 2 })
+names.setServers(['1.1.1.1', '1.0.0.1'])
+
+/**
+ * Finds the address of a name at Cloudflare. The router at home can remember for half an hour that a name does not
+ * exist, if somebody asked before the first deploy. Where these servers cannot be reached, the computer is asked.
+ */
+const findAddress: RequestOptions['lookup'] = (host, options, done) => {
+  names.resolve4(host).catch(async () => (await lookup(host, { family: 4, all: true })).map(one => one.address)).then(
+    found => options.all ? done(null, found.map(address => ({ address, family: 4 }))) : done(null, found[0]!, 4),
+    (error: NodeJS.ErrnoException) => done(error, '', 4))
+}
+
+interface Answer { status: number; headers: Headers; text: string }
+
+function ask(url: string, encoding: string): Promise<Answer> {
+  return new Promise((done, fail) => {
+    const asked = request(url, { lookup: findAddress, headers: { 'accept-encoding': encoding }, signal: AbortSignal.timeout(20_000) }, answer => {
+      const parts: Buffer[] = []
+      answer.on('data', (part: Buffer) => parts.push(part)).on('error', fail).on('end', () => {
+        const headers = new Headers(Object.entries(answer.headers).map(([name, value]) => [name, String(value)] as [string, string]))
+        done({ status: answer.statusCode ?? 0, headers, text: Buffer.concat(parts).toString('utf8') })
+      })
+    })
+    asked.on('error', fail).end()
+  })
+}
+
 /** Asks the new address until it answers as it should. A new name can need some minutes to get its certificate. */
-async function check(what: string, url: string, isRight: (answer: Response) => boolean | Promise<boolean>): Promise<void> {
+async function check(what: string, url: string, isRight: (answer: Answer) => boolean, encoding = 'identity'): Promise<void> {
   let last = 'no answer'
   for (const end = Date.now() + 5 * 60_000; Date.now() < end; await new Promise(done => setTimeout(done, 5000))) {
     try {
-      const answer = await fetch(url, { redirect: 'manual', signal: AbortSignal.timeout(10_000) })
-      if (await isRight(answer)) return console.log(`good  ${what}`)
+      const answer = await ask(url, encoding)
+      if (isRight(answer)) return console.log(`good  ${what}`)
       last = `status ${answer.status}`
     } catch (error) {
-      last = String((error as Error).cause ?? error)
+      last = String(error)
     }
   }
   stop(`${what} is not right at ${url}: ${last}. The new version is live. "npx wrangler rollback --env ${name}" brings the last one back`)
 }
 
-const has = (header: string, part: string) => (answer: Response) => answer.ok && (answer.headers.get(header) ?? '').includes(part)
+const has = (header: string, part: string) => (answer: Answer) => answer.status === 200 && (answer.headers.get(header) ?? '').includes(part)
 
 const commit = read('git rev-parse --short HEAD').text.trim()
 if (read('git status --porcelain').text.trim() !== '') stop('there are changes that are not committed')
@@ -93,7 +139,7 @@ run('npm run --silent verify')
 run('npm run --silent build', { VITE_SANDBOX_ORIGIN: sandbox, VITE_FIREBASE_PROJECT: firebase.project, VITE_FIREBASE_KEY: firebase.key, VITE_FIREBASE_DOMAIN: firebase.domain })
 addHosting(root, { app, sandbox, signIn: { page: `https://${firebase.domain}`, api: FIREBASE_API }, isHidden: name === 'preview' })
 
-run('npx wrangler whoami')
+checkAccount()
 await confirm(`Deploy ${commit} to ${app} with this account?`)
 
 prepareDatabase()
@@ -104,12 +150,12 @@ run(`npx wrangler deploy --env ${name} --var FIREBASE_PROJECT:${firebase.project
 console.log('\nChecking the addresses…')
 await check('the app', app, has('content-security-policy', `frame-src ${sandbox} https://${firebase.domain}`))
 // Settings of the domain, such as Rocket Loader, can put scripts into the page, which its policy then stops
-await check('nothing was added to the page', app, async answer => answer.ok && await answer.text() === readFileSync(join(root, 'dist', 'index.html'), 'utf8'))
+await check('nothing was added to the page', app, answer => answer.status === 200 && answer.text === readFileSync(join(root, 'dist', 'index.html'), 'utf8'))
 await check('a page of the app', `${app}/boards`, has('content-type', 'text/html'))
-await check('the API and its database', `${app}/api/health`, async answer => answer.ok && (await answer.json() as { isWorking: boolean }).isWorking)
+await check('the API and its database', `${app}/api/health`, answer => answer.status === 200 && (JSON.parse(answer.text) as { isWorking: boolean }).isWorking)
 await check('an account needs a sign-in', `${app}/api/account`, answer => answer.status === 401)
 await check('the sandbox', sandbox, has('content-security-policy', `frame-ancestors ${app}`))
 const wasm = `${sandbox}/python/${PYODIDE_VERSION}/pyodide.asm.wasm`
-await check('Python is compressed', wasm, answer => answer.ok && answer.headers.get('content-encoding') !== null)
+await check('Python is compressed', wasm, answer => answer.status === 200 && answer.headers.get('content-encoding') !== null, 'gzip, br, zstd')
 await check('Python is kept by the browser', wasm, has('cache-control', 'immutable'))
 console.log(`\nDone: ${app}`)

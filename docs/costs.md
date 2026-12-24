@@ -79,7 +79,8 @@ At any limit the app keeps working, because it needs the API for the account onl
 - **Email sign-in for many needs Blaze.** The free Spark plan sends 5 link emails a day. We stay on it until the launch, because everything has to be free. Blaze costs nothing at this size, but it needs a billing account, and Firebase budget alerts do not stop spending. Leave phone sign-in off, because SMS is charged per message.
 - **KV writes.** Each MCP sign-in and token refresh writes to KV. 1,000 a day is enough for a few hundred connected users.
 - **Indexes.** Each index on a changed column adds a written row to every save.
-- **The rate limit of Cloudflare** has no price on its page and is not in the list of prices. The first deploy shows whether the free plan has it.
+- **The rate limit of Cloudflare** has no price on its page and is not in the list of prices. The first deploy of the preview accepted it, on 24 December 2026.
+- **The free limits belong to the account**, not to a project. Every other Worker and database in the account of `yudiverse.tech` uses the same daily requests and rows, and so does the preview.
 - **R2 needs a subscription** in the Cloudflare dashboard, even for the free amount.
 
 ## Rejected

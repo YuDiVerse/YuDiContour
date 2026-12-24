@@ -18,6 +18,11 @@ describe.each(NAMES)('the %s environment', name => {
     }
   })
 
+  it('names the account, so that another login cannot deploy', () => {
+    expect(app(name).account_id).toMatch(/^[0-9a-f]{32}$/)
+    expect(sandbox(name).account_id).toBe(app(name).account_id)
+  })
+
   it('checks tokens, and starts the Worker for the API only', () => {
     const { main, assets } = app(name)
     expect(main?.replaceAll('\\', '/')).toMatch(/\/worker\/index\.ts$/)

@@ -14,7 +14,7 @@ YuDiMath was the working name, and the code and these documents still use it. Th
 | 6 | [3D renderer](phases/phase-06-renderer-3d.md) | Working 3D with z up | 5 | Done |
 | 7 | [Interface](phases/phase-07-interface.md) | New look, builders, phone and keyboard use | 6 | Done |
 | 8 | [Linear algebra, calculus, geometry](phases/phase-08-maths-library.md) | Teaching functions and 12 lessons | 7 | Done |
-| 9 | [Cloud and sign-in](phases/phase-09-cloud-and-sign-in.md) | Cloudflare, Firebase sign-in, local deploy | 4 | Built and tested, not deployed yet |
+| 9 | [Cloud and sign-in](phases/phase-09-cloud-and-sign-in.md) | Cloudflare, Firebase sign-in, local deploy | 4 | Done, on the preview address. Not deployed for visitors yet |
 | 10 | [Dashboard](phases/phase-10-dashboard.md) | Boards on every device | 7, 9 | |
 | 11 | [Sharing](phases/phase-11-sharing.md) | Private, by link or public | 10 | |
 | 12 | [AI assistant](phases/phase-12-ai-assistant.md) | Own key: Claude, OpenAI, Gemini, compatible | 8 | |
@@ -24,7 +24,7 @@ YuDiMath was the working name, and the code and these documents still use it. Th
 
 Run them in this order. If you want people to try it early, phase 14 can wait until after the launch.
 
-Since phase 4 the code of a board runs apart from the app, so you can open board files from other people. The app has no public address until its first deploy, for which the steps in [accounts.md](accounts.md) are needed.
+Since phase 4 the code of a board runs apart from the app, so you can open board files from other people. The preview is at <https://contour-preview.yudiverse.tech>. `contour.yudiverse.tech` has nothing until the first `npm run deploy`. The steps in [accounts.md](accounts.md) are needed for both.
 
 ## How to run a phase
 

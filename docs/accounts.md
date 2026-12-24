@@ -99,7 +99,7 @@ The domain is there already, so no new account is needed. A new account could no
    ```
 
    A browser opens. Sign in to the account that has `yudiverse.tech`, select that account, and choose **Allow**. The second line uses this login for this folder only, so your other saved logins stay as they are.
-2. Check it with `npx wrangler whoami`. It must show the account that has the domain.
+2. Check it with `npx wrangler whoami`. It must show the account that has the domain. Run it in a folder that starts with a capital `Y:`. In `y:` Wrangler does not find the login of the folder and takes your default one, without a word. The deploy corrects this itself, and `account_id` in `wrangler.jsonc` makes every command fail with a login that cannot use the account.
 3. Open <https://dash.cloudflare.com/>, choose `yudiverse.tech`, then **DNS > Records**. There must be no record named `contour`, `contour-sandbox`, `contour-preview` or `contour-preview-sandbox`. If there is one, ask before you delete it. The deploy creates the records and certificates itself.
 4. Stay on the free plan. There is nothing to buy.
 

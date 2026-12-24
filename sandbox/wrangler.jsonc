@@ -4,6 +4,8 @@
   "name": "contour-sandbox-choose-an-environment",
   "compatibility_date": "2026-12-01",
   "send_metrics": false,
+  // The same as in ../wrangler.jsonc
+  "account_id": "36071c46689f6e3eb97a0051d095c63d",
   "env": {
     "production": {
       "name": "contour-sandbox",

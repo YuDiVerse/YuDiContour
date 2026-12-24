@@ -5,6 +5,8 @@
   "name": "contour-choose-an-environment",
   "compatibility_date": "2026-12-01",
   "send_metrics": false,
+  // The account that has the domain. With another login every command fails, instead of making things there. No secret
+  "account_id": "36071c46689f6e3eb97a0051d095c63d",
   "env": {
     "production": {
       "name": "contour",
@@ -29,7 +31,7 @@
       "preview_urls": false,
       "routes": [{ "pattern": "contour-preview.yudiverse.tech", "zone_name": "yudiverse.tech", "custom_domain": true }],
       "assets": { "directory": "dist", "not_found_handling": "404-page", "run_worker_first": ["/api/*"] },
-      "d1_databases": [{ "binding": "DB", "database_name": "contour-preview", "database_id": "52463a2c-47ca-43f1-99e7-a18d8d14aa45", "migrations_dir": "worker/migrations" }],
+      "d1_databases": [{ "binding": "DB", "database_name": "contour-preview", "database_id": "376a0a99-811e-4784-8a95-a75731b48ee4", "migrations_dir": "worker/migrations" }],
       "ratelimits": [
         { "name": "VISITOR_LIMIT", "namespace_id": "9201", "simple": { "limit": 300, "period": 60 } },
         { "name": "USER_LIMIT", "namespace_id": "9202", "simple": { "limit": 60, "period": 60 } }
