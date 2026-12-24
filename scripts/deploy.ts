@@ -83,13 +83,14 @@ async function check(what: string, url: string, isRight: (answer: Response) => b
 const has = (header: string, part: string) => (answer: Response) => answer.ok && (answer.headers.get(header) ?? '').includes(part)
 
 if (!firebase) stop('scripts/places.ts has no Firebase project yet. docs/accounts.md says how to get its values')
+if (PLACES.preview.firebase?.project === PLACES.production.firebase?.project) stop('the preview and the real app must not share a Firebase project, see scripts/places.ts')
 const commit = read('git rev-parse --short HEAD').text.trim()
 if (read('git status --porcelain').text.trim() !== '') stop('there are changes that are not committed')
 console.log(`This will put commit ${commit} on ${app} (${name}), with Python on ${sandbox} and the database "${database}".`)
 
 run('npm run --silent verify')
 run('npm run --silent build', { VITE_SANDBOX_ORIGIN: sandbox, VITE_FIREBASE_PROJECT: firebase.project, VITE_FIREBASE_KEY: firebase.key, VITE_FIREBASE_DOMAIN: firebase.domain })
-addHosting(root, { app, sandbox, signIn: { page: `https://${firebase.domain}`, api: FIREBASE_API } })
+addHosting(root, { app, sandbox, signIn: { page: `https://${firebase.domain}`, api: FIREBASE_API }, isHidden: name === 'preview' })
 
 run('npx wrangler whoami')
 await confirm(`Deploy ${commit} to ${app} with this account?`)
@@ -101,6 +102,8 @@ run(`npx wrangler deploy --env ${name} --var FIREBASE_PROJECT:${firebase.project
 
 console.log('\nChecking the addresses…')
 await check('the app', app, has('content-security-policy', `frame-src ${sandbox} https://${firebase.domain}`))
+// Settings of the domain, such as Rocket Loader, can put scripts into the page, which its policy then stops
+await check('nothing was added to the page', app, async answer => answer.ok && await answer.text() === readFileSync(join(root, 'dist', 'index.html'), 'utf8'))
 await check('a page of the app', `${app}/boards`, has('content-type', 'text/html'))
 await check('the API and its database', `${app}/api/health`, async answer => answer.ok && (await answer.json() as { isWorking: boolean }).isWorking)
 await check('an account needs a sign-in', `${app}/api/account`, answer => answer.status === 401)

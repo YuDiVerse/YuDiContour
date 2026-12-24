@@ -4,7 +4,8 @@ import { Problem } from './errors'
 
 export const FIREBASE = 'https://identitytoolkit.googleapis.com'
 
-async function ask(base: string, action: 'lookup' | 'delete', apiKey: string, token: string): Promise<Record<string, unknown>> {
+/** Null when it worked, otherwise the reason of Firebase, such as USER_NOT_FOUND. */
+async function ask(base: string, action: 'lookup' | 'delete', apiKey: string, token: string): Promise<string | null> {
   let answer: Response
   try {
     answer = await fetch(`${base}/v1/accounts:${action}?key=${encodeURIComponent(apiKey)}`, {
@@ -13,22 +14,26 @@ async function ask(base: string, action: 'lookup' | 'delete', apiKey: string, to
   } catch (cause) {
     throw new Problem('unavailable', { cause })
   }
-  const body = await answer.json().catch(() => ({})) as { error?: { message?: string } }
-  if (answer.ok) return body as Record<string, unknown>
-  const reason = body.error?.message ?? ''
-  if (/^(USER_NOT_FOUND|TOKEN_EXPIRED|INVALID_ID_TOKEN|USER_DISABLED)/.test(reason)) throw new Problem('signed-out')
-  if (reason.startsWith('CREDENTIAL_TOO_OLD_LOGIN_AGAIN')) throw new Problem('sign-in-again')
-  throw new Problem('unavailable', { cause: `Firebase answered ${answer.status} ${reason}` })
+  if (answer.ok) return null
+  const body = await answer.json().catch(() => null) as { error?: { message?: string } } | null
+  return /^[A-Z_]+/.exec(body?.error?.message ?? '')?.[0] ?? `STATUS_${answer.status}`
+}
+
+function refuse(reason: string): never {
+  if (['USER_NOT_FOUND', 'TOKEN_EXPIRED', 'INVALID_ID_TOKEN'].includes(reason)) throw new Problem('signed-out')
+  if (reason === 'USER_DISABLED') throw new Problem('blocked')
+  if (reason === 'CREDENTIAL_TOO_OLD_LOGIN_AGAIN') throw new Problem('sign-in-again')
+  throw new Problem('unavailable', { cause: `Firebase answered ${reason}` })
 }
 
 /** A token stays valid for an hour after its user was deleted. This finds out whether the user is still there. */
-export const checkUserExists = async (base: string, apiKey: string, token: string) => { await ask(base, 'lookup', apiKey, token) }
+export async function checkUserExists(base: string, apiKey: string, token: string): Promise<void> {
+  const reason = await ask(base, 'lookup', apiKey, token)
+  if (reason !== null) refuse(reason)
+}
 
-/** Deletes the user at Firebase. It is fine when somebody has done that before. */
+/** Deletes the user at Firebase. It is fine when somebody has done that before, and nothing else is. */
 export async function deleteFirebaseUser(base: string, apiKey: string, token: string): Promise<void> {
-  try {
-    await ask(base, 'delete', apiKey, token)
-  } catch (error) {
-    if (!(error instanceof Problem) || error.code !== 'signed-out') throw error
-  }
+  const reason = await ask(base, 'delete', apiKey, token)
+  if (reason !== null && reason !== 'USER_NOT_FOUND') refuse(reason)
 }

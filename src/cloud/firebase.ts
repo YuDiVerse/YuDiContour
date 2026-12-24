@@ -1,7 +1,7 @@
 import { FirebaseError, initializeApp } from 'firebase/app'
 import {
   browserLocalPersistence, browserPopupRedirectResolver, connectAuthEmulator, GithubAuthProvider, GoogleAuthProvider, indexedDBLocalPersistence,
-  initializeAuth, inMemoryPersistence, isSignInWithEmailLink, linkWithPopup, sendSignInLinkToEmail, signInWithEmailLink, signInWithPopup, signOut, unlink, type User,
+  initializeAuth, inMemoryPersistence, isSignInWithEmailLink, linkWithPopup, onAuthStateChanged, sendSignInLinkToEmail, signInWithEmailLink, signInWithPopup, signOut, unlink, type User,
 } from 'firebase/auth'
 
 /**
@@ -11,7 +11,7 @@ import {
 
 export type Provider = 'google.com' | 'github.com'
 /** What the rest of the app may know. */
-export interface Person { email: string | null; name: string | null; providers: Provider[] }
+export interface Person { uid: string; email: string | null; name: string | null; providers: Provider[] }
 
 const { VITE_FIREBASE_PROJECT: project, VITE_FIREBASE_KEY: apiKey, VITE_FIREBASE_DOMAIN: domain } = import.meta.env as Record<string, string | undefined>
 
@@ -29,9 +29,11 @@ const providerOf = (name: Provider) => {
 }
 
 const personOf = (user: User): Person => ({
-  email: user.email, name: user.displayName,
+  uid: user.uid, email: user.email, name: user.displayName,
   providers: user.providerData.map(({ providerId }) => providerId).filter((id): id is Provider => id === 'google.com' || id === 'github.com'),
 })
+
+const OTHER = 'contour/another-person'
 
 const TEXTS: Record<string, string> = {
   'auth/popup-blocked': 'The browser blocked the window for signing in. Allow pop-up windows for this page and try again.',
@@ -51,6 +53,7 @@ const TEXTS: Record<string, string> = {
   'auth/operation-not-allowed': 'This way of signing in is not turned on.',
   'auth/user-disabled': 'This account is blocked.',
   'auth/user-token-expired': 'You are not signed in any more. Sign in again.',
+  [OTHER]: 'Somebody else signed in with another tab, or signed out. Nothing was changed.',
 }
 
 /** A text for the user. What we do not know goes to the console with its code. */
@@ -66,27 +69,25 @@ export async function whoIsThere(): Promise<Person | null> {
   return auth.currentUser && personOf(auth.currentUser)
 }
 
-/** Proves to our API who is there. Firebase renews it when it is old. */
-export async function tokenNow(): Promise<string> {
-  if (!auth.currentUser) throw new FirebaseError('auth/user-token-expired', 'Nobody is signed in')
-  return auth.currentUser.getIdToken()
+/** Calls the listener with the id of who is signed in, now and after each change, also after one in another tab. */
+export const onPerson = (listener: (uid: string | null) => void) => onAuthStateChanged(auth, user => listener(user?.uid ?? null))
+
+/** All tabs share who is signed in. So each action says for whom it is, and does nothing for somebody else. */
+function userOf({ uid }: Person): User {
+  if (auth.currentUser?.uid !== uid) throw new FirebaseError(OTHER, 'This is another person')
+  return auth.currentUser
 }
+
+/** Proves to our API who is there. Firebase renews it when it is old. */
+export const tokenOf = async (person: Person) => userOf(person).getIdToken()
 
 export const signInWith = async (provider: Provider) => personOf((await signInWithPopup(auth, providerOf(provider))).user)
-export const connect = async (provider: Provider) => personOf((await linkWithPopup(auth.currentUser!, providerOf(provider))).user)
-export const disconnect = async (provider: Provider) => personOf(await unlink(auth.currentUser!, provider))
+export const connect = async (person: Person, provider: Provider) => personOf((await linkWithPopup(userOf(person), providerOf(provider))).user)
+export const disconnect = async (person: Person, provider: Provider) => personOf(await unlink(userOf(person), provider))
 export const leave = () => signOut(auth)
-/** For somebody who signed in but does not want an account. False when the sign-in is too old for that. */
-export async function forgetPerson(): Promise<boolean> {
-  try {
-    await auth.currentUser?.delete()
-    return true
-  } catch (error) {
-    if (error instanceof FirebaseError && error.code === 'auth/requires-recent-login') return false
-    throw error
-  }
-}
 
 export const sendLink = (email: string, returnTo: string) => sendSignInLinkToEmail(auth, email, { url: returnTo, handleCodeInApp: true })
+/** The code of the link can never work again. After other mistakes it still can. */
+export const isLinkUsed = (error: unknown) => error instanceof FirebaseError && ['auth/invalid-action-code', 'auth/expired-action-code'].includes(error.code)
 export const isLink = (address: string) => isSignInWithEmailLink(auth, address)
 export const signInWithLink = async (email: string, address: string) => personOf((await signInWithEmailLink(auth, email, address)).user)

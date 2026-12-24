@@ -165,6 +165,21 @@ test('asks for a new sign-in before it deletes, when the last one is long ago', 
   await title(page, 'Sign in')
 })
 
+test('follows another tab that signs out and signs in somebody else', async ({ page }) => {
+  await open(page)
+  await signInAs(page, () => button(page, 'Continue with Google').click(), 'first@example.com')
+  await makeAccount(page, 'First')
+  const second = await page.context().newPage()
+  await second.goto('/account')
+  await expect(second.getByLabel('Name', { exact: true })).toHaveValue('First')
+  await button(second, 'Sign out').click()
+  await title(page, 'Sign in')
+  await signInAs(second, () => button(second, 'Continue with Google').click(), 'second@example.com')
+  await makeAccount(second, 'Second')
+  await expect(page.getByText('second@example.com').first()).toBeVisible()
+  await expect(page.getByText('first@example.com')).toHaveCount(0)
+})
+
 test('leaves nothing of somebody who does not want an account', async ({ page }) => {
   await open(page)
   await signInAs(page, () => button(page, 'Continue with Google').click(), 'young@example.com')

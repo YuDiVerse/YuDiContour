@@ -143,6 +143,12 @@ describe('deleting an account', () => {
     expect((await call('DELETE', '/api/account', await tokenOf('ada'))).status).toBe(200)
   })
 
+  it.each([['TOKEN_EXPIRED', 'signed-out'], ['USER_DISABLED', 'blocked'], ['CREDENTIAL_TOO_OLD_LOGIN_AGAIN : x', 'sign-in-again'], ['QUOTA', 'unavailable']])('does not say that it worked when Firebase answers %s', async (message, code) => {
+    await make('ada')
+    firebase.mockImplementation(() => Response.json({ error: { message } }, { status: 400 }))
+    expect((await call('DELETE', '/api/account', await tokenOf('ada'))).body).toMatchObject({ error: { code } })
+  })
+
   it('works when the Firebase user is gone already, and an old token cannot bring the account back', async () => {
     await make('ada')
     firebase.mockImplementation(() => Response.json({ error: { message: 'USER_NOT_FOUND' } }, { status: 400 }))

@@ -8,9 +8,11 @@ export interface Place {
   firebase: { project: string; key: string; domain: string } | null
 }
 
-const firebase: Place['firebase'] = null
-
+/**
+ * Each has its own Firebase project. Deleting an account deletes the Firebase user, and with a shared project
+ * that would leave a row in the database of the other place that nobody can delete any more.
+ */
 export const PLACES: Record<'preview' | 'production', Place> = {
-  production: { app: 'https://contour.yudiverse.tech', sandbox: 'https://contour-sandbox.yudiverse.tech', firebase },
-  preview: { app: 'https://contour-preview.yudiverse.tech', sandbox: 'https://contour-preview-sandbox.yudiverse.tech', firebase },
+  production: { app: 'https://contour.yudiverse.tech', sandbox: 'https://contour-sandbox.yudiverse.tech', firebase: null },
+  preview: { app: 'https://contour-preview.yudiverse.tech', sandbox: 'https://contour-preview-sandbox.yudiverse.tech', firebase: null },
 }

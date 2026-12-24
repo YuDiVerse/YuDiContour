@@ -24,10 +24,10 @@ export const PAGES = ['/account', '/boards', '/docs', '/examples', '/lessons', '
 const textOf = (rules: Rules) => Object.entries(rules)
   .map(([path, headers]) => [path, ...Object.entries(headers).map(([name, value]) => `  ${name}: ${value}`)].join('\n')).join('\n\n') + '\n'
 
-export interface Origins { app: string; sandbox: string; signIn: SignInOrigins }
+export interface Origins { app: string; sandbox: string; signIn: SignInOrigins; /** Search engines leave it out. */ isHidden?: boolean }
 
-export function addHosting(root: string, { app, sandbox, signIn }: Origins): void {
-  const https = app.startsWith('https:') ? HTTPS : {}
+export function addHosting(root: string, { app, sandbox, signIn, isHidden }: Origins): void {
+  const https = { ...app.startsWith('https:') && HTTPS, ...isHidden && { 'X-Robots-Tag': 'noindex' } }
   const dist = join(root, 'dist')
   const appRules = { '/*': { ...appHeaders(sandbox, signIn), ...https }, '/assets/*': { 'Cache-Control': HASHED }, '/pictures/*': { 'Cache-Control': HASHED } }
   writeFileSync(join(dist, '_headers'), textOf(appRules))

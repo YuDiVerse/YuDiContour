@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Person, Provider } from '../../cloud/firebase'
-import { confirmLink, makeAccount, refuseAccount, sendLink, signInWith, startAgain, useAccount } from '../../store/account'
+import { confirmLink, lookAgain, makeAccount, refuseAccount, sendLink, signInWith, useAccount } from '../../store/account'
 import { Checkbox } from '../../ui/fields'
 import Icon from '../../ui/Icon'
 
@@ -40,7 +40,7 @@ export function LinkSent({ email }: { email: string }) {
     <>
       <p>We sent a link to <b className="break-all">{email}</b>. Open it in this browser, and you are signed in.</p>
       <p className="mt-2 text-text-secondary">It can take a minute. If nothing comes, look into the folder for spam.</p>
-      <button className="key mt-5" onClick={startAgain}><Icon name="back" className="w-4 h-4" />Use another way</button>
+      <button className="key mt-5" onClick={lookAgain}><Icon name="back" className="w-4 h-4" />Use another way</button>
     </>
   )
 }
@@ -48,7 +48,7 @@ export function LinkSent({ email }: { email: string }) {
 export function WhoseLink({ address }: { address: string }) {
   return (
     <>
-      <p className="mb-5 text-text-secondary">This browser did not ask for the link. To be sure that it is yours, enter the address that it was sent to.</p>
+      <p className="mb-5 text-text-secondary">To be sure that the link is yours, enter the address that it was sent to.</p>
       <EmailForm text="Sign in" onSend={email => confirmLink(email, address)} />
     </>
   )
@@ -69,7 +69,7 @@ export function NewAccount({ person }: { person: Person }) {
       <Checkbox label="I am 18 or older" help="We store when you confirmed this, and not your date of birth." isOn={isAdult} onChange={setIsAdult} />
       <div className="flex flex-wrap gap-2.5">
         <button className="key key-main" disabled={isBusy || !isAdult || !name.trim()}>Create account</button>
-        <button type="button" className="key" disabled={isBusy} onClick={refuseAccount}>I do not want an account</button>
+        <button type="button" className="key" disabled={isBusy} onClick={() => refuseAccount(person)}>I do not want an account</button>
       </div>
     </form>
   )
