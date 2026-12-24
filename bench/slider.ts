@@ -15,6 +15,14 @@ export const SLIDER_CASES: SliderCase[] = [
   { name: 'parametric (tan t, t1·cot t)', mode: '2d', code: "plot_parametric(lambda t: (np.tan(t), t1 * np.cos(t) / np.sin(t)), -10, 10)" },
   { name: 'y = tan(t1*x), implicit', mode: '2d', code: "plot_implicit('y - tan(t1*x)', -10, 10, -10, 10)" },
   { name: 'tan(x*y) = t1, implicit, grid 400', mode: '2d', code: "plot_implicit('tan(x*y) - t1', -10, 10, -10, 10, resolution=400)" },
+  // The time of the change has to be from 0 to 1, and the slider goes to 6
+  { name: 'the grid of a matrix changes', mode: '2d', code: 'draw_map([[2, 1], [1, 3]], t1 / 6)' },
+  { name: 'field of 900 arrows', mode: '2d', code: "plot_field(['-t1*y', 'x'], -10, 10, -10, 10, count=30)" },
+  { name: "slopes of y' = t1*sin(x*y)", mode: '2d', code: "plot_slopes('t1*sin(x*y)', -10, 10, -10, 10, count=30)" },
+  { name: 'level curves of x**2 + t1*y**2', mode: '2d', code: "plot_levels('x**2 + t1*y**2', -10, 10, -10, 10)" },
+  { name: '200 rectangles under sin(t1*x)', mode: '2d', code: "plot_riemann('sin(t1*x)', 0, 6, 200)" },
+  { name: '900 columns under sin(t1*x)*cos(y)', mode: '3d', code: "plot_columns('sin(t1*x)*cos(y) + 1', -3, 3, -3, 3, count=30)" },
+  { name: '3D field of 1,000 arrows', mode: '3d', code: "plot_field(['-t1*y', 'x', 'z'], -4, 4, -4, 4, count=10, z=[-4, 4])" },
   { name: 'z = sin(t1*x)*cos(y)', mode: '3d', code: "plot_surface('sin(t1*x)*cos(y)', -5, 5, -5, 5)" },
   { name: 'z = tan(x + t1*y)', mode: '3d', code: "plot_surface('tan(x + t1*y)', -5, 5, -5, 5)" },
 ]

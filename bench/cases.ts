@@ -1,4 +1,4 @@
-import type { CurveObject, MeshObject, Scene } from '../src/core/board/scene.ts'
+import type { CurveObject, MeshObject, Scene, SceneObject, SceneObjectOf } from '../src/core/board/scene.ts'
 import type { RunRequest, SeenIn } from '../src/runtime/protocol.ts'
 
 /**
@@ -22,6 +22,8 @@ export interface Case {
   covers?: number
   /** The picture cannot show everything, and the user must be told. */
   isIncomplete?: true
+  /** What is wrong with a picture of several objects. Without it the picture is one curve or one surface. */
+  check?: (scene: Scene) => string[]
 }
 
 /** 60 pixels for each unit: x from -10 to 10 in 1200 pixels. */
@@ -109,6 +111,84 @@ export const CASES: Case[] = [
   isosurface('gyroid', 'sin(x)*cos(y) + sin(y)*cos(z) + sin(z)*cos(x)', 6, 80, { target: 600, parts: 1 }),
 ]
 
+const all = <T extends SceneObject['type']>(scene: Scene, type: T) => scene.filter((one): one is SceneObjectOf<T> => one.type === type)
+/** Groups of numbers, for example an arrow with its start and its end. */
+const groups = (values: Float64Array, size: number) => Array.from({ length: values.length / size }, (_, index) => values.subarray(index * size, (index + 1) * size))
+const unless = (isRight: boolean, problem: string) => (isRight ? [] : [problem])
+
+/** The area of polygons beside each other. */
+function areaOf({ points, ends }: SceneObjectOf<'area'>): number {
+  let [area, from] = [0, 0]
+  for (const end of ends) {
+    let twice = 0
+    for (let at = from, before = end - 1; at < end; before = at++) twice += points[2 * before] * points[2 * at + 1] - points[2 * at] * points[2 * before + 1]
+    area += Math.abs(twice / 2)
+    from = end
+  }
+  return area
+}
+
+/** Arrows of a field around the z axis: they have a right angle with their place, and their length grows with the distance. */
+function turns(scene: Scene, dimension: 2 | 3, count: number): string[] {
+  const arrows = all(scene, 'arrows').flatMap(({ points }) => groups(points, 2 * dimension))
+  const factors = arrows.map(arrow => {
+    const [x, y, u, v] = [arrow[0], arrow[1], arrow[dimension] - arrow[0], arrow[dimension + 1] - arrow[1]]
+    return Math.abs(x * u + y * v) < 1e-9 ? (x * v - y * u) / (x * x + y * y) : NaN
+  })
+  return [
+    // At the origin the field is 0, so there may be no arrow
+    ...unless(arrows.length >= count - 1, `${arrows.length} arrows instead of ${count}`),
+    ...unless(factors.every(factor => Math.abs(factor / factors[0] - 1) < 1e-6), 'an arrow has a wrong direction or length'),
+  ]
+}
+
+const teaching = (name: string, code: string, target: number, check: Case['check'], view: SeenIn = VIEW_2D): Case => ({ name, code, view, target, check })
+
+/** The functions that teach maths: they draw several objects, which belong together. */
+CASES.push(
+  { ...graph('derivative of tan(x)', betweenTan(), undefined, { target: 40 }), code: "plot_derivative('tan(x)', -10, 10)" },
+  teaching('grid of a matrix, half of the way', 'draw_map([[2, 1], [1, 3]], 0.5)', 30, scene => {
+    // Every line of the grid is still straight, and so are both arrows
+    const { points, ends } = all(scene, 'curve')[0]
+    return [...unless(ends.length >= 22, `only ${ends.length} lines`), ...unless(points.every(Number.isFinite), 'a point is nowhere')]
+  }),
+  teaching('field (-y, x), 60 by 60', "plot_field(['-y', 'x'], -10, 10, -10, 10, count=60)", 40, scene => turns(scene, 2, 3600)),
+  teaching('field (-y, x, 0), 12 by 12 by 12', "plot_field(['-y', 'x', '0*x'], -5, 5, -5, 5, count=12, z=[-5, 5])", 40, scene => turns(scene, 3, 1728), VIEW_3D),
+  teaching("slopes y' = x*y, 80 by 80", "plot_slopes('x*y', -10, 10, -10, 10, count=80)", 40, scene => {
+    const lines = all(scene, 'curve').flatMap(({ points }) => groups(points, 4))
+    const isRight = lines.every(([x, y, u, v]) => Math.abs((v - y) - ((x + u) / 2) * ((y + v) / 2) * (u - x)) < 1e-6 * Math.max(1, Math.abs(x * y)))
+    return [...unless(lines.length === 6400, `${lines.length} lines instead of 6400`), ...unless(isRight, 'a line has a wrong slope')]
+  }),
+  teaching("solution of y' = -x*y", "plot_solution('-x*y', [0, 5], -10, 10)", 60, scene => {
+    const points = all(scene, 'curve').flatMap(({ points }) => groups(points, 2))
+    return [...unless(points.length > 100, 'there is no curve'), ...unless(points.every(([x, y]) => Math.abs(y - 5 * Math.exp(-x * x / 2)) < 0.01), 'a point is not on the solution')]
+  }),
+  teaching('sum of 1,000 rectangles', "plot_riemann('sin(x)', 0, 3, count=1000, kind='midpoint')", 60, scene => {
+    const area = all(scene, 'area').reduce((sum, one) => sum + areaOf(one), 0)
+    return unless(Math.abs(area - (1 - Math.cos(3))) < 1e-5, `the area is ${area}`)
+  }),
+  teaching('area between sin(x) and cos(x)', "fill_between('sin(x)', 'cos(x)', 0, 2*np.pi)", 60, scene => {
+    const area = all(scene, 'area').reduce((sum, one) => sum + areaOf(one), 0)
+    return unless(Math.abs(area - 4 * Math.SQRT2) < 0.01, `the area is ${area}`)
+  }),
+  teaching('10 level curves of x**2 + y**2', "plot_levels('x**2 + y**2', -10, 10, -10, 10, levels=[1, 4, 9, 16, 25, 36, 49, 64, 81, 99])", 120, scene => {
+    const levels = [1, 4, 9, 16, 25, 36, 49, 64, 81, 99]
+    const curves = all(scene, 'curve')
+    const isRight = curves.every(({ points }, index) => groups(points, 2).every(([x, y]) => Math.abs(Math.hypot(x, y) - Math.sqrt(levels[index])) < 0.02))
+    return [...unless(curves.length === 10, `${curves.length} curves instead of 10`), ...unless(isRight, 'a point is not on its curve')]
+  }),
+  teaching('3,600 columns under a paraboloid', "plot_columns('9 - x**2 - y**2', -2, 2, -2, 2, count=60)", 100, scene => {
+    const { positions, normals } = all(scene, 'mesh')[0]
+    const tops = groups(positions, 12).filter((_, index) => normals[12 * index + 2] > 0.5)
+    // Each top has the height of the function at its middle
+    const isRight = tops.every(corners => {
+      const [x, y] = [0, 1].map(axis => (corners[axis] + corners[3 + axis] + corners[6 + axis] + corners[9 + axis]) / 4)
+      return [2, 5, 8, 11].every(at => Math.abs(corners[at] - (9 - x * x - y * y)) < 1e-6)
+    })
+    return [...unless(tops.length === 3600, `${tops.length} columns instead of 3600`), ...unless(isRight, 'a column has a wrong height')]
+  }, VIEW_3D),
+)
+
 export const MOST_ROUNDS = 20
 /** While a slider moves. */
 export const DRAFT_TARGET = { '2d': 50, '3d': 100 }
@@ -164,6 +244,7 @@ function meshProblems({ positions, triangles, source }: MeshObject, { parts, pie
 
 /** What is wrong with the picture. */
 export function problemsOf(one: Case, scene: Scene, warnings: readonly string[]): string[] {
+  if (one.check) return scene.length === 0 ? ['there is no picture'] : [...warnings, ...one.check(scene)]
   const [object] = scene
   if (scene.length !== 1 || (object.type !== 'curve' && object.type !== 'mesh')) return ['there is no picture']
   const isTold = warnings.some(text => text.includes('missing'))

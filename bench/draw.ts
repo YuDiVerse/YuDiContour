@@ -54,6 +54,20 @@ export const DRAW_CASES: DrawCase[] = [
     name: 'turn 100,000 transparent triangles', target: 16, move: 'turn', points: 225 ** 2,
     frames: [{ x: -8, y: -8, size: 16, mode: '3d', code: surface(224, ", color='#3b82f680'") }],
   },
+  {
+    name: 'pan 4 frames with 14,400 arrows', target: 16, move: 'pan', points: 4 * 2 * 3600,
+    frames: [[-8.5, 0.2], [0.2, 0.2], [-8.5, -8.5], [0.2, -8.5]].map(([x, y]) => ({
+      x, y, size: 8.3, code: "plot_field(['-y', 'x + 0.1'], -5, 5, -5, 5, count=60)\nplot_riemann('sin(x)', -4, 4, 200)",
+    })),
+  },
+  {
+    name: 'turn 1,728 arrows in 3D', target: 16, move: 'turn', points: 2 * 1728,
+    frames: [{ x: -8, y: -8, size: 16, mode: '3d', code: "plot_field(['-y', 'x + 0.1', 'z/3'], -4, 4, -4, 4, count=12, z=[-4, 4])" }],
+  },
+  {
+    name: 'turn 3,600 columns', target: 16, move: 'turn', points: 4 * 3600,
+    frames: [{ x: -8, y: -8, size: 16, mode: '3d', code: "plot_columns('9 - x**2 - y**2', -2, 2, -2, 2, count=60)" }],
+  },
 ]
 
 async function openBench(page: Page, frames: BenchFrame[]): Promise<number> {
