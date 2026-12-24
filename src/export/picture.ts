@@ -76,11 +76,12 @@ const CARD: Size = { width: 840, height: 525 }
 const CARD_RATIO = 960 / CARD.width
 
 /** The open board for the list of boards, in both themes: a single frame fills the picture, and several are there with some space around them. Null for an empty board. */
-export async function makeCards(): Promise<{ light: Blob; dark: Blob } | null> {
+export async function makeCards(format: 'webp' | 'jpeg' = 'webp'): Promise<{ light: Blob; dark: Blob } | null> {
   const layout = cardLayout(CARD)
   if (!layout) return null
   const scenes = await scenesOf(layout)
-  return { light: await drawCard(layout, scenes, 'light'), dark: await drawCard(layout, scenes, 'dark') }
+  const kind = { format, pixelRatio: CARD_RATIO }
+  return { light: await drawCard(layout, scenes, 'light', kind), dark: await drawCard(layout, scenes, 'dark', kind) }
 }
 
 /** The same for messengers and search engines: one theme, and a kind of picture that all of them know. */
@@ -90,7 +91,7 @@ export async function makePreview({ width, height }: Size): Promise<Blob | null>
   return layout && drawCard(layout, await scenesOf(layout), 'dark', { format: 'jpeg', pixelRatio: ratio })
 }
 
-function drawCard(layout: Layout, scenes: Scenes, theme: 'light' | 'dark', kind: Pick<Drawing, 'format' | 'pixelRatio'> = { format: 'webp', pixelRatio: CARD_RATIO }): Promise<Blob> {
+function drawCard(layout: Layout, scenes: Scenes, theme: 'light' | 'dark', kind: Pick<Drawing, 'format' | 'pixelRatio'>): Promise<Blob> {
   const colours = coloursOf(theme)
   return draw(layout, scenes, {
     ...kind, title: useApp.getState().history.board.settings.name, isBare: true,

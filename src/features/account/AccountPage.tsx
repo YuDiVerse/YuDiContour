@@ -19,7 +19,7 @@ function Step({ step }: { step: AccountStep }) {
     case 'blocked': return (
       <>
         <p className="mb-5">This account is blocked. The boards in this browser still work, and you can still delete the account.</p>
-        <div className="flex flex-wrap gap-2.5"><button className="key" onClick={goAway}>Sign out</button><DeleteButton person={step.person} /></div>
+        <div className="flex flex-wrap gap-2.5"><button className="key" onClick={goAway}>Sign out</button><DeleteButton person={step.person} isBlocked /></div>
       </>
     )
     case 'failed': return <button className="key key-main" onClick={openAccount}>Try again</button>

@@ -1,5 +1,5 @@
 import { Hono, type Context } from 'hono'
-import { kindOf } from '../src/core/board/pictureFile'
+import { sizeOf } from '../src/core/board/pictureFile'
 import { LONGEST_REPORT, REASONS, SUBJECTS } from '../src/core/board/shareFile'
 import type { Env } from './app'
 import { Problem } from './errors'
@@ -58,7 +58,7 @@ export function publicRoutes() {
     const part = context.req.param('picture') as Part
     const bytes = await partOf(context, part)
     // All three were checked when the board was shared, and the first bytes say it again. So it never is a page
-    return context.body(bytes, 200, { 'Content-Type': (part === 'card' ? 'image/jpeg' : kindOf(new Uint8Array(bytes))) ?? 'application/octet-stream' })
+    return context.body(bytes, 200, { 'Content-Type': sizeOf(new Uint8Array(bytes))?.type ?? 'application/octet-stream' })
   })
 
   app.post('/boards/:link/report', async context => {

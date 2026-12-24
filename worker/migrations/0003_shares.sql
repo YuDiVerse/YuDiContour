@@ -27,7 +27,7 @@ CREATE TABLE shares (
 -- What the gallery shows, and what waits for an administrator
 CREATE INDEX public_shares ON shares (review, shared_at) WHERE visibility = 'public';
 
--- What visitors say about a shared board. Nothing says who it was
+-- What visitors say about a shared board. Nothing says who it was. It belongs to the board, so that nobody gets rid of it by sharing the board again
 CREATE TABLE reports (
   owner TEXT NOT NULL,
   board TEXT NOT NULL,
@@ -36,7 +36,7 @@ CREATE TABLE reports (
   reason TEXT NOT NULL,
   text TEXT NOT NULL,
   PRIMARY KEY (owner, board, id),
-  FOREIGN KEY (owner, board) REFERENCES shares (owner, board) ON DELETE CASCADE
+  FOREIGN KEY (owner, board) REFERENCES boards (owner, id) ON DELETE CASCADE
 ) WITHOUT ROWID;
 
 -- Switches for the administrators. The row 'public-off' turns off everything that visitors can open

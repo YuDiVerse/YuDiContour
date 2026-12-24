@@ -2,7 +2,7 @@ import type { Visibility } from '../cloud/api'
 import { markOf, packContent } from '../core/board/content'
 import { withoutSource } from '../core/board/file'
 import type { Board } from '../core/board/schema'
-import { CARD_SIZE, joinShare, type Subject } from '../core/board/shareFile'
+import { CARD_SIZE, joinShare, LARGEST_IMAGE, type Subject } from '../core/board/shareFile'
 import { packScenes } from '../core/board/snapshot'
 import { loadSync, recordOf } from './cloud'
 import { saveNow } from './session'
@@ -36,7 +36,10 @@ export async function shareOpenBoard(text: { visibility: Visibility; about: stri
   // Those of the screen are shorter
   const scenes = await packScenes(ofBoard(drawn)) ?? await packScenes(ofBoard(useApp.getState().scenes))
   if (!scenes) throw new Error('This board draws too much for a shared one. Others see it before any code runs, so it can have 200,000 points and surfaces with a million. Draw fewer points and run it again.')
-  const [cards, card] = [await makeCards(), await makePreview(CARD_SIZE)]
+  let cards = await makeCards()
+  // Safari makes PNG in place of WebP, and that can be too large
+  if (cards && Math.max(cards.light.size, cards.dark.size) > LARGEST_IMAGE) cards = await makeCards('jpeg')
+  const card = await makePreview(CARD_SIZE)
   if (!cards || !card) throw new Error('The board is empty. Add a frame first.')
   if (currentBoard().frames !== history.board.frames) throw new Error('The board changed while it was being shared. Stop a slider that plays, and try again.')
 

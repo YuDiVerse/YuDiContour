@@ -57,7 +57,6 @@ test('shares a board as it is, and later changes only when they are sent', async
   await expect(window(page)).toContainText('without your later changes')
   await button(page, 'Update shared version').click()
   await expect(window(page)).toContainText('it has not changed since then', SLOW)
-  await expect(button(page, 'Update shared version')).toBeHidden()
   await expect(linkIn(page)).toHaveValue(address)
   // The old picture can be there for a minute
   await expect.poll(async () => {
@@ -114,6 +113,31 @@ test('warns of a key before anybody else sees it', async ({ page }) => {
   await button(page, 'More about With a key').click()
   await button(page, 'Make it private').click()
   await expect(page.getByRole('link', { name: /With a key.*Everybody/ })).toHaveCount(0)
+})
+
+test('opens the window for the board that was chosen in the list', async ({ page }) => {
+  await newUser(page, `chooser-${Date.now()}@example.com`)
+  for (const name of ['Not shared', 'Shared one']) {
+    await page.goto('/board/new')
+    await new Board(page).drawFrame()
+    await page.getByLabel('Name of the board').fill(name)
+    await expect(page.getByRole('banner').getByRole('status')).toHaveText('Saved in your account', SLOW)
+  }
+  await openWindow(page)
+  await choose(page, 'With the link')
+  await button(page, 'Share with a link').click()
+  await expect(linkIn(page)).toHaveValue(/\/s\//, SLOW)
+  // What others see can be sent again without a change, for example with a newer picture
+  await expect(button(page, 'Update shared version')).toBeVisible()
+  await closeWindow(page)
+
+  // The app still has the last board when the window opens
+  await page.getByRole('link', { name: 'My boards' }).click()
+  await button(page, 'More about Not shared').click()
+  await button(page, 'Seen by: only you').click()
+  await expect(window(page).getByRole('radio', { name: 'Only me' })).toBeChecked()
+  await expect(page.getByLabel('Name of the board')).toHaveValue('Not shared')
+  await expect(linkIn(page)).toHaveCount(0)
 })
 
 test('without an account the window says what one is for', async ({ page }) => {

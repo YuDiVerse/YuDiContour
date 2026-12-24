@@ -46,13 +46,13 @@ export async function startServer() {
   }
   const keys = await newKeys()
   const app = createApp({ firebase: 'https://firebase.test', readToken: (token, project) => checkToken(token, project, only(keys)) })
-  const limits = { visitor: true, user: true, report: true }
+  const limits = { visitor: true, user: true, view: true, report: true }
   const statements = new Set<string>()
   const count: Written = { rowsRead: 0, rowsWritten: 0 }
   const env: Bindings = {
     DB: watched(db, statements, count), PICTURES: pictures, FIREBASE_PROJECT: PROJECT, FIREBASE_KEY: 'public',
     VISITOR_LIMIT: { limit: async () => ({ success: limits.visitor }) }, USER_LIMIT: { limit: async () => ({ success: limits.user }) },
-    REPORT_LIMIT: { limit: async () => ({ success: limits.report }) }, SANDBOX: 'https://sandbox.test', ADMINS: 'root, somebody-else',
+    VIEW_LIMIT: { limit: async () => ({ success: limits.view }) }, REPORT_LIMIT: { limit: async () => ({ success: limits.report }) }, SANDBOX: 'https://sandbox.test', ADMINS: 'root, somebody-else',
     // The build is not there, so this is the page as it is in the source
     ASSETS: { fetch: async (address: string) => new Response(address === 'https://contour.test/share' ? readFileSync('share.html') : null, { status: address === 'https://contour.test/share' ? 200 : 404 }) } as unknown as Fetcher,
   }

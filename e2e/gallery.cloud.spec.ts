@@ -41,6 +41,21 @@ for (const colorScheme of ['light', 'dark'] as const) {
   })
 }
 
+test('the gallery says when it cannot be reached, and forgets that when it can', async ({ page }) => {
+  let isOff = true
+  await page.route('**/api/public/boards?*', route => (isOff && route.request().url().includes('Algebra') ? route.abort() : route.continue()))
+  await page.goto('/gallery')
+  await button(page, 'Algebra').click()
+  await expect(page.getByRole('alert')).toContainText('The server cannot be reached')
+  isOff = false
+  await button(page, 'Other').click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await button(page, 'Algebra').click()
+  await expect(button(page, 'Algebra')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('main').getByRole('status')).not.toHaveText('Loading…')
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
 test('text of a stranger is only text in the gallery', async ({ page }) => {
   const owner = await Owner.signIn('hostile-gallery@example.com')
   await owner.publish(sharedBoard(`Quokka ${SCRIPT}`, [frame]), { about: SCRIPT })
@@ -87,10 +102,10 @@ test('an administrator approves, hides and blocks', async ({ page, request }) =>
   await expect(row).toContainText('Waits for the gallery')
   expect(await statusOf()).toBe(200)
   await press('Block the account')
-  await expect(row).toContainText('who is blocked')
+  await expect(row).toHaveCount(0)
   expect(await statusOf()).toBe(404)
   await page.getByRole('button', { name: 'Unblock: Eve' }).click()
-  await expect(row).not.toContainText('who is blocked')
+  await expect(row).toBeVisible()
   expect(await statusOf()).toBe(200)
 
   await press('Remove the reports')

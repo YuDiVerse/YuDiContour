@@ -15,21 +15,19 @@ export interface ReviewRow {
   sharedAt: number
   owner: string
   ownerName: string
-  isOwnerBlocked: boolean
   reports: { reason: string; text: string; reportedAt: number }[]
 }
 
 const MOST = 50
 
-/** What waits for a decision comes first: reports, then new public boards, then what is hidden. */
+/** What waits for a decision comes first: reports, then new public boards, then what is hidden. The boards of blocked accounts wait for nobody. */
 export async function listForReview(db: D1Database): Promise<ReviewRow[]> {
   const { results } = await db.prepare(`SELECT link, title, about, subject, visibility, review, files, shared_at AS sharedAt, shares.owner, users.name AS ownerName,
-      users.blocked_at IS NOT NULL AS isOwnerBlocked,
       (SELECT json_group_array(json_object('reason', reason, 'text', text, 'reportedAt', reported_at)) FROM reports WHERE reports.owner = shares.owner AND reports.board = shares.board) AS reports
     FROM shares JOIN users ON users.id = shares.owner
-    WHERE (visibility = 'public' AND review = 'waiting') OR review = 'hidden' OR EXISTS (SELECT 1 FROM reports WHERE reports.owner = shares.owner AND reports.board = shares.board)
-    ORDER BY review = 'hidden', reports = '[]', shared_at LIMIT ${MOST}`).all<Omit<ReviewRow, 'reports' | 'isOwnerBlocked'> & { reports: string; isOwnerBlocked: number }>()
-  return results.map(row => ({ ...row, isOwnerBlocked: row.isOwnerBlocked === 1, reports: JSON.parse(row.reports) as ReviewRow['reports'] }))
+    WHERE users.blocked_at IS NULL AND ((visibility = 'public' AND review = 'waiting') OR review = 'hidden' OR EXISTS (SELECT 1 FROM reports WHERE reports.owner = shares.owner AND reports.board = shares.board))
+    ORDER BY review = 'hidden', reports = '[]', shared_at LIMIT ${MOST}`).all<Omit<ReviewRow, 'reports'> & { reports: string }>()
+  return results.map(row => ({ ...row, reports: JSON.parse(row.reports) as ReviewRow['reports'] }))
 }
 
 export const listBlocked = async (db: D1Database) =>

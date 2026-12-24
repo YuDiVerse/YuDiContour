@@ -89,6 +89,7 @@ describe('a file of an attacker', () => {
     ['too few arrays', { one: [line({ arrays: [[4, 16, [0, 0]]] })] }],
     ['more numbers than bytes', { one: [line({ arrays: [[4e9, 16, [0, 0]], [1, 1]] })] }],
     ['numbers below zero', { one: [line({ arrays: [[-4, 16, [0, 0]], [1, 1]] })] }],
+    ['a type that every object has', { one: [{ type: 'constructor', dimension: 2, arrays: [[0, 0]] }] }],
     ['a beginning that is no number', { one: [line({ arrays: [[4, 16, ['0', null]], [1, 1]] })] }],
     ['a wrong dimension', { one: [line({ dimension: 1e9 })] }],
     ['a colour that is a script', { one: [line({ color: 'red;background:url(//evil)' })] }],

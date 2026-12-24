@@ -18,16 +18,16 @@ const stateOf = ({ review, visibility }: ReviewRow) => {
 
 function Row({ row, now, isBusy, act }: { row: ReviewRow; now: number; isBusy: boolean; act: Act }) {
   const theme = usePreferences(() => themeName())
-  const { link, title, about, subject, visibility, review, files, sharedAt, owner, ownerName, isOwnerBlocked, reports } = row
+  const { link, title, about, subject, visibility, review, files, sharedAt, owner, ownerName, reports } = row
   const button = (text: string, work: Parameters<Act>[0], look = '') => <button className={`key ${look}`} disabled={isBusy} aria-label={`${text}: ${title}`} onClick={() => act(work)}>{text}</button>
   // Nobody can open a hidden board, so its picture is not there either
-  const isOpen = review !== 'hidden' && !isOwnerBlocked
+  const isOpen = review !== 'hidden'
   return (
     <li className="tile p-5 flex flex-wrap gap-5">
       {isOpen && <img src={shownPicture(link, theme)} alt="" width={240} height={150} loading="lazy" className="w-60 max-sm:w-full aspect-8/5 rounded-xl object-cover bg-board" />}
       <div className="flex-1 min-w-60">
         <h3 className="text-lg wrap-anywhere">{title}</h3>
-        <p className="text-sm text-text-secondary wrap-anywhere">{stateOf(row)} · {subject} · {timeText(sharedAt, now)} · by {ownerName}{isOwnerBlocked && ', who is blocked'}</p>
+        <p className="text-sm text-text-secondary wrap-anywhere">{stateOf(row)} · {subject} · {timeText(sharedAt, now)} · by {ownerName}</p>
         {about && <p className="mt-2 wrap-anywhere">{about}</p>}
         {reports.length > 0 && (
           <ul aria-label="Reports" className="message tone-warning mt-3 space-y-1.5">
@@ -39,7 +39,7 @@ function Row({ row, now, isBusy, act }: { row: ReviewRow; now: number; isBusy: b
           {visibility === 'public' && review === 'waiting' && button('Approve', token => reviewBoard(token, link, 'approved', files), 'key-main')}
           {review === 'hidden' ? button('Show it again', token => reviewBoard(token, link, 'waiting', files)) : button('Hide', token => reviewBoard(token, link, 'hidden', files), 'key-danger')}
           {reports.length > 0 && button('Remove the reports', token => dropReports(token, link))}
-          {!isOwnerBlocked && button('Block the account', token => blockAccount(token, owner, true), 'key-danger')}
+          {button('Block the account', token => blockAccount(token, owner, true), 'key-danger')}
         </div>
       </div>
     </li>

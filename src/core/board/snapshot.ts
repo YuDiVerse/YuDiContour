@@ -164,7 +164,8 @@ export async function unpackScenes(bytes: Uint8Array<ArrayBuffer>): Promise<Scen
   const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
   /** Puts the arrays of an object back. False when they are not there. */
   function fill(object: Packed): boolean {
-    const names = ARRAYS[object.type as SceneObject['type']]
+    // A type such as `constructor` must not find what every object has
+    const names = typeof object.type === 'string' && Object.hasOwn(ARRAYS, object.type) ? ARRAYS[object.type as SceneObject['type']] : undefined
     const { arrays } = object
     delete object.arrays
     if (!names) return arrays === undefined

@@ -221,5 +221,6 @@ const remove = (person: Person, text: string) => run(async firebase => {
   if (id !== null) await forgetAccount(id)
   say(text)
 })
-export const removeAccount = (person: Person) => remove(person, 'Your account is deleted. The boards that are in this browser stay here.')
+export const removeAccount = (person: Person, isBlocked = false) =>
+  remove(person, `${isBlocked ? 'Everything in your account is deleted, and the block stays.' : 'Your account is deleted.'} The boards that are in this browser stay here.`)
 export const refuseAccount = (person: Person) => remove(person, 'No account was made, and your sign-in was removed.')

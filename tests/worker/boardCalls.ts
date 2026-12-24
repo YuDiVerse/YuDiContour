@@ -21,7 +21,7 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({})))
   await server.db.exec('DELETE FROM users')
   await server.db.exec('DELETE FROM switches')
-  Object.assign(server.limits, { visitor: true, user: true, report: true })
+  Object.assign(server.limits, { visitor: true, user: true, view: true, report: true })
   const { objects } = await server.pictures.list()
   if (objects.length > 0) await server.pictures.delete(objects.map(({ key }) => key))
   for (const name of tokens.keys()) await call(name, 'POST', '/api/account', JSON.stringify({ isAdult: true, name }))

@@ -9,6 +9,8 @@ export interface Bindings {
   ASSETS: Fetcher
   /** By address, for everybody. */
   VISITOR_LIMIT: RateLimit
+  /** The same for shared boards and their pictures. */
+  VIEW_LIMIT: RateLimit
   /** By account, for everybody who is signed in. */
   USER_LIMIT: RateLimit
   /** By address, for what visitors report. */

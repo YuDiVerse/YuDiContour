@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { nameOfFrame } from '../../core/code/describe'
 import { makePicture, type PictureOrder } from '../../export/picture'
 import { download, downloadBoard, fileName } from '../../storage/files'
+import { isBoardPage, useRoute } from '../../store/route'
 import { currentBoard, useApp } from '../../store/state'
 import { openDialog } from '../../store/ui'
 import Dialog from '../../ui/Dialog'
@@ -96,9 +97,16 @@ function Picture() {
 }
 
 export default function Share() {
+  const isOpen = useApp(state => state.isOpen)
+  const id = useApp(state => state.history.board.id)
+  const isHere = useRoute(({ route }) => isBoardPage(route.page))
+  // The board could not open, and the list of the boards says why
+  useEffect(() => { if (!isHere) openDialog(null) }, [isHere])
+  // While a board opens, the state still has the last one, and nobody wants to share that
+  if (!isOpen) return <Dialog title="Share" onClose={() => openDialog(null)}><p role="status" className="text-text-secondary">Loading…</p></Dialog>
   return (
     <Dialog title="Share" onClose={() => openDialog(null)}>
-      <ShareLink />
+      <ShareLink key={id} />
       <section className="mt-7">
         <h3 className="mb-3 text-base">As a picture</h3>
         <Picture />

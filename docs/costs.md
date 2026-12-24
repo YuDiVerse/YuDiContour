@@ -93,7 +93,7 @@ Counted by the database engine on this computer. `tests/worker/boards.test.ts` f
 | The list | 1 for each board, and 1 | 0 | – |
 | Upload a picture | 4 | 1 | 1 write |
 | Move to the trash | 3 | 2 | – |
-| Delete for ever, with 10 older versions | 37 | 12 | 1 deletion, free |
+| Delete for ever, with 10 older versions | 38 | 12 | 1 deletion, free |
 
 - **A save waits** for a pause of 5 seconds, or 30 seconds while somebody goes on, with 20 seconds between two saves. A browser test changes a board every 4 seconds for ten minutes and counts **19 or 20 saves**. The code allows at most 40 in ten minutes.
 - **Looking at another tab and back** asks for the list again, at most every 15 seconds. A look that comes sooner gets it when that time is over. With 200 boards that is 201 rows, so 100 times a day are 20,000 of the 5 million rows. Moving the view of a board sends nothing.
@@ -111,7 +111,8 @@ Counted in the same way. `tests/worker/shares.test.ts` fails when one of these n
 |---|---|---|---|---|
 | Share a board | 1 | 16 | 4 | 4 writes |
 | Update what others see | 1 | 11 | 2 | 4 writes |
-| New link, or make it private | 1 | 3 to 6 | 2 | – |
+| New link | 1 | 3 | 2 | – |
+| Make it private | 1 | 6 | 1 | Deletions, free |
 | **A visitor opens a shared board** | 3: page, board, picture | 3 each | 0 | 2 reads, or none when the data centre has them |
 | A page of the gallery | 1, and one for each of up to 24 pictures | about 100, and 3 for each picture | 0 | up to 24 reads |
 | A search in the gallery | 1 | 1 for each approved board | 0 | – |
@@ -121,6 +122,7 @@ Counted in the same way. `tests/worker/shares.test.ts` fails when one of these n
 - **Every view asks the Worker**, so that a link that is off is off at once. The files behind it are kept by the data centre of the visitor for a day, which saves reads from R2. They have a random name for each copy, so nobody gets an old one.
 - **A search reads all approved boards**, because it looks for a part of the title. With 1,000 of them 5,000 searches a day are free. Then it needs another kind of index.
 - **The worst case for storage.** An account can share 50 boards of at most 6.6 MB, so 330 MB. Thirty accounts that want to do harm fill the free 10 GB, and each further one costs less than one cent a month. An administrator can block them.
+- **One visitor** gets at most 900 requests a minute for shared boards, because a whole school can have one address. So one computer can use up the free day in two hours, and the API stops then. It costs nothing, and the boards in the browsers go on.
 - **Reports** are limited to 5 a minute for one address and 20 for one board.
 
 Cost: **$0** up to about 3,000 active users, as before.

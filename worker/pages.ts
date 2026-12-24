@@ -64,6 +64,20 @@ async function show(context: Context<Env>, isEmbedded: boolean): Promise<Respons
   })
 }
 
+const isPage = (path: string) => /^\/(s|embed)\//.test(path)
+
+/** People see this one, so an error is a page too. Null for the addresses of the API. */
+export function troublePage(path: string, status: number, sandbox: string): Response | null {
+  if (!isPage(path)) return null
+  const [title, text] = status === 429 ? ['Too many people at once', 'Many people open boards from your network at the moment. Wait a minute.'] : ['This did not work', 'Something went wrong on our side. Try it again in a minute.']
+  return new Response(`<!doctype html>
+<html lang="en">
+  <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light"><meta name="robots" content="noindex"><title>${title} · Contour</title></head>
+  <body style="max-width: 30rem; margin: 20vh auto; padding: 0 1.5rem; font: 1rem/1.5 system-ui, sans-serif"><h1>${title}</h1><p>${text}</p><p><a href="">Try again</a></p></body>
+</html>
+`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '60', ...viewerHeaders(sandbox, path.startsWith('/embed/') ? '*' : "'none'") } })
+}
+
 export function pageRoutes() {
   const app = new Hono<Env>()
   app.get('/s/:link{.*}', context => show(context, false))

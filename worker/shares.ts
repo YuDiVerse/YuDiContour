@@ -47,12 +47,16 @@ export function addShareRoutes(app: Hono<Env>): void {
     const files = crypto.randomUUID()
     const place = { owner, board, files }
     await storeShared(PICTURES, place, { light: parts.light, dark: parts.dark, card: parts.card, board: joinShown(parts.content, parts.scenes) })
-    let row: ShareRow | null = null
+    let row: ShareRow | null
     try {
       row = await putShare(db, owner, board, { visibility, about, subject, mark, files, title: textOf(read.content.board.settings.name, 100), now: Date.now() })
-    } finally {
-      if (!row) await removeShared(PICTURES, place)
+    } catch (error) {
+      // The answer can be lost after the row was written, and then it names the new files. When nobody knows, they stay until the sharing ends
+      const isUnused = await findShare(db, owner, board).then(now => now?.files !== files, () => false)
+      if (isUnused) await removeShared(PICTURES, place)
+      throw error
     }
+    if (!row) await removeShared(PICTURES, place)
     if (!row) throw new Problem((await sharesOf(db, owner)).length >= MOST_SHARED ? 'too-many-shared' : 'not-found')
     if (before) await removeShared(PICTURES, { ...place, files: before.files })
     return context.json(row)

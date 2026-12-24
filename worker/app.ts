@@ -5,7 +5,7 @@ import { adminRoutes, isAdmin } from './admin'
 import { boardRoutes, clean, limitOf } from './boards'
 import { answerOf, Problem } from './errors'
 import { checkUserExists, deleteFirebaseUser } from './firebase'
-import { pageRoutes } from './pages'
+import { pageRoutes, troublePage } from './pages'
 import { idsOf } from './platform/boards'
 import type { Bindings } from './platform/bindings'
 import { removePictures } from './platform/pictures'
@@ -49,7 +49,9 @@ export function createApp({ readToken, firebase }: Outside) {
 
   app.use(async (context, next) => {
     const address = visitorOf(context.req.header('CF-Connecting-IP') ?? 'unknown')
-    if (!(await context.env.VISITOR_LIMIT.limit({ key: address })).success) throw new Problem('too-many')
+    // A whole school can have one address, and each view of a shared board is three requests
+    const limit = /^\/(s|embed|api\/public\/boards)\/./.test(context.req.path) ? context.env.VIEW_LIMIT : context.env.VISITOR_LIMIT
+    if (!(await limit.limit({ key: address })).success) throw new Problem('too-many')
     context.set('visitor', address)
     await next()
   })
@@ -141,7 +143,7 @@ export function createApp({ readToken, firebase }: Outside) {
     // The log has the cause, and the answer does not
     if (code === 'internal' || code === 'unavailable') console.error(code, error.message, error.cause ?? error.stack)
     const { status, body } = answerOf(code, error instanceof Problem ? error.present : undefined)
-    return context.json(body, status)
+    return troublePage(context.req.path, status, context.env.SANDBOX) ?? context.json(body, status)
   })
 
   // Around everything, also around the errors

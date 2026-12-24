@@ -69,9 +69,9 @@ A LaTeX formula can come from a stranger too. KaTeX builds page elements from it
 - The user is always the one of the token. Every query on `users` names it, and nothing in a request can choose another.
 - A token stays valid for up to one hour after its user was deleted or signed out. Making an account therefore asks Firebase whether the user is still there.
 - Deleting removes our rows first and then the Firebase user. If Firebase does not answer, the user can sign in and try again. The other order could leave rows that nobody can delete.
-- Limits: 300 requests a minute for an address (for IPv6, for its first half) and 120 for an account, with as many again for pictures. Cloudflare counts in each of its locations and not exactly, so this stops floods and is no exact number. A body has at most 4 KB, one with a board 533 KB and one with a picture 1 MB.
+- Limits: 300 requests a minute for an address (for IPv6, for its first half), 900 for shared boards, because a school can have one address, and 120 for an account, with as many again for pictures. Cloudflare counts in each of its locations and not exactly, so this stops floods and is no exact number. A body has at most 4 KB, one with a board 533 KB and one with a picture 1 MB.
 - Errors have one format, `{ error: { code, message } }`. The cause goes to the log and never into the answer. The log has no addresses and no tokens.
-- A blocked user who deletes the account and makes it again is still blocked. For that we keep the id of the user at Firebase and the time of the block, and nothing else. Somebody with another email address is a new user.
+- A blocked user who deletes the account and makes it again is still blocked. For that we keep the id of the user and the time of the block, and the user at Firebase stays with the email address. The window for deleting says so. Somebody with another email address is a new user.
 
 ## Boards in an account
 
@@ -96,7 +96,7 @@ Assume that every shared board was made by an attacker, and not with our app: th
 - A link has 144 random bits. A private board, a link that is off or replaced, a board in the trash, a hidden one, one of a blocked account and an address that never was all give the same page and the same answers. Every request asks the database, so a link that is off is off at once.
 - Before a board is shared, the app warns of text that looks like a key, of large tables of numbers, and of code that is from somebody else. This finds common mistakes and is no guarantee.
 - The gallery has only boards that an administrator has approved, and an approval is for the one copy that was looked at. Every update waits again. Boards shared with a link are never in it, and search engines are told to leave them out.
-- Everybody can report a board, and we do not keep who it was. Administrators can hide a board, block an account and turn off everything that is public. Who is an administrator stands in the secret `ADMINS` of the Worker, so nobody gets there through the database or the app. Others get 404.
+- Everybody can report a board, and we do not keep who it was. The reports stay when the owner ends the sharing and begins again. Administrators can hide a board, block an account and turn off everything that is public. Who is an administrator stands in the secret `ADMINS` of the Worker, so nobody gets there through the database or the app. Others get 404.
 
 **What a hostile board can do**
 

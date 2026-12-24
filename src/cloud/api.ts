@@ -43,7 +43,7 @@ export class ApiProblem extends Error {
 
 const TIMEOUT_MS = 15_000
 /** A shared board can have several megabytes. */
-const UPLOAD_MS = 120_000
+const LARGE_MS = 120_000
 
 /** `token`: null for what everybody may ask. */
 async function send<T>(method: string, path: string, token: string | null, body: object | Bytes | undefined, read: (answer: Response) => Promise<T>, timeout = TIMEOUT_MS): Promise<T> {
@@ -105,14 +105,14 @@ export interface ShareText { visibility: Visibility; about: string; subject: Sub
 
 /** Shares a board, or puts this in place of what others see of it. `file`: see `joinShare`. */
 export const putShare = (token: string, id: string, text: ShareText, file: Bytes) =>
-  send('PUT', `/boards/${id}/share?${new URLSearchParams({ ...text })}`, token, file, answer => answer.json() as Promise<ShareRow>, UPLOAD_MS)
+  send('PUT', `/boards/${id}/share?${new URLSearchParams({ ...text })}`, token, file, answer => answer.json() as Promise<ShareRow>, LARGE_MS)
 export const changeShare = (token: string, id: string, change: { visibility: Visibility } | { isNewLink: true }) => ask<ShareRow>('PATCH', `/boards/${id}/share`, token, change)
 export const endShare = (token: string, id: string) => ask<object>('DELETE', `/boards/${id}/share`, token)
 
 // Shared boards, for everybody. What the parts mean is in worker/public.ts
 
 /** See `splitShown`. */
-export const getShown = (link: string) => send('GET', `/public/boards/${link}`, null, undefined, bytesOf)
+export const getShown = (link: string) => send('GET', `/public/boards/${link}`, null, undefined, bytesOf, LARGE_MS)
 export const reportBoard = (link: string, reason: Reason, text: string) => ask<object>('POST', `/public/boards/${link}/report`, null, { reason, text })
 export type { GalleryRow }
 /** `after`: the `next` of the answer before. */

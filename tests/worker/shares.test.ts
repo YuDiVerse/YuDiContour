@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { packContent, unpackContent } from '../../src/core/board/content'
 import { joinShare, splitShown, type ShareFile } from '../../src/core/board/shareFile'
 import { unpackScenes } from '../../src/core/board/snapshot'
@@ -49,6 +49,13 @@ describe('sharing a board', () => {
     expect(Object.keys((await unpackScenes(parts.scenes))!)).toEqual(['a'])
     expect((await call(null, 'GET', `/api/public/boards/${link}/light`)).headers.get('Content-Type')).toBe('image/webp')
     expect((await call(null, 'GET', `/api/public/boards/${link}/card`)).headers.get('Content-Type')).toBe('image/jpeg')
+  })
+
+  it('takes JPEG too, because Safari has no WebP and its PNG can be too large', async () => {
+    await put('ada', 'one', 0, 's', 'x')
+    const file = joinShare({ content: await packContent(contentOf('shared', 'x')), scenes: new Uint8Array(3), light: jpeg(960, 600), dark: webpOf(960, 600), card: jpeg(1200, 630) })
+    const { link } = (await call('ada', 'PUT', `/api/boards/one/share${askFor('link')}`, file)).data as unknown as { link: string }
+    expect((await call(null, 'GET', `/api/public/boards/${link}/light`)).headers.get('Content-Type')).toBe('image/jpeg')
   })
 
   it('makes links that nobody can guess', async () => {
@@ -150,6 +157,23 @@ describe('a board that nobody may see', () => {
     expect((await openShown(link)).status).toBe(404)
   })
 
+  it('keeps its files when the database did it and only the answer got lost', async () => {
+    const { link } = await share('ada', 'one')
+    const { DB } = server.env
+    const lost = (sql: string) => {
+      const statement = DB.prepare(sql)
+      return !sql.startsWith('INSERT INTO shares') ? statement : { bind: (...values: unknown[]) => ({ first: async () => { await statement.bind(...values).first(); throw new Error('lost') } }) }
+    }
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+    Object.assign(server.env, { DB: { ...DB, prepare: lost } })
+    try {
+      expect((await update('one', 'link', 'second')).status).toBe(500)
+    } finally {
+      Object.assign(server.env, { DB })
+    }
+    for (const address of addressesOf(link)) expect((await call(null, 'GET', address)).status, address).toBe(200)
+  })
+
   it('comes back with its link when the board leaves the trash', async () => {
     const { link } = await share('ada', 'one')
     await patch('ada', 'one', { isDeleted: true })
@@ -218,6 +242,20 @@ describe('the page of a shared board', () => {
       }
     }
     expect((await call(null, 'GET', `/api/public/boards/${link}`)).headers.get('Content-Security-Policy')).toBe("default-src 'none'; frame-ancestors 'none'")
+  })
+
+  it('is a page too when something goes wrong, and may still be in the page of somebody else', async () => {
+    const { link } = await share('ada', 'one')
+    server.limits.visitor = false
+    expect((await openShown(link)).status).toBe(200)
+    server.limits.view = false
+    for (const [path, parents] of [['s', "'none'"], ['embed', '*']]) {
+      const { status, headers, bytes } = await call(null, 'GET', `/${path}/${link}`)
+      expect([status, headers.get('Content-Type'), headers.get('Retry-After')]).toEqual([429, 'text/html; charset=utf-8', '60'])
+      expect(headers.get('Content-Security-Policy')).toMatch(new RegExp(`frame-ancestors ${parents.replace('*', '\\*')}$`))
+      expect(new TextDecoder().decode(bytes)).toContain('Wait a minute')
+    }
+    expect((await openShown(link)).data.error?.code).toBe('too-many')
   })
 
   it('is only for search engines when an administrator has approved it', async () => {
@@ -292,6 +330,16 @@ describe('a report', () => {
     expect(await boards()).toEqual([])
   })
 
+  it('is still there when the owner ends the sharing and begins again', async () => {
+    const { link } = await share('ada', 'one')
+    await send(link, { reason: 'offensive' })
+    await call('ada', 'DELETE', '/api/boards/one/share')
+    expect((await call('root', 'GET', '/api/admin')).data.boards).toEqual([])
+    const again = (await update('one', 'link')).data as unknown as { link: string }
+    expect(again.link).not.toBe(link)
+    expect((await call('root', 'GET', '/api/admin')).data.boards).toMatchObject([{ link: again.link, reports: [{ reason: 'offensive' }] }])
+  })
+
   it('is refused without a reason, from another page, too often, and for a board that is not there', async () => {
     const { link } = await share('ada', 'one')
     expect((await send(link, { reason: 'toString' })).status).toBe(400)
@@ -330,7 +378,7 @@ it('costs what docs/costs.md says', async () => {
   }
   const most = {
     share: [16, 4], update: [11, 2], page: [3, 0], report: [5, 1], approve: [113, 2], 'new link': [3, 2],
-    'gallery of 100': [103, 0], 'search in 100': [102, 0], 'make it private': [6, 2],
+    'gallery of 100': [103, 0], 'search in 100': [102, 0], 'make it private': [6, 1],
   }
   // The ids are random, and a search in an index can look at the row beside it. So it can be some rows less
   for (const [name, { rowsRead, rowsWritten }] of Object.entries(cost)) {

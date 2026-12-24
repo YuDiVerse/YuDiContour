@@ -26,7 +26,7 @@ function NameForm({ name, person }: { name: string; person: Person }) {
   )
 }
 
-export function DeleteButton({ person }: { person: Person }) {
+export function DeleteButton({ person, isBlocked = false }: { person: Person; isBlocked?: boolean }) {
   const [isAsking, setIsAsking] = useState(false)
   const away = useBoardList().boards.filter(({ isNewerInAccount }) => isNewerInAccount).length
   const isBusy = useAccount(state => state.isBusy)
@@ -39,11 +39,12 @@ export function DeleteButton({ person }: { person: Person }) {
           actions={(
             <>
               <button className="key" onClick={() => setIsAsking(false)}>Keep it</button>
-              <button className="key key-danger" onClick={() => { setIsAsking(false); void removeAccount(person) }}>Delete for ever</button>
+              <button className="key key-danger" onClick={() => { setIsAsking(false); void removeAccount(person, isBlocked) }}>Delete for ever</button>
             </>
           )}
         >
-          <p>Your name, your email address, your sign-in and all boards of the account are removed from our server and from Firebase, with the trash, all older versions and what you have shared. Links to your boards stop working. This cannot be undone.</p>
+          <p>{isBlocked ? 'Your name, your email address and all boards of the account are removed from our server' : 'Your name, your email address, your sign-in and all boards of the account are removed from our server and from Firebase'}, with the trash, all older versions and what you have shared. Links to your boards stop working. This cannot be undone.</p>
+          {isBlocked && <p className="mt-3">Your sign-in at Firebase stays, with your email address, and we keep its number. Otherwise a new account would end the block.</p>}
           <p className="mt-3">{away === 0 ? 'The boards in this browser stay here.' : `The boards in this browser stay here as they are. ${away === 1 ? 'One board is' : `${away} boards are`} only in your account, or newer there, and you would lose that. Use “Download my data” first if you want to keep ${away === 1 ? 'it' : 'them'}.`}</p>
         </Dialog>
       )}

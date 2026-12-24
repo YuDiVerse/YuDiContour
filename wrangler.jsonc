@@ -23,6 +23,7 @@
       "ratelimits": [
         { "name": "VISITOR_LIMIT", "namespace_id": "9101", "simple": { "limit": 300, "period": 60 } },
         { "name": "USER_LIMIT", "namespace_id": "9102", "simple": { "limit": 120, "period": 60 } },
+        { "name": "VIEW_LIMIT", "namespace_id": "9104", "simple": { "limit": 900, "period": 60 } },
         { "name": "REPORT_LIMIT", "namespace_id": "9103", "simple": { "limit": 5, "period": 60 } }
       ],
       // Our own messages about errors, and not a line for each request with its address
@@ -42,6 +43,7 @@
       "ratelimits": [
         { "name": "VISITOR_LIMIT", "namespace_id": "9201", "simple": { "limit": 300, "period": 60 } },
         { "name": "USER_LIMIT", "namespace_id": "9202", "simple": { "limit": 120, "period": 60 } },
+        { "name": "VIEW_LIMIT", "namespace_id": "9204", "simple": { "limit": 900, "period": 60 } },
         { "name": "REPORT_LIMIT", "namespace_id": "9203", "simple": { "limit": 5, "period": 60 } }
       ],
       "observability": { "enabled": true, "logs": { "invocation_logs": false } }

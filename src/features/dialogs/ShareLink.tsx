@@ -77,7 +77,7 @@ function Shared({ share, isChanged }: { share: ShareRow; isChanged: boolean }) {
     <div className="space-y-4">
       <Copied label="Link" text={`${location.origin}/s/${link}`} />
       {visibility === 'public' && <p className="message">{review === 'approved' ? 'It is in the gallery.' : 'It waits until an administrator has looked at it. Until then only people with the link see it.'}</p>}
-      <p className="text-sm text-text-secondary">Others see the board as it was {timeText(sharedAt, now)}{isChanged ? ', without your later changes.' : ', and it has not changed since then.'}</p>
+      <p className="text-sm text-text-secondary">Others see the board as it was {timeText(sharedAt, now)}{isChanged ? ', without your later changes.' : ', and it has not changed since then. Update it if you want another view or a newer picture.'}</p>
       <details className="[&>summary]:font-medium text-sm">
         <summary className="min-h-7">Put it into your own page, or replace the link</summary>
         <div className="mt-2 space-y-4">
@@ -120,10 +120,13 @@ export default function ShareLink() {
   const present: Wanted = share?.visibility ?? 'private'
   const wanted = chosen ?? present
   const text = { about: about ?? share?.about ?? '', subject: subject ?? (share?.subject as Subject | undefined) ?? 'Other' }
-  const isChanged = share !== null && ((mark !== null && mark !== share.mark) || text.about.trim() !== share.about || text.subject !== share.subject)
+  const hasOtherText = share !== null && (text.about.trim() !== share.about || text.subject !== share.subject)
+  const isChanged = hasOtherText || (share !== null && mark !== null && mark !== share.mark)
   /** What others see is made again. A board that only gets a smaller audience stays as it is. */
-  const isNewCopy = wanted !== 'private' && (present === 'private' || (present === 'link' && wanted === 'public') || (wanted === present && isChanged))
-  const isSame = wanted === present && !isNewCopy
+  const isNewCopy = wanted !== 'private' && (present === 'private' || (present === 'link' && wanted === 'public') || wanted === present || hasOtherText)
+  // The user has read them for the copy that is there
+  const mustAgree = isNewCopy && warnings.length > 0 && (wanted !== present || isChanged)
+  const isSame = wanted === present && !isChanged
   const action = wanted === 'private' ? 'Make it private' : present === wanted ? 'Update shared version' : wanted === 'public' ? 'Make it public' : 'Share with a link'
 
   const act = async () => {
@@ -161,14 +164,14 @@ export default function ShareLink() {
             )}
           </>
         )}
-        {isNewCopy && warnings.length > 0 && (
+        {mustAgree && (
           <div className="message tone-warning space-y-2">
             <ul className="space-y-1.5">{warnings.map(warning => <li key={warning}>{warning}</li>)}</ul>
             <label className="flex items-center gap-2.5 min-h-7 font-medium cursor-pointer"><input type="checkbox" className="w-5 h-5 shrink-0" checked={isSure} onChange={({ target }) => setIsSure(target.checked)} />Share it all the same</label>
           </div>
         )}
         {problem && <p role="alert" className="message tone-error">{problem}</p>}
-        {!isSame && <button className={`key ${wanted === 'private' ? 'key-danger' : 'key-main'}`} disabled={isBusy || (isNewCopy && warnings.length > 0 && !isSure)} onClick={() => void act()}>{isBusy ? 'One moment…' : action}</button>}
+        {!(isSame && present === 'private') && <button className={`key ${wanted === 'private' ? 'key-danger' : isSame ? '' : 'key-main'}`} disabled={isBusy || (mustAgree && !isSure)} onClick={() => void act()}>{isBusy ? 'One moment…' : action}</button>}
       </div>
     </section>
   )

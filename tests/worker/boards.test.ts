@@ -240,7 +240,7 @@ it('costs what docs/costs.md says', async () => {
     list: { rowsRead: 2, rowsWritten: 0 },
     picture: { rowsRead: 4, rowsWritten: 1 },
     trash: { rowsRead: 3, rowsWritten: 2 },
-    'delete for ever': { rowsRead: 37, rowsWritten: 12 },
+    'delete for ever': { rowsRead: 38, rowsWritten: 12 },
   })
 })
 
@@ -253,7 +253,7 @@ it('finds every row with an index', async () => {
     const { results } = await server.db.prepare(`EXPLAIN QUERY PLAN ${sql.replace(/\?\d*/g, '1')}`).all<{ detail: string }>()
     for (const { detail } of results) steps.add(detail)
   }
-  // SEARCH goes to the rows through a key, and SCAN would read all rows of all accounts. The shares are here only for the trash
+  // SEARCH goes to the rows through a key, and SCAN would read all rows of all accounts. The shares and their reports are here only for the trash and for deleting
   expect([...steps].sort()).toEqual([
     'CORRELATED SCALAR SUBQUERY 1', 'SCALAR SUBQUERY 1', 'SCALAR SUBQUERY 2', 'SCAN CONSTANT ROW',
     'SEARCH board_content USING PRIMARY KEY (owner=? AND board=? AND version<?)',
@@ -263,6 +263,7 @@ it('finds every row with an index', async () => {
     'SEARCH boards USING PRIMARY KEY (owner=? AND id=?)',
     'SEARCH boards USING PRIMARY KEY (owner=? AND id>?)',
     'SEARCH boards USING PRIMARY KEY (owner=?)',
+    'SEARCH reports USING PRIMARY KEY (owner=? AND board=?)',
     'SEARCH shares USING PRIMARY KEY (owner=? AND board=?)',
   ])
 })

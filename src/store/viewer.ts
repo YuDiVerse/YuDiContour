@@ -10,8 +10,8 @@ import { splitShown } from '../core/board/shareFile'
 import { unpackScenes, type Scenes } from '../core/board/snapshot'
 import { loadPython, onPythonStatus } from '../runtime/python'
 import { runByUser } from './actions'
-import { hasFinished, requestRun, resumeRuns, stopRun, watchViews } from './runner'
-import { currentBoard, useApp } from './state'
+import { hasFinished, hasFinishedOnce, requestRun, resumeRuns, stopRun, watchViews } from './runner'
+import { currentBoard, useApp, type AppState } from './state'
 import { useUi } from './ui'
 
 /**
@@ -36,7 +36,8 @@ async function read(link: string): Promise<{ board: Board; scenes: Scenes } | Vi
     return error instanceof ApiProblem && error.code === 'not-found' ? 'missing' : 'offline'
   }
   const parts = splitShown(bytes)
-  const [content, scenes] = parts ? await Promise.all([unpackContent(parts.content), unpackScenes(parts.scenes)]) : []
+  // Whatever an attacker finds, the page says that it is damaged
+  const [content, scenes] = parts ? await Promise.all([unpackContent(parts.content), unpackScenes(parts.scenes)]).catch(() => []) : []
   return content?.ok && scenes ? { board: content.content.board, scenes } : 'damaged'
 }
 
@@ -53,17 +54,34 @@ export async function openShared(isMissing: boolean): Promise<void> {
   })
   onPythonStatus(resumeRuns)
   watchViews()
-  // The first slider that moves, and the first step of a lesson, need the code
-  useApp.subscribe((state, before) => {
-    if (useViewer.getState().isRunning || state.history.board.frames === before.history.board.frames) return
-    const old = new Map(before.history.board.frames.map(frame => [frame.id, frame]))
-    const isNew = (frame: Frame) => !old.has(frame.id) || !hasSameInputs(old.get(frame.id)!, frame)
-    const { frames } = state.history.board
-    if (!frames.some(isNew)) return
-    allowRuns()
-    for (const { id } of [...frames.filter(isNew), ...frames.filter(frame => !isNew(frame))]) requestRun(id)
-  })
+  useApp.subscribe(runForVisitor)
   useViewer.setState({ step: 'ready' })
+}
+
+/** Frames that changed again during their first run. */
+const owed = new Set<string>()
+
+/** The first slider that moves, and the first step of a lesson, need the code. After its first run a frame follows by itself. */
+function runForVisitor(state: AppState, before: AppState) {
+  for (const id of owed) {
+    const status = state.runs[id]?.status
+    if (state.runs[id] === before.runs[id] || status === 'working') continue
+    owed.delete(id)
+    // A loop without an end does not start again by itself
+    if (status !== 'stopped') requestRun(id)
+  }
+  if (state.history.board.frames === before.history.board.frames) return
+  const old = new Map(before.history.board.frames.map(frame => [frame.id, frame]))
+  const isNew = (frame: Frame) => !old.has(frame.id) || !hasSameInputs(old.get(frame.id)!, frame)
+  const { frames } = state.history.board
+  if (!frames.some(isNew)) return
+  if (useViewer.getState().isRunning) {
+    const isFirst = (frame: Frame) => !hasFinishedOnce(frame) && [undefined, 'working'].includes(state.runs[frame.id]?.status)
+    for (const { id } of frames.filter(frame => isNew(frame) && isFirst(frame))) owed.add(id)
+    return
+  }
+  allowRuns()
+  for (const { id } of [...frames.filter(isNew), ...frames.filter(frame => !isNew(frame))]) requestRun(id)
 }
 
 function allowRuns() {

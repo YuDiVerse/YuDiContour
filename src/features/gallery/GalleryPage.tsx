@@ -47,7 +47,11 @@ export default function GalleryPage() {
     // An answer can come after that of a later question
     let isOver = false
     listGallery(subject, words, null).then(
-      page => { if (!isOver) setFound({ subject, words, ...page }) },
+      page => {
+        if (isOver) return
+        setFailed(null)
+        setFound({ subject, words, ...page })
+      },
       (error: unknown) => { if (!isOver) setFailed({ subject, words, text: error instanceof Error ? error.message : 'Something went wrong. Try again.' }) },
     )
     return () => { isOver = true }

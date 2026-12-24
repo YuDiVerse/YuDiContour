@@ -87,6 +87,19 @@ test('leads through a shared lesson, and turns a shared space', async ({ page })
   await expect(said(page)).toContainText('Curve: done', SLOW)
 })
 
+test('ends with the picture of the last number, also when it moved during the first run', async ({ page }) => {
+  const owner = await Owner.signIn('shares@example.com')
+  const { link } = await owner.share(sharedBoard('Slow', [{ name: 'Slow', code: 'import time\ntime.sleep(2)\ndraw([a, 1])', parameters: [slider] }]))
+  await page.goto(`/s/${link}`)
+  await run(page).click()
+  await expect(page.getByText('Loading Python')).toBeHidden(SLOW)
+  const handle = page.getByRole('slider', { name: 'a' })
+  await handle.press('ArrowRight')
+  await handle.press('End')
+  await expect(said(page)).toContainText('done, 1 object', SLOW)
+  await expect(page.getByText(/\(2, 1\)/)).not.toHaveCount(0, SLOW)
+})
+
 test('every link that shows nothing gives the same page and the same answers', async ({ page, request }) => {
   const owner = await Owner.signIn('gone@example.com')
   const off = await owner.share(sharedBoard('Was here', [wave]))

@@ -29,7 +29,7 @@ export interface ShareFile {
   card: Bytes
 }
 
-const LARGEST_IMAGE = 700 * 1024
+export const LARGEST_IMAGE = 700 * 1024
 /** Of each side in pixels. A small file can be a picture that fills the memory of a phone. */
 const LONGEST_SIDE = 2000
 export const CARD_SIZE = { width: 1200, height: 630 } as const
