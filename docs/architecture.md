@@ -37,9 +37,9 @@ Each layer may use only the ones above it in this list.
 | `src/render2d`, `src/render3d` | Draw a scene | React, except one thin component each |
 | `src/export` | Pictures as PNG and SVG, and those for the list of boards | React |
 | `src/ui`, `src/styles` | Buttons, dialogs, icons, and the colours of both themes | Anything that knows a board |
-| `src/features/*`, `src/app` | Interface: board, start page, reference, dialogs, shared boards, gallery, administration, the assistant. The pages and how they load | Other features' internals |
+| `src/features/*`, `src/app` | Interface: board, start page, reference, dialogs, shared boards, gallery, administration, the assistant, connected apps. The pages and how they load | Other features' internals |
 | `sandbox/` | Sandbox page, worker and the Python package `yudimath` | Anything in `src` except `src/core` and the messages in `src/runtime/protocol.ts` |
-| `worker/` | API, access checks, later the MCP server. Calls of Cloudflare are in `worker/platform` | React, DOM |
+| `worker/` | API, access checks and the MCP server (`worker/mcp`). Calls of Cloudflare are in `worker/platform` | React, DOM |
 
 `src/core` is shared by the browser, the sandbox and the Worker.
 
@@ -143,6 +143,12 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 85 | The conversation is in the memory of the page only | Nothing private is left in the browser, and nothing has to be deleted | It is gone after a reload. The panel says so |
 | 86 | The page of the app may send requests to every https address | The user can type the address of a provider | A script that got into the page could send data away, so the policy for scripts has to hold alone. The pages of shared boards and the sandbox keep the strict policy |
 | 87 | Keys for AI providers are encrypted with a secret that the browser keeps and does not give out | Nobody finds a key by looking at the storage, and nobody has to type a password | A copy of the whole browser profile has the secret too. A password would protect against that |
+| 88 | One Worker has the API, the MCP server and its sign-in. The MCP server is stateless, with the SDK's own handler for web requests | Nothing to keep between two requests, so no Durable Object and no cost for one | No messages from the server to the app, such as progress |
+| 89 | Apps say who they are with the address of a document about them (client ID metadata document). They cannot register, and cannot use keys of their own | The current specification prefers it, and Claude, Claude Code and MCP Inspector can do it. A stranger can cause no write to KV, of which 1,000 a day are free | Apps that only know the older ways cannot connect. The page `/connect` says so |
+| 90 | The question whether an app may use the boards is a page of our app, and its answer goes through the API with the token of the user | The normal sign-in, and no cookie. No other page can say yes for the user | The page must never be shown inside another one. `frame-ancestors 'none'` sees to that |
+| 91 | D1 has the list of connected apps, and each request of an app looks there | KV can be a minute behind. So an app stops at once when the user disconnects it, and a token can live for 8 hours, which saves writes | One more query for each request |
+| 92 | Code that an app wrote counts as code of somebody else | The rule of decisions 23 and 84. A text that the model has read can be behind the code | The user presses Run once |
+| 93 | What one app changes within 30 minutes is one version of the board | One step back takes back one piece of work, and ten small changes do not push out the older versions | A single change in the middle cannot be taken back alone |
 
 ## Limits
 
@@ -165,6 +171,10 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | Folder name | 60 characters |
 | Frames inside each other | 10 |
 | Rounds of tools for one question to the assistant | 5 |
+| Connected apps per account | 20. With more, the one that was not used for the longest time goes |
+| Days until an unused app has to ask again | 30 |
+| Sign-ins and new tokens of apps per account | 60 a day |
+| Requests of all apps of an account | 120 a minute, apart from those of the browser |
 | Parameters per frame | 50 |
 | Largest coordinate | 1e12 |
 | Shared boards per account | 50 |
@@ -183,5 +193,6 @@ These are starting values. Those of a board live in `src/core/board/limits.ts`, 
 | Before the next deploy | R2, step 10 in [accounts.md](accounts.md), which asks for a payment card also for the free amount |
 | When you want it | The login in front of the preview, step 11 in [accounts.md](accounts.md) |
 | Before a board can get into the gallery | You as the administrator, step 12 in [accounts.md](accounts.md) |
+| Before Claude can be connected | `npm run deploy` for visitors. The preview is behind a login, which Claude cannot pass |
 | Before phase 15 | A decision about the Blaze plan of Firebase, because the free one sends 5 emails with links a day |
 | Before phase 15 | Terms of use and a privacy policy checked by a lawyer in your country, including the 18+ rule and reports about public content |

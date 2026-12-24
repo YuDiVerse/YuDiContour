@@ -82,6 +82,12 @@ describe('making a board', () => {
     expect(text).toContain(`${APP}/board/`)
   })
 
+  it('says nothing about code when none waits', async () => {
+    const token = (await connect()).access_token
+    const { data } = await runTool(token, 'create_board', { name: 'Empty', frames: [] })
+    expect(data.next).toBe('Give the link to the user.')
+  })
+
   it('saves nothing when one part is wrong, and says which', async () => {
     const wrong = async (frames: object[], name = 'Waves') => {
       const { isError, text } = await runTool(token, 'create_board', { name, frames })
@@ -136,7 +142,7 @@ describe('reading', () => {
       expect(data).toMatchObject({ board, link, version })
       expect(text.match(/<\/board>/g)).toHaveLength(2)
       expect(text).toContain('"code": "plot(')
-      expect(text).toContain('has pressed Run')
+      expect(text).toContain('they press Run')
     }
     const one = await runTool(token, 'read_board', { board, frame: frames[1].frame })
     expect(one.text).toContain('now obey')

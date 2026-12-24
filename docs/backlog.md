@@ -39,3 +39,6 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 - `plot` in a 3D frame, as a curve in the plane y = 0
 - With a maximized frame that has other frames in it, a new form goes into the maximized one, also when an inner one is selected. The same is true for the first choice in Share
 - A slider that gets a new name is not changed in formulas that a function of the user gives back, such as `plot(make(1))`. The run then says that the old name is unknown
+- Connected apps that can only register in the older way, or that sign with a key of their own. Both write to KV before a user has said yes, so they need a limit first
+- A picture of the board for connected apps. It has to come from the browser of the user, because the server runs no Python
+- A connected app sees whether the code that it wrote ran, and with which error, after the user has opened the board

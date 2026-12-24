@@ -26,7 +26,7 @@
 | App to AI provider | Key, question, current board, what its code prints | Fixed addresses. The user types and confirms any other one |
 | AI provider to app | Text and calls of tools | Text is never HTML or a link. Tools have schemas, and all of them together only make a proposal |
 | Browser to API | ID token, board | Token checked on each request, owner checked in each query |
-| MCP client to API | Access token with scopes | OAuth. Tokens only for this server |
+| MCP client to API | Access token with scopes | OAuth. Tokens only for this server, checked against the list of connected apps on each request |
 
 ## Headers
 
@@ -84,6 +84,19 @@ A LaTeX formula can come from a stranger too. KaTeX builds page elements from it
 - Limits: 300 requests a minute for an address (for IPv6, for its first half), 900 for shared boards, because a school can have one address, and 120 for an account, with as many again for pictures. Cloudflare counts in each of its locations and not exactly, so this stops floods and is no exact number. A body has at most 4 KB, one with a board 533 KB and one with a picture 1 MB.
 - Errors have one format, `{ error: { code, message } }`. The cause goes to the log and never into the answer. The log has no addresses and no tokens.
 - A blocked user who deletes the account and makes it again is still blocked. For that we keep the id of the user and the time of the block, and the user at Firebase stays with the email address. The window for deleting says so. Somebody with another email address is a new user.
+
+## Connected apps
+
+`worker/oauth.ts` has the sign-in for apps such as Claude, made with the library of Cloudflare, and `worker/mcp` what they can do.
+
+- A token of Firebase is no good for `/mcp`, and a token of an app is no good for `/api`. A token belongs to one address, so the one of the preview does not work for visitors. `tests/worker/mcp.test.ts` has these, an expired one, one that may only read, and the boards of another user.
+- **Only the user can say yes.** The answer needs the token of the user in a header, which no other page has. The server reads the question again when the answer comes, so a changed page cannot give more than what was asked.
+- **The name of an app can be a lie.** The page shows the domain that was checked and where the answer goes. For a program on the user's computer nothing can be checked, so the page warns. The answer goes only to an address that stands in the document of the app.
+- An app reads all boards of the account, and whoever runs it sees them. The page says so. Making and changing boards is a permission of its own, which the user can take away before saying yes.
+- No tool shares, publishes, deletes or runs code. Code that an app wrote waits until the user presses Run. Text of a board is marked as data for the model, and what looks like a key is replaced, as for the assistant.
+- What stays possible: a board of a stranger that the user has copied can trick the model into changing or reading other boards. The version from before stays, and what the model does with the text is up to the app.
+- Each request looks in D1 whether the app is still connected and the user is not blocked. Disconnecting works at once.
+- The server asks for the document of an app only at public addresses, and the library limits its size and the time. Without a signed-in user nothing is asked for and nothing is written to KV.
 
 ## Boards in an account
 

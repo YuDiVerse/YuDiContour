@@ -28,8 +28,11 @@ The model proposes and Python computes. Never show a number from the model as a 
 
 ## MCP server
 
-- Stateless HTTP on a Worker with `createMcpHandler`. No Durable Object is needed.
-- OAuth with `@cloudflare/workers-oauth-provider`. The consent page uses the normal Firebase sign-in. Read the current specification first.
+- Stateless HTTP in the same Worker as the API (`worker/mcp`), with `createMcpHandler` of the MCP SDK. No Durable Object is needed.
+- OAuth with `@cloudflare/workers-oauth-provider` (`worker/oauth.ts`). The consent page is `/authorize` in the app and uses the normal Firebase sign-in. Read the current specification first.
+- Apps identify themselves with a client ID metadata document only. Nothing that a stranger does may write to KV, because 1,000 writes a day are free. `tests/worker/connections.test.ts` counts them.
+- Each request looks in D1 whether the app is still connected, because KV can be a minute behind.
+- Code that an app wrote is foreign code: it waits until the user presses Run.
 - Separate scopes for reading and writing. No tool publishes or deletes.
 - The server cannot run Python. It stores and checks boards, and returns a link that opens in the browser.
 - Board text returned by a tool is untrusted. Label it as data.

@@ -18,7 +18,7 @@ YuDiMath was the working name, and the code and these documents still use it. Th
 | 10 | [Dashboard](phases/phase-10-dashboard.md) | Boards on every device | 7, 9 | Done, on the preview address, which is behind a login. Not deployed for visitors yet |
 | 11 | [Sharing](phases/phase-11-sharing.md) | Private, by link or public | 10 | Done, on the preview address. Not deployed for visitors yet |
 | 12 | [AI assistant](phases/phase-12-ai-assistant.md) | Own key: Claude, OpenAI, Gemini, compatible | 8 | Done, on the preview address, tested with a real key of Claude only. Not deployed for visitors yet |
-| 13 | [MCP server](phases/phase-13-mcp-server.md) | Boards from Claude and other clients | 10, 12 | |
+| 13 | [MCP server](phases/phase-13-mcp-server.md) | Boards from Claude and other clients | 10, 12 | Done, tested on this computer with MCP Inspector and Claude Code. Not deployed yet |
 | 14 | [Statistics and data science](phases/phase-14-statistics-and-data.md) | Data import and 8 lessons | 8 | |
 | 15 | [Launch](phases/phase-15-launch.md) | Public site | all | |
 

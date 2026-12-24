@@ -105,7 +105,7 @@ The domain is there already, so no new account is needed. A new account could no
 3. Open <https://dash.cloudflare.com/>, choose `yudiverse.tech`, then **DNS > Records**. There must be no record named `contour`, `contour-sandbox`, `contour-preview` or `contour-preview-sandbox`. If there is one, ask before you delete it. The deploy creates the records and certificates itself.
 4. Stay on the free plan. There is nothing to buy.
 
-You create no database, no storage and no Worker by hand. `npm run deploy` does that, after it asks.
+You create no database, no storage and no Worker by hand. `npm run deploy` does that, after it asks. From phase 13 on it also creates one KV namespace for each place, for the tokens of connected apps. That is free and needs no payment card.
 
 ## 10. R2 for the pictures
 
@@ -171,3 +171,9 @@ An administrator approves boards for the gallery, hides boards and blocks accoun
 4. Reload the page **Account**. It has the part **Administration** now.
 
 On the preview, strangers cannot open shared boards either, because the login of Cloudflare is in front of everything there. Try links and embedded boards with others only on the real address.
+
+## 13. Connect Claude
+
+There is nothing to set up. After the deploy for visitors, open <https://contour.yudiverse.tech/connect> and follow the steps there. They need your Contour account and a Claude account.
+
+It does not work with the preview: Claude asks from the computers of Anthropic, and the login of Cloudflare stops them. Do not take the login away for this.

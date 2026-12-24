@@ -74,7 +74,7 @@ function FrameItem({ frame, children }: { frame: Frame; children: readonly Frame
         {objects.length > MOST && <p className="px-3 py-1 text-xs text-text-secondary">and {objects.length - MOST} more</p>}
         {objects.length === 0 && !isChanged && <p className="px-3 py-1.5 text-sm text-text-secondary">Empty. Choose a tool to add something.</p>}
         {isForeign
-          ? <Hint text="Its code comes from a file and did not run yet." action="Look at the code" onClick={() => goToLine(frame.id, 1)} />
+          ? <Hint text="Its code waits, and did not run yet." action="Look at the code" onClick={() => goToLine(frame.id, 1)} />
           : run?.status === 'failed'
             ? <Hint isError text={`${run.error.line === null ? '' : `Line ${run.error.line}: `}${run.error.message.split('\n')[0]}`} action="Show" onClick={() => goToLine(frame.id, run.error.line ?? 1)} />
             : isChanged && isReady && run?.status !== 'working' && <Hint text="The code changed since the last run." action="Run" onClick={() => runByUser(frame.id)} />}

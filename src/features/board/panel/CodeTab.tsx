@@ -67,7 +67,7 @@ export default function CodeTab() {
           <Icon name={isWorking ? 'stop' : 'run'} className="w-4 h-4" />{isWorking ? 'Stop' : 'Run'}
         </button>
       </div>
-      {isForeign && <p className="message tone-warning mx-3 mb-2">This code comes from a file. It does not run before you press Run.</p>}
+      {isForeign && <p className="message tone-warning mx-3 mb-2">This code comes from somebody else or from a connected app. It does not run before you press Run.</p>}
       <div className="flex-1 min-h-32">
         <Suspense fallback={<pre tabIndex={0} className="h-full p-3 overflow-auto bg-board font-mono whitespace-pre-wrap" style={{ fontSize: size }}>{code}</pre>}>
           <Editor

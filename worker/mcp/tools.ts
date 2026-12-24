@@ -60,12 +60,14 @@ function accepted(changed: Changed): Changed & { ok: true } {
   return changed
 }
 
-function saved(row: BoardRow, frames: { frame: string; name: string }[], what: string, { env }: Work): Answer {
+/** `foreign`: the frames whose code waits for the user. */
+function saved(row: BoardRow, { foreign }: Content, frames: { frame: string; name: string }[], what: string, { env }: Work): Answer {
+  const next = foreign.length > 0 ? NOT_RUN : 'Give the link to the user.'
   const link = linkOf(env, row.id)
   const list = frames.map(({ frame, name }) => `- ${frame}: ${name}`).join('\n')
   return {
-    text: `${what}\nLink: ${link}\nBoard: ${row.id}\nVersion: ${row.version}${list && `\nFrames that are new or different:\n${list}`}\n\n${NOT_RUN}`,
-    data: { board: row.id, version: row.version, link, frames, next: NOT_RUN },
+    text: `${what}\nLink: ${link}\nBoard: ${row.id}\nVersion: ${row.version}${list && `\nFrames that are new or different:\n${list}`}\n\n${next}`,
+    data: { board: row.id, version: row.version, link, frames, next },
   }
 }
 
@@ -120,7 +122,7 @@ export const TOOLS: Tools = {
     const { id, settings: { name } } = content.board
     const row = await createBoard(env.DB, caller.user.id, caller.user.maxBoards, { id, title: name, session: `mcp-${caller.connection}-${now}`, content: await packed(content), now })
     if (!row) throw new Refused('There is no room for another board in the account. The user can delete some boards and empty the trash.')
-    return saved(row, frames, 'The board is in the account of the user.', work)
+    return saved(row, content, frames, 'The board is in the account of the user.', work)
   },
 
   async change_board({ board, version, ...changes }, work) {
@@ -129,11 +131,11 @@ export const TOOLS: Tools = {
     const tooLate = () => new Refused('The board was changed after you read it, so nothing was saved. Read it again, and make your change on top of what is there now.')
     if (row.version !== version) throw tooLate()
     const { content: next, frames } = accepted(changeContent(content, changes satisfies ChangeInput, newId))
-    if (next.board === content.board) return saved(row, [], 'Nothing is different: the board was like this already.', work)
+    if (next.board === content.board) return saved(row, content, [], 'Nothing is different: the board was like this already.', work)
     const save = { id: row.id, title: next.board.settings.name, session: sessionFor(row, work), content: await packed(next), now }
     const done = await saveBoard(env.DB, caller.user.id, row, save)
     if (!done) throw tooLate()
-    return saved(done, frames, 'The board is changed. The user can go back to the version from before in the app.', work)
+    return saved(done, next, frames, 'The board is changed. The user can go back to the version from before in the app.', work)
   },
 
   async list_drawing_functions({ group }) {

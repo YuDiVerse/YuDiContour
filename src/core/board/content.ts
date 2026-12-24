@@ -9,7 +9,7 @@ export interface Content {
   board: Board
   /** Frames whose code has finished. They run again when the board opens */
   finished: string[]
-  /** Frames from a file that the user did not run yet. Another device must not run them either */
+  /** Frames with code of somebody else or of a connected app that the user did not run yet. Another device must not run them either */
   foreign: string[]
 }
 

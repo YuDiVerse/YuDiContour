@@ -53,7 +53,7 @@ function describeOne(frames: readonly Frame[], frame: Frame, facts: FrameFacts, 
     ...(facts.error && { error: facts.error }),
     ...(facts.warnings?.length && { warnings: facts.warnings }),
     ...(facts.printed && { printed: facts.printed }),
-    ...(facts.waitsForUser && { not_run: 'This code is from somebody else. It runs after the user has pressed Run' }),
+    ...(facts.waitsForUser && { not_run: 'The user has not run this code yet. It runs after they press Run' }),
   }
 }
 
