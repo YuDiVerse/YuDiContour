@@ -69,6 +69,42 @@ describe('a board of the account', () => {
     expect((await onServer(id))[0]).toEqual(['first', 'second', 'third'])
   })
 
+  it('arrives by itself when somebody looked too soon after the last time, with one request', async () => {
+    const id = await shared()
+    await laptop.on(page => page.sync.refresh(0))
+    await draw(phone, 'second')
+    await send(phone)
+    const before = laptop.machine.asked.length
+    await laptop.on(async page => {
+      for (let look = 0; look < 3; look++) await page.sync.refresh(1500)
+      expect(laptop.machine.asked.slice(before)).toEqual([])
+      await vi.waitFor(() => expect(page.markers()).toEqual(['first', 'second']), { timeout: 5000 })
+    })
+    expect(laptop.machine.asked.slice(before)).toEqual(['GET /api/boards', `GET /api/boards/${id}`])
+  })
+
+  it('loses nothing when the answer to that later request is lost and the page closes', async () => {
+    const id = await shared()
+    await laptop.on(page => page.sync.refresh(0))
+    await draw(phone, 'second')
+    await send(phone)
+    laptop.net('lost')
+    await laptop.on(async page => {
+      await page.sync.refresh(300)
+      page.draw('mine')
+      await page.save()
+      await vi.waitFor(() => expect(page.useCloud.getState().state).toBe('offline'), { timeout: 5000 })
+      expect(page.markers()).toEqual(['first', 'mine'])
+    })
+    laptop.close()
+    laptop.net('good')
+    await laptop.on(page => page.openBoard(id))
+    // Both have changed it, so the user chooses, and both versions are there
+    expect(await problem(laptop, id)).toBe('conflict')
+    expect(await laptop.on(page => page.markers())).toEqual(['first', 'mine'])
+    expect((await onServer(id))[0]).toEqual(['first', 'second'])
+  })
+
   it('needs no request for looking around, and no choice either', async () => {
     const id = await shared()
     await phone.on(async page => {

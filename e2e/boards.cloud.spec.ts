@@ -88,9 +88,9 @@ test('keeps mine and gives theirs back from the older versions', async ({ page, 
   await expect(other.getByRole('dialog')).toBeHidden()
   await inAccount(other)
 
-  // The first device sees it as soon as somebody looks at it again
+  // The first device sees it when somebody looks at it again, or some seconds later when it has asked a moment ago
   await lookAway(page)
-  await expect(nameField(page)).toHaveValue('From the second')
+  await expect(nameField(page)).toHaveValue('From the second', SENT)
   await openVersions(page)
   await page.getByRole('dialog').getByRole('button', { name: /Go back to/ }).first().click()
   await expect(page.getByRole('dialog')).toBeHidden()

@@ -96,7 +96,7 @@ Counted by the database engine on this computer. `tests/worker/boards.test.ts` f
 | Delete for ever, with 10 older versions | 37 | 12 | 1 deletion, free |
 
 - **A save waits** for a pause of 5 seconds, or 30 seconds while somebody goes on, with 20 seconds between two saves. A browser test changes a board every 4 seconds for ten minutes and counts **19 or 20 saves**. The code allows at most 40 in ten minutes.
-- **Looking at another tab and back** asks for the list again, at most every 15 seconds. With 200 boards that is 201 rows, so 100 times a day are 20,000 of the 5 million rows. Moving the view of a board sends nothing.
+- **Looking at another tab and back** asks for the list again, at most every 15 seconds. A look that comes sooner gets it when that time is over. With 200 boards that is 201 rows, so 100 times a day are 20,000 of the 5 million rows. Moving the view of a board sends nothing.
 - **The trash** is emptied by one run of the Worker a day for each place. The account can have 5 such schedules on the free plan, and we use 2.
 - **Processor time.** The free plan gives 10 ms for each request. Checking a usual board of 18 KB takes less than 1 ms on this computer, and one of 498 KB takes 16 ms, so Cloudflare can refuse a few of the very largest ones. Such a board stays in the browser, and the paid plan has no such limit.
 - **The worst case for R2.** It is the only service here that costs money after the free amount instead of stopping. The free Worker plan stops after 100,000 requests a day, so nobody can upload more than 3 million times in a month, which costs $9. An account has room for at most 400 pictures of 1 MB.

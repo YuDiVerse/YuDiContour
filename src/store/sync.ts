@@ -386,8 +386,14 @@ export function pictured(id: string): void {
   }
 }
 
-/** Asks for the list again, unless that was a moment ago, and sends what is left. */
+let later: ReturnType<typeof setTimeout> | undefined
+
+/** Asks for the list again, and sends what is left. When the last list is from a moment ago, the next one comes when that time is over. */
 export async function refresh(age = LIST_AGAIN_MS): Promise<void> {
+  clearTimeout(later)
+  const early = listedAt + age - Date.now()
+  // Without this, somebody who looked twice in a short time would not see what another device changed in between
+  if (early > 0) later = setTimeout(() => { if (document.visibilityState === 'visible') void refresh(age) }, early)
   if (Date.now() - listedAt >= age && connection) {
     try {
       await inCloud(async cloud => { if (Date.now() - listedAt >= age) await list(cloud.token) })
