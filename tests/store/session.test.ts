@@ -75,6 +75,17 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'locks', { configurable: true, value: { request } })
 })
 
+it('asks the browser to keep the boards when there is one, and not before', async () => {
+  const persist = vi.fn(async () => true)
+  Object.defineProperty(navigator, 'storage', { configurable: true, value: { persist, persisted: async () => false } })
+  localStorage.clear()
+  const tab = await openTab()
+  expect(persist).not.toHaveBeenCalled()
+  draw(tab, 'a')
+  await tab.saved()
+  await vi.waitFor(() => expect(persist).toHaveBeenCalledTimes(1))
+})
+
 const draw = (tab: { addFrame: (one: ReturnType<typeof frame>) => void }, id: string) => tab.addFrame(frame(id))
 
 describe('saving', () => {

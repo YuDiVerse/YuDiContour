@@ -8,6 +8,7 @@ import { onPythonStatus } from '../runtime/python'
 import { ApiProblem } from '../cloud/api'
 import { loadAllStored, loadPicture, loadStored, removeStored, storePicture, type StoredBoard } from '../storage/boards'
 import { downloadBoard } from '../storage/files'
+import { askToKeep } from '../storage/keep'
 import { dismiss, dispatch, markForeign, notify, replaceBoard } from './actions'
 import { cloudChanged, cloudPictured, isBehind, loadSync, readRecords, recordOf, startCloud, storeBoard, useCloud } from './cloud'
 import { pictureSoon, startPictures } from './pictures'
@@ -84,6 +85,7 @@ async function save(): Promise<void> {
     dismiss('leave')
     pictureSoon(board.id)
     cloudChanged(board.id)
+    void askToKeep()
   } catch (error) {
     console.error('[session] Saving failed:', error)
     hasUnsavedChanges = true

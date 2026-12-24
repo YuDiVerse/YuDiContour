@@ -61,6 +61,12 @@ function AccountNews({ boards, hidden }: { boards: readonly ListedBoard[]; hidde
           {state === 'off' && signIn}
         </div>
       )}
+      {state === 'off' && apart.length > 0 && (
+        <div className="message flex flex-wrap items-center gap-3">
+          <p className="flex-1 min-w-48">{apart.length === 1 ? 'This board is' : 'These boards are'} only in this browser, and {apart.length === 1 ? 'goes' : 'go'} away when you delete its data. With an account you have {apart.length === 1 ? 'it' : 'them'} on every device.</p>
+          {hidden === 0 && signIn}
+        </div>
+      )}
       {maxBoards !== null && count >= 0.8 * maxBoards && (
         <p role="status" className="message tone-warning">
           Your account has {count} of {maxBoards} boards. {count >= maxBoards ? 'New boards stay in this browser only, until you put one into the trash.' : 'After that, new boards stay in this browser only.'}
