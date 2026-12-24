@@ -64,7 +64,7 @@ A LaTeX formula can come from a stranger too. KaTeX builds page elements from it
 - Encryption in the browser would not stop a script on the page, because the page must be able to decrypt. The interface does not claim otherwise.
 - Users are advised to create a separate key with a spending limit.
 - A key goes in one header, to the address of its own provider. Requests carry no cookies and no address of our page, and a redirect is an error, because it could take the key along. Another address needs https, except for this computer, and cannot be that of a provider with an entry of its own. It is checked again before each request.
-- A key that the user wrote into the board or into a question is replaced before anything is sent. The same is done with the messages of providers, because some repeat the key in them.
+- A key that the user wrote into the board or into a question is replaced before anything is sent, and before a long text is cut, because half of a key looks like no key. Code that a model writes with this replacement in it is refused, because it would delete the key from the board. The same is done with the messages of providers, because some repeat the key in them.
 - `e2e/assistant.spec.ts` records every request of the browser with all four providers, and looks for the keys in the page, the log, the addresses and the stored boards. It also tries to read a key from Python and from the worker.
 
 ## The assistant

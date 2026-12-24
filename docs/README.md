@@ -17,7 +17,7 @@ YuDiMath was the working name, and the code and these documents still use it. Th
 | 9 | [Cloud and sign-in](phases/phase-09-cloud-and-sign-in.md) | Cloudflare, Firebase sign-in, local deploy | 4 | Done, on the preview address. Not deployed for visitors yet |
 | 10 | [Dashboard](phases/phase-10-dashboard.md) | Boards on every device | 7, 9 | Done, on the preview address, which is behind a login. Not deployed for visitors yet |
 | 11 | [Sharing](phases/phase-11-sharing.md) | Private, by link or public | 10 | Done, on the preview address. Not deployed for visitors yet |
-| 12 | [AI assistant](phases/phase-12-ai-assistant.md) | Own key: Claude, OpenAI, Gemini, compatible | 8 | |
+| 12 | [AI assistant](phases/phase-12-ai-assistant.md) | Own key: Claude, OpenAI, Gemini, compatible | 8 | Done, tested with a real key of Claude only. Not deployed yet |
 | 13 | [MCP server](phases/phase-13-mcp-server.md) | Boards from Claude and other clients | 10, 12 | |
 | 14 | [Statistics and data science](phases/phase-14-statistics-and-data.md) | Data import and 8 lessons | 8 | |
 | 15 | [Launch](phases/phase-15-launch.md) | Public site | all | |
@@ -31,7 +31,7 @@ Since phase 4 the code of a board runs apart from the app, so you can open board
 1. Start a new Claude Code session in this folder with Opus 5.6.
 2. Paste the prompt from [prompts.md](prompts.md).
 3. Answer the questions that reach your phone.
-4. Read the report, try the app, and push when you are satisfied. The pre-push hook then checks the commits, which takes about four minutes.
+4. Read the report, try the app, and push when you are satisfied. The pre-push hook then checks the commits, which takes six to eight minutes.
 
 ## Documents
 
