@@ -13,6 +13,8 @@ describe('an address', () => {
     ['/lessons/taylor', { page: 'lesson', name: 'taylor' }],
     ['/docs', { page: 'docs' }],
     ['/account', { page: 'account' }],
+    ['/gallery', { page: 'gallery' }],
+    ['/admin', { page: 'admin' }],
   ])('%s names a page, and the page gives the address', (path, route) => {
     expect(readPath(path)).toEqual(route)
     expect(readPath(pathOf(route))).toEqual(route)

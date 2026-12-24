@@ -1,11 +1,12 @@
 import type { ProblemCode } from '../../worker/errors'
 import type { BoardRow } from '../../worker/platform/boards'
-import type { ShareRow, Visibility } from '../../worker/platform/shares'
+import type { ReviewRow } from '../../worker/platform/admin'
+import type { GalleryRow, Review, ShareRow, Visibility } from '../../worker/platform/shares'
 import type { Reason, Subject } from '../core/board/shareFile'
 
 /** Asks our API. It never throws anything but an `ApiProblem`, also when nobody answers. */
 
-export interface Account { id: string; name: string; email: string | null; createdAt: number; maxBoards: number }
+export interface Account { id: string; name: string; email: string | null; createdAt: number; maxBoards: number; /** Who is one stands in the settings of the server. */ isAdmin?: true }
 
 /**
  * `offline`: no answer, or one that is not from our API.
@@ -113,3 +114,19 @@ export const endShare = (token: string, id: string) => ask<object>('DELETE', `/b
 /** See `splitShown`. */
 export const getShown = (link: string) => send('GET', `/public/boards/${link}`, null, undefined, bytesOf)
 export const reportBoard = (link: string, reason: Reason, text: string) => ask<object>('POST', `/public/boards/${link}/report`, null, { reason, text })
+export type { GalleryRow }
+/** `after`: the `next` of the answer before. */
+export const listGallery = (subject: Subject | null, words: string, after: string | null) =>
+  ask<{ boards: GalleryRow[]; next: string | null }>('GET', `/public/boards?${new URLSearchParams({ ...subject && { subject }, ...words && { q: words }, ...after !== null && { after } })}`, null)
+export const shownPicture = (link: string, theme: 'light' | 'dark') => `/api/public/boards/${link}/${theme}`
+
+// For the administrators. What the parts mean is in worker/admin.ts
+
+export type { ReviewRow }
+export interface ToReview { isPublicOff: boolean; boards: ReviewRow[]; blocked: { id: string; name: string; blockedAt: number }[] }
+
+export const getToReview = (token: string) => ask<ToReview>('GET', '/admin', token)
+export const reviewBoard = (token: string, link: string, review: Review, files: string) => ask<object>('PATCH', `/admin/boards/${link}`, token, { review, files })
+export const dropReports = (token: string, link: string) => ask<object>('DELETE', `/admin/boards/${link}/reports`, token)
+export const blockAccount = (token: string, id: string, isBlocked: boolean) => ask<object>('PATCH', `/admin/accounts/${id}`, token, { isBlocked })
+export const turnPublicOff = (token: string, isPublicOff: boolean) => ask<object>('PATCH', '/admin', token, { isPublicOff })

@@ -10,6 +10,7 @@ import ThemeButton from '../ui/ThemeButton'
 
 const PAGES: readonly { to: Route; name: string; icon: IconName }[] = [
   { to: { page: 'home' }, name: 'Explore', icon: 'compass' },
+  { to: { page: 'gallery' }, name: 'Gallery', icon: 'globe' },
   { to: { page: 'boards' }, name: 'My boards', icon: 'boards' },
   { to: { page: 'docs' }, name: 'Reference', icon: 'book' },
 ]
@@ -47,19 +48,18 @@ export default function PageShell({ children, isWide }: { children: ReactNode; /
         </nav>
         <div className="justify-self-end flex items-center gap-1">
           <button className="key key-flat key-icon" onClick={() => openDialog('search')} aria-label="Search" title="Search (/)"><Icon name="search" /></button>
-          <ThemeButton />
+          <span className="shell-wide"><ThemeButton /></span>
           <Link to={{ page: 'account' }} aria-current={page === 'account' ? 'page' : undefined} className="key key-flat key-icon" aria-label={accountText} title={accountText}><Icon name="user" /></Link>
-          <button className="shell-wide key key-flat key-icon" onClick={() => openDialog('settings')} aria-label="Settings" title="Settings"><Icon name="settings" /></button>
+          <button className="key key-flat key-icon" onClick={() => openDialog('settings')} aria-label="Settings" title="Settings"><Icon name="settings" /></button>
           <Link to={newBoard} className="shell-wide key key-solid ml-1.5"><Icon name="plus" className="w-4.5 h-4.5" />New board</Link>
         </div>
       </header>
       <main id="content" tabIndex={-1} className={`flex-1 w-full outline-none ${isWide ? '' : 'page-width'}`}>{children}</main>
       <footer className="page-width pt-16 pb-8 text-sm text-text-secondary">
-        <p>{isSignedIn ? 'Your boards are in this browser and in your account, and nobody else sees them.' : 'Your boards and your code stay in this browser.'} Python runs on your computer, in a place of its own that reaches nothing else.</p>
+        <p>{isSignedIn ? 'Your boards are in this browser and in your account. Nobody else sees them, except those that you share.' : 'Your boards and your code stay in this browser.'} Python runs on your computer, in a place of its own that reaches nothing else.</p>
       </footer>
       <nav aria-label="Pages" className="shell-tabs">
         {PAGES.map(({ to, name, icon }) => <Link key={name} to={to} aria-current={page === to.page ? 'page' : undefined} className="shell-tab"><Icon name={icon} />{name}</Link>)}
-        <button className="shell-tab" onClick={() => openDialog('settings')}><Icon name="settings" />Settings</button>
         <Link to={newBoard} aria-label="New board" className="shell-new"><Icon name="plus" className="w-6 h-6" /></Link>
       </nav>
     </div>

@@ -43,7 +43,7 @@ export function DeleteButton({ person }: { person: Person }) {
             </>
           )}
         >
-          <p>Your name, your email address, your sign-in and all boards of the account are removed from our server and from Firebase, with the trash and all older versions. This cannot be undone.</p>
+          <p>Your name, your email address, your sign-in and all boards of the account are removed from our server and from Firebase, with the trash, all older versions and what you have shared. Links to your boards stop working. This cannot be undone.</p>
           <p className="mt-3">{away === 0 ? 'The boards in this browser stay here.' : `The boards in this browser stay here as they are. ${away === 1 ? 'One board is' : `${away} boards are`} only in your account, or newer there, and you would lose that. Use “Download my data” first if you want to keep ${away === 1 ? 'it' : 'them'}.`}</p>
         </Dialog>
       )}
@@ -79,6 +79,12 @@ export default function Details({ account, person }: { account: Account; person:
         <button className="key" disabled={isBusy} onClick={goAway}>Sign out</button>
         <p className="text-sm text-text-secondary">Signing out takes the boards of your account out of this browser. They stay in your account.</p>
       </Part>
+      {account.isAdmin && (
+        <Part title="Administration">
+          <p className="text-sm text-text-secondary">Boards that wait for the gallery, reports, and blocked accounts.</p>
+          <Link to={{ page: 'admin' }} className="key">Open the administration</Link>
+        </Part>
+      )}
       <Part title="Your data">
         <div className="flex flex-wrap gap-2.5">
           <button className="key" disabled={isBusy} onClick={() => downloadData(person)}>Download my data</button>

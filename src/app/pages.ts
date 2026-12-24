@@ -8,6 +8,8 @@ export const loadPage = {
   lessons: () => import('../features/home/HomePage'),
   examples: () => import('../features/home/HomePage'),
   docs: () => import('../features/docs/DocsPage'),
+  gallery: () => import('../features/gallery/GalleryPage'),
+  admin: () => import('../features/admin/AdminPage'),
   account: () => import('../features/account/AccountPage'),
 }
 

@@ -31,6 +31,9 @@ export const sharedBoard = (name: string, frames: SharedFrame[], extra: object =
   scenes: Object.fromEntries(frames.map(({ id = '', scene = [] }, index) => [id || `frame${index}`, scene])),
 })
 
+/** The administrator of the emulator, see `worker/local.ts`. */
+export const ADMIN = 'admin@example.com'
+
 export class Owner {
   private readonly origin: string
   private readonly token: string
@@ -46,7 +49,9 @@ export class Owner {
     })
     const { idToken } = await answer.json() as { idToken: string }
     const owner = new Owner(origin, idToken)
-    if (!(await owner.ask('GET', '/account')).ok) await owner.must('POST', '/account', { name: 'Eve', isAdult: true })
+    // Two tests can do this at the same time, and one of them is too late
+    if (!(await owner.ask('GET', '/account')).ok) await owner.ask('POST', '/account', { name: 'Eve', isAdult: true })
+    await owner.must('GET', '/account')
     return owner
   }
 
@@ -61,6 +66,15 @@ export class Owner {
     const answer = await this.ask(method, path, body)
     if (!answer.ok) throw new Error(`${method} ${path}: ${answer.status} ${await answer.text()}`)
     return answer.json() as Promise<T>
+  }
+
+  /** Shares it with everybody, and an administrator puts it into the gallery. */
+  async publish(board: ReturnType<typeof sharedBoard>, text: { subject?: string; about?: string } = {}): Promise<ShareRow> {
+    const share = await this.share(board, { ...text, visibility: 'public' })
+    const admin = await Owner.signIn(ADMIN)
+    const { boards } = await admin.must<{ boards: { link: string; files: string }[] }>('GET', '/admin')
+    await admin.must('PATCH', `/admin/boards/${share.link}`, { review: 'approved', files: boards.find(({ link }) => link === share.link)!.files })
+    return share
   }
 
   /** `raw`: puts these bytes in place of what the app would make. */
