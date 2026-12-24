@@ -14,11 +14,11 @@ export interface User {
   blockedAt: number | null
 }
 
-const COLUMNS = `id, email, name, picture, adult_confirmed_at AS adultConfirmedAt, max_boards AS maxBoards,
+export const USER_COLUMNS = `id, email, name, picture, adult_confirmed_at AS adultConfirmedAt, max_boards AS maxBoards,
   created_at AS createdAt, blocked_at AS blockedAt`
 
 export const findUser = (db: D1Database, uid: string) =>
-  db.prepare(`SELECT ${COLUMNS} FROM users WHERE firebase_uid = ?`).bind(uid).first<User>()
+  db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE firebase_uid = ?`).bind(uid).first<User>()
 
 /** Two tabs can do this at the same time. Then both get the account of the first one. */
 export async function createUser(db: D1Database, { uid, email, picture }: Identity, name: string, now: number): Promise<User> {
@@ -29,11 +29,11 @@ export async function createUser(db: D1Database, { uid, email, picture }: Identi
 }
 
 export const renameUser = (db: D1Database, uid: string, name: string) =>
-  db.prepare(`UPDATE users SET name = ? WHERE firebase_uid = ? RETURNING ${COLUMNS}`).bind(name, uid).first<User>()
+  db.prepare(`UPDATE users SET name = ? WHERE firebase_uid = ? RETURNING ${USER_COLUMNS}`).bind(name, uid).first<User>()
 
 /** The address and the picture belong to the way of signing in, so they follow it. */
 export const refreshUser = (db: D1Database, { uid, email, picture }: Identity) =>
-  db.prepare(`UPDATE users SET email = ?, picture = ? WHERE firebase_uid = ? RETURNING ${COLUMNS}`).bind(email, picture, uid).first<User>()
+  db.prepare(`UPDATE users SET email = ?, picture = ? WHERE firebase_uid = ? RETURNING ${USER_COLUMNS}`).bind(email, picture, uid).first<User>()
 
 /** Removes everything that we have about a user. The boards, their versions and their copies for others name the user, so they go too. */
 export const deleteUser = (db: D1Database, uid: string) => db.prepare('DELETE FROM users WHERE firebase_uid = ?').bind(uid).run()
@@ -41,6 +41,7 @@ export const deleteUser = (db: D1Database, uid: string) => db.prepare('DELETE FR
 /** The same for somebody who is blocked, except that the block stays. Else a new account would end it. */
 export const emptyUser = (db: D1Database, uid: string) => db.batch([
   db.prepare('DELETE FROM boards WHERE owner = (SELECT id FROM users WHERE firebase_uid = ?)').bind(uid),
+  db.prepare('DELETE FROM connections WHERE owner = (SELECT id FROM users WHERE firebase_uid = ?)').bind(uid),
   db.prepare("UPDATE users SET email = NULL, name = '', picture = NULL WHERE firebase_uid = ?").bind(uid),
 ])
 

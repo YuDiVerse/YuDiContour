@@ -24,7 +24,7 @@ export default defineConfig({
     port: 3000,
     strictPort: true,
     // The API of `npm run dev`, see scripts/dev.ts
-    proxy: { '/api': 'http://127.0.0.1:3002' },
+    proxy: Object.fromEntries(['/api', '/mcp', '/oauth', '/.well-known'].map(path => [path, 'http://127.0.0.1:3002'])),
   },
   preview: { strictPort: true },
 })

@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs'
-import type { D1Database, D1PreparedStatement, D1Result, Fetcher, R2Bucket } from '@cloudflare/workers-types'
+import type { D1Database, D1PreparedStatement, D1Result, Fetcher, KVNamespace, R2Bucket } from '@cloudflare/workers-types'
 import { getPlatformProxy } from 'wrangler'
 import { createApp } from '../../worker/app'
 import type { Bindings } from '../../worker/platform/bindings'
@@ -37,9 +37,20 @@ function watched(db: D1Database, seen: Set<string>, count: Written): D1Database 
   } as unknown as D1Database
 }
 
+type InTokens = Record<'reads' | 'writes' | 'deletes' | 'lists', number>
+
+/** The same storage of tokens, which counts what the bill counts. */
+function counted(kv: KVNamespace, count: InTokens): KVNamespace {
+  const names: Record<string, keyof InTokens> = { get: 'reads', getWithMetadata: 'reads', put: 'writes', delete: 'deletes', list: 'lists' }
+  return Object.fromEntries(Object.entries(names).map(([name, kind]) => [name, (...values: unknown[]) => {
+    count[kind]++
+    return (kv as unknown as Record<string, (...all: unknown[]) => unknown>)[name](...values)
+  }])) as unknown as KVNamespace
+}
+
 export async function startServer() {
-  const platform = await getPlatformProxy<{ DB: D1Database; PICTURES: R2Bucket }>({ configPath: 'worker/wrangler.local.jsonc', persist: false })
-  const { DB: db, PICTURES: pictures } = platform.env
+  const platform = await getPlatformProxy<{ DB: D1Database; PICTURES: R2Bucket; OAUTH_KV: KVNamespace }>({ configPath: 'worker/wrangler.local.jsonc', persist: false })
+  const { DB: db, PICTURES: pictures, OAUTH_KV: tokens } = platform.env
   for (const file of readdirSync('worker/migrations').sort()) {
     const sql = readFileSync(`worker/migrations/${file}`, 'utf8').replace(/--.*$/gm, '')
     for (const statement of sql.split(';').map(one => one.replace(/\s+/g, ' ').trim()).filter(Boolean)) await db.prepare(statement).run()
@@ -49,8 +60,9 @@ export async function startServer() {
   const limits = { visitor: true, user: true, view: true, report: true }
   const statements = new Set<string>()
   const count: Written = { rowsRead: 0, rowsWritten: 0 }
+  const inTokens = { reads: 0, writes: 0, deletes: 0, lists: 0 }
   const env: Bindings = {
-    DB: watched(db, statements, count), PICTURES: pictures, FIREBASE_PROJECT: PROJECT, FIREBASE_KEY: 'public',
+    DB: watched(db, statements, count), PICTURES: pictures, OAUTH_KV: counted(tokens, inTokens), APP: 'https://contour.test', FIREBASE_PROJECT: PROJECT, FIREBASE_KEY: 'public',
     VISITOR_LIMIT: { limit: async () => ({ success: limits.visitor }) }, USER_LIMIT: { limit: async () => ({ success: limits.user }) },
     VIEW_LIMIT: { limit: async () => ({ success: limits.view }) }, REPORT_LIMIT: { limit: async () => ({ success: limits.report }) }, SANDBOX: 'https://sandbox.test', ADMINS: 'root, somebody-else',
     // The build is not there, so this is the page as it is in the source
@@ -60,7 +72,7 @@ export async function startServer() {
   const tokenOf = (sub: string, change: object = {}) =>
     sign(keys, { ...goodClaims(seconds()), sub, email: `${sub}@example.com`, picture: `https://example.com/${sub}.png`, ...change })
   return {
-    db, pictures, app, env, limits, statements, tokenOf, seconds,
+    db, pictures, tokens, inTokens, app, env, limits, statements, tokenOf, seconds,
     fetch: (request: Request) => app.fetch(request, env),
     /** What an action costs. */
     async costOf(action: () => Promise<unknown>): Promise<Written> {

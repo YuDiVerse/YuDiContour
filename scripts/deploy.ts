@@ -98,6 +98,34 @@ function prepareDatabase(): void {
   console.log('The id of the database is in wrangler.jsonc now. Commit it.')
 }
 
+/** The same for the storage of the tokens of connected apps. */
+function prepareTokens(): void {
+  const path = join(root, 'wrangler.jsonc')
+  const title = `${database}-tokens`
+  const idOf = () => {
+    const { isGood, text } = read('npx wrangler kv namespace list')
+    if (!isGood) stop('Cloudflare did not give the list of KV namespaces')
+    return (JSON.parse(text) as { id: string; title: string }[]).find(one => one.title === title)?.id
+  }
+  let id = idOf()
+  const known = config.kv_namespaces[0]?.id
+  if (known && known !== id) stop(`the KV namespace ${known} of wrangler.jsonc is not in this account. If it is really gone, remove its id there to get a new one`)
+  if (!id) {
+    run(`npx wrangler kv namespace create ${title} --jurisdiction eu --update-config=false`)
+    id = idOf()
+    if (!id) stop('the new KV namespace is not in the list')
+  }
+  const text = readFileSync(path, 'utf8')
+  if (text.includes(id)) return
+  // The one of this environment: the first after its name
+  const start = text.indexOf(`"${name}": {`)
+  const entry = '"binding": "OAUTH_KV"'
+  const at = text.indexOf(entry, start)
+  if (start < 0 || at < 0) stop(`${entry} is missing in wrangler.jsonc`)
+  writeFileSync(path, `${text.slice(0, at)}${entry}, "id": "${id}"${text.slice(at + entry.length)}`)
+  console.log('The id of the KV namespace is in wrangler.jsonc now. Commit it.')
+}
+
 /** True when the storage of the pictures is there. Without R2 in the account nothing can be deployed, so this comes before every change. */
 function hasBucket(): boolean {
   const { isGood, text } = read('npx wrangler r2 bucket list --jurisdiction eu')
@@ -172,11 +200,12 @@ const isBucketThere = hasBucket()
 await confirm(`Deploy ${commit} to ${app} with this account?`)
 
 prepareDatabase()
+prepareTokens()
 // Pictures belong to people too, so they stay in the EU
 if (!isBucketThere) run(`npx wrangler r2 bucket create ${bucket} --jurisdiction eu --update-config=false`)
 run(`npx wrangler d1 migrations apply DB --remote --env ${name}`)
 run(`npx wrangler deploy --config sandbox/wrangler.jsonc --env ${name}`)
-run(`npx wrangler deploy --env ${name} --var FIREBASE_PROJECT:${firebase.project} --var FIREBASE_KEY:${firebase.key} --var SANDBOX:${sandbox}`)
+run(`npx wrangler deploy --env ${name} --var FIREBASE_PROJECT:${firebase.project} --var FIREBASE_KEY:${firebase.key} --var APP:${app} --var SANDBOX:${sandbox}`)
 
 console.log('\nChecking the addresses…')
 if (name === 'preview') await checkLogin()
@@ -192,6 +221,8 @@ for (const [what, path, parents] of [['the page of shared boards', '/s/none', "'
 await check('the gallery', `${app}/api/public/boards`, has('content-type', 'application/json'))
 await check('the administration is closed', `${app}/api/admin`, answer => answer.status === 401)
 await check('an account needs a sign-in', `${app}/api/account`, answer => answer.status === 401)
+await check('an app needs a connection', `${app}/mcp`, ({ status, headers }) => status === 401 && (headers.get('www-authenticate') ?? '').includes(`resource_metadata="${app}/`))
+await check('an app finds the sign-in', `${app}/.well-known/oauth-authorization-server`, ({ status, text }) => status === 200 && (JSON.parse(text) as { client_id_metadata_document_supported?: boolean }).client_id_metadata_document_supported === true)
 await check('the sandbox', sandbox, has('content-security-policy', `frame-ancestors ${app}`))
 await check('the sandbox for embedded boards', `${sandbox}${EMBED_PAGE}`, ({ status, headers }) => status === 200 && (headers.get('content-security-policy') ?? '').endsWith('frame-ancestors *'))
 const wasm = `${sandbox}/python/${PYODIDE_VERSION}/pyodide.asm.wasm`

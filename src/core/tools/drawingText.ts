@@ -1,0 +1,25 @@
+import { LIMITS } from '../board/limits'
+import { DRAWING_GROUPS } from '../code/drawing'
+import { signatureOf, type DocumentedFunction } from '../code/reference'
+
+/** What a model has to know to write code for a frame. The assistant gets it before the conversation, and the MCP server has a tool for it. */
+
+function describe(one: DocumentedFunction): string {
+  const list = one.arguments.filter(({ text }) => text).map(({ name, standard, text }) => `  ${name}${standard === null ? '' : ` (usually ${standard})`}: ${text}`)
+  return [signatureOf(one), one.summary, ...one.details, ...list, ...one.examples.map(line => `  Example: ${line}`)].join('\n')
+}
+
+export const GROUP_TITLES = DRAWING_GROUPS.map(({ title }) => title)
+
+/** `group`: the title of one group, or nothing for all of them. */
+export const drawingText = (group?: string): string =>
+  DRAWING_GROUPS.filter(({ title }) => group === undefined || title === group)
+    .map(({ title, functions }) => `## ${title}\n\n${functions.map(describe).join('\n\n')}`).join('\n\n')
+
+export const CODE_RULES = `- The code of a frame knows the functions below, np (NumPy) and math without an import, and the sliders of the frame by their names. scipy, sympy, pandas and sklearn can be imported. There is no matplotlib, no network and no file.
+- Every run starts with new variables and ends after ${LIMITS.runSeconds} seconds. A frame cannot use the variables of another one.
+- A flat frame shows about 12 units across when you give no range, and one unit is as long on both axes. Say with x_range and y_range what has to be visible. In 3D the axis z points up.
+- A formula is a text such as 'sin(a*x)' with the operators of Python: a power is x**2. It knows the variables of the plot, the sliders, pi, e, tau and the usual functions. Instead of a formula you can give a function, which gets a whole NumPy array at once.
+- Colours are texts such as '#3b82f6'. Every colour has to be visible on a light and on a dark board, so use none that is nearly black or white. Good ones are #ef5222, #3b82f6, #0d9f6e, #8b5cf6, #d6457f and #b7791f.
+- A frame inside another one with base_vectors shows another basis. Its code can use origin, base_i, base_j, base_k and basis_matrix.
+- A run can draw up to ${LIMITS.objectsPerRun.toLocaleString('en')} objects.`

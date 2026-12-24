@@ -23,19 +23,21 @@ describe.each(NAMES)('the %s environment', name => {
     expect(sandbox(name).account_id).toBe(app(name).account_id)
   })
 
-  it('checks tokens, and starts the Worker for the API and the shared boards only', () => {
+  it('checks tokens, and starts the Worker for the API, the connected apps and the shared boards only', () => {
     const { main, assets } = app(name)
     expect(main?.replaceAll('\\', '/')).toMatch(/\/worker\/index\.ts$/)
-    expect(assets).toMatchObject({ binding: 'ASSETS', run_worker_first: ['/api/*', '/s/*', '/embed/*'], not_found_handling: '404-page' })
+    expect(assets).toMatchObject({ binding: 'ASSETS', run_worker_first: ['/api/*', '/s/*', '/embed/*', '/mcp', '/oauth/*', '/.well-known/*'], not_found_handling: '404-page' })
     expect(sandbox(name).main).toBeUndefined()
   })
 
   it('has every binding that the Worker uses', () => {
-    const { d1_databases: databases, r2_buckets: buckets, ratelimits, triggers } = app(name)
-    expect([...databases, ...buckets, ...ratelimits].map(one => 'binding' in one ? one.binding : one.name)).toEqual(['DB', 'PICTURES', 'VISITOR_LIMIT', 'USER_LIMIT', 'VIEW_LIMIT', 'REPORT_LIMIT'])
+    const { d1_databases: databases, r2_buckets: buckets, kv_namespaces: stores, ratelimits, triggers, compatibility_flags: flags } = app(name)
+    expect([...databases, ...buckets, ...stores, ...ratelimits].map(one => 'binding' in one ? one.binding : one.name)).toEqual(['DB', 'PICTURES', 'OAUTH_KV', 'VISITOR_LIMIT', 'USER_LIMIT', 'VIEW_LIMIT', 'REPORT_LIMIT'])
     // Personal data stays in the EU. Without the trigger the trash would never get empty
     expect(buckets[0].jurisdiction).toBe('eu')
     expect(triggers.crons).toHaveLength(1)
+    // Without it the library does not connect any app, and an address of a stranger could lead to our own servers
+    expect(flags).toContain('global_fetch_strictly_public')
   })
 })
 
@@ -46,6 +48,7 @@ it('keeps the two environments apart', () => {
   expect(PLACES.preview.firebase.project).not.toBe(PLACES.production.firebase.project)
   expect(one.d1_databases[0].database_name).not.toBe(other.d1_databases[0].database_name)
   expect(one.r2_buckets[0].bucket_name).not.toBe(other.r2_buckets[0].bucket_name)
+  expect(one.kv_namespaces[0].id ?? 'one').not.toBe(other.kv_namespaces[0].id ?? 'other')
   expect(one.ratelimits.map(limit => limit.namespace_id)).not.toEqual(other.ratelimits.map(limit => limit.namespace_id))
 })
 

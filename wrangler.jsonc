@@ -4,6 +4,10 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "contour-choose-an-environment",
   "compatibility_date": "2026-12-01",
+  // An app that wants to connect gives an address, and the Worker asks there. With this it never reaches our own servers that way
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  // The drawing functions with their documentation, as text for the MCP server
+  "rules": [{ "type": "Text", "globs": ["**/*.py?raw"], "fallthrough": true }],
   "send_metrics": false,
   // The account that has the domain. With another login every command fails, instead of making things there. No secret
   "account_id": "36071c46689f6e3eb97a0051d095c63d",
@@ -14,10 +18,12 @@
       "workers_dev": false,
       "preview_urls": false,
       "routes": [{ "pattern": "contour.yudiverse.tech", "zone_name": "yudiverse.tech", "custom_domain": true }],
-      // The API and the pages of shared boards. Everything else is a file, which costs nothing and does not start the Worker
-      "assets": { "directory": "dist", "not_found_handling": "404-page", "binding": "ASSETS", "run_worker_first": ["/api/*", "/s/*", "/embed/*"] },
+      // The API, the MCP server with its sign-in, and the pages of shared boards. Everything else is a file, which costs nothing and does not start the Worker
+      "assets": { "directory": "dist", "not_found_handling": "404-page", "binding": "ASSETS", "run_worker_first": ["/api/*", "/s/*", "/embed/*", "/mcp", "/oauth/*", "/.well-known/*"] },
       "d1_databases": [{ "binding": "DB", "database_name": "contour", "migrations_dir": "worker/migrations" }],
       "r2_buckets": [{ "binding": "PICTURES", "bucket_name": "contour-pictures", "jurisdiction": "eu" }],
+      // The tokens of connected apps, and nothing else. `npm run deploy` makes it and writes its id here
+      "kv_namespaces": [{ "binding": "OAUTH_KV" }],
       // Once a day it removes what was in the trash for 30 days
       "triggers": { "crons": ["17 3 * * *"] },
       "ratelimits": [
@@ -35,9 +41,10 @@
       "workers_dev": false,
       "preview_urls": false,
       "routes": [{ "pattern": "contour-preview.yudiverse.tech", "zone_name": "yudiverse.tech", "custom_domain": true }],
-      "assets": { "directory": "dist", "not_found_handling": "404-page", "binding": "ASSETS", "run_worker_first": ["/api/*", "/s/*", "/embed/*"] },
+      "assets": { "directory": "dist", "not_found_handling": "404-page", "binding": "ASSETS", "run_worker_first": ["/api/*", "/s/*", "/embed/*", "/mcp", "/oauth/*", "/.well-known/*"] },
       "d1_databases": [{ "binding": "DB", "database_name": "contour-preview", "database_id": "376a0a99-811e-4784-8a95-a75731b48ee4", "migrations_dir": "worker/migrations" }],
       "r2_buckets": [{ "binding": "PICTURES", "bucket_name": "contour-preview-pictures", "jurisdiction": "eu" }],
+      "kv_namespaces": [{ "binding": "OAUTH_KV" }],
       // Once a day it removes what was in the trash for 30 days
       "triggers": { "crons": ["17 3 * * *"] },
       "ratelimits": [

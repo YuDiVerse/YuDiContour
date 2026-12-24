@@ -3,20 +3,23 @@ import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { adminRoutes, isAdmin } from './admin'
 import { boardRoutes, clean, limitOf } from './boards'
+import { connectionRoutes, dropGrants } from './connections'
 import { answerOf, Problem } from './errors'
 import { checkUserExists, deleteFirebaseUser } from './firebase'
+import { oauthRoutes } from './oauth'
 import { pageRoutes, troublePage } from './pages'
 import { idsOf } from './platform/boards'
 import type { Bindings } from './platform/bindings'
+import { listConnections } from './platform/connections'
 import { removePictures } from './platform/pictures'
 import { removeAllShared } from './platform/sharedFiles'
 import { sharesOf } from './platform/shares'
 import { answers, createUser, deleteUser, emptyUser, findUser, refreshUser, renameUser, type User } from './platform/users'
 import { publicRoutes } from './public'
-import { bodyOf, nameOf } from './request'
+import { bodyOf, nameOf, withAccount } from './request'
 import type { Identity } from './token'
 
-/** The API, and the pages of shared boards. Nothing else comes here, because Cloudflare serves the files of the app itself. */
+/** The API, the MCP server with its sign-in, and the pages of shared boards. Nothing else comes here, because Cloudflare serves the files of the app itself. */
 
 export interface Outside {
   /** Who sent this token, or null when it is not valid. */
@@ -25,7 +28,7 @@ export interface Outside {
   firebase: string
 }
 
-export interface Env { Bindings: Bindings; Variables: { /** Where the request comes from, for the limits. */ visitor: string; identity: Identity; token: string; /** Only below `/api/boards`. */ user: User } }
+export interface Env { Bindings: Bindings; Variables: { /** Where the request comes from, for the limits. */ visitor: string; identity: Identity; token: string; /** Only below `/api/boards` and `/api/connections`. */ user: User } }
 
 /** Deleting an account needs somebody who has just signed in, not an open window on a shared computer. */
 const FRESH_SECONDS = 5 * 60
@@ -49,8 +52,8 @@ export function createApp({ readToken, firebase }: Outside) {
 
   app.use(async (context, next) => {
     const address = visitorOf(context.req.header('CF-Connecting-IP') ?? 'unknown')
-    // A whole school can have one address, and each view of a shared board is three requests
-    const limit = /^\/(s|embed|api\/public\/boards)\/./.test(context.req.path) ? context.env.VIEW_LIMIT : context.env.VISITOR_LIMIT
+    // A whole school can have one address, and each view of a shared board is three requests. Everybody who uses Claude comes from the same few
+    const limit = /^\/((s|embed|api\/public\/boards|oauth|\.well-known)\/.|mcp$)/.test(context.req.path) ? context.env.VIEW_LIMIT : context.env.VISITOR_LIMIT
     if (!(await limit.limit({ key: address })).success) throw new Problem('too-many')
     context.set('visitor', address)
     await next()
@@ -74,9 +77,14 @@ export function createApp({ readToken, firebase }: Outside) {
   app.use('/api/account/*', signedIn)
   app.use('/api/boards/*', signedIn)
   app.use('/api/admin/*', signedIn)
+  app.use('/api/connections/*', signedIn)
+  app.use('/api/boards/*', withAccount)
+  app.use('/api/connections/*', withAccount)
   app.route('/api/boards', boardRoutes())
+  app.route('/api/connections', connectionRoutes())
   app.route('/api/admin', adminRoutes())
   app.route('/api/public', publicRoutes())
+  app.route('/', oauthRoutes())
   app.route('/', pageRoutes())
 
   app.get('/api/account', async context => {
@@ -113,7 +121,7 @@ export function createApp({ readToken, firebase }: Outside) {
   app.get('/api/account/data', async context => {
     const user = await findUser(context.env.DB, context.get('identity').uid)
     if (!user) throw new Problem('no-account')
-    return context.json({ madeAt: Date.now(), account: { firebaseId: context.get('identity').uid, ...user }, shared: await sharesOf(context.env.DB, user.id) })
+    return context.json({ madeAt: Date.now(), account: { firebaseId: context.get('identity').uid, ...user }, shared: await sharesOf(context.env.DB, user.id), connections: await listConnections(context.env.DB, user.id) })
   })
 
   app.delete('/api/account', async context => {
@@ -124,6 +132,7 @@ export function createApp({ readToken, firebase }: Outside) {
     if (user) {
       await removePictures(context.env.PICTURES, (await idsOf(context.env.DB, user.id)).map(id => ({ owner: user.id, id })))
       await removeAllShared(context.env.PICTURES, user.id)
+      await dropGrants(context.env, user.id, (await listConnections(context.env.DB, user.id)).map(({ id }) => id))
     }
     // The way to sign in stays too then, or the same person would come back as somebody new
     if (user && user.blockedAt !== null) {
@@ -142,7 +151,7 @@ export function createApp({ readToken, firebase }: Outside) {
     const code = error instanceof Problem ? error.code : 'internal'
     // The log has the cause, and the answer does not
     if (code === 'internal' || code === 'unavailable') console.error(code, error.message, error.cause ?? error.stack)
-    const { status, body } = answerOf(code, error instanceof Problem ? error.present : undefined)
+    const { status, body } = answerOf(code, error instanceof Problem ? error : undefined)
     return troublePage(context.req.path, status, context.env.SANDBOX) ?? context.json(body, status)
   })
 

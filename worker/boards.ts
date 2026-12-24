@@ -6,13 +6,13 @@ import type { Env } from './app'
 import { bodyOf, nameOf } from './request'
 import { Problem } from './errors'
 import type { Bindings } from './platform/bindings'
+import { cleanConnections } from './platform/connections'
 import {
   cleanTrash, createBoard, findBoard, listBoards, listVersions, markPicture, moveBoard, oldTrash, openBoard, readContent, removeBoard, restoreBoard, saveBoard, trashBoard, type BoardRow,
 } from './platform/boards'
 import { readPicture, removePictures, storePicture } from './platform/pictures'
 import { removeAllShared } from './platform/sharedFiles'
 import { sharesOf } from './platform/shares'
-import { findUser } from './platform/users'
 import { addShareRoutes } from './shares'
 
 /**
@@ -25,6 +25,8 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/
 
 /** How many bytes a request may have. */
 export function limitOf(method: string, path: string): number {
+  // A tool can bring the code of many frames
+  if (path === '/mcp') return LARGEST_CONTENT
   if (method !== 'PUT' || !path.startsWith('/api/boards/')) return LARGEST_BODY
   return path.endsWith('/picture') ? LARGEST_PICTURE : path.endsWith('/share') ? LARGEST_SHARE : LARGEST_CONTENT
 }
@@ -51,15 +53,6 @@ const orMissing = <T>(found: T | null): T => {
 
 export function boardRoutes() {
   const app = new Hono<Env>()
-
-  app.use(async (context, next) => {
-    const user = await findUser(context.env.DB, context.get('identity').uid)
-    if (!user) throw new Problem('no-account')
-    // Reading still works, because the boards belong to the user
-    if (user.blockedAt !== null && context.req.method !== 'GET') throw new Problem('blocked')
-    context.set('user', user)
-    await next()
-  })
 
   app.get('/', async context => {
     const { id, maxBoards } = context.get('user')
@@ -167,8 +160,9 @@ const placeOf = (context: Context<Env>) => [context.env.DB, context.get('user').
 /** Of one day. More wait for the next one. */
 const MOST_CLEANED = 500
 
-/** Removes what was in the trash for 30 days. */
+/** Removes what was in the trash for 30 days, and the connections of apps that can never come back. */
 export async function clean({ DB, PICTURES }: Bindings, now: number): Promise<number> {
+  await cleanConnections(DB, now)
   const old = await oldTrash(DB, now, MOST_CLEANED)
   if (old.length === 0) return 0
   await removePictures(PICTURES, old)

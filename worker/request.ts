@@ -1,5 +1,7 @@
-import type { Context } from 'hono'
+import type { Context, MiddlewareHandler } from 'hono'
+import type { Env } from './app'
 import { Problem } from './errors'
+import { findUser } from './platform/users'
 
 /** Reads what a request says. */
 
@@ -12,6 +14,19 @@ export async function bodyOf(context: Context): Promise<Record<string, unknown>>
   if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new Problem('bad-request')
   return body as Record<string, unknown>
 }
+
+/** For what needs an account, and not only somebody who is signed in. */
+export const withAccount: MiddlewareHandler<Env> = async (context, next) => {
+  const user = await findUser(context.env.DB, context.get('identity').uid)
+  if (!user) throw new Problem('no-account')
+  // Reading still works, because the boards belong to the user
+  if (user.blockedAt !== null && context.req.method !== 'GET') throw new Problem('blocked')
+  context.set('user', user)
+  await next()
+}
+
+/** A name that somebody else made up, without what does not belong into one line. */
+export const cleanName = (name: string, longest: number): string => name.replace(HIDDEN_SIGNS, '').trim().slice(0, longest)
 
 /** One line of text. */
 export function textOf(value: unknown, longest: number, canBeEmpty = false): string {

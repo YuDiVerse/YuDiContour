@@ -13,7 +13,7 @@ export interface BoardRow {
   picturedAt: number | null
   deletedAt: number | null
 }
-interface Present extends BoardRow { session: string; contentVersion: number }
+export interface Present extends BoardRow { session: string; contentVersion: number }
 
 const COLUMNS = `id, title, folder, version, created_at AS createdAt, updated_at AS updatedAt, pictured_at AS picturedAt, deleted_at AS deletedAt`
 
@@ -33,9 +33,9 @@ export const findBoard = (db: D1Database, owner: string, id: string) =>
   db.prepare(`SELECT ${COLUMNS}, session, content_version AS contentVersion FROM boards WHERE owner = ? AND id = ?`).bind(owner, id).first<Present>()
 
 /** The present content with its version, in one question, so that they always belong together. */
-export async function openBoard(db: D1Database, owner: string, id: string): Promise<{ row: BoardRow; content: Uint8Array<ArrayBuffer> } | null> {
-  const found = await db.prepare(`SELECT ${COLUMNS}, (SELECT content FROM board_content WHERE owner = ?1 AND board = ?2 AND version = boards.content_version) AS content
-    FROM boards WHERE owner = ?1 AND id = ?2`).bind(owner, id).first<BoardRow & { content: ArrayBuffer | number[] | null }>()
+export async function openBoard(db: D1Database, owner: string, id: string): Promise<{ row: Present; content: Uint8Array<ArrayBuffer> } | null> {
+  const found = await db.prepare(`SELECT ${COLUMNS}, session, content_version AS contentVersion, (SELECT content FROM board_content WHERE owner = ?1 AND board = ?2 AND version = boards.content_version) AS content
+    FROM boards WHERE owner = ?1 AND id = ?2`).bind(owner, id).first<Present & { content: ArrayBuffer | number[] | null }>()
   if (!found?.content) return null
   const { content, ...row } = found
   return { row, content: new Uint8Array(content) }

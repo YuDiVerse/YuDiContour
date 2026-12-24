@@ -58,7 +58,7 @@ Uploads are small: about 2 KB per save and 33 KB per picture.
 | D1 | 5 million rows read and 100,000 written a day, 500 MB per database | 25 billion read and 50 million written a month, then $1 per million written |
 | R2 | 10 GB, 1 million writes, 10 million reads a month | $0.015 per GB, **$0.0185 from 1 January 2027**, $4.50 per million writes. Deleting is free |
 | Access, for the preview | 50 users | Not needed |
-| KV, for MCP sign-in only | 1,000 writes a day | 1 million a month, then $5 per million |
+| KV, for the tokens of connected apps only | 100,000 reads and 1,000 writes a day, 1 GB | 10 million reads and 1 million writes a month, then $5 per million writes |
 | Firebase sign-in | 50,000 active users a month | $0.0055 per user after that |
 | Firebase email link | **5 emails a day** on Spark | 25,000 a day on Blaze |
 
@@ -127,10 +127,30 @@ Counted in the same way. `tests/worker/shares.test.ts` fails when one of these n
 
 Cost: **$0** up to about 3,000 active users, as before.
 
+## Connected apps (phase 13)
+
+Counted in the same way. `tests/worker/connections.test.ts` and `mcp.test.ts` fail when the writes get more.
+
+| Action | Worker requests | KV reads | KV writes | D1 rows written |
+|---|---|---|---|---|
+| **Sign in with an app** | about 6 | 1 | **3** | 3 |
+| **A new token**, every 8 hours of use | 1 | 1 | **2** | 1 |
+| Each request of the app, such as one tool | 1 | 1 | 0 | 0, and 1 once an hour |
+| Make or change a board | 1 | 1 | 0 | 2 |
+| Disconnect | 1 | 0 | 0, and 1 list with 2 or more deletions | 1 |
+
+- **KV writes are the first limit.** An app that is in use all day needs 3 new tokens, so 6 writes. The free 1,000 are enough for about 160 such apps, or for 330 sign-ins on one day. After that nobody can connect an app or get a new token until midnight UTC, and everything else goes on. The paid plan has a million writes a month, which is 5,500 apps in use all day.
+- **A token lives for 8 hours** to save writes. With the usual hour it would be 24 new tokens a day in place of 3. It is safe, because each request looks into D1 whether the app is still connected.
+- **One user** gets at most 60 sign-ins and new tokens a day, so at most 120 writes. A stranger causes none: apps cannot register, and apps with keys of their own are refused, because the library would keep a mark of each signature in KV. A test counts it.
+- **A tool** takes 1 to 2 ms of the processor on this computer for a usual board, and 10 ms for one with 100 frames. The free plan gives 10 ms.
+- **The Worker** has 305 KB compressed with the library for MCP, the one for OAuth, the functions and the examples. The free limit is 3 MB.
+
+Cost: **$0** up to about 160 apps that are in use all day.
+
 ## Traps
 
 - **Email sign-in for many needs Blaze.** The free Spark plan sends 5 link emails a day. We stay on it until the launch, because everything has to be free. Blaze costs nothing at this size, but it needs a billing account, and Firebase budget alerts do not stop spending. Leave phone sign-in off, because SMS is charged per message.
-- **KV writes.** Each MCP sign-in and token refresh writes to KV. 1,000 a day is enough for a few hundred connected users.
+- **KV writes.** There are only 1,000 a day for all users together, see [Connected apps](#connected-apps-phase-13). Never use KV for anything that a stranger can cause.
 - **Indexes.** Each index on a changed column adds a written row to every save.
 - **The rate limit of Cloudflare** has no price on its page and is not in the list of prices. The first deploy of the preview accepted it, on 24 December 2026.
 - **The free limits belong to the account**, not to a project. Every other Worker and database in the account of `yudiverse.tech` uses the same daily requests and rows, and so does the preview.

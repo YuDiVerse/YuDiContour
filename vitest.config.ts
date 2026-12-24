@@ -1,9 +1,13 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
+  // Only the runtime of Cloudflare has this module
+  resolve: { alias: { 'cloudflare:workers': fileURLToPath(new URL('tests/worker/cloudflare.ts', import.meta.url)) } },
   test: {
+    server: { deps: { inline: ['@cloudflare/workers-oauth-provider'] } },
     globals: true,
     css: true,
     // One slow file sets the total time, so more workers only take memory from the browser tests

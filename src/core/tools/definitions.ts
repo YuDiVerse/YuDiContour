@@ -26,7 +26,8 @@ const slider = z.strictObject({
 })
 const sliders = (what: string) => z.array(slider).check(z.maxLength(LIMITS.parameters), say(what))
 
-const SCHEMAS = {
+/** The MCP server puts several of these into one request, see `clientTools.ts`. */
+export const SCHEMAS = {
   read_board: z.strictObject({ frame: z.optional(frameRef('Only this frame, with all of its code')) }),
   add_frame: z.strictObject({
     name, mode,
