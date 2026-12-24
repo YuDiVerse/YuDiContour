@@ -2,12 +2,39 @@
 
 import numpy as np
 
+from . import _host
+from ._formula import compile_formula
+
 #: Inputs for one call. More are split, which also keeps the numbers in the cache of the processor
 CAPACITY = 1 << 16
 
 #: JavaScript writes the inputs here and reads the values there, so nothing is converted
 INPUTS = np.zeros((3, CAPACITY))
 OUTPUTS = np.zeros((3, CAPACITY))
+
+
+def function_of(formula, variables, name):
+    """The function that the user gave, or one that calculates their text."""
+    if callable(formula):
+        return formula
+    if isinstance(formula, str):
+        return compile_formula(formula, variables, _host.parameters())
+    kind = type(formula).__name__
+    raise TypeError(f"{name}() needs a function or a formula as text, for example 'x**2', not {kind}")
+
+
+def values_at(values, *inputs):
+    """The values of a function for arrays of inputs, as one row for each output. It raises what the function raised."""
+    count = len(inputs[0])
+    result = np.empty((values.outputs, count))
+    for start in range(0, count, CAPACITY):
+        size = min(CAPACITY, count - start)
+        for row, numbers in zip(INPUTS, inputs):
+            row[:size] = numbers[start : start + size]
+        if not values.fill(size):
+            raise values.error
+        result[:, start : start + size] = OUTPUTS[: values.outputs, :size]
+    return result
 
 
 class Values:

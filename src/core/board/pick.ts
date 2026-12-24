@@ -93,6 +93,9 @@ export function pickFrame(space: readonly SpaceFrame[], scenes: Scenes, camera: 
             hit(thin.point(object.points[at], object.points[at + 1], object.dimension === 3 ? object.points[at + 2] : 0, Math.max(NEAR, object.size / 2)))
           }
           break
+        case 'arrows':
+          for (let at = 0; at < object.points.length / object.dimension; at += 2) hit(thin.lines(object.points, at, at + 2, object.dimension))
+          break
         case 'curve': {
           let from = 0
           for (const end of object.ends) {
@@ -128,7 +131,8 @@ function outlineOf(object: SceneObject): Vec3[] {
   switch (object.type) {
     case 'vector': return [inSpace(object.start), inSpace(object.end)]
     case 'formula': return [inSpace(object.position)]
-    case 'points': case 'curve': return around(object.points, object.dimension)
+    case 'points': case 'arrows': case 'curve': return around(object.points, object.dimension)
+    case 'area': return around(object.points, 2)
     case 'mesh': return around(object.positions, 3)
     case 'determinant': return object.vectors.map(inSpace).reduce<Vec3[]>(
       (corners, [x, y, z]) => corners.flatMap((corner): Vec3[] => [corner, [corner[0] + x, corner[1] + y, corner[2] + z]]), [[0, 0, 0]])

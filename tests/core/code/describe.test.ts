@@ -31,6 +31,13 @@ describe('listObjects', () => {
     ])
   })
 
+  it('takes the objects of one call that belong together as one, with what it says about them', () => {
+    const about = (text: string, one: SceneObject): SceneObject => ({ ...one, about: text })
+    const code = "plot_tangent('x', 1)\nfor t in range(2):\n    draw_line([0, t], [1, 0])"
+    const list = listObjects([about('Tangent', curve('plot', 1)), about('Tangent', vector(1)), about('Line A', vector(3)), about('Line B', vector(3))], code)
+    expect(list.map(({ title, line, isAlone }) => [title, line, isAlone])).toEqual([['Tangent', 1, true], ['Line A', 3, false], ['Line B', 3, false]])
+  })
+
   it('does not trust the lines of code that has changed', () => {
     expect(listObjects([vector(1)], null)[0].line).toBeNull()
   })

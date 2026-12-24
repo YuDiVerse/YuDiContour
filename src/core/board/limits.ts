@@ -23,6 +23,8 @@ export const LIMITS = {
   formulaCharacters: 50_000,
   /** Of LaTeX in one formula */
   formulaLength: 5_000,
+  /** Of the text that says what one call drew */
+  aboutLength: 200,
   /** The code of a frame stops after this time. Loading packages does not count */
   runSeconds: 10,
   loadSeconds: 60,

@@ -105,7 +105,7 @@ def run(code, frame):
     sliders = frame["sliders"]
     names = {name: getattr(yudimath, name) for name in yudimath.__all__}
     variables = {"__name__": "__main__", "np": np, "math": math, **names, **_axes(frame["origin"], frame["basis"]), **sliders}
-    _host.start(tuple(sliders), variables)
+    _host.start(tuple(sliders), variables, len(frame["basis"]))
     np.random.seed(0)
     before = sys.stdout, sys.stderr, np.geterr(), sys.getrecursionlimit()
     output = _Output()

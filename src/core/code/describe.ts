@@ -40,6 +40,7 @@ export interface Description {
 export function describeObject(object: SceneObject, call: Call | null = null): Description {
   const [first, second, third] = formulasOf(call)
   const titled = (title: string, detail = ''): Description => ({ title: shorter(title), detail: shorter(detail) })
+  if (object.about !== undefined) return titled(object.about)
   switch (object.type) {
     case 'vector': return titled(`Vector ${tuple(object.end)}`)
     case 'determinant': return titled(`${object.dimension === 2 ? 'Area' : 'Volume'} of ${object.vectors.map(tuple).join(' and ')}`, `Determinant ${number(object.determinant)}`)
@@ -47,6 +48,8 @@ export function describeObject(object: SceneObject, call: Call | null = null): D
       const count = object.points.length / object.dimension
       return titled(count === 1 ? `Point ${tuple([...object.points] as unknown as Vec)}` : `${count} points`)
     }
+    case 'arrows': return titled(`${object.points.length / object.dimension / 2} arrows`)
+    case 'area': return titled('Area')
     case 'formula': return call?.name === 'draw_matrix' ? titled('Matrix as numbers', `At ${tuple(object.position)}`) : titled(`Text ${object.formula}`, `At ${tuple(object.position)}`)
     case 'curve': switch (object.source) {
       case 'plot': {
@@ -70,6 +73,8 @@ function manyOf(object: SceneObject): string {
     case 'vector': return 'vectors'
     case 'determinant': return object.dimension === 2 ? 'areas' : 'volumes'
     case 'points': return 'groups of points'
+    case 'arrows': return 'groups of arrows'
+    case 'area': return 'areas'
     case 'formula': return 'texts'
     case 'curve': return object.source === 'plot' ? 'functions' : object.source === 'plot_implicit' ? 'curves of an equation' : 'paths'
     case 'mesh': return 'surfaces'
@@ -88,24 +93,26 @@ export interface ListedObject extends Description {
 /**
  * The objects of a frame, in the order in which they were drawn. Many from the same line, such as from a loop, are
  * one item. `code` is the code that drew them, or null when the user changed it since then, because its lines can be
- * others now.
+ * others now. The objects of one call that belong together are one item too.
  */
 export function listObjects(scene: Scene, code: string | null): ListedObject[] {
-  const keyOf = (object: SceneObject) => `${object.line} ${manyOf(object)}`
+  const keyOf = (object: SceneObject) => `${object.line} ${object.about ?? manyOf(object)}`
   const counts = new Map<string, number>()
   const onLine = new Map<number | undefined, number>()
   for (const object of scene) {
     counts.set(keyOf(object), (counts.get(keyOf(object)) ?? 0) + 1)
+    // One item, however many objects it has
+    if (object.about !== undefined && counts.get(keyOf(object))! > 1) continue
     onLine.set(object.line, (onLine.get(object.line) ?? 0) + 1)
   }
   const isListed = new Set<string>()
   return scene.flatMap((object): ListedObject[] => {
     const line = code !== null && object.line ? object.line : null
-    const count = object.line ? counts.get(keyOf(object))! : 1
+    const count = object.line || object.about !== undefined ? counts.get(keyOf(object))! : 1
     if (count > 1) {
       if (isListed.has(keyOf(object))) return []
       isListed.add(keyOf(object))
-      return [{ object, title: `${count} ${manyOf(object)}`, detail: '', line, isAlone: false }]
+      if (object.about === undefined) return [{ object, title: `${count} ${manyOf(object)}`, detail: '', line, isAlone: false }]
     }
     const text = line !== null && onLine.get(object.line) === 1 ? lineOf(code!, line) : undefined
     // A line in a loop or an `if` can be alone and still belong to more

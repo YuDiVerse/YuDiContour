@@ -11,11 +11,18 @@ import type { Vec2, Vec3 } from '../src/core/math/vec'
 import type { Seen, SeenIn } from '../src/runtime/protocol'
 
 /** What the Python package asks for. `sandbox/python/yudimath/_plot.py` makes these and checks the numbers. */
-export type PlotOrder = { line: number | null } & (
+export type PlotOrder = {
+  line: number | null
+  /** The function that the user called, when it is another one than the kind of the plot says. */
+  call?: string
+  /** As in `SceneObject`. */
+  about?: string
+} & (
   | { color: string } & (
     | { type: 'graph'; x: Range }
     | { type: 'parametric'; t: Range; dimension: 2 | 3 }
-    | { type: 'implicit'; x: Range; y: Range; cells: number }
+    /** `level`: the curve where the function has this value, and not zero. */
+    | { type: 'implicit'; x: Range; y: Range; cells: number; level?: number }
   )
   /** Without a colour a surface is coloured by height. */
   | { color: string | null; grid: boolean } & (
@@ -53,9 +60,12 @@ export function tracedRanges({ x, y }: { x: Range; y: Range }, { toScreen, visib
   return { x: partX, y: partY, isPart: partX[0] !== x[0] || partX[1] !== x[1] || partY[0] !== y[0] || partY[1] !== y[1] }
 }
 
-export const NAMES = {
+const NAMES = {
   graph: 'plot', parametric: 'plot_parametric', implicit: 'plot_implicit', surface: 'plot_surface', implicit3d: 'plot_implicit_3d',
 } as const
+
+/** The function that made the order, for messages. */
+export const nameOf = ({ type, call }: PlotOrder) => `${call ?? NAMES[type]}()`
 
 /** The most cells for a draft. The usual numbers are fast enough, so only finer pictures get coarser. */
 const DRAFT_CELLS = { implicit: 256, surface: 100, implicit3d: 50 } as const
@@ -86,7 +96,9 @@ export function calculate(order: PlotOrder, evaluate: Evaluate, view: SeenIn, dr
     case 'implicit': {
       if (view.mode !== '2d') return null
       const cells = cellsFor(order, draft)
-      const { lines, isolated, touches } = traceContour(one, { ...tracedRanges(order, view.seen), columns: cells, rows: cells, isRough: draft })
+      const { level = 0 } = order
+      const from = level === 0 ? one : (...inputs: Float64Array[]) => one(...inputs).map(value => value - level)
+      const { lines, isolated, touches } = traceContour(from, { ...tracedRanges(order, view.seen), columns: cells, rows: cells, isRough: draft })
       const parts = [...lines.map(({ points, closed }) => (closed ? [...points, points[0]] : points)), ...isolated.map(point => [point])]
       return { object: { type: 'curve', source: 'plot_implicit', color: order.color, ...linesOf(parts, 2) }, missing: touches ? TOUCHES : null }
     }

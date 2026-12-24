@@ -153,7 +153,13 @@ function statementsOf(code: string, tokens: readonly Token[]): Statement[] {
 }
 
 /** The functions that read a text as a formula, in which the sliders have their names too. */
-const TAKE_FORMULAS = new Set(['plot', 'plot_parametric', 'plot_implicit', 'plot_surface', 'plot_implicit_3d'])
+const TAKE_FORMULAS = new Set([
+  'plot', 'plot_parametric', 'plot_implicit', 'plot_surface', 'plot_implicit_3d', 'plot_tangent', 'plot_derivative', 'plot_riemann',
+  'fill_between', 'plot_limit', 'plot_taylor', 'plot_levels', 'plot_gradient', 'plot_tangent_plane', 'plot_field', 'plot_slopes',
+  'plot_solution', 'plot_columns', 'plot_conic', 'plot_quadric',
+])
+/** Their arguments that are other texts. */
+const OTHER_TEXTS = new Set(['color', 'kind'])
 
 /** They give back the texts that they get. */
 const PASS_ON = new Set(['enumerate', 'zip', 'list', 'tuple', 'dict', 'reversed', 'sorted', 'array'])
@@ -225,7 +231,7 @@ function formulasIn(tokens: readonly Token[], closing: ReadonlyMap<number, numbe
         if (!isPlot && !taken) return
         itemsOf(index + 1).forEach(([from, to], place) => {
           const name = textAt(from + 1) === '=' ? textAt(from)! : null
-          if (isPlot ? name === 'color' : !taken!.has(name ?? place)) return
+          if (isPlot ? OTHER_TEXTS.has(name ?? '') : !taken!.has(name ?? place)) return
           follow(name === null ? from : from + 2, to)
         })
       }

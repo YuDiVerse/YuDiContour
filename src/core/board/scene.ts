@@ -12,6 +12,8 @@ import { LIMITS } from './limits'
 interface FromCode {
   /** The line of the code that drew it, from 1. The object list uses it to change and delete the object. */
   line?: number
+  /** What it shows, when one call draws several objects that belong together. All of them have the same text. */
+  about?: string
 }
 
 interface Drawn extends FromCode {
@@ -53,27 +55,44 @@ export interface PointsObject extends Drawn {
   size: number
 }
 
+/** Many vectors in a flat array: the start and the end of each, with `dimension` numbers. */
+export interface ArrowsObject extends Drawn {
+  type: 'arrows'
+  dimension: 2 | 3
+  points: Float64Array
+}
+
+/** Filled polygons in the plane. `points` has two numbers for each corner, and `ends` says after which corner a polygon ends. */
+export interface AreaObject extends Drawn {
+  type: 'area'
+  points: Float64Array
+  ends: Uint32Array
+}
+
 export interface CurveObject extends Drawn, Lines {
   type: 'curve'
-  source: 'plot' | 'plot_parametric' | 'plot_implicit'
+  /** `drawn`: Python made the points, so they stay the same after a zoom. */
+  source: 'plot' | 'plot_parametric' | 'plot_implicit' | 'drawn'
 }
 
 export interface MeshObject extends Mesh, FromCode {
   type: 'mesh'
-  source: 'plot_surface' | 'plot_implicit_3d'
+  source: 'plot_surface' | 'plot_implicit_3d' | 'drawn'
   /** Without a colour it is coloured by height. */
   color?: string
   /** Lines at round coordinates. */
   grid: boolean
 }
 
-export type SceneObject = VectorObject | DeterminantObject | FormulaObject | PointsObject | CurveObject | MeshObject
+export type SceneObject =
+  | VectorObject | DeterminantObject | FormulaObject | PointsObject | ArrowsObject | AreaObject | CurveObject | MeshObject
 export type Scene = readonly SceneObject[]
 export type SceneObjectOf<T extends SceneObject['type']> = Extract<SceneObject, { type: T }>
 
 /** How many points an object has, for the limit of a run. */
 export function pointCount(object: SceneObject): number {
-  if (object.type === 'curve' || object.type === 'points') return object.points.length / object.dimension
+  if (object.type === 'curve' || object.type === 'points' || object.type === 'arrows') return object.points.length / object.dimension
+  if (object.type === 'area') return object.points.length / 2
   return object.type === 'mesh' ? object.positions.length / 3 : 0
 }
 
@@ -83,8 +102,8 @@ export const formulaLength = (object: SceneObject): number => (object.type === '
 /** The memory of the large arrays, which a message can hand over without a copy. */
 export function buffersOf(scene: Scene): ArrayBuffer[] {
   return scene.flatMap(object => {
-    if (object.type === 'curve') return [object.points.buffer, object.ends.buffer]
-    if (object.type === 'points') return [object.points.buffer]
+    if (object.type === 'curve' || object.type === 'area') return [object.points.buffer, object.ends.buffer]
+    if (object.type === 'points' || object.type === 'arrows') return [object.points.buffer]
     return object.type === 'mesh' ? [object.positions.buffer, object.normals.buffer, object.triangles.buffer] : []
   }) as ArrayBuffer[]
 }
@@ -100,9 +119,11 @@ function areFinite(values: Float64Array): boolean {
   return true
 }
 
-function isCurve({ source, dimension, points, ends }: Record<string, unknown>): boolean {
-  if (source !== 'plot' && source !== 'plot_parametric' && source !== 'plot_implicit') return false
-  if (dimension !== 2 && dimension !== 3) return false
+const CURVE_SOURCES: readonly unknown[] = ['plot', 'plot_parametric', 'plot_implicit', 'drawn'] satisfies CurveObject['source'][]
+const MESH_SOURCES: readonly unknown[] = ['plot_surface', 'plot_implicit_3d', 'drawn'] satisfies MeshObject['source'][]
+
+/** Points in parts, each of which ends after another point than the one before. */
+function areParts({ points, ends }: Record<string, unknown>, dimension: number): boolean {
   if (!(points instanceof Float64Array && ends instanceof Uint32Array)) return false
   let last = 0
   for (const end of ends) {
@@ -112,6 +133,12 @@ function isCurve({ source, dimension, points, ends }: Record<string, unknown>): 
   return points.length === last * dimension && areFinite(points)
 }
 
+const isCurve = (value: Record<string, unknown>) =>
+  CURVE_SOURCES.includes(value.source) && (value.dimension === 2 || value.dimension === 3) && areParts(value, value.dimension)
+
+const isArrows = ({ dimension, points }: Record<string, unknown>) =>
+  (dimension === 2 || dimension === 3) && points instanceof Float64Array && points.length % (2 * dimension) === 0 && areFinite(points)
+
 function isPoints({ dimension, points, size }: Record<string, unknown>): boolean {
   return (dimension === 2 || dimension === 3) && isAmount(size) && size > 0 &&
     points instanceof Float64Array && points.length % dimension === 0 && areFinite(points)
@@ -119,7 +146,7 @@ function isPoints({ dimension, points, size }: Record<string, unknown>): boolean
 
 function isMesh({ source, positions, normals, triangles, grid }: Record<string, unknown>): boolean {
   if (typeof grid !== 'boolean') return false
-  if (source !== 'plot_surface' && source !== 'plot_implicit_3d') return false
+  if (!MESH_SOURCES.includes(source)) return false
   if (!(positions instanceof Float64Array && normals instanceof Float64Array && triangles instanceof Uint32Array)) return false
   if (positions.length % 3 !== 0 || normals.length !== positions.length || triangles.length % 3 !== 0) return false
   const count = positions.length / 3
@@ -132,6 +159,7 @@ function isMesh({ source, positions, normals, triangles, grid }: Record<string, 
 function isSceneObject(value: unknown): value is SceneObject {
   if (!isObject(value)) return false
   if (value.line !== undefined && !(Number.isSafeInteger(value.line) && (value.line as number) > 0)) return false
+  if (value.about !== undefined && !(typeof value.about === 'string' && value.about.length <= LIMITS.aboutLength)) return false
   const hasNoColour = (value.type === 'formula' || value.type === 'mesh') && value.color === undefined
   if (!hasNoColour && (typeof value.color !== 'string' || parseColour(value.color) !== value.color)) return false
   switch (value.type) {
@@ -146,6 +174,8 @@ function isSceneObject(value: unknown): value is SceneObject {
       return typeof value.formula === 'string' && value.formula.length <= LIMITS.formulaLength && isPoint(value.position) &&
         (value.size === undefined || (isAmount(value.size) && value.size > 0))
     case 'points': return isPoints(value)
+    case 'arrows': return isArrows(value)
+    case 'area': return areParts(value, 2)
     case 'curve': return isCurve(value)
     case 'mesh': return isMesh(value)
     default: return false

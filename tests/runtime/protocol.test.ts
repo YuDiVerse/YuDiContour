@@ -8,6 +8,8 @@ const mesh = {
   type: 'mesh', source: 'plot_surface', color: '#ff0000', positions: new Float64Array(9), normals: new Float64Array(9), triangles: Uint32Array.of(0, 1, 2), grid: true,
 }
 const vector = { type: 'vector', color: '#ff000080', start: [0, 0], end: [1, 2] }
+const arrows = { type: 'arrows', dimension: 2, color: '#ff0000', points: Float64Array.of(0, 0, 1, 1), about: 'Field' }
+const area = { type: 'area', color: '#ff0000', points: Float64Array.of(0, 0, 1, 0, 0, 1), ends: Uint32Array.of(3) }
 const determinant = { type: 'determinant', color: '#ff0000', dimension: 2, vectors: [[1, 0], [0, 1]], determinant: 1 }
 const formula = { type: 'formula', color: '#ff0000', formula: 'x', position: [0, 0, 0], size: 12 }
 const result = (scene: unknown, parts = {}) => ({ type: 'result', id: 1, scene, warnings: [], output: '', error: null, rounds: 1, ...parts })
@@ -16,7 +18,7 @@ describe('messages from the worker', () => {
   it.each([
     ['progress', { type: 'progress', step: 1, of: 3, text: 'x' }],
     ['ready', { type: 'ready' }],
-    ['a scene with everything', result([curve, mesh, { ...mesh, color: undefined }, vector, { ...vector, line: 3 }, determinant, formula])],
+    ['a scene with everything', result([curve, mesh, { ...mesh, color: undefined }, vector, { ...vector, line: 3 }, determinant, formula, arrows, area, { ...mesh, source: 'drawn', about: '' }])],
     ['an error', result([], { error: { message: 'x', line: null, details: '' } })],
     ['new curves', { type: 'sampled', id: 1, curves: [{ index: 0, curve }], warnings: [] }],
   ])('accepts %s', (_, message) => expect(readReply(message)).toBe(message))
@@ -31,6 +33,11 @@ describe('messages from the worker', () => {
     ['too many points', result([{ ...curve, points: new Float64Array(1_000_002), ends: Uint32Array.of(500_001) }])],
     ['an unknown object', result([{ type: 'html', color: '#ff0000', html: '<img onerror=alert(1)>' }])],
     ['a colour that is something else', result([{ ...vector, color: 'url(https://example.com/x)' }])],
+    ['an arrow without an end', result([{ ...arrows, points: Float64Array.of(0, 0, 1, 1, 2, 2) }])],
+    ['an area with a corner that is not there', result([{ ...area, ends: Uint32Array.of(4) }])],
+    ['an area that is not finite', result([{ ...area, points: Float64Array.of(0, 0, Infinity, 0, 0, 1) }])],
+    ['a surface from somewhere else', result([{ ...mesh, source: 'plot' }])],
+    ['a long story about an object', result([{ ...vector, about: 'x'.repeat(201) }])],
     ['a line that is no line', result([{ ...vector, line: 0 }])],
     ['a line that is a text', result([{ ...formula, line: '1' }])],
     ['a position that is not finite', result([{ ...vector, end: [1, Infinity] }])],

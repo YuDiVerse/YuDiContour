@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react'
 import PageShell from '../../app/PageShell'
 import { LIMITS } from '../../core/board/limits'
-import { DRAWING_FUNCTIONS } from '../../core/code/drawing'
+import { DRAWING_GROUPS } from '../../core/code/drawing'
 import { isOptional, type DocumentedFunction } from '../../core/code/reference'
 import { tryoutName } from '../../examples/tryouts'
 import { useRoute } from '../../store/route'
@@ -17,9 +17,9 @@ function Code({ children }: { children: string }) {
 function FunctionPart({ one: { name, summary, details, arguments: list, examples } }: { one: DocumentedFunction }) {
   return (
     <section id={name} tabIndex={-1} aria-labelledby={`${name}-title`} className="pt-6 border-t scroll-mt-16 outline-none">
-      <h3 id={`${name}-title`} className="font-mono text-xl break-words">
+      <h4 id={`${name}-title`} className="font-mono text-xl font-semibold break-words">
         {name}<span className="font-normal text-base text-text-secondary">({list.map(argument => (isOptional(argument) ? `${argument.name}=…` : argument.name)).join(', ')})</span>
-      </h3>
+      </h4>
       <p className="mt-2">{summary}</p>
       {details.map(text => <p key={text} className="mt-2 text-text-secondary">{text}</p>)}
       <dl className="mt-4 space-y-1.5 text-sm">
@@ -44,6 +44,8 @@ function Topic({ id, title, children }: { id: string; title: string; children: R
   return <section id={id} tabIndex={-1} aria-labelledby={`${id}-title`} className="mt-10 space-y-3 scroll-mt-16 outline-none"><h2 id={`${id}-title`} className="text-2xl">{title}</h2>{children}</section>
 }
 
+const idOf = (title: string) => title.toLowerCase().replaceAll(' ', '-')
+
 const TOPICS = [['start', 'How it works'], ['functions', 'Drawing functions'], ['space', 'In 3D'], ['formulas', 'Functions and formulas'], ['detail', 'More detail'], ['breaks', 'Breaks'], ['runs', 'Runs']] as const
 
 export default function DocsPage() {
@@ -63,7 +65,12 @@ export default function DocsPage() {
             {TOPICS.map(([id, title]) => (
               <li key={id}>
                 <a href={`#${id}`} className="block py-1 font-medium hover:text-link">{title}</a>
-                {id === 'functions' && <ul className="ml-3">{DRAWING_FUNCTIONS.map(({ name }) => <li key={name}><a href={`#${name}`} className="block py-0.5 font-mono text-text-secondary hover:text-text-primary">{name}</a></li>)}</ul>}
+                {id === 'functions' && DRAWING_GROUPS.map(group => (
+                  <div key={group.title} className="ml-3 mb-2">
+                    <a href={`#${idOf(group.title)}`} className="block py-0.5 text-text-secondary hover:text-text-primary">{group.title}</a>
+                    <ul className="ml-3">{group.functions.map(({ name }) => <li key={name}><a href={`#${name}`} className="block py-0.5 font-mono text-text-secondary hover:text-text-primary">{name}</a></li>)}</ul>
+                  </div>
+                ))}
               </li>
             ))}
           </ul>
@@ -76,8 +83,13 @@ export default function DocsPage() {
             <Code>{"# With a slider a\nplot('sin(a*x)', -5, 5)\ndraw([1, a], color='#d6457f')"}</Code>
           </Topic>
           <Topic id="functions" title="Drawing functions">
-            <p>Those that start with <code>plot</code> draw something with a formula. Every one of them takes <code>color</code>.</p>
-            <div className="space-y-8 pt-2">{DRAWING_FUNCTIONS.map(one => <FunctionPart key={one.name} one={one} />)}</div>
+            <p>Those that start with <code>plot</code> draw something with a formula. Everything that draws takes <code>color</code>. Many give back what they found, such as a slope or a point, so you can write <code>print(plot_tangent('x**2', 1))</code> or use it in the next line.</p>
+            {DRAWING_GROUPS.map(({ title, functions }) => (
+              <section key={title} id={idOf(title)} tabIndex={-1} aria-labelledby={`${idOf(title)}-title`} className="pt-4 scroll-mt-16 outline-none">
+                <h3 id={`${idOf(title)}-title`} className="text-xl">{title}</h3>
+                <div className="space-y-8 pt-4">{functions.map(one => <FunctionPart key={one.name} one={one} />)}</div>
+              </section>
+            ))}
           </Topic>
           <Topic id="space" title="In 3D">
             <p>A frame is flat or in 3D, and you can change that in its properties. In 3D the axis z points up.</p>
@@ -94,7 +106,7 @@ export default function DocsPage() {
               <table className="w-full text-left text-sm">
                 <thead><tr className="border-b"><th className="py-1.5 pr-4">Function</th><th className="py-1.5 pr-4">Usual</th><th className="py-1.5">Most</th></tr></thead>
                 <tbody className="font-mono">
-                  {[['plot_implicit', 200, 1000], ['plot_surface', 100, 500], ['plot_implicit_3d', 50, 120]].map(([name, usual, most]) => <tr key={name} className="border-b"><td className="py-1.5 pr-4">{name}</td><td className="pr-4">{usual}</td><td>{most}</td></tr>)}
+                  {[['plot_implicit', 200, 1000], ['plot_levels', 200, 1000], ['plot_surface', 100, 500], ['plot_implicit_3d', 50, 120], ['plot_quadric', 50, 120]].map(([name, usual, most]) => <tr key={name} className="border-b"><td className="py-1.5 pr-4">{name}</td><td className="pr-4">{usual}</td><td>{most}</td></tr>)}
                 </tbody>
               </table>
             </div>

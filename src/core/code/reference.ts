@@ -55,5 +55,8 @@ export function signatureOf({ name, arguments: list }: DocumentedFunction): stri
   return `${name}(${list.map(one => (isOptional(one) ? `${one.name}=…` : one.name)).join(', ')})`
 }
 
+/** It draws something that a flat frame cannot show. */
+export const needsSpace = ({ summary }: DocumentedFunction) => /in a frame in 3D/.test(summary)
+
 /** The ends of a range have a default in Python only to give a better message when they are missing. */
 export const isOptional = ({ name, standard }: DocumentedArgument) => standard !== null && !/_(min|max)$|^y_func$/.test(name)

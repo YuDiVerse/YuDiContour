@@ -8,6 +8,7 @@ describe('another name for a slider', () => {
   it.each([
     ['a formula, and not a colour', "plot('sin(a*x) + a', -a, 5, color='#a0a0a0')", "plot('sin(k*x) + k', -k, 5, color='#a0a0a0')"],
     ['every formula of a path', "plot_parametric('a*t', 'np.a + ab', 0, 1, '#a')", "plot_parametric('k*t', 'np.a + ab', 0, 1, '#a')"],
+    ['the formulas of a field, and not a kind', "plot_field(['-a*y', 'x'], -a, 5)\nplot_riemann('a*x', 0, 1, kind='a')", "plot_field(['-k*y', 'x'], -k, 5)\nplot_riemann('k*x', 0, 1, kind='a')"],
     ['a formula in a variable', "f = 'a*x'\ng = 'a'\nplot(f, 0, 1)", "f = 'k*x'\ng = 'a'\nplot(f, 0, 1)"],
     ['no name after a point and no longer one', 'b = np.a + ab + a_ + a', 'b = np.a + ab + a_ + k'],
     ['the value of an argument, and not its name', 'draw_points(p, a=a)\nf(a == 3)', 'draw_points(p, a=k)\nf(k == 3)'],

@@ -7,8 +7,7 @@ values that its variables have at that moment.
 import numpy as np
 
 from . import _check, _host
-from ._evaluate import Values
-from ._formula import compile_formula
+from ._evaluate import Values, function_of
 
 #: Cells along each side, and the largest number that is still quick enough
 IMPLICIT_CELLS, IMPLICIT_MOST = 200, 1000
@@ -30,7 +29,7 @@ def plot(formula, x_min=None, x_max=None, color=None):
     >>> plot(lambda x: np.exp(-x**2), -5, 5, color='#d6457f')
     """
     thing = {"type": "graph", "x": _check.span(x_min, x_max, "x", "plot"), "color": _check.colour(color)}
-    _host.plot(thing, Values(_function(formula, "x", "plot"), 1, 1, "plot"))
+    _host.plot(thing, Values(function_of(formula, "x", "plot"), 1, 1, "plot"))
 
 
 def plot_parametric(x_func, y_func=None, z_func=None, t_min=None, t_max=None, color=None):
@@ -54,7 +53,7 @@ def plot_parametric(x_func, y_func=None, z_func=None, t_min=None, t_max=None, co
     while len(functions) < 3 and (callable(given[0]) or isinstance(given[0], str)):
         functions.append(given.pop(0))
     if not functions:
-        functions = [given.pop(0)]  # `_function` says what is wrong with it
+        functions = [given.pop(0)]  # `function_of` says what is wrong with it
     # What comes after one or two functions was given in the place of a later argument
     rest = [value for value in given if value is not None]
     if len(rest) == 3 and color is None:
@@ -62,7 +61,7 @@ def plot_parametric(x_func, y_func=None, z_func=None, t_min=None, t_max=None, co
     t_min, t_max = rest if len(rest) == 2 else (None, None)
     thing = {"type": "parametric", "t": _check.span(t_min, t_max, "t", name), "color": _check.colour(color)}
 
-    parts = [_function(function, "t", name) for function in functions]
+    parts = [function_of(function, "t", name) for function in functions]
     if len(parts) == 1:
         size = _coordinates(parts[0], thing["t"], name)
         _host.plot({**thing, "dimension": size}, Values(parts[0], 1, size, name))
@@ -95,7 +94,7 @@ def plot_implicit(equation, x_min=None, x_max=None, y_min=None, y_max=None, colo
         "cells": _check.resolution(resolution, IMPLICIT_CELLS, IMPLICIT_MOST, name),
         "color": _check.colour(color),
     }
-    _host.plot(thing, Values(_function(equation, "xy", name), 2, 1, name))
+    _host.plot(thing, Values(function_of(equation, "xy", name), 2, 1, name))
 
 
 def plot_surface(formula, x_min=None, x_max=None, y_min=None, y_max=None, color=None, resolution=None, grid=True):
@@ -121,7 +120,7 @@ def plot_surface(formula, x_min=None, x_max=None, y_min=None, y_max=None, color=
         "color": _check.colour(color, None),
         "grid": bool(grid),
     }
-    _host.plot(thing, Values(_function(formula, "xy", name), 2, 1, name))
+    _host.plot(thing, Values(function_of(formula, "xy", name), 2, 1, name))
 
 
 def plot_implicit_3d(
@@ -152,16 +151,7 @@ def plot_implicit_3d(
         "color": _check.colour(color, None),
         "grid": bool(grid),
     }
-    _host.plot(thing, Values(_function(formula, "xyz", name), 3, 1, name))
-
-
-def _function(formula, variables, name):
-    if callable(formula):
-        return formula
-    if isinstance(formula, str):
-        return compile_formula(formula, variables, _host.parameters())
-    kind = type(formula).__name__
-    raise TypeError(f"{name}() needs a function or a formula as text, for example 'x**2', not {kind}")
+    _host.plot(thing, Values(function_of(formula, "xyz", name), 3, 1, name))
 
 
 def _coordinates(function, span, name):

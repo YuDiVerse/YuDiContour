@@ -1,0 +1,184 @@
+"""What the teaching functions draw with. All objects of one call belong together, and the app lists them as one."""
+
+import numpy as np
+
+from . import _check, _host
+
+BLUE, RED, GREEN, AMBER, VIOLET, PINK, GREY = "#3b82f6", "#ef4444", "#22c55e", "#f59e0b", "#8b5cf6", "#ec4899", "#8a93a6"
+
+#: Two directions are parallel, and a number is zero, when they are this near compared with the others
+TINY = 1e-9
+#: Where an endless line stops in 2D, and how far one goes in 3D
+FAR, NEAR = 1e5, 10.0
+#: Large triangles cannot be sorted among small ones, so a flat piece in space has this many cells across
+CELLS = 12
+#: The longest text that says what a call drew. See `LIMITS.aboutLength`
+LONGEST_ABOUT = 200
+
+
+def text(value):
+    """A number as people write it."""
+    return f"{value + 0.0:.4g}".replace("-", "−")
+
+
+def tuple_text(values):
+    return f"({', '.join(map(text, values))})"
+
+
+def faint(colour, strength="50"):
+    """More transparent, when it is not transparent already."""
+    return colour + strength if len(colour) == 7 else colour
+
+
+def needs(dimension, name):
+    if _host.dimension() != dimension:
+        raise ValueError(f"{name}() needs a frame in {dimension}D")
+
+
+def vector(value, name, size=None):
+    """Two or three numbers as an array. A frame in 2D has no place for three."""
+    result = np.array(_check.point(value, name))
+    if size is not None and len(result) != size:
+        raise ValueError(f"{name} must have {'two' if size == 2 else 'three'} numbers, not {len(result)}")
+    if len(result) > _host.dimension():
+        raise ValueError(f"{name} has three numbers, and this frame is in 2D")
+    return result
+
+
+def square_matrix(value, function):
+    values = _check.matrix(value, function)
+    if values.shape not in ((2, 2), (3, 3)):
+        raise ValueError(f"{function}() needs a 2x2 or 3x3 matrix, but the shape is {values.shape}")
+    if len(values) > _host.dimension():
+        raise ValueError(f"{function}() of a 3x3 matrix needs a frame in 3D")
+    return values
+
+
+def whole(value, name, least, most):
+    result = _check.number(value, name)
+    if result != int(result) or not least <= result <= most:
+        raise ValueError(f"{name} must be a whole number from {least} to {most}, not {value}")
+    return int(result)
+
+
+def positive(value, name):
+    result = _check.number(value, name)
+    if result <= 0:
+        raise ValueError(f"{name} must be more than 0, not {value}")
+    return result
+
+
+def unit(direction):
+    # The largest number first, because the square of a very small one is 0
+    largest = np.abs(direction).max()
+    if largest == 0:
+        return np.zeros(len(direction))
+    scaled = direction / largest
+    return scaled / np.linalg.norm(scaled)
+
+
+def across(direction):
+    """Two directions of length 1 that are at right angles to this one and to each other."""
+    along = unit(direction)
+    first = unit(np.cross(along, np.eye(3)[np.argmin(np.abs(along))]))
+    return first, np.cross(along, first)
+
+
+class Drawing:
+    """The objects of one call. `about` says what they show, for the list of objects and for screen readers."""
+
+    def __init__(self, about):
+        self.about = {"about": about[:LONGEST_ABOUT]}
+
+    def add(self, thing, **arrays):
+        _host.add({**thing, **self.about}, **arrays)
+
+    def arrow(self, end, colour, start=None):
+        begin = np.zeros(len(end)) if start is None else np.asarray(start, dtype=float)
+        self.add({"type": "vector", "start": begin.tolist(), "end": np.asarray(end, dtype=float).tolist(), "color": colour})
+
+    def arrows(self, starts, ends, colour):
+        if len(starts) > 0:
+            self.add({"type": "arrows", "dimension": starts.shape[1], "color": colour}, points=np.hstack([starts, ends]).ravel())
+
+    def lines(self, parts, colour):
+        """Lines through the points of each part."""
+        parts = [np.asarray(part, dtype=float) for part in parts if len(part) > 0]
+        if parts:
+            ends = np.cumsum([len(part) for part in parts]).astype(np.uint32)
+            self.add(
+                {"type": "curve", "source": "drawn", "dimension": parts[0].shape[1], "color": colour},
+                points=np.concatenate(parts).ravel(),
+                ends=ends,
+            )
+
+    def segments(self, starts, ends, colour):
+        starts, ends = np.asarray(starts, dtype=float), np.asarray(ends, dtype=float)
+        if len(starts) > 0:
+            self.add(
+                {"type": "curve", "source": "drawn", "dimension": starts.shape[1], "color": colour},
+                points=np.hstack([starts, ends]).ravel(),
+                ends=np.arange(2, 2 * len(starts) + 1, 2, dtype=np.uint32),
+            )
+
+    def dots(self, points, colour, size=8.0):
+        values = np.atleast_2d(np.asarray(points, dtype=float))
+        if values.size:
+            self.add({"type": "points", "dimension": values.shape[1], "size": size, "color": colour}, points=values.ravel())
+
+    def areas(self, polygons, colour):
+        """Filled polygons, each with a list of corners. Only in 2D."""
+        polygons = [np.asarray(corners, dtype=float) for corners in polygons if len(corners) > 2]
+        if polygons:
+            ends = np.cumsum([len(corners) for corners in polygons]).astype(np.uint32)
+            self.add({"type": "area", "color": colour}, points=np.concatenate(polygons).ravel(), ends=ends)
+
+    def band(self, axis, low, high, colour):
+        """Everything between two values of x (axis 0) or y (axis 1)."""
+        corners = np.array([[low, -FAR], [high, -FAR], [high, FAR], [low, FAR]])
+        self.areas([corners if axis == 0 else corners[:, ::-1]], colour)
+
+    def surface(self, positions, normals, triangles, colour):
+        self.add(
+            {"type": "mesh", "source": "drawn", "grid": False, "color": colour},
+            positions=np.asarray(positions, dtype=float).ravel(),
+            normals=np.asarray(normals, dtype=float).ravel(),
+            triangles=np.asarray(triangles, dtype=np.uint32).ravel(),
+        )
+
+    def patch(self, corner, first, second, colour):
+        """The parallelogram of two vectors from a corner."""
+        if len(corner) == 2:
+            return self.areas([[corner, corner + first, corner + first + second, corner + second]], colour)
+        steps = np.linspace(0, 1, CELLS + 1)
+        rows, columns = np.meshgrid(steps, steps, indexing="ij")
+        positions = corner + columns.reshape(-1, 1) * first + rows.reshape(-1, 1) * second
+        at = (np.arange(CELLS)[:, None] * (CELLS + 1) + np.arange(CELLS)).ravel()
+        above = at + CELLS + 1
+        triangles = np.stack([at, at + 1, above + 1, at, above + 1, above], axis=1)
+        self.surface(positions, np.tile(unit(np.cross(first, second)), (len(positions), 1)), triangles, colour)
+
+    def line(self, point, direction, colour, reach=None):
+        """An endless line, or in 3D a long one."""
+        far = reach if reach is not None else FAR if _host.dimension() == 2 else NEAR
+        along = far * unit(np.asarray(direction, dtype=float))
+        self.segments([point - along], [point + along], colour)
+
+    def plane(self, point, normal, colour, reach):
+        """A square piece of a plane around a point."""
+        first, second = (2 * reach * side for side in across(normal))
+        corner = point - (first + second) / 2
+        self.patch(corner, first, second, faint(colour))
+        self.lines([[corner, corner + first, corner + first + second, corner + second, corner]], colour)
+
+    def label(self, formula, position, colour=None, size=None):
+        thing = {"type": "formula", "formula": formula, "position": np.asarray(position, dtype=float).tolist()}
+        if colour is not None:
+            thing["color"] = colour
+        if size is not None:
+            thing["size"] = size
+        self.add(thing)
+
+    def plot(self, thing, values, call):
+        """Samples a function for the view, again after each zoom. `call` is the name of the function for messages."""
+        _host.plot({**thing, **self.about, "call": call}, values)

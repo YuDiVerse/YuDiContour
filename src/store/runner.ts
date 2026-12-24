@@ -294,7 +294,7 @@ async function sampleFrame(id: string) {
 /** The frame has curves, which Python can sample again, and which are too coarse or end too early for this view. */
 function needsCurves(id: string, view: SeenIn): boolean {
   const sampled = sampledFor.get(id)
-  return sampled !== undefined && !isStillGood(sampled, view) && useApp.getState().scenes[id]?.some(({ type }) => type === 'curve') === true
+  return sampled !== undefined && !isStillGood(sampled, view) && useApp.getState().scenes[id]?.some(object => object.type === 'curve' && object.source !== 'drawn') === true
 }
 
 /**

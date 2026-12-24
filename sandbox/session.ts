@@ -4,7 +4,7 @@ import { LIMITS } from '../src/core/board/limits'
 import { formulaLength, pointCount, type SceneObject } from '../src/core/board/scene'
 import { gridLines } from '../src/core/math/evaluate'
 import type { CodeError, Reply, RunRequest, SampleRequest, SeenIn } from '../src/runtime/protocol'
-import { calculate, isEmpty, NAMES, tracedRanges, type Evaluate, type PlotOrder, type Plotted } from './plots'
+import { calculate, isEmpty, nameOf, tracedRanges, type Evaluate, type PlotOrder, type Plotted } from './plots'
 
 /**
  * Python and the maths in one place. The code calls a drawing function, which comes here, samples the
@@ -65,7 +65,7 @@ export interface Session {
 
 /** Python must be loaded with NumPy. `files` are the sources of the package `yudimath`. */
 export function createSession(python: PyodideAPI, files: Record<string, string>): Session {
-  python.registerJsModule('_yudimath_host', { add, plot })
+  python.registerJsModule('_yudimath_host', { add, plot, note })
   install(python, files)
   const runModule = python.pyimport('yudimath._run')
   const evaluateModule = python.pyimport('yudimath._evaluate')
@@ -109,14 +109,21 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
     }
   }
 
-  function add(json: string): string | undefined {
+  /** `arrays` has the large lists of the object, which would take long as JSON. */
+  function add(json: string, arrays: PyProxy): string | undefined {
     if (!current) return 'The run has ended, so nothing can be drawn'
     const { line, ...object } = JSON.parse(json) as SceneObject & { line: number | null }
-    // JSON has lists only
-    return addToScene(withLine((object.type === 'points' ? { ...object, points: Float64Array.from(object.points) } : object) as SceneObject, line))
+    const large = arrays.toJs({ dict_converter: Object.fromEntries }) as Record<string, Float64Array | Uint32Array>
+    return addToScene(withOrigin({ ...object, ...large } as SceneObject, { line }))
   }
 
-  const withLine = <T extends SceneObject>(object: T, line: number | null): T => (line === null ? object : { ...object, line })
+  /** Something that the user should know about what a function drew. */
+  function note(text: string): void {
+    current?.state.warnings.push({ index: null, text })
+  }
+
+  const withOrigin = <T extends SceneObject>(object: T, { line, about }: { line: number | null; about?: string }): T =>
+    ({ ...object, ...(line !== null && { line }), ...(about !== undefined && { about }) })
 
   function addToScene(object: SceneObject): string | undefined {
     const { scene, view, state } = current!
@@ -137,12 +144,12 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
 
   /** Says why the user does not see all of it, or null. `isOutside`: there is something, but not in the visible part. */
   function warningFor(order: PlotOrder, plotted: Plotted, hasValues: boolean, problem: string | null, view: SeenIn): { text: string; isOutside?: boolean } | null {
-    const place = `${order.line === null ? '' : `Line ${order.line}: `}${NAMES[order.type]}()`
+    const place = `${order.line === null ? '' : `Line ${order.line}: `}${nameOf(order)}`
     if (plotted.missing) return { text: `${place} ${plotted.missing}` }
     if (!isEmpty(plotted)) return null
     if (order.type === 'implicit' && view.mode === '2d' && tracedRanges(order, view.seen).isPart) return { text: `${place} has nothing in the visible part of the frame`, isOutside: true }
     if (!hasValues) return { text: `${place} drew nothing, because the function has no value in this range${problem ? ` (${problem})` : ''}` }
-    if (order.type === 'implicit' || order.type === 'implicit3d') return { text: `${place} drew nothing, because the function is never zero in this range` }
+    if (order.type === 'implicit' || order.type === 'implicit3d') return { text: `${place} drew nothing, because the function is never ${order.type === 'implicit' && order.level ? order.level : 'zero'} in this range` }
     if (order.type === 'surface') return { text: `${place} drew nothing` }
     return { text: `${place} is outside the visible part of the frame`, isOutside: true }
   }
@@ -172,7 +179,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
       const plotted = calculate(order, keep, view, draft)
       // The whole graph is outside the visible part. Its values now tell later whether the function is the same
       if (plotted && !known && order.type === 'graph') keep([gridLines(order.x, KNOWN_INPUTS - 1)])
-      return plotted && { plotted: { ...plotted, object: withLine(plotted.object, order.line) }, known, warning: warningFor(order, plotted, hasValues, values.problem, view) }
+      return plotted && { plotted: { ...plotted, object: withOrigin(plotted.object, order) }, known, warning: warningFor(order, plotted, hasValues, values.problem, view) }
     } finally {
       end()
     }
@@ -191,7 +198,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
     }
     const index = scene.length
     if (!result) {
-      const what = order.type === 'parametric' ? `${NAMES.parametric}() with ${order.dimension} coordinates` : `${NAMES[order.type]}()`
+      const what = order.type === 'parametric' ? `${nameOf(order)} with ${order.dimension} coordinates` : nameOf(order)
       state.warnings.push({ index: null, text: `A ${view.mode.toUpperCase()} frame cannot show ${what}` })
       return
     }

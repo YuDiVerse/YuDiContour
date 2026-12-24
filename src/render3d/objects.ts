@@ -159,6 +159,14 @@ const ARROW = (() => {
 
 export interface Arrow { start: Vec3; end: Vec3; colour: string; width: number }
 
+function arrowsOf({ points, dimension, color }: SceneObjectOf<'arrows'>): Arrow[] {
+  const at = (index: number): Vec3 => [points[index], points[index + 1], dimension === 3 ? points[index + 2] : 0]
+  const list = Array.from({ length: points.length / dimension / 2 }, (_, index): Arrow =>
+    ({ start: at(2 * index * dimension), end: at((2 * index + 1) * dimension), colour: color, width: 0.75 * LINE_WIDTH }))
+  // An arrow without a length has no direction
+  return list.filter(({ start, end }) => start.some((value, axis) => value !== end[axis]))
+}
+
 export function arrows(all: readonly Arrow[], toWorld: Affine<Vec3>): THREE.Object3D {
   const center = middleOf([{ points: Float64Array.from(all.flatMap(({ start, end }) => [...start, ...end])), dimension: 3 }])
   const relative = (pick: (arrow: Arrow) => Vec3) => Float32Array.from(all.flatMap(arrow => pick(arrow).map((value, axis) => value - center[axis])))
@@ -402,8 +410,9 @@ export function sceneObjects(scene: Scene, toWorld: Affine<Vec3>, { heights }: P
   if (determinants.length > 0) objects.push(segments(determinants.flatMap(determinantEdges), toWorld))
 
   const hasLength = ({ start, end }: SceneObjectOf<'vector'>) => inSpace(start).some((value, axis) => value !== inSpace(end)[axis])
-  const long = vectors.filter(hasLength)
-  if (long.length > 0) objects.push(arrows(long.map(({ start, end, color }) => ({ start: inSpace(start), end: inSpace(end), colour: color, width: LINE_WIDTH })), toWorld))
+  const long = vectors.filter(hasLength).map(({ start, end, color }): Arrow => ({ start: inSpace(start), end: inSpace(end), colour: color, width: LINE_WIDTH }))
+  for (const many of all('arrows')) long.push(...arrowsOf(many))
+  if (long.length > 0) objects.push(arrows(long, toWorld))
 
   const single = [
     ...all('points').map(({ points, dimension, size, color }) => ({ points, dimension, size, colour: color })),

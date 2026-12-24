@@ -54,6 +54,47 @@ export function drawArrow(ctx: Context, start: Vec2, end: Vec2, colour: string, 
   ctx.fill()
 }
 
+/** Many arrows as two paths, because a path for each one takes most of the time. */
+function drawArrows(ctx: Context, points: Float64Array, dimension: 2 | 3, colour: string, { toScreen: { origin, basis: [i, j] }, visible }: Place): void {
+  const [near, width] = [enlarged(visible, 4 * LINE_WIDTH), LINE_WIDTH]
+  const x = (at: number) => origin[0] + points[at] * i[0] + points[at + 1] * j[0]
+  const y = (at: number) => origin[1] + points[at] * i[1] + points[at + 1] * j[1]
+  const heads: number[] = []
+  ctx.strokeStyle = ctx.fillStyle = colour
+  ctx.lineWidth = 0.75 * width
+  ctx.beginPath()
+  for (let at = 0; at < points.length; at += 2 * dimension) {
+    const [fromX, fromY, toX, toY] = [x(at), y(at), x(at + dimension), y(at + dimension)]
+    const [dx, dy] = [toX - fromX, toY - fromY]
+    const size = Math.hypot(dx, dy)
+    if (!Number.isFinite(size)) continue
+    const line = clipSegment([fromX, fromY], [toX, toY], near)
+    if (!line) continue
+    const head = Math.min(3 + 2 * width, 0.5 * size)
+    heads.push(toX, toY, size > 0 ? (head * dx) / size : 0, size > 0 ? (head * dy) / size : 0)
+    if (size <= head) continue
+    // The line ends inside the head, unless the tip is cut off
+    const isWhole = line[1][0] === toX && line[1][1] === toY
+    ctx.moveTo(...line[0])
+    if (isWhole) ctx.lineTo(toX - (0.8 * head * dx) / size, toY - (0.8 * head * dy) / size)
+    else ctx.lineTo(...line[1])
+  }
+  ctx.stroke()
+  ctx.beginPath()
+  for (let at = 0; at < heads.length; at += 4) {
+    const [toX, toY, hx, hy] = [heads[at], heads[at + 1], heads[at + 2], heads[at + 3]]
+    if (toX < near.min[0] || toX > near.max[0] || toY < near.min[1] || toY > near.max[1]) continue
+    // Too short to have a direction on the screen
+    if (Math.hypot(hx, hy) < 0.75) {
+      ctx.moveTo(toX + 1, toY)
+      ctx.arc(toX, toY, 1, 0, 2 * Math.PI)
+      continue
+    }
+    tracePolygon(ctx, [[toX, toY], [toX - hx - 0.42 * hy, toY - hy + 0.42 * hx], [toX - hx + 0.42 * hy, toY - hy - 0.42 * hx]])
+  }
+  ctx.fill()
+}
+
 /** The parallelogram of two vectors from `[0, 0]`. */
 export function drawParallelogram(ctx: Context, [a, b]: readonly Vec[], colour: string, { toScreen, visible }: Place): void {
   const corners: Vec2[] = [[0, 0], [a[0], a[1]], [a[0] + b[0], a[1] + b[1]], [b[0], b[1]]]
@@ -104,6 +145,23 @@ const RENDERERS: { [T in SceneObject['type']]: Renderer<T> | null } = {
       if (dimension === 2) drawParallelogram(ctx, vectors, color, place)
     },
   },
+  area: {
+    stage: 'areas',
+    draw(ctx, { points, ends, color }, { toScreen, visible }) {
+      const near = enlarged(visible, 4)
+      ctx.beginPath()
+      let from = 0
+      for (const end of ends) {
+        const corners: Vec2[] = []
+        for (; from < end; from++) corners.push(apply(toScreen, [points[2 * from], points[2 * from + 1]]))
+        const shown = clipPolygon(corners, near)
+        if (shown.length > 2) tracePolygon(ctx, shown)
+      }
+      ctx.fillStyle = color
+      ctx.fill()
+    },
+  },
+  arrows: { stage: 'rest', draw: (ctx, { points, dimension, color }, place) => drawArrows(ctx, points, dimension, color, place) },
   curve: {
     stage: 'curves',
     draw(ctx, curve, place) {

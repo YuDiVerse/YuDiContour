@@ -73,6 +73,7 @@ describe('picking', () => {
         { type: 'points', points: Float64Array.of(-14, 5, 1), dimension: 3, color: '#000000', size: 6 },
         { type: 'curve', source: 'plot', points: Float64Array.of(-14, -5, -10, -5, -8, -8, -4, -8), dimension: 2, ends: Uint32Array.of(2, 4), color: '#000000' },
         { type: 'mesh', source: 'plot_surface', positions: Float64Array.of(-8, -3, 0, -6, -3, 0, -8, -1, 0), normals: new Float64Array(9), triangles: Uint32Array.of(0, 1, 2), grid: true },
+        { type: 'arrows', points: Float64Array.of(-15, 9, 0, -13, 9, 0, -15, 7, 0, -13, 7, 0), dimension: 3, color: '#000000' },
         { type: 'determinant', vectors: [[-2, 9, 0], [-3, 9, 0], [0, 0, 1]], dimension: 3, determinant: 9, color: '#000000' },
       ],
     }
@@ -86,6 +87,7 @@ describe('picking', () => {
       // The gap between the two parts of the curve
       expect(hits(-1, -6.5)).toBe(false)
       expect(hits(0.4, -2.4)).toBe(true)
+      expect([hits(-6, 7), hits(-6, 9), hits(-6, 8)]).toEqual([true, true, false])
       expect(hits(1.8, -1.2)).toBe(false)
       expect(hits(5.6, 9, 1)).toBe(true)
     }

@@ -99,6 +99,17 @@ describe('the objects of a scene', () => {
     expect(objects.map(({ type }) => type)).toEqual(['Mesh', 'Points'])
   })
 
+  it('draw all arrows of a frame together, and leave out those without a direction', () => {
+    const scene: Scene = [
+      { type: 'arrows', dimension: 2, points: Float64Array.of(0, 0, 1, 0, 3, 3, 3, 3), color: '#ff0000' },
+      { type: 'arrows', dimension: 3, points: Float64Array.of(0, 0, 0, 1, 2, 3), color: '#00ff00' },
+      { type: 'vector', start: [0, 0, 0], end: [1, 1, 1], color: '#0000ff' },
+    ]
+    const { objects: [arrows, ...rest] } = sceneObjects(scene, NONE, COLOURS)
+    expect(rest).toEqual([])
+    expect(points(arrows, 'end').map(end => placed(arrows, end))).toEqual([[1, 1, 1], [1, 0, 0], [1, 2, 3]])
+  })
+
   it('use the matrix of the transform', () => {
     const lies: Affine<Vec3> = { origin: [1, 2, 3], basis: [[4, 5, 6], [7, 8, 9], [10, 11, 13]] }
     expect(matrixOf(lies).toArray()).toEqual([4, 5, 6, 0, 7, 8, 9, 0, 10, 11, 13, 0, 1, 2, 3, 1])
