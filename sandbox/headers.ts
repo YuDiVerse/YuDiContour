@@ -32,13 +32,11 @@ export const sandboxHeaders = (parents: string): Headers => ({
 /** The page of the sandbox for boards in the pages of others. */
 export const EMBED_PAGE = '/embed'
 
-/** What the sign-in of Firebase has to reach. */
-export interface SignInOrigins { page: string; api: string }
-export const FIREBASE_API = 'https://identitytoolkit.googleapis.com https://securetoken.googleapis.com'
 /** The emulator does the work of both. It has the third port after the one of the app. */
 export const emulatorOf = (appPort: number) => `http://127.0.0.1:${appPort + 3}`
 
-export const appHeaders = (sandboxOrigin: string, signIn: SignInOrigins): Headers => ({
+/** `signInPage`: the page of Firebase that helps to sign in. */
+export const appHeaders = (sandboxOrigin: string, signInPage: string): Headers => ({
   ...COMMON,
   'Content-Security-Policy': policy({
     'default-src': "'none'",
@@ -48,8 +46,10 @@ export const appHeaders = (sandboxOrigin: string, signIn: SignInOrigins): Header
     'style-src': "'self' 'unsafe-inline'",
     'img-src': "'self' data: blob:",
     'font-src': "'self' data:",
-    'connect-src': `'self' ${signIn.api}`,
-    'frame-src': `${sandboxOrigin} ${signIn.page}`,
+    // The assistant asks the AI provider of the user, who can type any address with https or a model on this computer.
+    // Firebase is one of them too. So nothing here stops a script that got into the page: `script-src` has to
+    'connect-src': "'self' https: http://localhost:* http://127.0.0.1:*",
+    'frame-src': `${sandboxOrigin} ${signInPage}`,
     'object-src': "'none'",
     'base-uri': "'none'",
     'form-action': "'none'",

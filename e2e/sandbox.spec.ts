@@ -145,11 +145,14 @@ test('both pages have a strict policy, and nobody else can show them', async ({ 
   const policyOf = (response: typeof app) => response.headers()['content-security-policy']
   expect(policyOf(app)).toContain("script-src 'self' https://apis.google.com/js/api.js https://apis.google.com/_/scs/;")
   expect(policyOf(app)).toContain("frame-ancestors 'none'")
+  // For the AI provider of the user, see docs/security-model.md. No other rule allows a foreign address
+  const connects = "connect-src 'self' https: http://localhost:* http://127.0.0.1:*;"
+  expect(policyOf(app)).toContain(connects)
   expect(policyOf(python)).toContain("default-src 'none'")
   expect(policyOf(python)).toContain("connect-src 'self'")
   expect(policyOf(python)).toContain(`frame-ancestors ${baseURL}`)
-  const own = policyOf(app).replaceAll(/https:\/\/apis\.google\.com\/(js\/api\.js|_\/scs\/)(?=[ ;])/g, '')
-  for (const policy of [own, policyOf(python)]) expect(policy).not.toMatch(/'unsafe-eval'|https?:\/\/(?!localhost|127\.0\.0\.1)/)
+  const own = policyOf(app).replace(connects, '').replaceAll(/https:\/\/apis\.google\.com\/(js\/api\.js|_\/scs\/)(?=[ ;])/g, '')
+  for (const policy of [own, policyOf(python)]) expect(policy).not.toMatch(/'unsafe-eval'|https?:(?!\/\/(localhost|127\.0\.0\.1))/)
   // A file of another folder
   expect((await page.request.get(`${sandbox}/..%2f..%2fpackage.json`)).status()).toBe(404)
 })

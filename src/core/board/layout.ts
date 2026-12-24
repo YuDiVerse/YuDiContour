@@ -107,6 +107,10 @@ export function layoutOfMaximized(frames: readonly Frame[], id: string, view: Vi
   return { size, board: null, frames: found }
 }
 
+/** A frame of the board as large as a picture allows, with the same part of its content as in the frame. */
+export const layoutOfFrame = (frames: readonly Frame[], { id, view, bounds: { width, height } }: Frame, fits: Size, size = fits): Layout =>
+  layoutOfMaximized(frames, id, { ...view, zoom: view.zoom * Math.min(fits.width / width, fits.height / height) }, size)
+
 export const placedFrame = (layout: Layout, id: string | null) => layout.frames.find(({ frame }) => frame.id === id)
 
 /** True when the point is in the frame and in all frames around it, which cut off what is outside. */

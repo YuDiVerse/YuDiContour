@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import type { ProviderName } from '../ai/provider'
 import type { UpAxis } from '../core/board/space'
 
 /** What the user likes. It belongs to this browser and not to a board, so a shared board changes nothing here. */
@@ -18,6 +19,8 @@ export interface Preferences {
   /** How the boards are shown, and which one comes first. */
   boardsAs: 'grid' | 'list'
   boardOrder: 'changed' | 'name'
+  /** Who the assistant asks. */
+  assistant: ProviderName
 }
 
 /** For new things, one after the other. Every colour can be seen on a light and on a dark board. */
@@ -33,7 +36,7 @@ export const EDITOR_SIZES = [12, 13, 14, 16, 18, 20, 24] as const
 export const STANDARD_PREFERENCES: Preferences = {
   theme: 'system', upAxis: 'z', angles: 'numbers', showsGrid: true, showsNumbers: true,
   editorSize: 14, palette: 'vivid', usesSingleKeys: true,
-  boardsAs: 'grid', boardOrder: 'changed',
+  boardsAs: 'grid', boardOrder: 'changed', assistant: 'claude',
 }
 
 const KEY = 'yudimath-preferences'
@@ -41,7 +44,7 @@ const KEY = 'yudimath-preferences'
 const ALLOWED: { readonly [K in keyof Preferences]: readonly Preferences[K][] } = {
   theme: ['system', 'light', 'dark'], upAxis: ['z', 'y'], angles: ['numbers', 'pi', 'degrees'], showsGrid: [true, false], showsNumbers: [true, false],
   editorSize: EDITOR_SIZES, palette: Object.keys(PALETTES) as Preferences['palette'][], usesSingleKeys: [true, false],
-  boardsAs: ['grid', 'list'], boardOrder: ['changed', 'name'],
+  boardsAs: ['grid', 'list'], boardOrder: ['changed', 'name'], assistant: ['claude', 'openai', 'gemini', 'compatible'],
 }
 
 function stored(): Preferences {

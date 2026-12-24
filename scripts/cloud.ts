@@ -68,7 +68,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   await preparePython()
   copyPython(join(root, 'dist-sandbox'))
   const emulator = emulatorOf(port)
-  addHosting(root, { app: `http://localhost:${port}`, sandbox: `http://localhost:${sandbox}`, signIn: { page: emulator, api: emulator } })
+  addHosting(root, { app: `http://localhost:${port}`, sandbox: `http://localhost:${sandbox}`, signInPage: emulator })
   const files = start('sandbox', [wrangler, 'dev', '--config', join(root, 'sandbox', 'wrangler.jsonc'), '--env', 'preview', '--port', String(sandbox), '--inspector-port', String(port + 6)], root)
   await answers('sandbox', `http://localhost:${sandbox}/`, files)
   await startCloud({ app: port, api: port })

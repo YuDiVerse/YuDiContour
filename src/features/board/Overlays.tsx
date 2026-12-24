@@ -34,7 +34,7 @@ export function EmptyBoard() {
             <button key={tool} className="key key-large card" onClick={() => pressTool(tool)}><Icon name={icon} className="text-link" />{text}</button>
           ))}
         </div>
-        <p className="mt-6 short:mt-2 text-text-secondary">Or change one of the <Link to={{ page: 'examples' }} className="link">examples</Link>.</p>
+        <p className="mt-6 short:mt-2 text-text-secondary">Or change one of the <Link to={{ page: 'examples' }} className="link">examples</Link>, or <button className="link" onClick={() => openPanel('assistant')}>ask the assistant</button>.</p>
       </section>
     </div>
   )

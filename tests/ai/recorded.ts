@@ -33,16 +33,20 @@ const claudeText = (index: number, ...parts: string[]) => [
   ...parts.map(text => ({ type: 'content_block_delta', index, delta: { type: 'text_delta', text } })),
   { type: 'content_block_stop', index },
 ]
-const claudeCall = (index: number, ...parts: string[]) => [
-  { type: 'content_block_start', index, content_block: { type: 'tool_use', id: 'call_1', name: 'set_code', input: {} } },
+const claudeCall = (index: number, parts: string[], name = 'set_code', id = 'call_1') => [
+  { type: 'content_block_start', index, content_block: { type: 'tool_use', id, name, input: {} } },
   ...parts.map(partial_json => ({ type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json } })),
   { type: 'content_block_stop', index },
 ]
 
+/** An answer of Claude with this text and these calls, for the browser tests. */
+export const claudeSays = (text: string, ...calls: [name: string, input: object][]): string =>
+  typed([claudeStart, ...claudeText(0, text), ...calls.flatMap(([name, input], index) => claudeCall(index + 1, [JSON.stringify(input)], name, `call_${index}`)), ...claudeEnd(calls.length > 0 ? 'tool_use' : 'end_turn')])
+
 const claude: Record<Case, Recorded> = {
   text: { body: typed([claudeStart, ...claudeText(0, 'A matrix ', 'without an inverse'), { type: 'ping' }, ...claudeEnd('end_turn')]) },
-  tool: { body: typed([claudeStart, ...thinking, ...claudeText(1, 'I change it.'), ...claudeCall(2, half, rest), ...claudeEnd('tool_use')]) },
-  cutOff: { body: typed([claudeStart, ...claudeCall(0, half), ...claudeEnd('max_tokens')]) },
+  tool: { body: typed([claudeStart, ...thinking, ...claudeText(1, 'I change it.'), ...claudeCall(2, [half, rest]), ...claudeEnd('tool_use')]) },
+  cutOff: { body: typed([claudeStart, ...claudeCall(0, [half]), ...claudeEnd('max_tokens')]) },
   wrongKey: { status: 401, body: '{"type":"error","error":{"type":"authentication_error","message":"Invalid bearer token"},"request_id":"req_1"}' },
   rateLimit: { status: 429, headers: { 'retry-after': '20' }, body: '{"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed your rate limit"},"request_id":"req_1"}' },
   refusal: { body: typed([claudeStart, ...claudeText(0, 'I '), ...claudeEnd('refusal')]) },

@@ -2,7 +2,7 @@ import { ProviderProblem, PROVIDERS, type Access } from './provider'
 
 /** The address that the user typed for a provider we do not know. The key goes there, so it is checked. */
 
-const HERE = new Set(['localhost', '127.0.0.1', '[::1]'])
+const HERE = new Set(['localhost', '127.0.0.1'])
 
 /** The same address in its normal form, or why it is not possible. */
 export function checkAddress(typed: string): { ok: true; address: string } | { ok: false; message: string } {

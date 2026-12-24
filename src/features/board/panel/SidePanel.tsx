@@ -2,6 +2,7 @@ import { Suspense, useRef } from 'react'
 import { openPanel, togglePanel, useUi, type PanelTab } from '../../../store/ui'
 import Icon, { type IconName } from '../../../ui/Icon'
 import { useOpenTool } from '../tools'
+import { lazyPart } from '../../../ui/lazyPart'
 import CodeTab from './CodeTab'
 import FrameForm from './FrameForm'
 import ObjectsTab from './ObjectsTab'
@@ -13,7 +14,10 @@ const TABS: readonly { name: PanelTab; label: string; icon: IconName }[] = [
   { name: 'objects', label: 'Objects', icon: 'objects' },
   { name: 'code', label: 'Code', icon: 'code' },
   { name: 'properties', label: 'Properties', icon: 'parameter' },
+  { name: 'assistant', label: 'Assistant', icon: 'spark' },
 ]
+
+const AssistantTab = lazyPart('assistant', () => import('./AssistantTab'))
 
 /** On a wide screen at the right side, and on a phone a sheet at the bottom. The form of a tool takes the place of the tabs. */
 export default function SidePanel() {
@@ -48,15 +52,15 @@ export default function SidePanel() {
         >
           {TABS.map(({ name, label, icon }) => (
             <button key={name} id={`tab-${name}`} role="tab" aria-selected={tab === name} aria-controls="tab-panel" tabIndex={tab === name ? 0 : -1} className="tab" onClick={() => openPanel(name)}>
-              <span className="inline-flex items-center gap-1.5"><Icon name={icon} className="w-4 h-4 @max-[20rem]:hidden" />{label}</span>
+              <span className="inline-flex items-center gap-1.5"><Icon name={icon} className="w-4 h-4 @max-[26rem]:hidden" />{label}</span>
             </button>
           ))}
         </div>
         <button className="key key-flat key-icon lg:hidden" onClick={togglePanel} aria-label="Close the panel"><Icon name="down" /></button>
       </div>
       <div id="tab-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="flex-1 min-h-0 overflow-y-auto">
-        <Suspense fallback={<p role="status" className="p-4 text-sm text-text-secondary">Loading the editor…</p>}>
-          {tab === 'objects' ? <ObjectsTab /> : tab === 'code' ? <CodeTab /> : <PropertiesTab />}
+        <Suspense fallback={<p role="status" className="p-4 text-sm text-text-secondary">Loading…</p>}>
+          {tab === 'objects' ? <ObjectsTab /> : tab === 'code' ? <CodeTab /> : tab === 'properties' ? <PropertiesTab /> : <AssistantTab />}
         </Suspense>
       </div>
     </div>

@@ -469,6 +469,11 @@
     animation: arrive 180ms ease-out;
   }
 
+  /* Two pictures beside each other */
+  dialog:has(.wide) {
+    width: min(72rem, calc(100vw - 1.5rem));
+  }
+
   dialog::backdrop {
     background: rgb(8 4 8 / 0.55);
     animation: appear 180ms ease-out;

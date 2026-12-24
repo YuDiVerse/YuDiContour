@@ -39,7 +39,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await board.show(boardFile([{ code: "draw([2, 1])\nplot('sin(x)', -3, 3)", parameters: [{ name: 'a', value: 1, min: 0, max: 2, step: 0.1 }] }]))
     await expectNoProblems(page, 'a board from a file')
     await page.keyboard.press('n')
-    for (const tab of ['Objects', 'Code', 'Properties'] as const) {
+    for (const tab of ['Objects', 'Code', 'Properties', 'Assistant'] as const) {
       await board.tab(tab)
       if (tab === 'Code') await expect(board.editor).toBeVisible()
       await expectNoProblems(page, tab)

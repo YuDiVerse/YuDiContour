@@ -71,8 +71,7 @@ export function sandboxServer(): Plugin {
       const server = await serve(join(root, 'dist-sandbox'), port)
       httpServer.once('close', () => server.close())
       const names = [`http://localhost:${port}`, `http://127.0.0.1:${port}`].join(' ')
-      const emulator = emulatorOf(port - 1)
-      Object.assign(config.preview.headers ??= {}, appHeaders(names, { page: emulator, api: emulator }))
+      Object.assign(config.preview.headers ??= {}, appHeaders(names, emulatorOf(port - 1)))
     },
   }
 }

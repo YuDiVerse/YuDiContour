@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
 import { unstable_readConfig as readConfig } from 'wrangler'
-import { EMBED_PAGE, FIREBASE_API } from '../sandbox/headers.ts'
+import { EMBED_PAGE } from '../sandbox/headers.ts'
 import { addHosting } from './hosting.ts'
 import { PLACES } from './places.ts'
 import { isLogin, loginHeaders, readToken, TOKEN_FILE } from './previewLogin.ts'
@@ -165,7 +165,7 @@ console.log(`This will put commit ${commit} on ${app} (${name}), with Python on 
 
 run('npm run --silent verify')
 run('npm run --silent build', { VITE_APP_ORIGIN: app, VITE_SANDBOX_ORIGIN: sandbox, VITE_FIREBASE_PROJECT: firebase.project, VITE_FIREBASE_KEY: firebase.key, VITE_FIREBASE_DOMAIN: firebase.domain })
-addHosting(root, { app, sandbox, signIn: { page: `https://${firebase.domain}`, api: FIREBASE_API }, isHidden: name === 'preview' })
+addHosting(root, { app, sandbox, signInPage: `https://${firebase.domain}`, isHidden: name === 'preview' })
 
 checkAccount()
 const isBucketThere = hasBucket()

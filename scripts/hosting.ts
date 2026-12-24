@@ -1,7 +1,7 @@
 // Adds the files with which Cloudflare serves the two builds: headers, addresses and the page for a wrong address.
 import { copyFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { appHeaders, EMBED_PAGE, sandboxHeaders, type SignInOrigins } from '../sandbox/headers.ts'
+import { appHeaders, EMBED_PAGE, sandboxHeaders } from '../sandbox/headers.ts'
 import { PYODIDE_VERSION } from './python-files.ts'
 
 type Rules = Record<string, Record<string, string>>
@@ -26,12 +26,12 @@ const POLICY = 'Content-Security-Policy'
 const textOf = (rules: Rules) => Object.entries(rules)
   .map(([path, headers]) => [path, ...Object.entries(headers).map(([name, value]) => (name.startsWith('!') ? `  ${name}` : `  ${name}: ${value}`))].join('\n')).join('\n\n') + '\n'
 
-export interface Origins { app: string; sandbox: string; signIn: SignInOrigins; /** Search engines leave it out. */ isHidden?: boolean }
+export interface Origins { app: string; sandbox: string; signInPage: string; /** Search engines leave it out. */ isHidden?: boolean }
 
-export function addHosting(root: string, { app, sandbox, signIn, isHidden }: Origins): void {
+export function addHosting(root: string, { app, sandbox, signInPage, isHidden }: Origins): void {
   const https = { ...app.startsWith('https:') && HTTPS, ...isHidden && { 'X-Robots-Tag': 'noindex' } }
   const dist = join(root, 'dist')
-  const appRules = { '/*': { ...appHeaders(sandbox, signIn), ...https }, '/assets/*': { 'Cache-Control': HASHED }, '/pictures/*': { 'Cache-Control': HASHED } }
+  const appRules = { '/*': { ...appHeaders(sandbox, signInPage), ...https }, '/assets/*': { 'Cache-Control': HASHED }, '/pictures/*': { 'Cache-Control': HASHED } }
   writeFileSync(join(dist, '_headers'), textOf(appRules))
   writeFileSync(join(dist, '_redirects'), PAGES.map(path => `${path} / 200\n`).join(''))
   copyFileSync(join(dist, 'index.html'), join(dist, '404.html'))

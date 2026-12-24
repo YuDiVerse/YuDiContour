@@ -1,6 +1,6 @@
 import { boxOf, viewOfBoxes } from '../core/board/place'
-import { layoutOf, layoutOfMaximized, placedFrame, type Layout } from '../core/board/layout'
-import type { Frame, View } from '../core/board/schema'
+import { layoutOf, layoutOfFrame, placedFrame, type Layout } from '../core/board/layout'
+import type { Board, Frame, View } from '../core/board/schema'
 import { nameOfFrame } from '../core/code/describe'
 import { boxAround } from '../core/math/clip'
 import type { Size } from '../core/math/camera'
@@ -106,8 +106,7 @@ function cardLayout(size: Size): Layout | null {
   const outer = frames.filter(({ parentId }) => parentId === null)
   if (outer.length === 0) return null
   if (outer.length > 1) return layoutOf(frames, viewOfBoxes(outer.map(boxOf), size, LAYOUT_ZOOM)!, size)
-  const [{ id, view, bounds: { width, height } }] = outer
-  return layoutOfMaximized(frames, id, { ...view, zoom: view.zoom * Math.min(size.width / width, size.height / height) }, size)
+  return layoutOfFrame(frames, outer[0], size)
 }
 
 /** What a visitor sees before any code runs. Each frame can fill a window there, and one can pan a little further than that. */
@@ -115,9 +114,14 @@ const VISITOR: Size = { width: 1200, height: 800 }
 
 export async function scenesForVisitors(frames: readonly Frame[]): Promise<Scenes> {
   const size = { width: 2 * VISITOR.width, height: 2 * VISITOR.height }
-  const views = frames.filter(({ parentId }) => parentId === null).flatMap(({ id, view, bounds: { width, height } }) =>
-    [...seenInPicture(layoutOfMaximized(frames, id, { ...view, zoom: view.zoom * Math.min(VISITOR.width / width, VISITOR.height / height) }, size), frames)])
+  const views = frames.filter(({ parentId }) => parentId === null).flatMap(frame => [...seenInPicture(layoutOfFrame(frames, frame, VISITOR, size), frames)])
   return patiently(scenesFor(new Map(views)))
+}
+
+/** A frame of a board that is not open, such as a proposal of the assistant. */
+export function makeFramePicture(board: Board, frame: Frame, size: Size, scenes: Scenes): Promise<Blob> {
+  const colours = readColours(document.documentElement)
+  return draw(layoutOfFrame(board.frames, frame, size), scenes, { format: 'webp', pixelRatio: 2, colours, look: usePreferences.getState(), title: nameOfFrame(frame) }, board)
 }
 
 type Scenes = AppState['scenes']
@@ -138,8 +142,7 @@ const scenesOf = (layout: Layout): Promise<Scenes> => patiently(scenesFor(seenIn
 const patiently = async (scenes: Promise<Scenes>): Promise<Scenes> =>
   await Promise.race([scenes, new Promise<null>(resolve => setTimeout(() => resolve(null), PATIENCE_MS))]) ?? useApp.getState().scenes
 
-async function draw(layout: Layout, scenes: Scenes, { format, pixelRatio, colours, look, title, isBare = false }: Drawing): Promise<Blob> {
-  const { frames, settings } = useApp.getState().history.board
+async function draw(layout: Layout, scenes: Scenes, { format, pixelRatio, colours, look, title, isBare = false }: Drawing, { frames, settings } = useApp.getState().history.board): Promise<Blob> {
   const { size } = layout
   const [width, height] = [Math.round(size.width * pixelRatio), Math.round(size.height * pixelRatio)]
 

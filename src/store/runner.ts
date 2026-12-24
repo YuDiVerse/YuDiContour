@@ -2,7 +2,7 @@ import { axesOf, slidersOf } from '../core/board/inputs'
 import type { CurveObject, Scene } from '../core/board/scene'
 import type { Frame, Parameter } from '../core/board/schema'
 import type { SeenIn } from '../runtime/protocol'
-import { forgetFrame, pythonStatus, renewPython, runPython, samplePython, stopPython } from '../runtime/python'
+import { forgetFrame, onPythonStatus, pythonStatus, renewPython, runPython, samplePython, stopPython, type RunResult } from '../runtime/python'
 import { onAreaChange } from './area'
 import { isStillGood, seenIn } from './seen'
 import { findFrame, useApp, type AppState, type Run } from './state'
@@ -334,6 +334,51 @@ async function sceneFor(id: string, view: SeenIn): Promise<Scene | undefined> {
   running = { id, isPreview: false, isForPicture: true }
   const run = await runPython(orderFor(frame, view), () => {}).finally(() => { running = null })
   return run.type === 'result' && run.error === null ? run.scene : scene
+}
+
+/**
+ * Runs a frame that is not on the board, such as one that the assistant proposes. Nothing of the app shows the run. It never fails:
+ * without Python, and after `signal`, the answer says that it was stopped.
+ */
+export function runApart(frame: Frame, view: SeenIn, signal: AbortSignal): Promise<RunResult> {
+  const startedIn = session
+  return new Promise(resolve => {
+    const stopped = (message: string) => finish({ type: 'stopped', reason: 'user', message })
+    // Python keeps the functions of a frame by its name, and the real frame still needs its own
+    const name = `apart-${frame.id}`
+    const task = async () => {
+      if (session !== startedIn) return stopped('Another board was opened')
+      const { code, parameters } = frame
+      running = { id: name, isPreview: false, isForPicture: true }
+      const result = await runPython({ id: ++lastId, frame: name, code, sliders: slidersOf({ parameters }), axes: axesOf(frame), view, draft: false }).finally(() => { running = null })
+      if (result.type === 'result' && result.error === null && session === startedIn) finishedCodes.add(code)
+      forgetFrame(name)
+      finish(result)
+    }
+    const stop = () => {
+      const place = tasks.indexOf(task)
+      if (place >= 0) tasks.splice(place, 1)
+      if (running?.id === name) stopPython()
+      else stopped('Stopped')
+    }
+    const watch = () => {
+      const status = pythonStatus()
+      if (status.state !== 'failed' || running?.id === name) return
+      tasks.splice(tasks.indexOf(task), 1)
+      stopped(status.message)
+    }
+    const forgetWatch = onPythonStatus(watch)
+    function finish(result: RunResult) {
+      signal.removeEventListener('abort', stop)
+      forgetWatch()
+      resolve(result)
+    }
+    if (signal.aborted) return stopped('Stopped')
+    signal.addEventListener('abort', stop)
+    tasks.push(task)
+    watch()
+    resumeRuns()
+  })
 }
 
 let followTimer: ReturnType<typeof setTimeout> | undefined

@@ -2,20 +2,20 @@ import { test as base, chromium, expect, type BrowserContext, type Page } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-interface StoredFrame { mode: string; code: string; bounds: { x: number; y: number; width: number; height: number } }
+interface StoredFrame { name?: string; mode: string; code: string; parameters: { name: string }[]; bounds: { x: number; y: number; width: number; height: number } }
 interface StoredBoard {
   updatedAt: number
   board: { settings: { name: string }; frames: StoredFrame[] }
 }
 
 /** A part of a frame in a file. What is left out has its usual value. */
-interface FileFrame { id?: string; mode?: '2d' | '3d'; code?: string; x?: number; y?: number; width?: number; height?: number; parameters?: object[] }
+export interface FileFrame { id?: string; name?: string; mode?: '2d' | '3d'; code?: string; x?: number; y?: number; width?: number; height?: number; parameters?: object[] }
 
 /** A board as the app writes it into a file. */
 export const boardFile = (frames: FileFrame[], zoom = 50) => ({
   format: 'yudimath-board', version: 2, id: 'file', settings: { name: 'From a file', gridStep: 1 }, view: { x: 0, y: 0, zoom },
-  frames: frames.map(({ id, mode = '2d', code = '', x = -4, y = -4, width = 8, height = 8, parameters = [] }, index) => ({
-    id: id ?? `frame${index}`, parentId: null, mode, origin: [x + width / 2, y + height / 2, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+  frames: frames.map(({ id, name, mode = '2d', code = '', x = -4, y = -4, width = 8, height = 8, parameters = [] }, index) => ({
+    id: id ?? `frame${index}`, ...(name && { name }), parentId: null, mode, origin: [x + width / 2, y + height / 2, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
     bounds: { x, y, width, height }, gridStep: 1, view: { x: 0, y: 0, zoom: 1 },
     camera: { position: [12, 7, 8], target: [0, 0, 0] }, code, parameters,
   })),
@@ -69,7 +69,7 @@ export class Board {
     await expect(this.page.getByRole('form', { name: 'New frame' })).toBeHidden()
   }
 
-  tab(name: 'Objects' | 'Code' | 'Properties') {
+  tab(name: 'Objects' | 'Code' | 'Properties' | 'Assistant') {
     return this.page.getByRole('tab', { name }).click()
   }
 
@@ -206,12 +206,14 @@ export const test = base.extend<{ board: Board }, { profile: BrowserContext }>({
   page: async ({ profile, baseURL }, use) => {
     const page = await profile.newPage()
     await page.goto(`${baseURL}/favicon.svg`)
-    await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    await page.evaluate(() => {
       localStorage.clear()
-      const deleting = indexedDB.deleteDatabase('yudimath')
-      deleting.onsuccess = () => resolve()
-      deleting.onerror = deleting.onblocked = () => reject(new Error('The old boards are still there'))
-    }))
+      return Promise.all(['yudimath', 'yudimath-keys'].map(name => new Promise<void>((resolve, reject) => {
+        const deleting = indexedDB.deleteDatabase(name)
+        deleting.onsuccess = () => resolve()
+        deleting.onerror = deleting.onblocked = () => reject(new Error(`The old ${name} is still there`))
+      })))
+    })
     await use(page)
     await page.close()
   },

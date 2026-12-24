@@ -1,5 +1,7 @@
-import { useApp, type Run } from '../../../store/state'
+import { findFrame, useApp, type Run } from '../../../store/state'
 import { goToLine } from '../../../store/ui'
+import { wish, WISHES } from '../../../store/wishes'
+import Icon from '../../../ui/Icon'
 
 const TEXT = 'max-h-40 overflow-y-auto p-3 rounded-xl bg-raised text-text-primary text-xs font-mono whitespace-pre-wrap break-words'
 
@@ -8,6 +10,7 @@ export const countText = (count: number) => (count === 1 ? '1 object' : `${count
 /** What the last run of a frame did, and what its code printed. */
 export default function Results({ run, id }: { run: Run; id: string }) {
   const count = useApp(state => state.scenes[id]?.length ?? 0)
+  const frame = useApp(state => findFrame(state, id))
   const oldPicture = count > 0 && <p className="mt-1">The picture is still from the last run that worked.</p>
   if (run.status === 'working') return <p className="message">{run.text ?? 'Running the code…'}</p>
   if (run.status === 'stopped') return <p className="message tone-warning text-text-primary">{run.message}</p>
@@ -20,6 +23,7 @@ export default function Results({ run, id }: { run: Run; id: string }) {
             : <b>There is a mistake in <button className="link" onClick={() => goToLine(id, run.error.line!)}>line {run.error.line}</button></b>}
           <p className="mt-1 font-mono text-xs whitespace-pre-wrap break-words max-h-32 overflow-y-auto">{run.error.message}</p>
           {oldPicture}
+          {frame && <button className="key mt-2" onClick={() => wish('fix', frame)}><Icon name="spark" className="w-4 h-4" />{WISHES.fix.label}</button>}
           {run.error.details && (
             <details className="mt-1 text-xs">
               <summary className="min-h-6">Everything that Python said</summary>

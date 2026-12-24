@@ -8,6 +8,8 @@ const DIALOGS = {
   search: lazyPart('search', () => import('../features/dialogs/Search')),
   share: lazyPart('window for sharing', () => import('../features/dialogs/Share')),
   cloud: lazyPart('window about the account', () => import('../features/dialogs/CloudState')),
+  assistant: lazyPart('settings of the assistant', () => import('../features/dialogs/AssistantSettings')),
+  compare: lazyPart('comparison', () => import('../features/dialogs/Compare')),
   versions: lazyPart('older versions', () => import('../features/dialogs/Versions')),
 }
 

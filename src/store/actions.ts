@@ -1,13 +1,13 @@
 import { applyCommand, copyFrame, withDescendants, type Command } from '../core/board/commands'
 import { newId, nextFrameName } from '../core/board/create'
 import { renewFrames } from '../core/board/file'
-import { execute, redo, startHistory, undo, type ExecuteResult, type History } from '../core/board/history'
+import { execute, executeAll, redo, startHistory, undo, type ExecuteResult, type History } from '../core/board/history'
 import { hasSameInputs } from '../core/board/inputs'
 import type { Board, Frame } from '../core/board/schema'
 import { hasFinished, hasFinishedOnce, requestRun } from './runner'
 import { currentBoard, useApp, type Notice } from './state'
 
-/** Every way to change the state. The interface calls these, and so will the assistant in phase 13. */
+/** Every way to change the state. The interface calls these, and the assistant when the user keeps its proposal. */
 
 const { getState, setState } = useApp
 
@@ -108,6 +108,18 @@ export function replaceBoard(board: Board, finished: readonly string[], foreign:
   setState({ foreignIds: new Set([...foreign, ...[...foreignIds].filter(id => !isIn(id))]) })
   show({ ...startHistory(board), past: [...history.past, history.board] }, frame => finished.includes(frame.id))
   if (foreign.length > 0) markForeign(foreign)
+}
+
+/** The user keeps what the assistant proposed: all of it is one step of undo, and what is new runs. */
+export function keepCommands(commands: readonly Command[], changedIds: readonly string[]): boolean {
+  if (form.isOpen()) form.close()
+  const result = executeAll(getState().history, commands)
+  if (!result.ok) {
+    notify({ key: 'change', kind: 'error', text: `This proposal does not fit to the board any more. ${result.message}` })
+    return false
+  }
+  show(result.history, frame => changedIds.includes(frame.id))
+  return true
 }
 
 const withFrames = (history: History, frames: Frame[]): History => ({ ...history, board: { ...history.board, frames } })

@@ -76,4 +76,4 @@ export function describeBoard({ settings, frames, lesson }: Board, { facts = {},
 }
 
 /** Marks where data begins and ends. Nothing inside can write the mark for its end. */
-const asData = (tag: string, value: unknown): string => `<${tag}>\n${JSON.stringify(value, null, 1).replaceAll('</', '<\\/')}\n</${tag}>`
+export const asData = (tag: string, value: unknown): string => `<${tag}>\n${JSON.stringify(value, null, 1).replaceAll('</', '<\\/')}\n</${tag}>`
