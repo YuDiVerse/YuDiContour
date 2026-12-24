@@ -26,6 +26,15 @@ const approve = async (link: string) => {
   return call('root', 'PATCH', `/api/admin/boards/${link}`, JSON.stringify({ review: 'approved', files: copy }))
 }
 const gallery = async (query = '') => (await call(null, 'GET', `/api/public/boards${query}`)).data as unknown as { boards: { link: string; title: string }[]; next: string | null }
+/** Approved public boards without files. `together`: so many are of the same moment. */
+async function fillGallery(uid: string, count: number, together: number) {
+  const owner = await server.db.prepare("SELECT id FROM users WHERE firebase_uid = ?").bind(uid).first<string>('id')
+  for (let index = 0; index < count; index++) {
+    await server.db.prepare("INSERT INTO boards (owner, id, title, version, content_version, session, created_at, updated_at) VALUES (?, ?, '', 1, 1, 's', 1, 1)").bind(owner, `b${index}`).run()
+    await server.db.prepare("INSERT INTO shares (owner, board, link, visibility, review, title, search, about, subject, mark, files, shared_at) VALUES (?, ?, ?, 'public', 'approved', '', '', '', 'AI', '', '', ?)")
+      .bind(owner, `b${index}`, `${index}`.padStart(24, 'x'), 1000 + Math.floor(index / together)).run()
+  }
+}
 
 describe('sharing a board', () => {
   it('gives everybody with the link what was shared, and not what is saved later', async () => {
@@ -68,6 +77,7 @@ describe('sharing a board', () => {
     const of = async (who: string) => (await call(who, 'GET', '/api/boards')).data.shares
     expect(await of('ada')).toMatchObject([{ board: 'one', link, about: 'About it', subject: 'Calculus', mark: MARK }])
     expect(await of('eve')).toEqual([])
+    expect((await call('ada', 'GET', '/api/account/data')).data.shared).toMatchObject([{ board: 'one', link }])
     expect((await call('ada', 'GET', '/api/boards?after=one')).data.shares).toBeUndefined()
   })
 
@@ -255,13 +265,7 @@ describe('the gallery', () => {
   })
 
   it('comes in pages without a board twice or missing', async () => {
-    const [{ id: owner }] = (await server.db.prepare("SELECT id FROM users WHERE firebase_uid = 'ada'").all<{ id: string }>()).results
-    for (let index = 0; index < 60; index++) {
-      await server.db.prepare("INSERT INTO boards (owner, id, title, version, content_version, session, created_at, updated_at) VALUES (?, ?, '', 1, 1, 's', 1, 1)").bind(owner, `b${index}`).run()
-      // Many of the same moment
-      await server.db.prepare("INSERT INTO shares (owner, board, link, visibility, review, title, search, about, subject, mark, files, shared_at) VALUES (?, ?, ?, 'public', 'approved', '', '', '', 'AI', '', '', ?)")
-        .bind(owner, `b${index}`, `${index}`.padStart(24, 'x'), 1000 + Math.floor(index / 40)).run()
-    }
+    await fillGallery('ada', 60, 40)
     const seen: string[] = []
     let next: string | null = null
     do {
@@ -307,6 +311,32 @@ it('asks the database for few rows, so that many visitors cost nothing', async (
     const { rowsRead, rowsWritten } = await server.costOf(() => call(null, 'GET', address))
     expect(rowsRead, address).toBeLessThanOrEqual(5)
     expect(rowsWritten).toBe(0)
+  }
+})
+
+it('costs what docs/costs.md says', async () => {
+  const { link } = await share('ada', 'one')
+  await fillGallery('eve', 100, 1)
+  const cost = {
+    share: await server.costOf(async () => { await put('ada', 'two', 0, 's', 'x'); return update('two', 'link') }),
+    update: await server.costOf(() => update('one', 'public')),
+    page: await server.costOf(() => call(null, 'GET', `/s/${link}`)),
+    report: await server.costOf(() => call(null, 'POST', `/api/public/boards/${link}/report`, '{"reason":"other"}')),
+    approve: await server.costOf(() => approve(link)),
+    'new link': await server.costOf(() => call('ada', 'PATCH', '/api/boards/one/share', '{"isNewLink":true}')),
+    'gallery of 100': await server.costOf(() => gallery()),
+    'search in 100': await server.costOf(() => gallery('?q=nothing')),
+    'make it private': await server.costOf(() => call('ada', 'DELETE', '/api/boards/one/share')),
+  }
+  const most = {
+    share: [16, 4], update: [11, 2], page: [3, 0], report: [5, 1], approve: [113, 2], 'new link': [3, 2],
+    'gallery of 100': [103, 0], 'search in 100': [102, 0], 'make it private': [6, 2],
+  }
+  // The ids are random, and a search in an index can look at the row beside it. So it can be some rows less
+  for (const [name, { rowsRead, rowsWritten }] of Object.entries(cost)) {
+    const [read, written] = most[name as keyof typeof most]
+    expect(rowsRead, name).toBeLessThanOrEqual(read)
+    expect(rowsWritten, name).toBe(written)
   }
 })
 

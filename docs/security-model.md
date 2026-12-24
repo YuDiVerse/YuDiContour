@@ -71,7 +71,7 @@ A LaTeX formula can come from a stranger too. KaTeX builds page elements from it
 - Deleting removes our rows first and then the Firebase user. If Firebase does not answer, the user can sign in and try again. The other order could leave rows that nobody can delete.
 - Limits: 300 requests a minute for an address (for IPv6, for its first half) and 120 for an account, with as many again for pictures. Cloudflare counts in each of its locations and not exactly, so this stops floods and is no exact number. A body has at most 4 KB, one with a board 533 KB and one with a picture 1 MB.
 - Errors have one format, `{ error: { code, message } }`. The cause goes to the log and never into the answer. The log has no addresses and no tokens.
-- **Open until phase 11:** a blocked user can delete the account and make a new one. It does not matter before boards can be public.
+- A blocked user who deletes the account and makes it again is still blocked. For that we keep the id of the user at Firebase and the time of the block, and nothing else. Somebody with another email address is a new user.
 
 ## Boards in an account
 
@@ -88,9 +88,29 @@ Cloudflare Access is in front of the Worker of the preview, for everything on it
 
 ## Public content
 
-- Publishing is a separate step with a clear label. New boards are private.
-- Each public board has a report button. The owner of the site can hide a board and block an account.
-- The gallery shows only approved boards at the start. Boards shared by link do not appear in it.
+Assume that every shared board was made by an attacker, and not with our app: the API takes whatever has the right form.
+
+**Who sees what**
+
+- New boards are private. Sharing is a step of its own, which makes a copy. Later changes stay private until the owner sends them.
+- A link has 144 random bits. A private board, a link that is off or replaced, a board in the trash, a hidden one, one of a blocked account and an address that never was all give the same page and the same answers. Every request asks the database, so a link that is off is off at once.
+- Before a board is shared, the app warns of text that looks like a key, of large tables of numbers, and of code that is from somebody else. This finds common mistakes and is no guarantee.
+- The gallery has only boards that an administrator has approved, and an approval is for the one copy that was looked at. Every update waits again. Boards shared with a link are never in it, and search engines are told to leave them out.
+- Everybody can report a board, and we do not keep who it was. Administrators can hide a board, block an account and turn off everything that is public. Who is an administrator stands in the secret `ADMINS` of the Worker, so nobody gets there through the database or the app. Others get 404.
+
+**What a hostile board can do**
+
+- Its page is one of our own origin, so nothing of a board may become a part of the page. The Worker escapes titles and texts, React writes text, and formulas have the rules above. The content policy of these pages allows only our own files, and not even Google and Firebase.
+- Nothing runs before the visitor presses Run, moves a slider or goes to another step. Then the sandbox holds it, as every other code.
+- What its code drew comes with it and goes through the schema of the sandbox again. It has limits that a phone can draw: 4 MB compressed, 200,000 points, and surfaces with a million. The browser stops to decompress at the limit.
+- Pictures are checked by their first bytes and by their size in pixels, and are always sent as pictures. Only what an administrator has seen is in the gallery.
+- What its picture or its text shows can be false or offensive. For that there are reports and administrators.
+- Only `/embed/` may be in the page of somebody else, together with the page `/embed` of the sandbox. There is nothing to click that changes something: no account, no copying, no reports. A page around it could cover the buttons, but they only run the code of the board.
+- A copy in "My boards" keeps the code as foreign, so it does not run by itself. The note of the source is not in files and not in what is shared again.
+
+`e2e/shared.cloud.spec.ts` and `e2e/gallery.cloud.spec.ts` have the hostile boards. Add each new idea for an attack there.
+
+Messengers and search engines keep their own copy of a title and a preview picture. Turning off a link does not reach those.
 
 ## 18 and older
 
@@ -98,8 +118,8 @@ Creating an account needs a confirmation of age 18 or above. The time of the con
 
 ## Personal data
 
-Stored: user id, email, display name, picture address, age confirmation, boards. No tracking. Users can download everything and delete their account, and both must really work.
+Stored: user id, email, display name, picture address, age confirmation, boards, and what is shared of them. Reports have no name and no address. No tracking. Users can download everything and delete their account, and both must really work.
 
 ## If something goes wrong
 
-A key leak on our side is not possible while keys never reach us. For the rest: turn off public boards with one setting, replace the server secrets, restore D1 to an earlier point (7 days on the free plan, 30 on the paid plan), and tell the affected users.
+A key leak on our side is not possible while keys never reach us. For the rest: turn off all shared boards on the page `/admin`, replace the server secrets, restore D1 to an earlier point (7 days on the free plan, 30 on the paid plan), and tell the affected users.

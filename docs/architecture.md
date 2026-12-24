@@ -29,13 +29,13 @@ Each layer may use only the ones above it in this list.
 | `src/core/board` | Board schema, limits, commands, undo | React, DOM, Three.js |
 | `src/runtime` | Talks to the sandbox: run, stop, results | React |
 | `src/storage` | Boards in IndexedDB and in files | React |
-| `src/cloud` | Asks our API, and signs in with Firebase. Only `src/store/account.ts` and `src/store/sync.ts` use it | React |
+| `src/cloud` | Asks our API, and signs in with Firebase. `firebase.ts` is only for `src/store/account.ts`, `sync.ts` and `admin.ts` | React |
 | `src/examples` | The example boards and the lessons | React, DOM |
 | `src/store` | The state of the app, the actions that change it, running frames, saving | React, except the hook that Zustand makes |
 | `src/render2d`, `src/render3d` | Draw a scene | React, except one thin component each |
 | `src/export` | Pictures as PNG and SVG, and those for the list of boards | React |
 | `src/ui`, `src/styles` | Buttons, dialogs, icons, and the colours of both themes | Anything that knows a board |
-| `src/features/*`, `src/app` | Interface: board, start page, reference, dialogs, later sharing and assistant. The pages and how they load | Other features' internals |
+| `src/features/*`, `src/app` | Interface: board, start page, reference, dialogs, shared boards, gallery, administration, later the assistant. The pages and how they load | Other features' internals |
 | `sandbox/` | Sandbox page, worker and the Python package `yudimath` | Anything in `src` except `src/core` and the messages in `src/runtime/protocol.ts` |
 | `worker/` | API, access checks, later the MCP server. Calls of Cloudflare are in `worker/platform` | React, DOM |
 
@@ -46,7 +46,7 @@ Each layer may use only the ones above it in this list.
 - **Board**: what the user made. Frames, base vectors, code, parameters, camera, settings. Small, about 20 KB. This is what is saved and shared.
 - **Scene**: what the code drew. Vectors, curves, surfaces, labels. Can be calculated again, so it is not part of the board.
 - **Record**: what a browser knows about the copy of a board in the account: the version it is based on, a mark of its work, and why it could not be sent. It is stored apart from the board, so that writing one never touches the other.
-- **Snapshot**: board, scene and picture of a published version, so that visitors see it at once without starting Python.
+- **Snapshot**: board, scene and pictures of a shared version, so that visitors see it at once without starting Python.
 
 A scene is one list of objects with a `type` field. A new kind of drawing adds one type and one renderer. No callback per type. The teaching functions use the types that are there, and `about` says in words what the objects of one call show together.
 
@@ -76,7 +76,7 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 20 | The sampling code from `src/core/math` runs in the sandbox worker, next to Python | Finding breaks takes many calls of the user's function. Beside Python each one is a direct call. As a message between pages each one would wait | The sandbox contains a copy of that code, so both are built together |
 | 21 | The origin, the base vectors and the border of a frame are in the coordinates of its parent | A nested frame is a plain product of matrices, and moves with its parent | A strongly skewed parent also distorts what is inside |
 | 22 | Panning, zooming and turning the camera are saved, but are not steps of undo | Undo gives back work. It must not move the picture under the user's hand | A view cannot be undone, only reset |
-| 23 | Code runs again by itself only if exactly this code has finished before. Code from a file first needs the user to press Run | A loop without an end would lock the page at every visit, and a file can come from a stranger | Code that was stopped or failed waits for the user, also after a reload |
+| 23 | Code runs again by itself only if exactly this code has finished before. Code from a file or a shared board first needs the user to press Run. On the page of a shared board, moving a slider counts as that too | A loop without an end would lock the page at every visit, and a file can come from a stranger | Code that was stopped or failed waits for the user, also after a reload |
 | 24 | One tab saves a board and holds a browser lock for it. Other tabs say that they do not save | Two tabs that save overwrite each other | A browser without the Web Locks API gets no protection |
 | 25 | Zod runs without generated code (`jitless`), and the smaller `zod/mini` is used | The security rules and a strict content policy forbid `new Function` | Checking is a little slower, which does not matter for 512 KB |
 | 26 | While a slider moves, plots keep their usual resolution and are only less exact: a curve may be 1 pixel off, and breaks are found to 2% of a cell. Finer grids drop to the usual one | The usual resolution is fast enough, and the shape does not jump when the slider stops | Several plots in one frame add up. The newest value always wins, so the picture falls behind but does not queue |
@@ -127,6 +127,12 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 71 | "Keep both" is the first choice in a conflict. "Keep mine" leaves the other version among the older ones, and "Keep the other one" is a step of undo | No choice destroys work at once | The last one can be undone only until the user leaves the board |
 | 72 | One file in R2 for each board has its picture in both themes. It goes up at most every five minutes, and when the user leaves the board | The picture is extra, and a write costs more than a save | In a conflict the picture of the other version can be some minutes older than that version |
 | 73 | The first version of a board is the number of seconds since 2026, and each save adds one | A board that was deleted for ever and added again goes on above its old versions, so a device with the old one sees that there is something newer | – |
+| 74 | Pages of shared boards are a second entry, `share.html`. The Worker puts the title and the picture into it, and the page has the board without editor, account and list | The picture is there after 0.65 seconds on fast 4G, before any script, and messengers can read it | A Worker request for each view. Two entries to build |
+| 75 | A shared board is a copy of its own in R2, made by the browser of the owner with everything that the code drew | Visitors see it without Python, and the owner can go on without anybody seeing it | A copy can be out of date. The window for sharing says so |
+| 76 | Every view asks the database whether the link is on, and only the files behind it are cached, under a random name for each copy | A link that is off is off at once, and not after a time. Deleting from a cache reaches only one data centre | No answer is cached for the visitor, so a second look loads the board again |
+| 77 | The viewer is the board page with `isViewer`, and not a second one | One way to draw, to move and to run | Every new way to change a board has to look at it. Browser tests press the keys |
+| 78 | An administrator approves one copy, named by its files. Each update and each change to public waits again | Nobody can put something else in the place of what was approved | A corrected letter waits too |
+| 79 | Administrators are a secret of the Worker, and the gallery has no names of authors | Nothing in the database can make somebody an administrator. A name is personal data, and nobody has agreed to show it | Adding an administrator needs a command. Authors get no credit yet |
 
 ## Limits
 
@@ -150,6 +156,11 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | Frames inside each other | 10 |
 | Parameters per frame | 50 |
 | Largest coordinate | 1e12 |
+| Shared boards per account | 50 |
+| What a shared board draws | 4 MB compressed, 200,000 points outside of surfaces, a million points in surfaces |
+| Each picture of a shared board | 700 KB, 2,000 pixels a side |
+| Text about a shared board | 300 characters |
+| Reports | 500 characters, 5 a minute for one address, 20 for one board |
 
 These are starting values. Those of a board live in `src/core/board/limits.ts`, those of an account in `worker/platform`.
 
@@ -160,5 +171,6 @@ These are starting values. Those of a board live in `src/core/board/limits.ts`, 
 | For the first deploy | The steps in [accounts.md](accounts.md). Steps 1 to 9 are free and need no payment card |
 | Before the next deploy | R2, step 10 in [accounts.md](accounts.md), which asks for a payment card also for the free amount |
 | When you want it | The login in front of the preview, step 11 in [accounts.md](accounts.md) |
+| Before a board can get into the gallery | You as the administrator, step 12 in [accounts.md](accounts.md) |
 | Before phase 15 | A decision about the Blaze plan of Firebase, because the free one sends 5 emails with links a day |
 | Before phase 15 | Terms of use and a privacy policy checked by a lawyer in your country, including the 18+ rule and reports about public content |

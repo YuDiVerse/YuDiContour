@@ -154,3 +154,20 @@ Do this for `contour-preview` only:
 3. The email link needs a person: on the preview choose **Account**, enter your address, and open the link from the email in the same browser. You must arrive on the page that signs you in. If the login of Cloudflare comes in between, you must arrive there after it.
 
 When the login ends while a board is open, the app says **Login ended** at the top. Your changes stay in the browser, and are sent after you reload the page and log in again.
+
+## 12. Administrators
+
+An administrator approves boards for the gallery, hides boards and blocks accounts, on the page `/admin`. Without one, everything else works, and the gallery stays empty. The list is a secret of the Worker, once for each place, because each place has its own users.
+
+1. Sign in once on the address itself, for example on the preview, so that your user exists.
+2. In the [Firebase console](https://console.firebase.google.com) open the project of that place: `yudiverse-contour-preview`, or `yudiverse-contour-prod` for visitors. Choose **Authentication > Users** and copy your **User UID**.
+3. In a terminal in the folder of this project, and only after the Worker was deployed once:
+
+   ```
+   npx wrangler secret put ADMINS --env preview
+   ```
+
+   It asks for the value. Paste the UID and press Enter. For several people put commas between the UIDs. For visitors write `--env production`. It works at once, and later deploys keep it.
+4. Reload the page **Account**. It has the part **Administration** now.
+
+On the preview, strangers cannot open shared boards either, because the login of Cloudflare is in front of everything there. Try links and embedded boards with others only on the real address.

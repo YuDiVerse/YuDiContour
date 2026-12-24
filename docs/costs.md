@@ -16,27 +16,27 @@ You may choose the $5 plan at launch anyway. On the free plan the API stops answ
 
 ## Assumptions
 
-How much people do is an estimate. What each action costs is measured, see [Boards](#boards-phase-10). Replace the estimate with real numbers after launch. One active user has in a month 8 sessions, 120 saves, 40 uploads of a picture, 80 looks at the list, 24 boards that open from the server, 10 views of public boards, 5 boards and 10 older versions of each.
+How much people do is an estimate. What each action costs is measured, see [Boards](#boards-phase-10). Replace the estimate with real numbers after launch. One active user has in a month 8 sessions, 120 saves, 40 uploads of a picture, 80 looks at the list, 24 boards that open from the server, 10 views of shared boards, 2 visits of the gallery, 2 boards that are shared or updated, 5 boards and 10 older versions of each.
 
 | Per active user and month | Amount | Based on |
 |---|---|---|
-| Worker requests | 310 | 290 API and about 20 for public views |
-| D1 rows written | 300 | 2 for each save, 1 for each picture, 1 more when an old version goes |
-| D1 rows read | 1,500 | 6 for each save, and one for each board in the list |
+| Worker requests | 370 | 290 API, 30 for views of shared boards and 50 for the gallery |
+| D1 rows written | 310 | 2 for each save, 1 for each picture, 1 more when an old version goes, 4 for each board that is shared |
+| D1 rows read | 2,000 | 6 for each save, one for each board in the list, and about 200 for each visit of the gallery |
 | D1 storage | 110 KB | 55 documents of 2 KB compressed. Our examples have 0.5 to 1 KB and the lessons 1.4 to 2 KB |
-| R2 storage | 165 KB | 5 pictures of 33 KB, each in both themes |
-| R2 uploads | 40 | One for each 5 minutes of work on a board, and one when somebody leaves it |
+| R2 storage | 600 KB | 5 pictures of 33 KB, each in both themes, and 2 shared boards of about 200 KB. The size of a shared board is an estimate: it has three pictures and everything that its code drew |
+| R2 uploads | 48 | One for each 5 minutes of work on a board, one when somebody leaves it, and 4 for each board that is shared |
 
 | Limit | 100 users | 1,000 users | 10,000 users | Free limit |
 |---|---|---|---|---|
-| Worker requests per day | 1,030 | 10,300 | **103,000** | 100,000 |
-| D1 rows written per day | 1,000 | 10,000 | **100,000** | 100,000 |
-| D1 rows read per day | 5,000 | 50,000 | 500,000 | 5 million |
+| Worker requests per day | 1,230 | 12,300 | **123,000** | 100,000 |
+| D1 rows written per day | 1,030 | 10,300 | **103,000** | 100,000 |
+| D1 rows read per day | 6,700 | 67,000 | 670,000 | 5 million |
 | D1 storage | 11 MB | 110 MB | **1.1 GB** | 500 MB per database |
-| R2 storage | 17 MB | 165 MB | 1.7 GB | 10 GB |
-| R2 uploads per month | 4,000 | 40,000 | 400,000 | 1 million |
+| R2 storage | 60 MB | 600 MB | 6 GB | 10 GB |
+| R2 uploads per month | 4,800 | 48,000 | 480,000 | 1 million |
 
-**The first limit is the storage of D1**, at about 4,500 active users who have all their older versions. Requests and written rows follow at almost 10,000 on an average day. Busy days can be three times the average, so plan the move to the paid plan at about 3,000. It includes 5 GB, 50 million rows written and 10 million requests a month, well above the 3 million rows and 3.1 million requests at 10,000 users.
+**The first limit is the storage of D1**, at about 4,500 active users who have all their older versions. Requests follow at about 8,000 and written rows at almost 10,000 on an average day. Busy days can be three times the average, so plan the move to the paid plan at about 3,000. It includes 5 GB, 50 million rows written and 10 million requests a month, well above the 3.1 million rows and 3.7 million requests at 10,000 users.
 
 ## Traffic
 
@@ -102,6 +102,28 @@ Counted by the database engine on this computer. `tests/worker/boards.test.ts` f
 - **The worst case for R2.** It is the only service here that costs money after the free amount instead of stopping. The free Worker plan stops after 100,000 requests a day, so nobody can upload more than 3 million times in a month, which costs $9. An account has room for at most 400 pictures of 1 MB.
 
 Cost: **$0** up to about 3,000 active users.
+
+## Shared boards (phase 11)
+
+Counted in the same way. `tests/worker/shares.test.ts` fails when one of these numbers gets larger.
+
+| Action | Worker requests | D1 rows read | D1 rows written | R2 |
+|---|---|---|---|---|
+| Share a board | 1 | 16 | 4 | 4 writes |
+| Update what others see | 1 | 11 | 2 | 4 writes |
+| New link, or make it private | 1 | 3 to 6 | 2 | – |
+| **A visitor opens a shared board** | 3: page, board, picture | 3 each | 0 | 2 reads, or none when the data centre has them |
+| A page of the gallery | 1, and one for each of up to 24 pictures | about 100, and 3 for each picture | 0 | up to 24 reads |
+| A search in the gallery | 1 | 1 for each approved board | 0 | – |
+| A report | 1 | 5 | 1 | – |
+
+- **A shared board that many people open** is the first thing that can use up a day. 100,000 requests are about 33,000 views. After that the API and the shared pages stop until midnight UTC, and the app itself and its boards go on, because they are static files and in the browser. The paid plan has no such limit, and a million views cost about $0.90 there.
+- **Every view asks the Worker**, so that a link that is off is off at once. The files behind it are kept by the data centre of the visitor for a day, which saves reads from R2. They have a random name for each copy, so nobody gets an old one.
+- **A search reads all approved boards**, because it looks for a part of the title. With 1,000 of them 5,000 searches a day are free. Then it needs another kind of index.
+- **The worst case for storage.** An account can share 50 boards of at most 6.6 MB, so 330 MB. Thirty accounts that want to do harm fill the free 10 GB, and each further one costs less than one cent a month. An administrator can block them.
+- **Reports** are limited to 5 a minute for one address and 20 for one board.
+
+Cost: **$0** up to about 3,000 active users, as before.
 
 ## Traps
 

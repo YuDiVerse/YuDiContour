@@ -10,6 +10,7 @@ import { idsOf } from './platform/boards'
 import type { Bindings } from './platform/bindings'
 import { removePictures } from './platform/pictures'
 import { removeAllShared } from './platform/sharedFiles'
+import { sharesOf } from './platform/shares'
 import { answers, createUser, deleteUser, emptyUser, findUser, refreshUser, renameUser, type User } from './platform/users'
 import { publicRoutes } from './public'
 import { bodyOf, nameOf } from './request'
@@ -110,7 +111,7 @@ export function createApp({ readToken, firebase }: Outside) {
   app.get('/api/account/data', async context => {
     const user = await findUser(context.env.DB, context.get('identity').uid)
     if (!user) throw new Problem('no-account')
-    return context.json({ madeAt: Date.now(), account: { firebaseId: context.get('identity').uid, ...user } })
+    return context.json({ madeAt: Date.now(), account: { firebaseId: context.get('identity').uid, ...user }, shared: await sharesOf(context.env.DB, user.id) })
   })
 
   app.delete('/api/account', async context => {
