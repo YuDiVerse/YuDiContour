@@ -1,6 +1,6 @@
-// Makes the still pictures of the start page: public/examples/<name>-<theme>.webp of each example,
-// public/lessons/<name>-<theme>.webp of each lesson at the step in COVERS, and
-// public/scenes/<name>-<theme>.webp and -small.webp of each scene at its top.
+// Makes the still pictures of the start page: public/pictures/examples/<name>-<theme>.webp of each example,
+// public/pictures/lessons/<name>-<theme>.webp of each lesson at the step in COVERS, and
+// public/pictures/scenes/<name>-<theme>.webp and -small.webp of each scene at its top.
 // Start `npm run dev` first, then run `node scripts/pictures.mjs [name...]`. Look at them before you commit them.
 import { chromium } from '@playwright/test'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -25,9 +25,9 @@ const scenes = chosen(namesIn('../src/features/home/scenes.ts', /^ {2}\{ name: '
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 
 function save(folder, name, webp) {
-  mkdirSync(new URL(`../public/${folder}/`, import.meta.url), { recursive: true })
+  mkdirSync(new URL(`../public/pictures/${folder}/`, import.meta.url), { recursive: true })
   const data = Buffer.from(webp.split(',')[1], 'base64')
-  writeFileSync(fileURLToPath(new URL(`../public/${folder}/${name}.webp`, import.meta.url)), data)
+  writeFileSync(fileURLToPath(new URL(`../public/pictures/${folder}/${name}.webp`, import.meta.url)), data)
   console.log(`${folder}/${name}.webp  ${(data.length / 1024).toFixed(0)} KB`)
 }
 

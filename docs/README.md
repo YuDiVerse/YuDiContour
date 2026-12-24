@@ -39,6 +39,7 @@ Since phase 4 the code of a board runs apart from the app, so you can open board
 - [architecture.md](architecture.md): the target and the decisions
 - [security-model.md](security-model.md): threats and controls
 - [speed.md](speed.md): speed targets for plots and drawing, and measurements
+- [accounts.md](accounts.md): the accounts and settings that only the owner can make
 - [costs.md](costs.md): prices, limits and the cost at each size
 - [backlog.md](backlog.md): ideas without a phase
 - [prompts.md](prompts.md): one prompt per phase

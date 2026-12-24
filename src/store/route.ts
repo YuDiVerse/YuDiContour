@@ -15,6 +15,8 @@ export type Route =
   /** A board with steps, see `src/examples/lessons`. It is not saved before the user changes something either. */
   | { page: 'lesson'; name: string }
   | { page: 'docs' }
+  /** Signing in, and the account of who is signed in. */
+  | { page: 'account' }
   | { page: 'missing' }
 
 /** The pages that show a board. */
@@ -35,6 +37,7 @@ export function readPath(path: string): Route {
   if (first === 'lessons' && !isLong) return second ? { page: 'lesson', name: second } : { page: 'lessons' }
   if (first === 'docs' && second === undefined) return { page: 'docs' }
   if (first === 'boards' && second === undefined) return { page: 'boards' }
+  if (first === 'account' && second === undefined) return { page: 'account' }
   return { page: 'missing' }
 }
 
@@ -47,6 +50,7 @@ export function pathOf(route: Route): string {
     case 'lessons': return `${BASE}/lessons`
     case 'lesson': return `${BASE}/lessons/${route.name}`
     case 'docs': return `${BASE}/docs`
+    case 'account': return `${BASE}/account`
     default: return `${BASE}/`
   }
 }

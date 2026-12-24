@@ -29,13 +29,13 @@
 
 ## Headers
 
-App origin: `script-src 'self'` plus what Firebase sign-in needs, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` except on the embed page, `nosniff`, a strict referrer policy.
+App origin: `script-src 'self'` plus the two paths of `apis.google.com` that Firebase sign-in needs, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` except on the embed page, `nosniff`, a strict referrer policy.
 
 Custom AI addresses need a wider `connect-src` (`https:`). That lets injected script send data anywhere, which is why script injection itself must be impossible: no inline scripts and no HTML from boards.
 
 Sandbox origin: `default-src 'none'`, scripts, workers and WebAssembly from itself, `connect-src 'self'`, and `frame-ancestors` set to the app.
 
-Both are in `sandbox/headers.ts`. The development server, the tests and the deployment use the same ones.
+Both are in `sandbox/headers.ts`. The development server, the tests and the deployment use the same ones. Nobody sets a cookie: the app and the sandbox share the domain `yudiverse.tech`, and a cookie for all of it would reach both.
 
 ## The Python sandbox
 
@@ -62,6 +62,16 @@ A LaTeX formula can come from a stranger too. KaTeX builds page elements from it
 - Kept in IndexedDB on the app origin, for this device only. "Forget key" removes it. An option keeps it only until the tab closes.
 - Encryption in the browser would not stop a script on the page, because the page must be able to decrypt. The interface does not claim otherwise.
 - Users are advised to create a separate key with a spending limit.
+
+## Accounts
+
+- `worker/token.ts` checks each token: RS256 only, the key by its id, `aud`, `iss`, `exp`, `iat`, `auth_time` and a `sub` that is not empty. `tests/worker/token.test.ts` has the forged ones.
+- The user is always the one of the token. Every query on `users` names it, and nothing in a request can choose another.
+- A token stays valid for up to one hour after its user was deleted or signed out. Making an account therefore asks Firebase whether the user is still there.
+- Deleting removes our rows first and then the Firebase user. If Firebase does not answer, the user can sign in and try again. The other order could leave rows that nobody can delete.
+- Limits: 300 requests a minute for an address (for IPv6, for its first half) and 60 for an account. Cloudflare counts in each of its locations and not exactly, so this stops floods and is no exact number. A body has at most 4 KB.
+- Errors have one format, `{ error: { code, message } }`. The cause goes to the log and never into the answer. The log has no addresses and no tokens.
+- **Open until phase 11:** a blocked user can delete the account and make a new one. It does not matter before boards can be public.
 
 ## Public content
 

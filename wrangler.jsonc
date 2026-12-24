@@ -1,0 +1,40 @@
+// The app and its API on Cloudflare. `npm run deploy` uses this file, see scripts/deploy.ts.
+// Without --env there is nothing to deploy, on purpose. Development uses worker/wrangler.local.jsonc.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "contour-choose-an-environment",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  "env": {
+    "production": {
+      "name": "contour",
+      "main": "worker/index.ts",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "contour.yudiverse.tech", "custom_domain": true }],
+      // Everything else is a file, which costs nothing and does not start the Worker
+      "assets": { "directory": "dist", "not_found_handling": "404-page", "run_worker_first": ["/api/*"] },
+      "d1_databases": [{ "binding": "DB", "database_name": "contour", "migrations_dir": "worker/migrations" }],
+      "ratelimits": [
+        { "name": "VISITOR_LIMIT", "namespace_id": "9101", "simple": { "limit": 300, "period": 60 } },
+        { "name": "USER_LIMIT", "namespace_id": "9102", "simple": { "limit": 60, "period": 60 } }
+      ],
+      // Our own messages about errors, and not a line for each request with its address
+      "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+    },
+    "preview": {
+      "name": "contour-preview",
+      "main": "worker/index.ts",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "contour-preview.yudiverse.tech", "custom_domain": true }],
+      "assets": { "directory": "dist", "not_found_handling": "404-page", "run_worker_first": ["/api/*"] },
+      "d1_databases": [{ "binding": "DB", "database_name": "contour-preview", "migrations_dir": "worker/migrations" }],
+      "ratelimits": [
+        { "name": "VISITOR_LIMIT", "namespace_id": "9201", "simple": { "limit": 300, "period": 60 } },
+        { "name": "USER_LIMIT", "namespace_id": "9202", "simple": { "limit": 60, "period": 60 } }
+      ],
+      "observability": { "enabled": true, "logs": { "invocation_logs": false } }
+    }
+  }
+}

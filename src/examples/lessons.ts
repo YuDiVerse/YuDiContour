@@ -1,7 +1,7 @@
 /** The lessons for the start page and the search. What is in them comes later, with `lessonBoard`. */
 
 export interface Lesson {
-  /** The address, and the name of its picture in `public/lessons`. */
+  /** The address, and the name of its picture in `public/pictures/lessons`. */
   name: string
   /** A question, which is also the first thing in the lesson. */
   title: string
@@ -24,4 +24,4 @@ export const LESSONS: readonly Lesson[] = [
   { name: 'quadrics', title: 'What is the name of this surface?', field: 'Analytic geometry', text: 'Change the numbers in one equation, and get a sphere, a cone, a saddle and many others.' },
 ]
 
-export const lessonPicture = (name: string, theme: 'light' | 'dark') => `${import.meta.env.BASE_URL}lessons/${name}-${theme}.webp`
+export const lessonPicture = (name: string, theme: 'light' | 'dark') => `${import.meta.env.BASE_URL}pictures/lessons/${name}-${theme}.webp`

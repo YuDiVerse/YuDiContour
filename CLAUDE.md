@@ -8,13 +8,15 @@ It is a proof of concept being rebuilt in 15 phases. Start at [docs/README.md](d
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Development server on port 3000 |
-| `npm run verify` | Every check: types, lint, unused files and exports, unit tests, build, browser tests. One to two minutes |
+| `npm run dev` | Development server on port 3000, with the API, its database and made-up sign-ins |
+| `npm run verify` | Every check: types, lint, unused files and exports, unit tests, build, browser tests. About three minutes |
 | `npm run test:unit -- tests/core/math/camera.test.ts` | One unit test file |
 | `npm run build:app && npm run test:e2e` | Browser tests. They need a fresh build |
 | `npm run bench` | Speed of the plots, their breaks and the drawing, two to three minutes. Nothing else may use the computer. `node bench/run.ts tan` runs some cases |
+| `npx playwright test cloud.spec` | The sign-in and the API as Cloudflare serves them. Needs a fresh build too |
+| `npm run deploy -- --preview` | Checks everything, asks, and deploys to the preview. Without `--preview` for visitors. Only after the user said yes |
 
-Browser tests need Chromium once per machine: `npx playwright install chromium`. The development server needs ports 3000 and 3001.
+Browser tests need Chromium once per machine: `npx playwright install chromium`. The development server needs ports 3000 to 3005.
 
 ## Rules
 
@@ -45,6 +47,9 @@ Browser tests need Chromium once per machine: `npx playwright install chromium`.
 - `src/core/board`: what a board contains, where its frames lie on the screen (`layout.ts`), its limits, the commands that change it, undo, the steps of a lesson (`lesson.ts`) and the file format
 - `src/store`: the state of the app, its actions, running code and saving. Every change that undo covers is a command. `route.ts` has the addresses, `building.ts` the open form, `preferences.ts` the settings, `looking.ts` moves the view, `lesson.ts` goes to another step, `area.ts` knows the free part of the board, `pictures.ts` takes the pictures for the list
 - `src/examples`: the example boards, and the lessons: `lessons.ts` has the list, `lessonsAlgebra.ts`, `lessonsCalculus.ts` and `lessonsGeometry.ts` have the boards and their steps. After a change run `node scripts/pictures.mjs` for their pictures and those of the start page. `src/export`: pictures as PNG and SVG
+- `src/cloud`: `api.ts` asks our API, and `firebase.ts` signs in. Only `src/store/account.ts` loads them, for the page in `src/features/account`
+- `worker`: the API on Cloudflare. `app.ts` has the addresses, `token.ts` checks who asks, `platform/` has the database, `migrations/` its tables. `index.ts` is the real entry and `local.ts` the one for the emulator, which must never be deployed. The configuration is `wrangler.jsonc`, `sandbox/wrangler.jsonc` and `worker/wrangler.local.jsonc`
+- `scripts`: `places.ts` has the public addresses, `hosting.ts` the headers and addresses for Cloudflare, `cloud.ts` the cloud on this computer, `deploy.ts` the deploy
 - `src/storage`: boards in IndexedDB and in files. `src/runtime`: starts, stops and asks Python, and checks its answers
 - `sandbox`: the page and worker on the second origin. `sandbox/python/yudimath` has the drawing functions: `_draw.py` and `_plot.py` the basic ones, `_algebra.py`, `_calculus.py` and `_geometry.py` those that teach. `_numbers.py` has derivatives, integrals and differential equations, `_series.py` exact derivatives. `sandbox/plots.ts` connects them to `src/core/math`, `sandbox/headers.ts` has the policies of both origins
 - `src/render2d`: draws the board. `objects.ts` has one renderer for each type of a scene, `lines.ts` draws curves and many arrows with WebGL, `view.ts` decides when to draw, `input.ts` has mouse, touch and pen

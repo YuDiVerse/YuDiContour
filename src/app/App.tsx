@@ -14,6 +14,7 @@ const BoardPage = lazyPart('board', loadPage.board)
 const HomePage = lazyPart('start page', loadPage.home)
 const BoardsPage = lazyPart('list of boards', loadPage.boards)
 const DocsPage = lazyPart('reference', loadPage.docs)
+const AccountPage = lazyPart('account', loadPage.account)
 
 function MissingPage() {
   return (
@@ -25,7 +26,7 @@ function MissingPage() {
 }
 
 const TITLES: Record<Exclude<Route['page'], BoardPageName>, string> = {
-  home: 'Contour: maths you can move', lessons: 'Lessons – Contour', examples: 'Examples – Contour', boards: 'My boards – Contour', docs: 'Reference – Contour', missing: 'No page here – Contour',
+  home: 'Contour: maths you can move', lessons: 'Lessons – Contour', examples: 'Examples – Contour', boards: 'My boards – Contour', docs: 'Reference – Contour', account: 'Account – Contour', missing: 'No page here – Contour',
 }
 
 function Page({ page }: { page: Route['page'] }) {
@@ -35,6 +36,7 @@ function Page({ page }: { page: Route['page'] }) {
     case 'boards': return <BoardsPage />
     case 'board': case 'example': case 'lesson': return <BoardPage />
     case 'docs': return <DocsPage />
+    case 'account': return <AccountPage />
     case 'missing': return <MissingPage />
   }
 }

@@ -5,7 +5,7 @@ import { slider } from './slider'
 /** Boards that show what the app can do. Their code is also there to be read, so it is short and has comments. */
 
 export interface Example {
-  /** The address, and the name of its picture in `public/examples`. */
+  /** The address, and the name of its picture in `public/pictures/examples`. */
   name: string
   title: string
   /** What one sees, and what to try. */
@@ -274,7 +274,7 @@ show_formula(rf'y = {m:.2f}x {b:+.2f}', [-5, 3.8], size=22, color='#ef5222')`,
   },
 ]
 
-export const pictureOf = (name: string, theme: 'light' | 'dark') => `${import.meta.env.BASE_URL}examples/${name}-${theme}.webp`
+export const pictureOf = (name: string, theme: 'light' | 'dark') => `${import.meta.env.BASE_URL}pictures/examples/${name}-${theme}.webp`
 
 export function exampleBoard(name: string): Board | null {
   const example = EXAMPLES.find(one => one.name === name)

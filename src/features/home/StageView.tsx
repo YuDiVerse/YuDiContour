@@ -9,7 +9,7 @@ import { createStage, type Stage } from './stage'
 /** The page is there first. */
 const CALM_MS = 400
 
-export const posterOf = (name: string, theme: 'light' | 'dark', isSmall = false) => `${import.meta.env.BASE_URL}scenes/${name}-${theme}${isSmall ? '-small' : ''}.webp`
+export const posterOf = (name: string, theme: 'light' | 'dark', isSmall = false) => `${import.meta.env.BASE_URL}pictures/scenes/${name}-${theme}${isSmall ? '-small' : ''}.webp`
 
 interface StageViewProps {
   staged: Staged

@@ -30,7 +30,7 @@
 9. **Backup**: a weekly export of D1 to R2, and one test of restoring it.
 10. **Landing page** with a live example, for students, teachers, creators, developers, and data and AI people. State that the app is for adults.
 11. **Help**: first steps, function reference, lessons, questions about keys and privacy.
-12. **Move**: deploy to the final domain, forward the old GitHub Pages address, delete `.github/workflows/deploy.yml`.
+12. **Move**: deploy to the final domain, forward the old GitHub Pages address.
 13. **Handbook** in `docs/operations.md`: deploy, undo a deploy, restore data, block a user, change secrets, react to a security problem.
 
 Ask the user before the public deploy.

@@ -1,0 +1,41 @@
+import type { D1Database } from '@cloudflare/workers-types'
+import type { Identity } from '../token'
+
+/** The table of the accounts. Every query names the Firebase user that the token proved. */
+
+export interface User {
+  id: string
+  email: string | null
+  name: string
+  picture: string | null
+  adultConfirmedAt: number
+  maxBoards: number
+  createdAt: number
+  blockedAt: number | null
+}
+
+const COLUMNS = `id, email, name, picture, adult_confirmed_at AS adultConfirmedAt, max_boards AS maxBoards,
+  created_at AS createdAt, blocked_at AS blockedAt`
+
+export const findUser = (db: D1Database, uid: string) =>
+  db.prepare(`SELECT ${COLUMNS} FROM users WHERE firebase_uid = ?`).bind(uid).first<User>()
+
+/** Two tabs can do this at the same time. Then both get the account of the first one. */
+export async function createUser(db: D1Database, { uid, email, picture }: Identity, name: string, now: number): Promise<User> {
+  await db.prepare(`INSERT INTO users (id, firebase_uid, email, name, picture, adult_confirmed_at, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (firebase_uid) DO NOTHING`)
+    .bind(crypto.randomUUID(), uid, email, name, picture, now, now).run()
+  return (await findUser(db, uid))!
+}
+
+export const renameUser = (db: D1Database, uid: string, name: string) =>
+  db.prepare(`UPDATE users SET name = ? WHERE firebase_uid = ? RETURNING ${COLUMNS}`).bind(name, uid).first<User>()
+
+/** The address and the picture belong to the way of signing in, so they follow it. */
+export const refreshUser = (db: D1Database, { uid, email, picture }: Identity) =>
+  db.prepare(`UPDATE users SET email = ?, picture = ? WHERE firebase_uid = ? RETURNING ${COLUMNS}`).bind(email, picture, uid).first<User>()
+
+/** Removes everything that we have about a user. Later phases add their tables here. */
+export const deleteUser = (db: D1Database, uid: string) => db.prepare('DELETE FROM users WHERE firebase_uid = ?').bind(uid).run()
+
+export const answers = async (db: D1Database) => (await db.prepare('SELECT 1 AS one').first<number>('one')) === 1

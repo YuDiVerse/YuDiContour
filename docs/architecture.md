@@ -29,6 +29,7 @@ Each layer may use only the ones above it in this list.
 | `src/core/board` | Board schema, limits, commands, undo | React, DOM, Three.js |
 | `src/runtime` | Talks to the sandbox: run, stop, results | React |
 | `src/storage` | Boards in IndexedDB and in files | React |
+| `src/cloud` | Asks our API, and signs in with Firebase. Only `src/store/account.ts` uses it | React |
 | `src/examples` | The example boards and the lessons | React, DOM |
 | `src/store` | The state of the app, the actions that change it, running frames, saving | React, except the hook that Zustand makes |
 | `src/render2d`, `src/render3d` | Draw a scene | React, except one thin component each |
@@ -36,7 +37,7 @@ Each layer may use only the ones above it in this list.
 | `src/ui`, `src/styles` | Buttons, dialogs, icons, and the colours of both themes | Anything that knows a board |
 | `src/features/*`, `src/app` | Interface: board, start page, reference, dialogs, later sharing and assistant. The pages and how they load | Other features' internals |
 | `sandbox/` | Sandbox page, worker and the Python package `yudimath` | Anything in `src` except `src/core` and the messages in `src/runtime/protocol.ts` |
-| `worker/` | API, access checks, MCP server | React, DOM |
+| `worker/` | API, access checks, later the MCP server. Calls of Cloudflare are in `worker/platform` | React, DOM |
 
 `src/core` is shared by the browser, the sandbox and the Worker.
 
@@ -63,7 +64,7 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 9 | Every change is a command | Gives undo, AI proposals and safe tools with one mechanism | More structure than direct state changes |
 | 10 | Local first. IndexedDB holds the board, the cloud is a copy | Works without an account and during an outage | Two devices can conflict. The user chooses which version to keep |
 | 11 | Cloudflare for hosting, API, database and files | Static files and data transfer are free | Tied to one provider. Keep Cloudflare calls in `worker/platform` |
-| 12 | Firebase for sign-in only | One provider for Google, GitHub and email link. Free up to 50,000 monthly users | A second provider. Email link needs the Blaze plan |
+| 12 | Firebase for sign-in only | One provider for Google, GitHub and email link. Free up to 50,000 monthly users | A second provider. On the free Spark plan it sends 5 emails with links a day |
 | 13 | Board data as compressed JSON in D1, pictures and snapshots in R2 | One transaction for a save. Fits the free database of 500 MB much longer | Cannot search inside boards with SQL |
 | 14 | AI calls go from the browser to the provider | Keys never reach us, and we pay nothing | The user enters the key on each device |
 | 15 | The assistant and the MCP server share one tool set | Less code and one place for the rules | Both change together |
@@ -106,8 +107,14 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 52 | Many arrows are one object and are drawn with WebGL, on the hidden canvas of the curves | 14,400 arrows took 140 ms as paths of the canvas, and take 8 ms now | They lie above the curves and below single vectors, whatever the order of the code |
 | 53 | Level curves of one function are searched together, and each call of the function has the questions of all | Ten curves need 6 calls and not 55 | The search is written as a generator that asks for values |
 | 54 | Derivatives use exact rules for formulas and for functions of NumPy. Only what has no rule is measured from values on both sides | A slope in a lesson must be right, and a corner must be found | Two ways to one number, so the tests compare both with known results |
-
-Decision 12 reads "Firebase as one provider" as sign-in only, because Cloudflare was chosen for hosting and storage. If Firestore or Firebase Storage was meant too, say so before phase 9.
+| 55 | The window for signing in is a pop-up on the address of Firebase, and not a forwarded path of our own | No code of ours stands between the user and Google, and no file of Firebase has to be kept up to date | Browsers can block pop-ups. The page of Firebase shows its own address |
+| 56 | The Worker holds no secret. It checks tokens with the public keys of Google, and deletes a Firebase user with that user's own token | Nothing to steal and nothing to renew | Deleting needs a sign-in of the last five minutes. We cannot delete a Firebase user who does not come |
+| 57 | Contour has a Firebase project of its own, `yudiverse-prod`. The preview uses it too | Deleting an account deletes the Firebase user, which must not touch another product | Who deletes the account on the preview has to sign up again on the real address |
+| 58 | The account page is the window for signing in, and only this page loads Firebase. Other pages know from one stored word whether somebody signed in | 0 KB and no request for everybody without an account | The word can be out of date until the account page opens |
+| 59 | `worker/local.ts` accepts the unsigned tokens of the emulator. It is an entry of its own, which no deploy uses | A setting that turns the check off could be on by mistake. Code that is not there cannot | Two entries. A test checks that the real one does not contain it |
+| 60 | Known addresses of the app are a list in `scripts/hosting.ts`, and every other one is a real 404 | With the usual fallback of Cloudflare, a missing script was the page of the app with the status 200, and the browser kept it | A new page needs a line there. A test says so |
+| 61 | Files with a hash in their name are kept for 10 minutes, and after that used once more while the browser asks behind them. Only the Python files are `immutable` | A wrong answer during a deploy heals by itself | A request without content for each file on later visits, which is free |
+| 62 | The database is in the EU (`--jurisdiction eu`) | Personal data of people in the EU and the UK | Slower for people far away. It cannot be changed later |
 
 ## Limits
 
@@ -134,6 +141,7 @@ These are starting values. They live in `src/core/board/limits.ts`.
 
 | When | What |
 |---|---|
-| Before phase 9 | A Cloudflare account and a Firebase project on the Blaze plan. Later, R2 activation |
-| Before phase 9 | A domain name. Until then the free `workers.dev` address works |
+| For the first deploy | The steps in [accounts.md](accounts.md). Everything in it is free |
+| Before phase 10 | R2 activation in the Cloudflare dashboard, which asks for a payment card also for the free amount |
+| Before phase 15 | A decision about the Blaze plan of Firebase, because the free one sends 5 emails with links a day |
 | Before phase 15 | Terms of use and a privacy policy checked by a lawyer in your country, including the 18+ rule and reports about public content |

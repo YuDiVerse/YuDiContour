@@ -1,0 +1,43 @@
+// Adds the files with which Cloudflare serves the two builds: headers, addresses and the page for a wrong address.
+import { copyFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { appHeaders, sandboxHeaders, type SignInOrigins } from '../sandbox/headers.ts'
+import { PYODIDE_VERSION } from './python-files.ts'
+
+type Rules = Record<string, Record<string, string>>
+
+/**
+ * For files with a hash in their name. Not `immutable`: while a new version spreads, a file can be missing
+ * for a moment, and the browser would keep that answer. So it uses its copy at once and asks behind it.
+ */
+const HASHED = 'public, max-age=600, stale-while-revalidate=2592000'
+const FOR_EVER = 'public, max-age=31536000, immutable'
+/** Only for the real addresses. It says nothing about other names of the domain. */
+const HTTPS = { 'Strict-Transport-Security': 'max-age=31536000' }
+
+/**
+ * The addresses of the app that are no files. Every other one gets the same page with the status 404.
+ * An address in `src/store/route.ts` that is missing here still works, but search engines skip it.
+ */
+export const PAGES = ['/account', '/boards', '/docs', '/examples', '/lessons', '/board/*', '/examples/*', '/lessons/*']
+
+const textOf = (rules: Rules) => Object.entries(rules)
+  .map(([path, headers]) => [path, ...Object.entries(headers).map(([name, value]) => `  ${name}: ${value}`)].join('\n')).join('\n\n') + '\n'
+
+export interface Origins { app: string; sandbox: string; signIn: SignInOrigins }
+
+export function addHosting(root: string, { app, sandbox, signIn }: Origins): void {
+  const https = app.startsWith('https:') ? HTTPS : {}
+  const dist = join(root, 'dist')
+  const appRules = { '/*': { ...appHeaders(sandbox, signIn), ...https }, '/assets/*': { 'Cache-Control': HASHED }, '/pictures/*': { 'Cache-Control': HASHED } }
+  writeFileSync(join(dist, '_headers'), textOf(appRules))
+  writeFileSync(join(dist, '_redirects'), PAGES.map(path => `${path} / 200\n`).join(''))
+  copyFileSync(join(dist, 'index.html'), join(dist, '404.html'))
+  const sandboxRules: Rules = {
+    '/*': { ...sandboxHeaders(app), ...https },
+    '/assets/*': { 'Cache-Control': HASHED },
+    // The version is in the path, so these never change
+    [`/python/${PYODIDE_VERSION}/*`]: { 'Cache-Control': FOR_EVER },
+  }
+  writeFileSync(join(root, 'dist-sandbox', '_headers'), textOf(sandboxRules))
+}

@@ -143,12 +143,13 @@ test('both pages have a strict policy, and nobody else can show them', async ({ 
   const sandbox = baseURL!.replace(/\d+$/, port => String(Number(port) + 1))
   const [app, python] = await Promise.all([page.request.get('/'), page.request.get(sandbox)])
   const policyOf = (response: typeof app) => response.headers()['content-security-policy']
-  expect(policyOf(app)).toContain("script-src 'self';")
+  expect(policyOf(app)).toContain("script-src 'self' https://apis.google.com/js/api.js https://apis.google.com/_/scs/;")
   expect(policyOf(app)).toContain("frame-ancestors 'none'")
   expect(policyOf(python)).toContain("default-src 'none'")
   expect(policyOf(python)).toContain("connect-src 'self'")
   expect(policyOf(python)).toContain(`frame-ancestors ${baseURL}`)
-  for (const policy of [policyOf(app), policyOf(python)]) expect(policy).not.toMatch(/'unsafe-eval'|https?:\/\/(?!localhost|127\.0\.0\.1)/)
+  const own = policyOf(app).replaceAll(/https:\/\/apis\.google\.com\/(js\/api\.js|_\/scs\/)(?=[ ;])/g, '')
+  for (const policy of [own, policyOf(python)]) expect(policy).not.toMatch(/'unsafe-eval'|https?:\/\/(?!localhost|127\.0\.0\.1)/)
   // A file of another folder
   expect((await page.request.get(`${sandbox}/..%2f..%2fpackage.json`)).status()).toBe(404)
 })

@@ -4,7 +4,7 @@ import { extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build, type Plugin } from 'vite'
 import { preparePython, pythonFolder, PYODIDE_VERSION } from '../scripts/python-files.ts'
-import { appHeaders, sandboxHeaders } from './headers.ts'
+import { appHeaders, emulatorOf, sandboxHeaders } from './headers.ts'
 
 /**
  * Serves the sandbox during development and for the tests. It is another origin, so it is another
@@ -71,7 +71,8 @@ export function sandboxServer(): Plugin {
       const server = await serve(join(root, 'dist-sandbox'), port)
       httpServer.once('close', () => server.close())
       const names = [`http://localhost:${port}`, `http://127.0.0.1:${port}`].join(' ')
-      Object.assign(config.preview.headers ??= {}, appHeaders(names))
+      const emulator = emulatorOf(port - 1)
+      Object.assign(config.preview.headers ??= {}, appHeaders(names, { page: emulator, api: emulator }))
     },
   }
 }

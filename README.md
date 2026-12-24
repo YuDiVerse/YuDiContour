@@ -14,7 +14,7 @@ npx playwright install chromium   # once, for the browser tests
 npm run dev
 ```
 
-The app uses two ports: 3000 for itself and 3001 for Python, which runs apart from it. The first start downloads the Python packages, about 31 MB.
+The app uses port 3000 for itself and 3001 for Python, which runs apart from it. Ports 3002 to 3005 have the API with a database of its own and an emulator of the sign-in, so http://localhost:3000/account works with made-up users. Both start empty each time. The first start downloads the Python packages, about 31 MB.
 
 Open http://localhost:3000. The start page has something to move at once, and every example opens as a board of your own. Or press **New board** and choose a tool below the board: a function, a vector, a curve, a surface or a matrix. Each tool has a short form and writes one line of Python for you. The tab **Code** shows it, and there you can write your own:
 
@@ -36,6 +36,10 @@ This runs the types, lint, a search for unused files and exports, unit tests, bu
 
 `npm run bench` measures the speed of the plots and checks their breaks. Nothing else should use the computer meanwhile.
 
+## Deploy
+
+`npm run deploy -- --preview` puts the last commit on the preview address, and `npm run deploy` on the public one. Both run all checks, say what they will do and ask first. [docs/accounts.md](docs/accounts.md) has the accounts and settings that they need.
+
 ## Built with
 
-React, TypeScript, Vite, Tailwind CSS, CodeMirror, Three.js, KaTeX and Pyodide.
+React, TypeScript, Vite, Tailwind CSS, CodeMirror, Three.js, KaTeX and Pyodide. The API runs on Cloudflare Workers with Hono and D1, and the sign-in is Firebase Authentication.

@@ -1,6 +1,6 @@
 # Running cost
 
-Prices were read on 23 December 2026 from the pages linked below. Check them again before you rely on them.
+Prices were read on 23 December 2026 and the limits of Cloudflare and Firebase again on 24 December, from the pages linked below. Check them again before you rely on them.
 
 ## Summary
 
@@ -57,11 +57,29 @@ Uploads are small: about 5 KB per save.
 | Firebase sign-in | 50,000 active users a month | $0.0055 per user after that |
 | Firebase email link | **5 emails a day** on Spark | 25,000 a day on Blaze |
 
+## Accounts (phase 9)
+
+Rows as the database engine of Cloudflare counts them on this computer, for each user. Only the account page asks the API, so visitors without an account cost nothing.
+
+| Action | Worker requests | D1 rows read | D1 rows written | Requests to Firebase |
+|---|---|---|---|---|
+| Make an account | 2 | 2 | 2, one is the index | 1 |
+| Open the account page | 1 | 1 | 0 | 0 |
+| Change the name | 1 | 3 | 1 | 0 |
+| Delete the account | 1 | 1 | 1 | 1 |
+
+With one new account and 8 visits of the account page in a month for each active user, 10,000 users need about 100,000 requests a month, which is 3% of the free amount, and 20,000 written rows, below 1%. A row has about 300 bytes. The database keeps an account for as long as the user wants it.
+
+**The first limit is the email.** Spark sends 5 links a day for all users together. The app then says so and offers Google and GitHub. Cost: **$0**, because Spark has no payment card.
+
+At any limit the app keeps working, because it needs the API for the account only.
+
 ## Traps
 
-- **Email sign-in needs Blaze.** The free Spark plan sends 5 link emails a day. Blaze costs nothing at this size, but it needs a billing account, and Firebase budget alerts do not stop spending. Leave phone sign-in off, because SMS is charged per message.
+- **Email sign-in for many needs Blaze.** The free Spark plan sends 5 link emails a day. We stay on it until the launch, because everything has to be free. Blaze costs nothing at this size, but it needs a billing account, and Firebase budget alerts do not stop spending. Leave phone sign-in off, because SMS is charged per message.
 - **KV writes.** Each MCP sign-in and token refresh writes to KV. 1,000 a day is enough for a few hundred connected users.
 - **Indexes.** Each index on a changed column adds a written row to every save.
+- **The rate limit of Cloudflare** has no price on its page and is not in the list of prices. The first deploy shows whether the free plan has it.
 - **R2 needs a subscription** in the Cloudflare dashboard, even for the free amount.
 
 ## Rejected

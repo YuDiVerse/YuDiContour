@@ -66,7 +66,7 @@ export async function preparePython(): Promise<string> {
 }
 
 /** Copies the files into the sandbox part of a release, at the address where the worker looks for them. */
-function copyPython(build: string) {
+export function copyPython(build: string) {
   const target = join(build, 'python', PYODIDE_VERSION)
   mkdirSync(target, { recursive: true })
   const { packages }: Lock = JSON.parse(readFileSync(join(pythonFolder, 'pyodide-lock.json'), 'utf8'))

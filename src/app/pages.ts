@@ -8,6 +8,7 @@ export const loadPage = {
   lessons: () => import('../features/home/HomePage'),
   examples: () => import('../features/home/HomePage'),
   docs: () => import('../features/docs/DocsPage'),
+  account: () => import('../features/account/AccountPage'),
 }
 
 /** Starts the download of a page before React asks for it. */

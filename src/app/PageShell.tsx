@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react'
 import { usePreferences } from '../store/preferences'
 import { useRoute, type Route } from '../store/route'
 import { openDialog, useUi } from '../store/ui'
+import { useWasSignedIn } from '../store/signedIn'
 import Icon, { type IconName } from '../ui/Icon'
 import Link from '../ui/Link'
 import Logo from '../ui/Logo'
@@ -33,6 +34,7 @@ function useSearchKey() {
 export default function PageShell({ children, isWide }: { children: ReactNode; /** The page sets the width of its parts itself. */ isWide?: boolean }) {
   const page = useRoute(state => (['lessons', 'examples'].includes(state.route.page) ? 'home' : state.route.page))
   useSearchKey()
+  const accountText = useWasSignedIn(state => state.was) ? 'Account' : 'Sign in'
   const newBoard: Route = { page: 'board', id: null }
   return (
     <div className="shell glow">
@@ -45,6 +47,7 @@ export default function PageShell({ children, isWide }: { children: ReactNode; /
         <div className="justify-self-end flex items-center gap-1">
           <button className="key key-flat key-icon" onClick={() => openDialog('search')} aria-label="Search" title="Search (/)"><Icon name="search" /></button>
           <ThemeButton />
+          <Link to={{ page: 'account' }} aria-current={page === 'account' ? 'page' : undefined} className="key key-flat key-icon" aria-label={accountText} title={accountText}><Icon name="user" /></Link>
           <button className="shell-wide key key-flat key-icon" onClick={() => openDialog('settings')} aria-label="Settings" title="Settings"><Icon name="settings" /></button>
           <Link to={newBoard} className="shell-wide key key-solid ml-1.5"><Icon name="plus" className="w-4.5 h-4.5" />New board</Link>
         </div>

@@ -1,0 +1,58 @@
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { unstable_readConfig as readConfig } from 'wrangler'
+import { PAGES } from '../../scripts/hosting'
+import { PLACES } from '../../scripts/places'
+
+/** What is easy to break in the configuration, and only shows after a deploy. */
+
+const NAMES = ['production', 'preview'] as const
+const app = (env: string) => readConfig({ config: 'wrangler.jsonc', env })
+const sandbox = (env: string) => readConfig({ config: 'sandbox/wrangler.jsonc', env })
+
+describe.each(NAMES)('the %s environment', name => {
+  it('has the addresses that the build uses, and no other one', () => {
+    for (const [config, address] of [[app(name), PLACES[name].app], [sandbox(name), PLACES[name].sandbox]] as const) {
+      expect(config.routes).toEqual([{ pattern: new URL(address).hostname, custom_domain: true }])
+      expect([config.workers_dev, config.preview_urls]).toEqual([false, false])
+    }
+  })
+
+  it('checks tokens, and starts the Worker for the API only', () => {
+    const { main, assets } = app(name)
+    expect(main?.replaceAll('\\', '/')).toMatch(/\/worker\/index\.ts$/)
+    expect(assets).toMatchObject({ run_worker_first: ['/api/*'], not_found_handling: '404-page' })
+    expect(sandbox(name).main).toBeUndefined()
+  })
+
+  it('has every binding that the Worker uses', () => {
+    const { d1_databases: databases, ratelimits } = app(name)
+    expect([...databases, ...ratelimits].map(one => 'binding' in one ? one.binding : one.name)).toEqual(['DB', 'VISITOR_LIMIT', 'USER_LIMIT'])
+  })
+})
+
+it('keeps the two environments apart', () => {
+  const [one, other] = NAMES.map(app)
+  expect(one.name).not.toBe(other.name)
+  expect(one.d1_databases[0].database_name).not.toBe(other.d1_databases[0].database_name)
+  expect(one.ratelimits.map(limit => limit.namespace_id)).not.toEqual(other.ratelimits.map(limit => limit.namespace_id))
+})
+
+it('has no code for tokens without a signature in the real Worker', () => {
+  const seen = new Set<string>()
+  const visit = (path: string) => {
+    if (seen.has(path)) return
+    seen.add(path)
+    for (const [, next] of readFileSync(path, 'utf8').matchAll(/from '(\.[^']+)'/g)) visit(new URL(`${next}.ts`, new URL(path, 'file:///')).pathname.slice(1))
+  }
+  visit('worker/index.ts')
+  expect([...seen]).toContain('worker/token.ts')
+  expect([...seen]).not.toContain('worker/local.ts')
+})
+
+it('knows the address of every page', async () => {
+  const source = readFileSync('src/store/route.ts', 'utf8')
+  const first = [...source.matchAll(/first === '(\w+)'/g)].map(([, name]) => name)
+  expect(first.length).toBeGreaterThan(5)
+  for (const name of first) expect(PAGES.some(page => page === `/${name}` || page === `/${name}/*`), name).toBe(true)
+})

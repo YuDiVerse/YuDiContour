@@ -1,0 +1,23 @@
+// The origin where Python runs. It has files only and no code, so its requests cost nothing.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "contour-sandbox-choose-an-environment",
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  "env": {
+    "production": {
+      "name": "contour-sandbox",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "contour-sandbox.yudiverse.tech", "custom_domain": true }],
+      "assets": { "directory": "../dist-sandbox", "not_found_handling": "none" }
+    },
+    "preview": {
+      "name": "contour-preview-sandbox",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "contour-preview-sandbox.yudiverse.tech", "custom_domain": true }],
+      "assets": { "directory": "../dist-sandbox", "not_found_handling": "none" }
+    }
+  }
+}
