@@ -160,6 +160,9 @@ const TAKE_FORMULAS = new Set([
 ])
 /** Their arguments that are other texts. */
 const OTHER_TEXTS = new Set(['color', 'kind'])
+/** The place of `kind` when it has no name. A colour is never the name of a slider. */
+const PLACE_OF_KIND = new Map([['plot_riemann', 4]])
+const isOtherText = (called: string, name: string | null, place: number) => (name === null ? PLACE_OF_KIND.get(called) === place : OTHER_TEXTS.has(name))
 
 /** They give back the texts that they get. */
 const PASS_ON = new Set(['enumerate', 'zip', 'list', 'tuple', 'dict', 'reversed', 'sorted', 'array'])
@@ -231,7 +234,7 @@ function formulasIn(tokens: readonly Token[], closing: ReadonlyMap<number, numbe
         if (!isPlot && !taken) return
         itemsOf(index + 1).forEach(([from, to], place) => {
           const name = textAt(from + 1) === '=' ? textAt(from)! : null
-          if (isPlot ? OTHER_TEXTS.has(name ?? '') : !taken!.has(name ?? place)) return
+          if (isPlot ? isOtherText(text, name, place) : !taken!.has(name ?? place)) return
           follow(name === null ? from : from + 2, to)
         })
       }

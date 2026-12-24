@@ -12,6 +12,7 @@ const curve = (source: 'plot' | 'plot_parametric' | 'plot_implicit', line?: numb
 describe('describeObject', () => {
   it('uses the numbers of the object, and the formula of the code', () => {
     expect(describeObject(vector()).title).toBe('Vector (2, −3.5)')
+    expect(describeObject({ type: 'vector', start: [3, 4], end: [4, 6], color }).title).toBe('Vector (1, 2) from (3, 4)')
     expect(describeObject(curve('plot'), readCall("plot('a*x**2', -5, 2*np.pi)"))).toEqual({ title: 'y = a·x²', detail: 'x from −5 to 2π' })
     expect(describeObject(curve('plot_parametric'), readCall("plot_parametric('cos(t)', 'sin(t)', 0, 1)")).title).toBe('Path (cos(t), sin(t))')
     expect(describeObject(curve('plot_implicit'), readCall("plot_implicit('x**2 - 4', -5, 5, -5, 5)")).title).toBe('x² − 4 = 0')

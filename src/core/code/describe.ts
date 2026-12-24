@@ -42,7 +42,11 @@ export function describeObject(object: SceneObject, call: Call | null = null): D
   const titled = (title: string, detail = ''): Description => ({ title: shorter(title), detail: shorter(detail) })
   if (object.about !== undefined) return titled(object.about)
   switch (object.type) {
-    case 'vector': return titled(`Vector ${tuple(object.end)}`)
+    case 'vector': {
+      const { start, end } = object
+      const from = start.some(value => value !== 0) ? ` from ${tuple(start)}` : ''
+      return titled(`Vector ${tuple(end.map((value, axis) => value - (start[axis] ?? 0)) as unknown as Vec)}${from}`)
+    }
     case 'determinant': return titled(`${object.dimension === 2 ? 'Area' : 'Volume'} of ${object.vectors.map(tuple).join(' and ')}`, `Determinant ${number(object.determinant)}`)
     case 'points': {
       const count = object.points.length / object.dimension
