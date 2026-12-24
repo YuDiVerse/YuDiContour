@@ -1,4 +1,4 @@
-import { autocompletion, closeBrackets, closeBracketsKeymap, completeFromList, completionKeymap, snippetCompletion, type Completion } from '@codemirror/autocomplete'
+import { autocompletion, closeBrackets, closeBracketsKeymap, closeCompletion, completeFromList, completionKeymap, completionStatus, snippetCompletion, type Completion } from '@codemirror/autocomplete'
 import { defaultKeymap, indentWithTab } from '@codemirror/commands'
 import { python, pythonLanguage } from '@codemirror/lang-python'
 import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language'
@@ -133,6 +133,8 @@ export default function Editor(props: EditorProps) {
             { key: 'Mod-Enter', run: call('onRun') },
             { key: 'Mod-z', run: call('onUndo'), shift: call('onRedo'), preventDefault: true },
             { key: 'Mod-y', run: call('onRedo'), preventDefault: true },
+            // A search for names that shows nothing yet must not take the key. After Escape, Tab leaves the editor
+            { key: 'Escape', run: view => completionStatus(view.state) === 'pending' && closeCompletion(view) && false },
           ])),
           lineNumbers(), lintGutter(), highlightSpecialChars(), drawSelection(), indentOnInput(), bracketMatching(), closeBrackets(),
           highlightActiveLine(), highlightActiveLineGutter(), highlightSelectionMatches(), search({ top: true }), EditorView.lineWrapping,
