@@ -106,7 +106,13 @@ test('gives every board an address, and My boards lists them with a picture', as
   await page.getByRole('link', { name: /Circles/ }).click()
   await expect(page).toHaveURL(address)
   await expect(page.getByLabel('Name of the board')).toHaveValue('Circles')
-  await page.goBack()
+
+  // Without its frame, the old picture would be wrong
+  await page.getByRole('button', { name: /^Frame 1/ }).click()
+  await page.keyboard.press('Delete')
+  await page.getByRole('link', { name: 'My boards' }).click()
+  await expect(page.getByRole('link', { name: /Circles/ }).locator('svg').first()).toBeVisible()
+  await expect(page.getByRole('link', { name: /Circles/ }).locator('img')).toHaveCount(0)
   await page.getByRole('button', { name: /Delete Circles/ }).click()
   await page.getByRole('dialog').getByRole('button', { name: /^Delete/ }).click()
   await expect(page.getByRole('link', { name: /Circles/ })).toHaveCount(0)

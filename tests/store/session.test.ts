@@ -52,6 +52,7 @@ async function openTab(id = 'new') {
   const looking = await import('../../src/store/looking')
   const { navigate, routeNow } = await import('../../src/store/route')
   const { useApp } = await import('../../src/store/state')
+  const { useUi } = await import('../../src/store/ui')
   await session.startSession()
   /** What the session does happens in order, so this ends after everything that was asked before. */
   const settled = () => session.deleteBoard('no-such-board')
@@ -64,7 +65,7 @@ async function openTab(id = 'new') {
   const board = () => state().history.board
   const saved = () => vi.waitFor(() => expect(state().saving).toBe('saved'), { timeout: 3000 })
   const notice = (key: string) => state().notices.find(one => one.key === key)
-  return { ...session, ...actions, ...looking, navigate, routeNow, openBoard, createBoard: () => openBoard(null), state, board, saved, notice }
+  return { ...session, ...actions, ...looking, useUi, settled, navigate, routeNow, openBoard, createBoard: () => openBoard(null), state, board, saved, notice }
 }
 
 beforeEach(() => {
@@ -187,6 +188,18 @@ describe('saving', () => {
 })
 
 describe('several boards', () => {
+  it('opens the form of a new board on no other one', async () => {
+    const tab = await openTab()
+    draw(tab, 'a')
+    const { id } = tab.board()
+    tab.navigate({ page: 'board', id: null, tool: 'function' })
+    await tab.settled()
+    expect(tab.useUi.getState().opensTool).toBe('function')
+    // The page of the board never came, so nothing used it
+    await tab.openBoard(id)
+    expect(tab.useUi.getState().opensTool).toBeNull()
+  })
+
   it('makes, opens and deletes them', async () => {
     const tab = await openTab()
     draw(tab, 'a')

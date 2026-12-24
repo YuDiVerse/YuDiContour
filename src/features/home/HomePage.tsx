@@ -15,27 +15,26 @@ const digitsOf = (step: number) => String(step).split('.')[1]?.length ?? 0
 
 /** One thing to move, large, before anything has to be learned or loaded. */
 function First() {
-  const [staged, setStaged] = useState(STAGED[0])
+  const [chosen, setChosen] = useState({ staged: STAGED[0], value: sliderOf(STAGED[0]).value })
+  const { staged, value } = chosen
   const { title, text } = exampleOf(staged)
-  const { value: usual, min, max, step } = sliderOf(staged)
-  const [value, setValue] = useState(usual)
+  const { min, max, step } = sliderOf(staged)
   const [isChanged, setIsChanged] = useState(false)
   const theme = usePreferences(() => themeName())
-  // The slider follows the finger, also when a surface takes longer
-  const drawn = useDeferredValue(value)
-  const scene = useMemo(() => staged.make(drawn), [staged, drawn])
+  // The slider follows the finger, also when a surface takes longer. A scene and its value stay together
+  const drawn = useDeferredValue(chosen)
+  const scene = useMemo(() => drawn.staged.make(drawn.value), [drawn])
 
-  const choose = (next: Staged) => {
-    setStaged(next)
-    setValue(sliderOf(next).value)
+  const choose = (next: typeof chosen) => {
+    setChosen(next)
     setIsChanged(true)
   }
   return (
     <section className="first" aria-labelledby="first-title">
-      <StageView staged={staged} scene={scene} title={title} isChanged={isChanged} />
+      <StageView staged={drawn.staged} scene={scene} title={title} isChanged={isChanged} />
       <div role="group" aria-label="Choose what to see" className="first-strip">
         {STAGED.map(one => (
-          <button key={one.name} aria-pressed={one === staged} onClick={() => choose(one)} className="first-pick" title={exampleOf(one).title}>
+          <button key={one.name} aria-pressed={one === staged} onClick={() => choose({ staged: one, value: sliderOf(one).value })} className="first-pick" title={exampleOf(one).title}>
             <img src={posterOf(one.name, theme, true)} alt="" width={320} height={225} decoding="async" />
             <span>{exampleOf(one).title}</span>
           </button>
@@ -49,7 +48,7 @@ function First() {
         {/* The value is no `output`: the label would belong to that, and the slider would have no name */}
         <label className="block">
           <span className="flex justify-between gap-3 mb-1.5">{staged.label}<span className="font-mono font-medium" aria-hidden="true">{value.toFixed(digitsOf(step))}</span></span>
-          <Slider value={value} min={min} max={max} step={step} onChange={next => { setValue(next); setIsChanged(true) }} />
+          <Slider value={value} min={min} max={max} step={step} onChange={next => choose({ staged, value: next })} />
         </label>
       </div>
       <Link to={{ page: 'example', name: staged.name, values: { [staged.slider]: value } }} className="first-open key key-main key-large">Open this board</Link>

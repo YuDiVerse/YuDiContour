@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { storePicture } from '../storage/boards'
+import { removePicture, storePicture } from '../storage/boards'
 import { routeNow, useRoute } from './route'
 import { currentBoard, useApp } from './state'
 
@@ -41,9 +41,11 @@ async function take(): Promise<void> {
   try {
     const { makeCards } = await import('../export/picture')
     const cards = await makeCards()
-    // Another board can be open by now, and an empty one has no picture
-    if (!cards || currentBoard().id !== id) return
-    await storePicture({ id, ...cards })
+    // Another board can be open by now
+    if (currentBoard().id !== id) return
+    if (cards) await storePicture({ id, ...cards })
+    // The old picture would show frames that are gone
+    else await removePicture(id)
     usePictures.setState(taken => ({ [id]: (taken[id] ?? 0) + 1 }))
   } catch (error) {
     console.error('[pictures]', error)

@@ -235,6 +235,8 @@ function show(board: Board, { updatedAt = 0, finished = [], foreign = [] }: Part
   isWorthSaving = updatedAt > 0
   hasUnsavedChanges = false
   ownsBoard = false
+  // They can be left from a board whose page never came
+  useUi.setState({ opensTool: null, fitsNext: false })
   setState(({ boards, notices }) => ({
     ...emptyState(), boards, areBoardsKnown: true, isOpen: true, history: startHistory(board),
     // The others are about the board that was open

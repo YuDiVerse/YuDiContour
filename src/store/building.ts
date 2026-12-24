@@ -93,12 +93,15 @@ function tryNewFrame(mode: Mode): string | null {
 
 /** Opens a form for something new. It goes into the selected frame when that can show it, and otherwise into a new one. */
 export function startBuilding(builder: BuilderName): void {
+  // After another tool, the user still wants to go back to what was there before the first one
+  const earlier = now()?.isNewFrame ? left : null
   cancelBuilding()
+  if (earlier?.maximized && findFrame(useApp.getState(), earlier.maximized.id)) useApp.setState({ maximized: earlier.maximized, selectedId: earlier.maximized.id })
   const state = useApp.getState()
   const count = state.history.board.frames.reduce((sum, { id }) => sum + (state.scenes[id]?.length ?? 0), 0)
   const form = startForm(builder, nextColour(count))
   const selected = targetsOf(state, form).find(({ id }) => id === (state.maximized?.id ?? state.selectedId))
-  left = { view: state.history.board.view, size: areaSize(), maximized: state.maximized }
+  left = earlier ?? { view: state.history.board.view, size: areaSize(), maximized: state.maximized }
   const frameId = selected?.id ?? tryNewFrame(modesFor(form)[0])
   if (frameId === null) return
   open({ form, frameId, isNewFrame: !selected, line: null, sliders: [] })

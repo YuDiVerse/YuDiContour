@@ -58,11 +58,12 @@ export const loadAllStored = (): Promise<unknown[]> => request(BOARDS, 'readonly
 export const store = (record: StoredBoard) => request(BOARDS, 'readwrite', store => store.put(record))
 export async function removeStored(id: string): Promise<void> {
   await request(BOARDS, 'readwrite', store => store.delete(id))
-  await request(PICTURES, 'readwrite', store => store.delete(id))
+  await removePicture(id)
 }
 
 /** How a board looks in the list, in each theme. */
 export interface StoredPicture { id: string; light: Blob; dark: Blob }
 
 export const storePicture = (picture: StoredPicture) => request(PICTURES, 'readwrite', store => store.put(picture))
+export const removePicture = (id: string) => request(PICTURES, 'readwrite', store => store.delete(id))
 export const loadPicture = (id: string): Promise<Partial<StoredPicture> | undefined> => request(PICTURES, 'readonly', store => store.get(id))

@@ -38,6 +38,19 @@ describe('a form for something new', () => {
     expect(getState()).toMatchObject({ scenes: {}, preview: null })
   })
 
+  it('goes back to the first view after another tool', async () => {
+    const wait = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(act => { setTimeout(act); return 1 })
+    startWith(frameOf('a'))
+    maximize('a')
+    const { maximized } = getState()
+    startBuilding('surface')
+    expect(getState().maximized).toBeNull()
+    startBuilding('surface')
+    cancelBuilding()
+    await vi.waitFor(() => expect(getState().maximized).toEqual(maximized))
+    wait.mockRestore()
+  })
+
   it('adds the frame with its code as one step of undo', () => {
     startBuilding('function')
     expect(finishBuilding()).toBe(true)

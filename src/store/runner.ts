@@ -32,7 +32,8 @@ const fineTimers = new Map<string, ReturnType<typeof setTimeout>>()
 /** The view that the curves of a frame were sampled for. */
 const sampledFor = new Map<string, SeenIn>()
 let isWorking = false
-let running: { id: string; isPreview: boolean } | null = null
+/** For a picture, nothing of the app shows the run. */
+let running: { id: string; isPreview: boolean; isForPicture?: boolean } | null = null
 let lastId = 0
 /** Changes when another board opens. The id is not enough, because a copy of a board gets a new one */
 let session = 0
@@ -152,7 +153,7 @@ export function requestRun(id: string, { isByUser = false, isDraft = false }: Pa
 export function stopRun(id: string): void {
   waiting.delete(id)
   if (running?.id === id) stopPython()
-  else setRun(id, { status: 'stopped', message: 'Stopped' })
+  if (running?.id !== id || running.isForPicture) setRun(id, { status: 'stopped', message: 'Stopped' })
 }
 
 /** Starts the work when there is some. Also called when Python gets ready. */
@@ -188,24 +189,30 @@ async function work() {
 /** True when the answer is still wanted. The user can close the board or delete the frame while Python works. */
 const isWanted = (id: string, startedIn: number) => session === startedIn && findFrame(useApp.getState(), id) !== undefined
 
-async function runFrame(id: string, wanted: Wanted, view?: SeenIn) {
+async function runFrame(id: string, wanted: Wanted) {
   const isPreview = previews.has(id)
-  await runFor(id, wanted, view)
+  await runFor(id, wanted)
   // A form that was opened during the run goes back to what this run did
   const opened = previews.get(id)
   if (!isPreview && opened) opened.before = shownNow(id)
 }
 
-async function runFor(id: string, { isByUser, isDraft }: Wanted, wantedView?: SeenIn) {
+/** What Python has to run for a frame, or for the form that is open in it. */
+function orderFor(frame: Frame, view: SeenIn, isDraft = false) {
+  const preview = previews.get(frame.id)
+  // The sliders of the frame can move while a form is open
+  const parameters = preview ? [...preview.sliders, ...frame.parameters] : frame.parameters
+  return { id: ++lastId, frame: frame.id, code: (preview ?? frame).code, sliders: slidersOf({ parameters }), axes: axesOf(frame), view, draft: isDraft }
+}
+
+async function runFor(id: string, { isByUser, isDraft }: Wanted) {
   const state = useApp.getState()
   const frame = findFrame(state, id)
   if (!frame) return
   const startedIn = session
-  const view = wantedView ?? seenIn(state, frame)
+  const view = seenIn(state, frame)
   const preview = previews.get(id)
   const { code } = preview ?? frame
-  // The sliders of the frame can move while a form is open
-  const parameters = preview ? [...preview.sliders, ...frame.parameters] : frame.parameters
   const mention = (text?: string) => {
     if (isWanted(id, startedIn) && preview === undefined) setRun(id, { status: 'working', ...(text && { text }) })
   }
@@ -213,9 +220,7 @@ async function runFor(id: string, { isByUser, isDraft }: Wanted, wantedView?: Se
   const timer = setTimeout(() => { isMentioned = true; mention() }, MENTION_AFTER_MS)
 
   running = { id, isPreview: preview !== undefined }
-  const result = await runPython({
-    id: ++lastId, frame: id, code, sliders: slidersOf({ parameters }), axes: axesOf(frame), view, draft: isDraft,
-  }, text => { if (text !== null || isMentioned) mention(text ?? undefined) }).finally(() => {
+  const result = await runPython(orderFor(frame, view, isDraft), text => { if (text !== null || isMentioned) mention(text ?? undefined) }).finally(() => {
     running = null
     clearTimeout(timer)
   })
@@ -323,9 +328,12 @@ async function sceneFor(id: string, view: SeenIn): Promise<Scene | undefined> {
   if (!frame || !scene || !needsCurves(id, view)) return scene
   const result = await samplePython({ id: ++lastId, frame: id, view, isExport: true })
   if (result) return withCurves(scene, result.curves)
-  // As in `sampleFrame`. After this run the curves on the screen follow the view of the window again
-  if (previews.has(id) || hasFinished(frame)) await runFrame(id, { isByUser: false, isDraft: false }, view)
-  return useApp.getState().scenes[id]
+  if (!previews.has(id) && !hasFinished(frame)) return scene
+  // As in `sampleFrame`, but the screen keeps its scene. Else it would run for the window again, the board would be
+  // saved again, and the next picture of it would start all of this once more
+  running = { id, isPreview: false, isForPicture: true }
+  const run = await runPython(orderFor(frame, view), () => {}).finally(() => { running = null })
+  return run.type === 'result' && run.error === null ? run.scene : scene
 }
 
 let followTimer: ReturnType<typeof setTimeout> | undefined

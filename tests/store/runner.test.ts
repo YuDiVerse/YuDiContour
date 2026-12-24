@@ -223,16 +223,34 @@ describe('another view', () => {
     expect(getState().runs.a).toMatchObject({ warnings: [] })
   })
 
-  it('runs the code for a picture when the functions are gone, and then for the window again', async () => {
+  it('runs the code for a picture when the functions are gone, and leaves the screen alone', async () => {
     await start([curve])
     const { frames } = getState().history.board
     const large = seenInPicture(layoutOf(frames, { x: 0, y: 0, zoom: 500 }, { width: 5000, height: 5000 }), frames)
     const longer = { ...curve, points: Float64Array.of(-100, 0, 100, 1) }
     runs.mockResolvedValue(done([longer]))
+    const { scenes } = getState()
     expect(await scenesFor(large)).toEqual({ a: [longer] })
     expect(runs.mock.calls.map(([{ view }]) => view)).toEqual([large.get('a')])
-    await vi.waitFor(() => expect(runs).toHaveBeenCalledTimes(2))
-    expect(runs.mock.lastCall![0].view).toEqual(seenIn(getState(), frameNow('a')!))
+    // Another scene would be saved, and that makes the next picture
+    expect(getState().scenes).toBe(scenes)
+    await new Promise(resolve => setTimeout(resolve, 250))
+    expect(runs).toHaveBeenCalledOnce()
+  })
+
+  it('stops a run that waits behind the one for a picture', async () => {
+    await start([curve])
+    const { frames } = getState().history.board
+    const finish = hold()
+    const making = scenesFor(seenInPicture(layoutOf(frames, { x: 0, y: 0, zoom: 500 }, { width: 5000, height: 5000 }), frames))
+    await vi.waitFor(() => expect(runs).toHaveBeenCalledOnce())
+    runByUser('a')
+    stopRun('a')
+    expect(status('a')).toBe('stopped')
+    finish(stopped())
+    await making
+    expect(status('a')).toBe('stopped')
+    expect(runs).toHaveBeenCalledOnce()
   })
 
   it('gives the scenes at once when their curves are good enough, or without Python', async () => {
