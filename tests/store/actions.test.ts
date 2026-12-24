@@ -1,15 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LIMITS } from '../../src/core/board/limits'
 import { distance } from '../../src/core/math/vec'
-import { runPython } from '../../src/runtime/python'
+import { runPython, type RunResult } from '../../src/runtime/python'
 import type { SceneObject } from '../../src/core/board/scene'
 import { previewCode } from '../../src/store/runner'
 import {
-  addFramesOf, clearBoard, dispatch, duplicateFrame, markForeign, redoChange, runByUser, undoChange,
+  addFramesOf, clearBoard, dispatch, duplicateFrame, markForeign, redoChange, runByUser, select, undoChange,
 } from '../../src/store/actions'
 import { setAreaSize } from '../../src/store/area'
 import { currentZoom, fitAll, maximize, minimize, setBoardView, setFrameView, zoomBy } from '../../src/store/looking'
 import { currentBoard, useApp } from '../../src/store/state'
+import { goToLine, useUi } from '../../src/store/ui'
+import { chosenFrame } from '../../src/features/board/running'
 import { done, failed } from './fakePython'
 import { frameNow, frameOf, startWith } from './helpers'
 
@@ -111,11 +113,11 @@ describe('running', () => {
     const vector: SceneObject = { type: 'vector', start: [0, 0], end: [1, 1], color: '#ff0000' }
     const board = currentBoard()
     runs.mockResolvedValueOnce(done([vector]))
-    previewCode('a', { code: 'draw([1, 1])\ndraw([2, 2])', parameters: [] })
+    previewCode('a', { code: 'draw([1, 1])\ndraw([2, 2])', sliders: [] })
     await vi.waitFor(() => expect(getState().preview).toEqual({ id: 'a', status: 'done', warnings: [] }))
     // The user types on. What cannot be read yet leaves the last picture
     runs.mockResolvedValueOnce(failed('cannot be read'))
-    previewCode('a', { code: 'draw(', parameters: [] })
+    previewCode('a', { code: 'draw(', sliders: [] })
     await vi.waitFor(() => expect(getState().preview).toEqual({ id: 'a', status: 'failed', message: 'cannot be read' }))
     expect(getState().scenes.a).toEqual([vector])
     expect(getState().runs).toEqual({})
@@ -123,6 +125,37 @@ describe('running', () => {
     // This frame never ran, so it has no picture of its own
     previewCode('a', null)
     expect(getState()).toMatchObject({ preview: null, scenes: {} })
+  })
+
+  it('brings back what a frame showed before the user tried something, also when its code may not run', async () => {
+    const [mine, other]: SceneObject[] = [2, 3].map(end => ({ type: 'vector', start: [0, 0], end: [end, 1], color: '#ff0000' }))
+    runs.mockResolvedValueOnce(done([mine], { output: 'hello' }))
+    runByUser('a')
+    await settled()
+    dispatch({ type: 'setCode', id: 'a', code: 'while True: pass' })
+    const before = getState()
+    runs.mockClear()
+    runs.mockResolvedValueOnce(done([other], { output: 'other' }))
+    previewCode('a', { code: 'draw([3, 1])', sliders: [] })
+    await vi.waitFor(() => expect(getState().scenes.a).toEqual([other]))
+    previewCode('a', null)
+    const { scenes, runs: results, drawnBy, preview } = getState()
+    expect({ scenes, results, drawnBy, preview }).toEqual({ scenes: before.scenes, results: before.runs, drawnBy: before.drawnBy, preview: null })
+    expect(scenes.a).toEqual([mine])
+    await pause()
+    expect(runs.mock.calls.map(([{ code }]) => code)).toEqual(['draw([3, 1])'])
+  })
+
+  it('goes back to the error of a run that ended while the user tried something', async () => {
+    let finish = (_: RunResult) => {}
+    runs.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    runByUser('a')
+    previewCode('a', { code: 'draw([3, 1])', sliders: [] })
+    finish(failed('mine'))
+    await vi.waitFor(() => expect(getState().preview?.status).toBe('done'))
+    previewCode('a', null)
+    expect(getState().runs.a).toMatchObject({ status: 'failed', error: { message: 'mine' } })
+    expect(getState().scenes).toEqual({})
   })
 
   it('does not run the code of a file before the user does', async () => {
@@ -164,6 +197,33 @@ describe('copies', () => {
     expect(getState().selectedId).toBe(copy.id)
     expect(copy.origin).toEqual([1, -1, 0])
     expect(innerCopy.parentId).toBe(copy.id)
+  })
+})
+
+describe('a frame that fills the board', () => {
+  beforeEach(() => {
+    dispatch({ type: 'addFrames', frames: [frameOf('inner', { parentId: 'a' })] })
+    maximize('a')
+  })
+
+  it('stays when the user selects what is inside of it, or nothing', () => {
+    for (const id of ['inner', null, 'a']) {
+      select(id)
+      expect(getState()).toMatchObject({ selectedId: id, maximized: { id: 'a' } })
+      expect(chosenFrame(getState())?.id).toBe(id ?? 'a')
+    }
+  })
+
+  it('is left when the user selects another one', () => {
+    select('b')
+    expect(getState()).toMatchObject({ selectedId: 'b', maximized: null })
+    expect(chosenFrame(getState())?.id).toBe('b')
+  })
+
+  it('is left for a line of code of another one', () => {
+    goToLine('b', 3)
+    expect(getState()).toMatchObject({ selectedId: 'b', maximized: null })
+    expect(useUi.getState()).toMatchObject({ isPanelOpen: true, tab: 'code', goTo: { id: 'b', line: 3 } })
   })
 })
 

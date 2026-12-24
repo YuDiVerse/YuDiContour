@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { newId } from '../../core/board/create'
 import type { Frame, Parameter } from '../../core/board/schema'
 import { nameOfFrame } from '../../core/code/describe'
 import { dispatch, select } from '../../store/actions'
@@ -8,10 +9,10 @@ import { openPanel } from '../../store/ui'
 import Icon from '../../ui/Icon'
 import { onStep, sweep } from './sweep'
 
-const change = (frameId: string, name: string, value: number) => {
+const change = (frameId: string, name: string, value: number, gesture?: string) => {
   const frame = findFrame(useApp.getState(), frameId)
   if (!frame) return
-  dispatch({ type: 'setParameters', id: frameId, parameters: frame.parameters.map(one => (one.name === name ? { ...one, value } : one)) })
+  dispatch({ type: 'setParameters', id: frameId, parameters: frame.parameters.map(one => (one.name === name ? { ...one, value } : one)) }, gesture)
 }
 
 /** With reduced motion the picture still changes, but one step each second. */
@@ -21,6 +22,8 @@ function usePlaying(frameId: string, name: string, isPlaying: boolean) {
   useEffect(() => {
     if (!isPlaying) return
     const now = () => findFrame(useApp.getState(), frameId)?.parameters.find(one => one.name === name)
+    // One undo takes back all that it moved
+    const play = newId()
     let direction: 1 | -1 = 1
     const advance = (ms: number) => {
       const slider = now()
@@ -29,7 +32,7 @@ function usePlaying(frameId: string, name: string, isPlaying: boolean) {
       direction = next.direction
       position = next.position
       const value = onStep(slider, position)
-      if (value !== slider.value) change(frameId, name, value)
+      if (value !== slider.value) change(frameId, name, value, play)
     }
     // Between two steps, so that a slow slider moves too
     let position = now()?.value ?? 0

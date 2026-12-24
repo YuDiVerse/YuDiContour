@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { LIMITS } from '../../../core/board/limits'
 import type { Frame, Mode, Parameter } from '../../../core/board/schema'
+import { problemWithSlider } from '../../../core/board/sliderProblem'
 import { renamed } from '../../../core/code/rename'
 import { nameOfFrame } from '../../../core/code/describe'
 import { clearBoard, dispatch, duplicateFrame, runByUser } from '../../../store/actions'
@@ -11,10 +12,10 @@ import { findFrame, useApp } from '../../../store/state'
 import { useUi } from '../../../store/ui'
 import { Checkbox, Choice, NumberField } from '../../../ui/fields'
 import Icon from '../../../ui/Icon'
+import { chosenFrame } from '../running'
 import { valueText } from '../Sliders'
 import BasisFields from './BasisFields'
 import SliderFields from './SliderFields'
-import { problemWithSlider } from './sliderProblem'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -27,7 +28,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 /** Of the selected frame, or of the board when there is none. */
 export default function PropertiesTab() {
-  const frame = useApp(state => findFrame(state, state.maximized?.id ?? state.selectedId))
+  const frame = useApp(chosenFrame)
   return frame ? <FrameProperties key={frame.id} frame={frame} /> : <BoardProperties />
 }
 

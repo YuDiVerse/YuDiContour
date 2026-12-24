@@ -47,70 +47,75 @@ function show(history: History, mayRun: (frame: Frame, before: Frame | undefined
   }
 }
 
-/** Changes the board, or tells the user why that is not possible. */
-export function dispatch(command: Command): boolean {
+/** Changes the board, or tells the user why that is not possible. All changes with the same `gesture` are one step of undo. */
+export function dispatch(command: Command, gesture?: string): boolean {
   const { trialId } = getState()
   // Deleting the frame of an open form is the same as closing the form
   if (command.type === 'deleteFrames' && trialId !== null && command.ids.includes(trialId)) endTrial(null)
   const { history } = getState()
-  const result = executeBeside(history, command)
+  const result = executeBeside(history, command, gesture)
   if (!result.ok) {
     notify({ key: 'change', kind: 'error', text: result.message })
     return false
   }
   // Code runs when the user asks for it. When something else changes that it uses, it runs again at once
   const mayRun = (frame: Frame, before: Frame | undefined) => command.type !== 'setCode' && before !== undefined &&
-    (hasFinishedOnce(frame) || getState().runs[frame.id]?.status === 'failed')
+    (hasFinishedOnce(frame) || getState().runs[frame.id]?.status === 'failed' ||
+      // The picture of an open form uses the sliders too
+      (command.type === 'setParameters' && getState().preview?.id === frame.id))
   if (result.history !== history) show(result.history, mayRun, command.type === 'setParameters')
   return true
 }
 
 /** A frame of an open form gets its changes, but none of them is a step of undo, and no step has the frame. */
-function executeBeside(history: History, command: Command): ExecuteResult {
+function executeBeside(history: History, command: Command, gesture?: string): ExecuteResult {
   const { frames } = history.board
   const trial = frames.find(({ id }) => id === getState().trialId)
-  if (!trial) return execute(history, command, performance.now())
+  if (!trial) return execute(history, command, performance.now(), gesture)
   if ('id' in command && command.id === trial.id) {
     const result = applyCommand(history.board, command)
     return result.ok ? { ok: true, history: { ...history, board: result.board } } : result
   }
-  const result = execute(withFrames(history, frames.filter(one => one !== trial)), command, performance.now())
+  const result = execute(withFrames(history, frames.filter(one => one !== trial)), command, performance.now(), gesture)
   return result.ok ? { ok: true, history: withFrames(result.history, [...result.history.board.frames, trial]) } : result
 }
 
-/** Undo closes an open form first, because that is the last thing the user did. */
+/** The form that is open. `building.ts` sets it, because it builds on this file. */
+let form = { isOpen: () => false, close: () => {} }
+export const setForm = (next: typeof form) => { form = next }
+
+/** Undo closes an open form first, because that is the last thing the user did, and the form would go on with the code from before. */
 export function undoChange(): void {
-  if (getState().trialId !== null) endTrial(null)
+  if (form.isOpen()) form.close()
   else show(undo(getState().history), hasFinishedOnce)
 }
 
 export function redoChange(): void {
-  if (getState().trialId === null) show(redo(getState().history), hasFinishedOnce)
+  if (!form.isOpen()) show(redo(getState().history), hasFinishedOnce)
 }
 
 const withFrames = (history: History, frames: Frame[]): History => ({ ...history, board: { ...history.board, frames } })
 
-/** Shows a frame that is not a part of the board yet, for an open form. */
+/** Shows a frame that is not a part of the board yet, for an open form. It lies outside of a maximized one. */
 export function startTrial(frame: Frame): void {
   const { history } = getState()
-  setState({ history: withFrames(history, [...history.board.frames, frame]), trialId: frame.id, selectedId: frame.id })
+  setState({ history: withFrames(history, [...history.board.frames, frame]), trialId: frame.id, selectedId: frame.id, maximized: null })
 }
 
-/** Ends that. With a content the frame becomes a part of the board, as one step of undo. */
+/** Ends that. With a content the frame becomes a part of the board, as one step of undo. When that is not possible, it stays as it is. */
 export function endTrial(content: Pick<Frame, 'code' | 'parameters'> | null): boolean {
   const { history, trialId } = getState()
   const frame = history.board.frames.find(({ id }) => id === trialId)
-  setState({ trialId: null })
-  if (!frame) return false
   const without = withFrames(history, history.board.frames.filter(one => one !== frame))
-  const result = content && execute(without, { type: 'addFrames', frames: [{ ...frame, ...content }] }, performance.now())
-  if (result?.ok) {
-    show(result.history, hasFinishedOnce)
-    return true
+  const result = frame && content && execute(without, { type: 'addFrames', frames: [{ ...frame, ...content }] }, performance.now())
+  if (result && !result.ok) {
+    notify({ key: 'change', kind: 'error', text: result.message })
+    return false
   }
-  show(without, () => false)
-  if (result) notify({ key: 'change', kind: 'error', text: result.message })
-  return false
+  setState({ trialId: null })
+  if (result) show(result.history, hasFinishedOnce)
+  else if (frame) show(without, () => false)
+  return Boolean(result)
 }
 
 export function runByUser(id: string): void {
@@ -168,8 +173,11 @@ export function addFramesOf(board: Board): void {
   if (dispatch({ type: 'addFrames', frames })) markForeign(frames.map(({ id }) => id))
 }
 
+/** A frame that fills the board is left when the user selects another one that is not inside of it. */
 export const select = (id: string | null) => {
-  if (getState().selectedId !== id) setState({ selectedId: id })
+  const { selectedId, maximized } = getState()
+  const isSeen = id === null || !maximized || withDescendants(currentBoard().frames, [maximized.id]).has(id)
+  if (selectedId !== id || !isSeen) setState({ selectedId: id, maximized: isSeen ? maximized : null })
 }
 
 /** One undo brings them back. */

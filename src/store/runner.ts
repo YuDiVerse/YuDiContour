@@ -1,11 +1,11 @@
 import { axesOf, slidersOf } from '../core/board/inputs'
-import type { Scene } from '../core/board/scene'
+import type { CurveObject, Scene } from '../core/board/scene'
 import type { Frame, Parameter } from '../core/board/schema'
 import type { SeenIn } from '../runtime/protocol'
 import { forgetFrame, pythonStatus, renewPython, runPython, samplePython, stopPython } from '../runtime/python'
 import { onAreaChange } from './area'
 import { isStillGood, seenIn } from './seen'
-import { findFrame, useApp, type Run } from './state'
+import { findFrame, useApp, type AppState, type Run } from './state'
 
 /**
  * Runs the code of frames, one after the other. While a frame waits, more requests for it are one
@@ -32,14 +32,20 @@ const fineTimers = new Map<string, ReturnType<typeof setTimeout>>()
 /** The view that the curves of a frame were sampled for. */
 const sampledFor = new Map<string, SeenIn>()
 let isWorking = false
-let running: string | null = null
+let running: { id: string; isPreview: boolean } | null = null
 let lastId = 0
 /** Changes when another board opens. The id is not enough, because a copy of a board gets a new one */
 let session = 0
 
-/** What a form tries out in a frame, before the user adds it. */
-type Content = Pick<Frame, 'code'> & { parameters: readonly Parameter[] }
-const previews = new Map<string, Content>()
+/** Other work for Python. It comes before the runs, because somebody waits for it. */
+const tasks: (() => Promise<void>)[] = []
+
+/** What a form tries out in a frame, before the user adds it. The sliders are the new ones, beside those of the frame. */
+interface Content { code: string; sliders: readonly Parameter[] }
+/** The picture of a frame, the code that drew it, and what the last run did. */
+interface Shown { scene?: Scene; drawnBy?: string; run?: Run }
+/** `before` comes back when the user closes the form. */
+const previews = new Map<string, Content & { before: Shown }>()
 
 /**
  * The code that finished last, by frame. Only code that has finished before runs
@@ -72,33 +78,57 @@ const setRun = (id: string, run: Run) => useApp.setState(({ runs }) => ({ runs: 
 const setScene = (id: string, scene: Scene, code: string) =>
   useApp.setState(({ scenes, drawnBy }) => ({ scenes: { ...scenes, [id]: scene }, drawnBy: { ...drawnBy, [id]: code } }))
 
+function shownNow(id: string): Shown {
+  const { scenes, drawnBy, runs } = useApp.getState()
+  return { scene: scenes[id], drawnBy: drawnBy[id], run: runs[id] }
+}
+
+/** Shows this without a run. Python has no functions for it, so its curves do not follow the view. */
+function showWithoutRun(id: string, { scene, drawnBy, run }: Shown) {
+  clearTimeout(fineTimers.get(id))
+  for (const one of [waiting, waitingForView, fineTimers, sampledFor]) one.delete(id)
+  const put = <T>(record: Readonly<Record<string, T>>, value: T | undefined) =>
+    Object.fromEntries([...Object.entries(record).filter(([one]) => one !== id), ...(value === undefined ? [] : [[id, value] as const])])
+  useApp.setState(state => ({ scenes: put(state.scenes, scene), drawnBy: put(state.drawnBy, drawnBy), runs: put(state.runs, run) }))
+}
+
 /** A frame without code has no picture. Python is not needed for that. */
 function clearPicture(id: string) {
-  waiting.delete(id)
-  sampledFor.delete(id)
   finished.delete(id)
-  const without = <T>(record: Readonly<Record<string, T>>) => Object.fromEntries(Object.entries(record).filter(([one]) => one !== id))
-  useApp.setState(({ scenes, runs, drawnBy }) => ({ scenes: without(scenes), runs: without(runs), drawnBy: without(drawnBy) }))
+  showWithoutRun(id, {})
 }
 
 /**
- * Shows what the frame would look like with this code and these sliders. Null ends that, and the frame shows its own code
- * again. An error leaves the last picture, because the user is still typing.
+ * Shows what the frame would look like with this code and these new sliders. Null ends that, and the frame shows what it did
+ * before. An error leaves the last picture, because the user is still typing.
  */
 export function previewCode(id: string, content: Content | null): void {
   const frame = findFrame(useApp.getState(), id)
+  const old = previews.get(id)
   if (content !== null) {
-    const old = previews.get(id)
-    if (!frame || (old?.code === content.code && old.parameters === content.parameters)) return
-    previews.set(id, content)
+    if (!frame || (old?.code === content.code && old.sliders === content.sliders)) return
+    previews.set(id, { ...content, before: old?.before ?? shownNow(id) })
     useApp.setState({ preview: { id, status: 'working' } })
     requestRun(id)
     return
   }
   useApp.setState({ preview: null })
-  if (!previews.delete(id) || !frame) return
-  if (hasFinishedOnce(frame)) requestRun(id)
-  else clearPicture(id)
+  if (!old) return
+  previews.delete(id)
+  if (!frame) {
+    // Nothing of it may run when undo brings the frame back
+    clearTimeout(fineTimers.get(id))
+    waiting.delete(id)
+    return
+  }
+  const canRun = hasFinishedOnce(frame)
+  const { before } = old
+  const { run } = shownNow(id)
+  // The user pressed Run, and the preview took the place of that run in the queue
+  const isOwed = run?.status === 'working' && !(running?.id === id && !running.isPreview)
+  // The user did not add the code, or it never worked
+  if (frame.code !== old.code || !canRun) showWithoutRun(id, before.run?.status === 'working' ? { ...before, run } : before)
+  if (canRun || isOwed) requestRun(id, { isByUser: isOwed })
 }
 
 /** Runs the code of a frame soon. `isDraft`: more changes are coming, so be quick, and draw it well after the last one. */
@@ -121,13 +151,13 @@ export function requestRun(id: string, { isByUser = false, isDraft = false }: Pa
 /** Ends the run of this frame, or takes it out of the queue. */
 export function stopRun(id: string): void {
   waiting.delete(id)
-  if (running === id) stopPython()
+  if (running?.id === id) stopPython()
   else setRun(id, { status: 'stopped', message: 'Stopped' })
 }
 
 /** Starts the work when there is some. Also called when Python gets ready. */
 export function resumeRuns(): void {
-  if (isWorking || (waiting.size === 0 && waitingForView.size === 0) || pythonStatus().state !== 'ready') return
+  if (isWorking || (tasks.length === 0 && waiting.size === 0 && waitingForView.size === 0) || pythonStatus().state !== 'ready') return
   isWorking = true
   void work()
 }
@@ -135,9 +165,11 @@ export function resumeRuns(): void {
 async function work() {
   try {
     while (pythonStatus().state === 'ready') {
+      const task = tasks.shift()
       const [next] = waiting
       const [view] = waitingForView
-      if (next) {
+      if (task) await task()
+      else if (next) {
         waiting.delete(next[0])
         waitingForView.delete(next[0])
         await runFrame(...next)
@@ -156,21 +188,31 @@ async function work() {
 /** True when the answer is still wanted. The user can close the board or delete the frame while Python works. */
 const isWanted = (id: string, startedIn: number) => session === startedIn && findFrame(useApp.getState(), id) !== undefined
 
-async function runFrame(id: string, { isByUser, isDraft }: Wanted) {
+async function runFrame(id: string, wanted: Wanted, view?: SeenIn) {
+  const isPreview = previews.has(id)
+  await runFor(id, wanted, view)
+  // A form that was opened during the run goes back to what this run did
+  const opened = previews.get(id)
+  if (!isPreview && opened) opened.before = shownNow(id)
+}
+
+async function runFor(id: string, { isByUser, isDraft }: Wanted, wantedView?: SeenIn) {
   const state = useApp.getState()
   const frame = findFrame(state, id)
   if (!frame) return
   const startedIn = session
-  const view = seenIn(state, frame)
+  const view = wantedView ?? seenIn(state, frame)
   const preview = previews.get(id)
-  const { code, parameters } = preview ?? frame
+  const { code } = preview ?? frame
+  // The sliders of the frame can move while a form is open
+  const parameters = preview ? [...preview.sliders, ...frame.parameters] : frame.parameters
   const mention = (text?: string) => {
     if (isWanted(id, startedIn) && preview === undefined) setRun(id, { status: 'working', ...(text && { text }) })
   }
   let isMentioned = isByUser
   const timer = setTimeout(() => { isMentioned = true; mention() }, MENTION_AFTER_MS)
 
-  running = id
+  running = { id, isPreview: preview !== undefined }
   const result = await runPython({
     id: ++lastId, frame: id, code, sliders: slidersOf({ parameters }), axes: axesOf(frame), view, draft: isDraft,
   }, text => { if (text !== null || isMentioned) mention(text ?? undefined) }).finally(() => {
@@ -181,7 +223,8 @@ async function runFrame(id: string, { isByUser, isDraft }: Wanted) {
 
   const isGood = result.type === 'result' && result.error === null
   if (isGood) {
-    rememberFinished({ id, code })
+    if (preview) finishedCodes.add(code)
+    else rememberFinished({ id, code })
     sampledFor.set(id, view)
   } else {
     // The old picture does not follow the view, because that could start this code again
@@ -213,6 +256,12 @@ async function runFrame(id: string, { isByUser, isDraft }: Wanted) {
 const warningsOf = (scene: Scene, warnings: string[]) =>
   scene.length === 0 && warnings.length === 0 ? ['The code ran, but it did not draw anything'] : warnings
 
+function withCurves(scene: Scene, curves: readonly { index: number; curve: CurveObject }[]): Scene {
+  const next = [...scene]
+  for (const { index, curve } of curves) if (next[index]?.type === 'curve') next[index] = curve
+  return next
+}
+
 async function sampleFrame(id: string) {
   const state = useApp.getState()
   const [frame, scene] = [findFrame(state, id), state.scenes[id]]
@@ -229,13 +278,54 @@ async function sampleFrame(id: string) {
   }
   sampledFor.set(id, view)
   if (result.curves.length === 0) return
-  const next = [...scene]
-  for (const { index, curve } of result.curves) if (next[index]?.type === 'curve') next[index] = curve
+  const next = withCurves(scene, result.curves)
   useApp.setState(({ scenes }) => ({ scenes: { ...scenes, [id]: next } }))
   if (useApp.getState().runs[id]?.status === 'done') {
     const { output } = useApp.getState().runs[id] as Extract<Run, { status: 'done' }>
     setRun(id, { status: 'done', output, warnings: warningsOf(next, result.warnings) })
   }
+}
+
+/** The frame has curves, which Python can sample again, and which are too coarse or end too early for this view. */
+function needsCurves(id: string, view: SeenIn): boolean {
+  const sampled = sampledFor.get(id)
+  return sampled !== undefined && !isStillGood(sampled, view) && useApp.getState().scenes[id]?.some(({ type }) => type === 'curve') === true
+}
+
+/**
+ * The scenes for a picture that shows the frames somewhere else than the window does. Their curves are as long and as fine as
+ * these views need them. Without Python the curves stay as they are on the screen.
+ */
+export function scenesFor(views: ReadonlyMap<string, SeenIn>): Promise<AppState['scenes']> {
+  const startedIn = session
+  if (pythonStatus().state === 'failed' || ![...views].some(([id, view]) => needsCurves(id, view))) return Promise.resolve(useApp.getState().scenes)
+  return new Promise(resolve => {
+    tasks.push(async () => {
+      const scenes = { ...useApp.getState().scenes }
+      try {
+        for (const [id, view] of views) {
+          if (session !== startedIn || pythonStatus().state !== 'ready') break
+          const scene = await sceneFor(id, view)
+          if (scene) scenes[id] = scene
+        }
+      } catch (error) {
+        console.error('[runner]', error)
+      }
+      resolve(scenes)
+    })
+    resumeRuns()
+  })
+}
+
+async function sceneFor(id: string, view: SeenIn): Promise<Scene | undefined> {
+  const state = useApp.getState()
+  const [frame, scene] = [findFrame(state, id), state.scenes[id]]
+  if (!frame || !scene || !needsCurves(id, view)) return scene
+  const result = await samplePython({ id: ++lastId, frame: id, view, isExport: true })
+  if (result) return withCurves(scene, result.curves)
+  // As in `sampleFrame`. After this run the curves on the screen follow the view of the window again
+  if (previews.has(id) || hasFinished(frame)) await runFrame(id, { isByUser: false, isDraft: false }, view)
+  return useApp.getState().scenes[id]
 }
 
 let followTimer: ReturnType<typeof setTimeout> | undefined
@@ -245,10 +335,9 @@ function followView(): void {
   followTimer ??= setTimeout(() => {
     followTimer = undefined
     const state = useApp.getState()
-    for (const [id, view] of sampledFor) {
+    for (const id of sampledFor.keys()) {
       const frame = findFrame(state, id)
-      const dependsOnView = state.scenes[id]?.some(object => object.type === 'curve')
-      if (frame && dependsOnView && !isStillGood(view, seenIn(state, frame))) waitingForView.add(id)
+      if (frame && needsCurves(id, seenIn(state, frame))) waitingForView.add(id)
     }
     resumeRuns()
   }, FOLLOW_VIEW_MS)

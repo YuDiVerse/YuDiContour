@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SceneObject } from '../../src/core/board/scene'
 import { runPython } from '../../src/runtime/python'
-import { undoChange } from '../../src/store/actions'
+import { LIMITS } from '../../src/core/board/limits'
+import { dispatch, redoChange, runByUser, undoChange } from '../../src/store/actions'
 import { addSliders, cancelBuilding, changeForm, chooseTarget, editLine, finishBuilding, startBuilding, targetsOf, useBuilding } from '../../src/store/building'
+import { maximize } from '../../src/store/looking'
 import { resumeRuns } from '../../src/store/runner'
 import { currentBoard, useApp } from '../../src/store/state'
 import { done, setStatus } from './fakePython'
@@ -86,6 +88,74 @@ describe('a form for something new', () => {
     expect(frame.code).toContain('k*sin(x)')
   })
 
+  it.each([['is', /is cannot be a slider.*already uses/], ['origin', /origin cannot be a slider/]])('stays open for %s, which cannot be a slider', (name, message) => {
+    startBuilding('function')
+    fill('formula', `${name}*x`)
+    addSliders([name])
+    expect(getState().notices).toEqual([expect.objectContaining({ kind: 'error', text: expect.stringMatching(message) })])
+    expect(finishBuilding()).toBe(false)
+    expect(building()).toMatchObject({ sliders: [], form: { values: { formula: `${name}*x` } } })
+    fill('formula', '2x')
+    expect(getState().notices).toEqual([])
+    expect(finishBuilding()).toBe(true)
+  })
+
+  it('stays open when the frame has as many sliders as it can', () => {
+    const parameters = Array.from({ length: LIMITS.parameters }, (_, index) => ({ name: `k${index}`, value: 1, min: 0, max: 5, step: 1 }))
+    startWith(frameOf('a', { parameters }))
+    startBuilding('function')
+    addSliders(['one'])
+    expect(getState().notices).toMatchObject([{ text: 'one cannot be a slider. A frame can have up to 50 sliders.' }])
+    expect(building().sliders).toEqual([])
+  })
+
+  it.each([['the selected frame', [frameOf('a')]], ['a new frame', []]])('stays open when the board cannot take it into %s', (_, frames) => {
+    startWith(...frames)
+    startBuilding('function')
+    const formula = `x${' + x'.repeat(LIMITS.codeBytes / 4)}`
+    fill('formula', formula)
+    const { frameId } = building()
+    expect(finishBuilding()).toBe(false)
+    expect(getState().notices).toMatchObject([{ kind: 'error', text: expect.stringContaining('50 KB') }])
+    expect(building()).toMatchObject({ frameId, form: { values: { formula } } })
+    expect(frameNow(frameId)).toBeDefined()
+    fill('formula', 'x')
+    expect(finishBuilding()).toBe(true)
+    expect(frameNow(frameId)!.code).toMatch(/plot\('x', /)
+  })
+
+  it('shows what the sliders of the frame do while they move', async () => {
+    const slider = { name: 'k', value: 1, min: 0, max: 9, step: 1 }
+    startWith(frameOf('a', { parameters: [slider] }))
+    startBuilding('vector')
+    fill('x', 'k + m')
+    addSliders(['m'])
+    await vi.waitFor(() => expect(getState().preview?.status).toBe('done'))
+    dispatch({ type: 'setParameters', id: 'a', parameters: [{ ...slider, value: 7 }] })
+    await vi.waitFor(() => expect(vi.mocked(runPython).mock.lastCall![0]).toMatchObject({ code: expect.stringContaining('k + m'), sliders: { k: 7, m: 1 }, draft: false }))
+    expect(finishBuilding()).toBe(true)
+    expect(frameNow('a')!.parameters).toMatchObject([{ name: 'k', value: 7 }, { name: 'm', value: 1 }])
+  })
+
+  it('leaves nothing behind when its frame is deleted', async () => {
+    startWith(frameOf('a'))
+    startBuilding('vector')
+    dispatch({ type: 'deleteFrames', ids: ['a'] })
+    expect(useBuilding.getState().building).toBeNull()
+    expect(getState().preview).toBeNull()
+    undoChange()
+    runByUser('a')
+    await vi.waitFor(() => expect(getState().runs.a?.status).toBe('done'))
+    expect(vi.mocked(runPython).mock.lastCall![0].code).toBe('draw([1, 1])')
+  })
+
+  it('opens beside a frame that fills the board and cannot show it', () => {
+    startWith(frameOf('a'))
+    maximize('a')
+    startBuilding('surface')
+    expect(getState()).toMatchObject({ maximized: null, selectedId: building().frameId })
+  })
+
   it('goes to another frame, and leaves the first one as it was', () => {
     startWith(frameOf('a', { code: 'a = 1' }), frameOf('b', { code: 'b = 1' }))
     startBuilding('vector')
@@ -113,6 +183,31 @@ describe('a form for a line of code', () => {
     fill(field, '5')
     finishBuilding()
     expect(frameNow('a')!.code).toBe("# mine\ndraw([1, 5], color='#ff0000')\nprint(1)")
+  })
+
+  it('closes with undo, before anything is undone, and redo waits for it', () => {
+    startWith(frameOf('a'))
+    const code = "draw([1, 2], color='#ff0000')"
+    dispatch({ type: 'setCode', id: 'a', code })
+    dispatch({ type: 'setCode', id: 'a', code: `${code}\nprint(1)` })
+    undoChange()
+    expect(frameNow('a')!.code).toBe('draw([1, 1])')
+    redoChange()
+    const now = frameNow('a')!.code
+    expect(editLine(frameNow('a')!, 1)).toBe(true)
+    undoChange()
+    expect(useBuilding.getState().building).toBeNull()
+    expect(frameNow('a')!.code).toBe(now)
+    undoChange()
+    dispatch({ type: 'setCode', id: 'a', code })
+    undoChange()
+    expect(frameNow('a')!.code).toBe('draw([1, 1])')
+    startBuilding('vector')
+    redoChange()
+    expect(frameNow('a')!.code).toBe('draw([1, 1])')
+    cancelBuilding()
+    redoChange()
+    expect(frameNow('a')!.code).toBe(code)
   })
 
   it('does not open for a line that no form can write', () => {
