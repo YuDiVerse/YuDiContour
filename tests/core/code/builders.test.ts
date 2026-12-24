@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest'
+import type { Mode } from '../../../src/core/board/schema'
+import { changeWay, readForm, resizeMatrix, startForm, writeForm, type BuilderName, type Form } from '../../../src/core/code/builders'
+
+const start = (builder: BuilderName, way?: string) => startForm(builder, '#3b82f6', way)
+const lineOf = (form: Form, mode: Mode = '2d', sliders: string[] = []) => writeForm(form, mode, sliders).line
+
+describe('a new form', () => {
+  it.each<[BuilderName, string | undefined, Mode, string]>([
+    ['vector', undefined, '2d', "draw([2, 1], color='#3b82f6')"],
+    ['vector', undefined, '3d', "draw([2, 1, 1], color='#3b82f6')"],
+    ['function', undefined, '2d', "plot('sin(x)', -5, 5, color='#3b82f6')"],
+    ['curve', 'path', '2d', "plot_parametric('2*cos(t)', '2*sin(t)', 0, 2*np.pi, color='#3b82f6')"],
+    ['curve', 'path', '3d', "plot_parametric('2*cos(t)', '2*sin(t)', 't/3', 0, 2*np.pi, color='#3b82f6')"],
+    ['curve', 'equation', '2d', "plot_implicit('x**2 + y**2 - 4', -5, 5, -5, 5, color='#3b82f6')"],
+    ['surface', 'height', '3d', "plot_surface('sin(x)*cos(y)', -5, 5, -5, 5)"],
+    ['surface', 'equation', '3d', "plot_implicit_3d('x**2 + y**2 + z**2 - 9', -4, 4, -4, 4, -4, 4)"],
+    ['matrix', 'area', '2d', "fill_determinant([[2, 1], [0, 1]], color='#3b82f6')"],
+    ['matrix', 'numbers', '2d', 'draw_matrix([[2, 1], [0, 1]], [1, 3])'],
+  ])('of %s (%s) in %s writes code', (builder, way, mode, line) => {
+    expect(lineOf(start(builder, way), mode)).toBe(line)
+    // And the form can read its own line
+    expect(lineOf(readForm(line)!, mode)).toBe(line)
+  })
+})
+
+it('uses sliders in numbers and formulas', () => {
+  const vector = { ...start('vector'), values: { x: '2a', y: 'sin(a)', z: '0' } }
+  expect(lineOf(vector, '2d', ['a'])).toBe("draw([2*a, np.sin(a)], color='#3b82f6')")
+  const graph = start('function')
+  expect(lineOf({ ...graph, values: { ...graph.values, formula: 'y = ax²' } }, '2d', ['a'])).toBe("plot('a*x**2', -5, 5, color='#3b82f6')")
+})
+
+it('says which field has which problem, and which sliders are missing', () => {
+  const graph = start('function')
+  expect(writeForm({ ...graph, values: { formula: 'ax + b', xMin: '5', xMax: '1' } }, '2d', [])).toEqual({
+    line: null, unknown: ['a', 'b'],
+    problems: { formula: 'a and b have no value yet.', xMax: 'The end of x must be larger than its start.' },
+  })
+  expect(writeForm({ ...start('vector'), values: { x: '', y: '1' } }, '2d', []).problems).toEqual({ x: 'Write a number.' })
+  const matrix = { ...start('matrix'), matrix: [['1', 'k'], ['0', '1']] }
+  expect(writeForm(matrix, '2d', []).problems).toEqual({ '0,1': 'k has no value yet.' })
+})
+
+it('reads a comma as in 1,5', () => {
+  expect(lineOf({ ...start('vector'), values: { x: '1,5', y: '−2', z: '0' } })).toBe("draw([1.5, -2], color='#3b82f6')")
+})
+
+it('keeps arguments that it does not show', () => {
+  const line = "plot_implicit('x*y - 1', -5, 5, -5, 5, color='#ff0000', resolution=400)"
+  expect(lineOf(readForm(line)!)).toBe(line)
+})
+
+it.each([
+  'plot(lambda x: x**2, -5, 5)', "plot('x', x_min=0, x_max=1, color='#ff0000')", 'draw([1, 2])', "draw(v, color='#ff0000')", "print('x')", 'x = 1',
+  "draw([1, 2], color=c)", "draw_matrix(m, [0, 0])",
+])('leaves %s to the editor', line => {
+  expect(readForm(line)).toBeNull()
+})
+
+it('changes the size of a matrix, and makes it square for an area', () => {
+  expect(resizeMatrix([['2', '1'], ['0', '1']], 3, 3)).toEqual([['2', '1', '0'], ['0', '1', '0'], ['0', '0', '1']])
+  expect(resizeMatrix([['2', '1'], ['0', '1']], 1, 2)).toEqual([['2', '1']])
+  const wide = { ...start('matrix', 'numbers'), matrix: [['1', '2', '3', '4']] }
+  expect(changeWay(wide, 'area', '#000000').matrix).toEqual([['1', '2'], ['0', '1']])
+})

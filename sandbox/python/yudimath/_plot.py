@@ -17,16 +17,36 @@ IMPLICIT_3D_CELLS, IMPLICIT_3D_MOST = 50, 120
 
 
 def plot(formula, x_min=None, x_max=None, color=None):
-    """Plot ``y = f(x)``, for example ``plot('x**2', -5, 5)`` or ``plot(lambda x: np.sin(x), -5, 5)``."""
+    """Draw the graph of a function y = f(x), in a frame in 2D.
+
+    It has a gap at a pole, at a jump and where the function has no value.
+
+    formula: A text such as 'x**2', or a function of Python such as lambda x: x**2.
+    x_min: Where the graph starts.
+    x_max: Where it ends.
+    color: Such as '#00ff00', or '#00ff0080' for a transparent one.
+
+    >>> plot('sin(x) + x/2', -5, 5)
+    >>> plot(lambda x: np.exp(-x**2), -5, 5, color='#ec4899')
+    """
     thing = {"type": "graph", "x": _check.span(x_min, x_max, "x", "plot"), "color": _check.colour(color)}
     _host.plot(thing, Values(_function(formula, "x", "plot"), 1, 1, "plot"))
 
 
 def plot_parametric(x_func, y_func=None, z_func=None, t_min=None, t_max=None, color=None):
-    """Plot a curve with the parameter t, in 2D or 3D.
+    """Draw the path of a point that moves with t.
 
-    ``plot_parametric('cos(t)', 'sin(t)', 0, 2*np.pi)`` has a function for each coordinate, and
-    ``plot_parametric(lambda t: [np.cos(t), np.sin(t), t], 0, 2*np.pi)`` has one for all of them.
+    Two functions draw in a frame in 2D, and three in 3D. One function can also give all coordinates.
+
+    x_func: The first coordinate, such as 'cos(t)', or a function that returns [x, y] or [x, y, z].
+    y_func: The second coordinate.
+    z_func: The third coordinate, in 3D.
+    t_min: Where t starts.
+    t_max: Where t ends.
+    color: Such as '#00ff00', or '#00ff0080' for a transparent one.
+
+    >>> plot_parametric('3*cos(t)', '2*sin(t)', 0, 2*np.pi)
+    >>> plot_parametric(lambda t: [t*np.cos(t)/4, t*np.sin(t)/4], 0, 12, color='#ec4899')
     """
     name = "plot_parametric"
     given = [x_func, y_func, z_func, t_min, t_max]
@@ -52,7 +72,21 @@ def plot_parametric(x_func, y_func=None, z_func=None, t_min=None, t_max=None, co
 
 
 def plot_implicit(equation, x_min=None, x_max=None, y_min=None, y_max=None, color=None, resolution=None):
-    """Plot the curve ``f(x, y) = 0``, for example ``plot_implicit('x**2 + y**2 - 4', -3, 3, -3, 3)``."""
+    """Draw the curve f(x, y) = 0, in a frame in 2D.
+
+    For x**2 + y**2 = 4 write 'x**2 + y**2 - 4'. A place where the function touches zero without a
+    change of sign, such as in (x - y)**2, is not drawn, and the app says so when it finds one.
+
+    equation: The left side f(x, y) as a text or a function of Python.
+    x_min: Where x starts.
+    x_max: Where x ends.
+    y_min: Where y starts.
+    y_max: Where y ends.
+    color: Such as '#00ff00', or '#00ff0080' for a transparent one.
+    resolution: Cells along each side, up to 1,000. Without it, 200.
+
+    >>> plot_implicit('x**2 + y**2 - 4', -5, 5, -5, 5)
+    """
     name = "plot_implicit"
     thing = {
         "type": "implicit",
@@ -65,9 +99,18 @@ def plot_implicit(equation, x_min=None, x_max=None, y_min=None, y_max=None, colo
 
 
 def plot_surface(formula, x_min=None, x_max=None, y_min=None, y_max=None, color=None, resolution=None, grid=True):
-    """Plot the surface ``z = f(x, y)``, for example ``plot_surface('sin(x)*cos(y)', -5, 5, -5, 5)``.
+    """Draw the surface z = f(x, y), in a frame in 3D.
 
-    Without a color the height gives the color. ``grid=False`` leaves out the lines on the surface.
+    formula: A text such as 'x*y', or a function of Python such as lambda x, y: x*y.
+    x_min: Where x starts.
+    x_max: Where x ends.
+    y_min: Where y starts.
+    y_max: Where y ends.
+    color: Such as '#00ff00'. Without it, the color shows the height.
+    resolution: Cells along each side, up to 500. Without it, 100.
+    grid: False leaves out the lines on the surface.
+
+    >>> plot_surface('sin(x)*cos(y)', -5, 5, -5, 5)
     """
     name = "plot_surface"
     thing = {
@@ -84,9 +127,20 @@ def plot_surface(formula, x_min=None, x_max=None, y_min=None, y_max=None, color=
 def plot_implicit_3d(
     formula, x_min=None, x_max=None, y_min=None, y_max=None, z_min=None, z_max=None, color=None, resolution=None, grid=True
 ):
-    """Plot ``f(x, y, z) = 0``, for example ``plot_implicit_3d('x**2 + y**2 + z**2 - 4', -3, 3, -3, 3, -3, 3)``.
+    """Draw the surface f(x, y, z) = 0, in a frame in 3D.
 
-    Without a color the height gives the color. ``grid=False`` leaves out the lines on the surface.
+    formula: The left side f(x, y, z) as a text or a function of Python.
+    x_min: Where x starts.
+    x_max: Where x ends.
+    y_min: Where y starts.
+    y_max: Where y ends.
+    z_min: Where z starts.
+    z_max: Where z ends.
+    color: Such as '#00ff00'. Without it, the color shows the height.
+    resolution: Cells along each side, up to 120. Without it, 50.
+    grid: False leaves out the lines on the surface.
+
+    >>> plot_implicit_3d('x**2 + y**2 + z**2 - 9', -4, 4, -4, 4, -4, 4)
     """
     name = "plot_implicit_3d"
     thing = {

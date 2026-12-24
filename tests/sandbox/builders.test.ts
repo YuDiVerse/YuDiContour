@@ -1,0 +1,95 @@
+import type { PyodideInterface } from 'pyodide'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { axesOf } from '../../bench/cases'
+import type { Session } from '../../sandbox/session'
+import type { SceneObject } from '../../src/core/board/scene'
+import { modesFor, startForm, WAYS, writeForm, type BuilderName, type Form } from '../../src/core/code/builders'
+import { FORMULA_CONSTANTS, FORMULA_FUNCTIONS, toValue } from '../../src/core/code/formula'
+import { startPython, VIEW_2D, VIEW_3D } from './python'
+
+/** What the forms write has to run in the real Python and draw what the user asked for. */
+
+let python: PyodideInterface
+let session: Session
+beforeAll(async () => { ({ python, session } = await startPython()) }, 60_000)
+
+let id = 0
+function draw(form: Form, mode: '2d' | '3d', sliders: Record<string, number> = {}): SceneObject {
+  const { line, problems } = writeForm(form, mode, Object.keys(sliders))
+  expect(problems).toEqual({})
+  const view = mode === '2d' ? VIEW_2D : VIEW_3D
+  const { error, scene, warnings } = session.run({ id: ++id, frame: 'f', code: line!, sliders, axes: axesOf(view), view, draft: false })
+  expect({ error, warnings }).toEqual({ error: null, warnings: [] })
+  expect(scene).toHaveLength(1)
+  return scene[0]
+}
+const start = (builder: BuilderName, way?: string, values = {}) => {
+  const form = startForm(builder, '#3b82f6', way)
+  return { ...form, values: { ...form.values, ...values } }
+}
+
+const all = Object.entries(WAYS).flatMap(([builder, ways]) => Object.keys(ways).flatMap(way =>
+  modesFor({ builder: builder as BuilderName, way }).map(mode => [builder as BuilderName, way, mode] as const)))
+
+it.each(all)('%s (%s) in a frame that is %s draws one thing without a warning', (builder, way, mode) => {
+  draw(start(builder, way), mode)
+})
+
+describe('the picture is the one that was asked for', () => {
+  /** The points of a curve, as x and y. */
+  const pointsOf = (object: SceneObject) => {
+    if (object.type !== 'curve') throw new Error(object.type)
+    return Array.from({ length: object.points.length / object.dimension }, (_, index) => [...object.points.slice(index * object.dimension, (index + 1) * object.dimension)])
+  }
+
+  it('vector', () => {
+    expect(draw(start('vector', undefined, { x: 'a', y: '√2' }), '2d', { a: 3 })).toMatchObject({ end: [3, Math.SQRT2] })
+    expect(draw(start('vector', undefined, { x: '1', y: '2', z: '−π/2' }), '3d')).toMatchObject({ end: [1, 2, -Math.PI / 2] })
+  })
+
+  it('function', () => {
+    const points = pointsOf(draw(start('function', undefined, { formula: 'y = ax² − 1', xMin: '-1', xMax: '2' }), '2d', { a: 0.5 }))
+    expect(points[0][0]).toBeCloseTo(-1)
+    expect(points.at(-1)![0]).toBeCloseTo(2)
+    for (const [x, y] of points) expect(y).toBeCloseTo(0.5 * x * x - 1, 9)
+  })
+
+  it('curve', () => {
+    for (const [x, y] of pointsOf(draw(start('curve', 'path'), '2d'))) expect(Math.hypot(x, y)).toBeCloseTo(2, 9)
+    for (const [x, y] of pointsOf(draw(start('curve', 'equation', { formula: 'x² + y² = 9' }), '2d'))) expect(Math.hypot(x, y)).toBeCloseTo(3, 2)
+    for (const [x, y, z] of pointsOf(draw(start('curve', 'path'), '3d'))) {
+      expect(x).toBeCloseTo(2 * Math.cos(3 * z), 9)
+      expect(y).toBeCloseTo(2 * Math.sin(3 * z), 9)
+    }
+  })
+
+  it('surface', () => {
+    const height = draw(start('surface', 'height', { formula: 'z = x·y' }), '3d')
+    const sphere = draw(start('surface', 'equation'), '3d')
+    if (height.type !== 'mesh' || sphere.type !== 'mesh') throw new Error('No surface')
+    for (let at = 0; at < height.positions.length; at += 3) {
+      const [x, y, z] = height.positions.slice(at, at + 3)
+      expect(Math.abs(z - x * y)).toBeLessThan(1e-9)
+    }
+    for (let at = 0; at < sphere.positions.length; at += 3) expect(Math.abs(Math.hypot(...sphere.positions.slice(at, at + 3)) - 3)).toBeLessThan(0.02)
+  })
+
+  it('matrix', () => {
+    const matrix = [['2', '1'], ['0', 'k']]
+    expect(draw({ ...start('matrix', 'area'), matrix }, '2d', { k: 3 })).toMatchObject({ vectors: [[2, 0], [1, 3]], determinant: 6 })
+    expect(draw({ ...start('matrix', 'numbers'), matrix }, '2d', { k: 3 })).toMatchObject({ formula: String.raw`\begin{bmatrix} 2 & 1 \\ 0 & 3 \end{bmatrix}`, position: [1, 3] })
+  })
+})
+
+it('knows the same names as Python', () => {
+  const [functions, constants] = JSON.parse(python.runPython(
+    'import json; from yudimath._formula import FUNCTIONS, CONSTANTS; json.dumps([list(FUNCTIONS), list(CONSTANTS)])') as string) as [string[], string[]]
+  expect([...FORMULA_FUNCTIONS].sort()).toEqual(functions.sort())
+  expect([...FORMULA_CONSTANTS].sort()).toEqual(constants.sort())
+})
+
+it('writes numbers that Python can calculate', () => {
+  for (const [text, value] of [['2π', 2 * Math.PI], ['asin(1)', Math.PI / 2], ['ln(e^2)', 2], ['max(1, 2)', 2], ['τ/2', Math.PI], ['|−3|', 3], ['sinh(1)', Math.sinh(1)]] as const) {
+    expect(Number(python.runPython(`import numpy as np, math; float(${toValue(text).code})`))).toBeCloseTo(value, 12)
+  }
+})

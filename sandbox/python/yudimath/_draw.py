@@ -9,13 +9,26 @@ LONGEST_FORMULA = 5_000
 
 
 def draw(vector, color=None):
-    """Draw a vector from the origin, for example ``draw([2, 3], color='#00ff00')``."""
+    """Draw a vector from the origin.
+
+    vector: Two or three numbers. A frame in 3D shows two numbers in the plane z = 0.
+    color: Such as '#00ff00', or '#00ff0080' for a transparent one.
+
+    >>> draw([2, 3], color='#22c55e')
+    """
     end = _check.point(vector, "draw() vector")
     _host.add({"type": "vector", "start": [0.0] * len(end), "end": end, "color": _check.colour(color)})
 
 
 def draw_points(points, color=None, size=None):
-    """Draw points, for example ``draw_points([[1, 2], [3, 1]])``. `size` is the diameter in pixels."""
+    """Draw points.
+
+    points: A list of points, each with two or three numbers.
+    color: Such as '#00ff00', or '#00ff0080' for a transparent one.
+    size: The diameter in pixels. Without it, 7.
+
+    >>> draw_points([[1, 2], [3, 1], [-2, -1]], size=10)
+    """
     values = _check.matrix(points, "draw_points")
     if values.shape[1] not in (2, 3):
         raise ValueError(f"draw_points() needs two or three numbers for each point, but the shape is {values.shape}")
@@ -32,7 +45,15 @@ def draw_points(points, color=None, size=None):
 
 
 def fill_determinant(matrix, color=None):
-    """Fill the parallelogram of the columns of a 2x2 matrix, or the parallelepiped of a 3x3 one."""
+    """Fill the area or volume that the columns of a matrix span.
+
+    Its size is the determinant of the matrix.
+
+    matrix: A 2x2 matrix for an area, or a 3x3 matrix for a volume, which needs a frame in 3D.
+    color: Such as '#00ff00'. It is half transparent, unless you write the transparency yourself.
+
+    >>> fill_determinant([[2, 1], [0, 1]])
+    """
     values = _check.matrix(matrix, "fill_determinant")
     if values.shape not in ((2, 2), (3, 3)):
         raise ValueError(f"fill_determinant() needs a 2x2 or 3x3 matrix, but the shape is {values.shape}")
@@ -50,14 +71,30 @@ def fill_determinant(matrix, color=None):
 
 
 def show_formula(formula, location, color=None, size=None):
-    r"""Show a LaTeX formula at a point, for example ``show_formula(r'\frac{a}{b}', [2, 2])``."""
+    r"""Show a formula at a point.
+
+    formula: LaTeX. The r before the quotes keeps its backslashes. It has up to 5,000 characters and 10 levels.
+    location: The point, with two or three numbers.
+    color: Such as '#00ff00'. Without it, the color of text.
+    size: The height of the text in pixels. Without it, 16.
+
+    >>> show_formula(r'\frac{a}{b}', [2, 2], size=28)
+    """
     if not isinstance(formula, str):
         raise TypeError(f"show_formula() formula must be a text, not {type(formula).__name__}")
     _label(formula, location, color, size, "show_formula")
 
 
 def draw_matrix(matrix, location, color=None, size=None):
-    """Show a matrix at a point, for example ``draw_matrix([[1, 2], [3, 4]], [0, 0])``."""
+    """Show the numbers of a matrix at a point.
+
+    matrix: A list of rows.
+    location: The point, with two or three numbers.
+    color: Such as '#00ff00'. Without it, the color of text.
+    size: The height of the text in pixels. Without it, 16.
+
+    >>> draw_matrix([[1, 2], [3, 4]], [0, 0], size=24)
+    """
     rows = [" & ".join(map(_latex_number, row)) for row in _check.matrix(matrix, "draw_matrix").tolist()]
     text = r"\begin{bmatrix} " + r" \\ ".join(rows) + r" \end{bmatrix}"
     _label(text, location, color, size, "draw_matrix")

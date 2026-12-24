@@ -1,0 +1,59 @@
+/**
+ * Reads the drawing functions out of the Python sources: their arguments, and what the docstrings say. The
+ * reference page, the completion and the help of the editor all come from here, so they cannot differ
+ * from what the functions do. A test compares this with what Python itself says.
+ */
+
+export interface DocumentedArgument {
+  name: string
+  /** As in the code, or null when it has to be given. */
+  standard: string | null
+  text: string
+}
+
+export interface DocumentedFunction {
+  name: string
+  /** One sentence. */
+  summary: string
+  /** Paragraphs. */
+  details: string[]
+  arguments: DocumentedArgument[]
+  /** Lines of code that work as they stand. */
+  examples: string[]
+}
+
+const DEFINITION = /^def ([a-z]\w*)\(([^)]*)\):\n {4}(r?)"""([^]*?)"""/gm
+
+export function readReference(source: string): DocumentedFunction[] {
+  return [...source.replace(/\r\n/g, '\n').matchAll(DEFINITION)].map(([, name, list, raw, inside]) => {
+    const text = raw ? inside : inside.replace(/\\\\/g, '\\')
+    const [summary, ...lines] = text.split('\n').map(line => line.trim())
+    const names = list.split(',').map(one => one.trim()).filter(Boolean).map(one => one.split('=') as [string, string?])
+    const described = new Map<string, string>()
+    const examples: string[] = []
+    const details: string[] = []
+    let isNew = true
+    for (const line of lines) {
+      const [, argument, meaning] = /^(\w+): (.+)$/.exec(line) ?? []
+      if (line.startsWith('>>> ')) examples.push(line.slice(4))
+      else if (argument && names.some(([one]) => one === argument)) described.set(argument, meaning)
+      else if (line) {
+        if (isNew) details.push(line)
+        else details[details.length - 1] += ` ${line}`
+      }
+      isNew = line === ''
+    }
+    return {
+      name, summary, details, examples,
+      arguments: names.map(([one, standard]) => ({ name: one, standard: standard ?? null, text: described.get(one) ?? '' })),
+    }
+  })
+}
+
+/** `plot(formula, x_min, x_max, color=…)`: what has to be given, and the names of the rest. */
+export function signatureOf({ name, arguments: list }: DocumentedFunction): string {
+  return `${name}(${list.map(one => (isOptional(one) ? `${one.name}=…` : one.name)).join(', ')})`
+}
+
+/** The ends of a range have a default in Python only to give a better message when they are missing. */
+export const isOptional = ({ name, standard }: DocumentedArgument) => standard !== null && !/_(min|max)$|^y_func$/.test(name)
