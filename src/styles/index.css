@@ -1429,7 +1429,7 @@
     grid-auto-rows: auto;
   }
 
-  .tile:not(.tile-large) {
+  .tiles > .tile:not(.tile-large) {
     height: 11rem;
   }
 

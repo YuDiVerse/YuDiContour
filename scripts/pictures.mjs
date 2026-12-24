@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url'
 const ADDRESS = process.env.APP ?? 'http://localhost:3000'
 const EXAMPLE = { width: 720, height: 450 }
 const SMALL = { width: 320, height: 225 }
+/** The width of the stage for a small picture. Points and lines have a size in pixels, so they are larger on a smaller stage. */
+const SMALL_STAGE = { words: '230px' }
 const AT_ONCE = 4
 
 const namesIn = (file, pattern) => [...readFileSync(new URL(file, import.meta.url), 'utf8').matchAll(pattern)].map(([, name]) => name)
@@ -66,8 +68,7 @@ async function takeScenes(theme) {
     await picks.nth(all.indexOf(name)).click()
     await page.waitForTimeout(1200)
     save('scenes', `${name}-${theme}`, await page.locator('.stage canvas').evaluate(canvas => canvas.toDataURL('image/webp', 0.84)))
-    // Points and lines have a size in pixels, so a small picture is one of a small stage
-    await page.evaluate(() => document.querySelector('.stage').style.setProperty('--stage', '480px'))
+    await page.evaluate(width => document.querySelector('.stage').style.setProperty('--stage', width), SMALL_STAGE[name] ?? '480px')
     await page.waitForTimeout(600)
     save('scenes', `${name}-${theme}-small`, await page.locator('.stage canvas').evaluate((canvas, size) => {
       const copy = Object.assign(document.createElement('canvas'), size)
