@@ -69,9 +69,22 @@ A LaTeX formula can come from a stranger too. KaTeX builds page elements from it
 - The user is always the one of the token. Every query on `users` names it, and nothing in a request can choose another.
 - A token stays valid for up to one hour after its user was deleted or signed out. Making an account therefore asks Firebase whether the user is still there.
 - Deleting removes our rows first and then the Firebase user. If Firebase does not answer, the user can sign in and try again. The other order could leave rows that nobody can delete.
-- Limits: 300 requests a minute for an address (for IPv6, for its first half) and 60 for an account. Cloudflare counts in each of its locations and not exactly, so this stops floods and is no exact number. A body has at most 4 KB.
+- Limits: 300 requests a minute for an address (for IPv6, for its first half) and 120 for an account, with as many again for pictures. Cloudflare counts in each of its locations and not exactly, so this stops floods and is no exact number. A body has at most 4 KB, one with a board 533 KB and one with a picture 1 MB.
 - Errors have one format, `{ error: { code, message } }`. The cause goes to the log and never into the answer. The log has no addresses and no tokens.
 - **Open until phase 11:** a blocked user can delete the account and make a new one. It does not matter before boards can be public.
+
+## Boards in an account
+
+- Every query names the owner from the token, and the owner is the first part of every key. A board of somebody else does not exist for the server: 404, the same as for a wrong id. `tests/worker/boardAccess.test.ts` tries every route signed out, as another user and as the owner, and fails when a new route is missing there.
+- A saved board goes through the same schema as a file. The Worker stops to decompress at the size limit, so a small file cannot fill its memory. The browser checks again what it gets.
+- Pictures are private. R2 has no public address. The Worker reads them for the owner, and they are sent as bytes that a browser does not show as a page. The address of a picture alone gives 401.
+- Which frames have code of a stranger is saved with the board, so another device does not run it either.
+- The browser keeps the id of the account to know which boards to show. It proves nothing to the server. Boards of an account are not shown when somebody else uses the same browser. Signing out removes those that the server has. This protects from a look, and not from somebody who opens the tools of the browser before that.
+- A blocked user can still read the own boards, and change nothing.
+
+## The preview
+
+Cloudflare Access is in front of the Worker of the preview, for everything on its address. The automatic checks have a service token in `.access.json`, which Git ignores. `scripts/previewLogin.ts` gives it to one origin only and never follows a redirect with it, and `e2e/preview.spec.ts` checks that. The sandbox of the preview stays open, because its page cannot show a login, and it has public files only.
 
 ## Public content
 

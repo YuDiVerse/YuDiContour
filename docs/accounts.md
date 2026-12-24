@@ -1,6 +1,6 @@
 # Accounts and settings
 
-What only the owner of the site can do, step by step. It takes about 30 minutes. Everything here is free and needs no payment card. The menus were checked against the documentation on 24 December 2026, and names of buttons can change.
+What only the owner of the site can do, step by step. Steps 1 to 9 take about 30 minutes, and need no payment card. Steps 10 and 11 came with phase 10, take about 15 minutes, and Cloudflare asks for a payment card in both, although we stay inside the free amounts. The menus were checked against the documentation on 24 December 2026, and names of buttons can change.
 
 | What | Value |
 |---|---|
@@ -17,6 +17,8 @@ What only the owner of the site can do, step by step. It takes about 30 minutes.
 - **The limit**: Spark sends **5 sign-in emails a day**, for all users together. Then the app says so and offers Google and GitHub. Blaze sends 25,000 a day and costs nothing at our size, but it needs a payment card and has no hard limit on spending. Stay on Spark until the launch in phase 15, and decide then.
 
 So skip Blaze and the budget alert for now.
+
+- **R2, for the pictures of the boards**: 10 GB, 1 million uploads and 10 million downloads a month are free. Unlike the other services it does not stop at the limit, but costs money: $0.015 for each GB, $0.0185 from January 2027, and $4.50 for each million uploads. 10,000 users need about a fifth of the storage and less than half of the uploads, see [costs.md](costs.md).
 
 ## 1. Firebase project
 
@@ -103,4 +105,52 @@ The domain is there already, so no new account is needed. A new account could no
 3. Open <https://dash.cloudflare.com/>, choose `yudiverse.tech`, then **DNS > Records**. There must be no record named `contour`, `contour-sandbox`, `contour-preview` or `contour-preview-sandbox`. If there is one, ask before you delete it. The deploy creates the records and certificates itself.
 4. Stay on the free plan. There is nothing to buy.
 
-You create no database and no Worker by hand. `npm run deploy` does that, after it asks.
+You create no database, no storage and no Worker by hand. `npm run deploy` does that, after it asks.
+
+## 10. R2 for the pictures
+
+The next deploy needs this, also the one for the preview. Without it, the deploy stops before it changes anything.
+
+1. Open <https://dash.cloudflare.com/> and choose the account that has `yudiverse.tech`.
+2. In the menu on the left choose **Storage & databases > R2 Object Storage**. Cloudflare shows a page to activate it.
+3. Enter the payment details and confirm. The amount due now is $0. If it shows another amount, stop and ask.
+4. Create no bucket. The deploy makes `contour-preview-pictures` and later `contour-pictures`, both in the EU.
+
+If you want a warning: **Notifications > Add**, and look for the one about usage-based billing for R2.
+
+## 11. The preview behind a login
+
+After this, only you and members of your Cloudflare account can open the preview. Visitors of the real address notice nothing.
+
+**Turn on Zero Trust, once.** In the dashboard choose **Zero Trust**. Choose a team name, for example `yudiverse`, and the plan **Free** for up to 50 users. It asks for payment details here too, and charges nothing.
+
+**Protect the preview.**
+
+1. Choose **Compute > Workers & Pages** and open the Worker **`contour-preview`**.
+2. Open the tab **Access** and choose **Protect this Worker behind Access**.
+3. Choose **All traffic**, and not only previews.
+4. As the policy choose **Cloudflare account**. Then **Apply Access**.
+
+Do this for `contour-preview` only:
+
+- Not for `contour-preview-sandbox`. The app shows it inside its page, where a login cannot appear, so Python would stop. It has public files only.
+- Never choose **Protect all Workers**. That would close the real site too.
+
+**Make a token for the automatic checks.** The deploy looks at the new version, and has no Cloudflare login.
+
+1. In **Zero Trust** choose **Access controls > Service credentials > Service Tokens > Create Service Token**. Name: `contour checks`. A year is a good duration. Leave the page open, because it shows the secret only once.
+2. In the folder of this project make a file `.access.json` with the two values. Git ignores this file. Do not put the values anywhere else, and not into a chat.
+
+   ```json
+   { "id": "the Client ID, it ends with .access", "secret": "the Client Secret" }
+   ```
+
+3. In **Zero Trust** choose **Access controls > Applications**, open the one for `contour-preview`, and go to its policies. Add a policy with the name `checks`, the action **Service Auth**, and the rule **Include > Service Token > contour checks**. With the action Allow it does not work, because then Access still wants a person. **Save**.
+
+**Check it.**
+
+1. Run `npm run check:preview`. It says whether strangers are kept out, whether Python runs and whether the window for signing in opens.
+2. Open <https://contour-preview.yudiverse.tech> in a private window. The login of Cloudflare must appear, and the app after it.
+3. The email link needs a person: on the preview choose **Account**, enter your address, and open the link from the email in the same browser. You must arrive on the page that signs you in. If the login of Cloudflare comes in between, you must arrive there after it.
+
+When the login ends while a board is open, the app says **Login ended** at the top. Your changes stay in the browser, and are sent after you reload the page and log in again.

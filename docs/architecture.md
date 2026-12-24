@@ -29,7 +29,7 @@ Each layer may use only the ones above it in this list.
 | `src/core/board` | Board schema, limits, commands, undo | React, DOM, Three.js |
 | `src/runtime` | Talks to the sandbox: run, stop, results | React |
 | `src/storage` | Boards in IndexedDB and in files | React |
-| `src/cloud` | Asks our API, and signs in with Firebase. Only `src/store/account.ts` uses it | React |
+| `src/cloud` | Asks our API, and signs in with Firebase. Only `src/store/account.ts` and `src/store/sync.ts` use it | React |
 | `src/examples` | The example boards and the lessons | React, DOM |
 | `src/store` | The state of the app, the actions that change it, running frames, saving | React, except the hook that Zustand makes |
 | `src/render2d`, `src/render3d` | Draw a scene | React, except one thin component each |
@@ -45,6 +45,7 @@ Each layer may use only the ones above it in this list.
 
 - **Board**: what the user made. Frames, base vectors, code, parameters, camera, settings. Small, about 20 KB. This is what is saved and shared.
 - **Scene**: what the code drew. Vectors, curves, surfaces, labels. Can be calculated again, so it is not part of the board.
+- **Record**: what a browser knows about the copy of a board in the account: the version it is based on, a mark of its work, and why it could not be sent. It is stored apart from the board, so that writing one never touches the other.
 - **Snapshot**: board, scene and picture of a published version, so that visitors see it at once without starting Python.
 
 A scene is one list of objects with a `type` field. A new kind of drawing adds one type and one renderer. No callback per type. The teaching functions use the types that are there, and `about` says in words what the objects of one call show together.
@@ -111,11 +112,20 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 56 | The Worker holds no secret. It checks tokens with the public keys of Google, and deletes a Firebase user with that user's own token | Nothing to steal and nothing to renew | Deleting needs a sign-in of the last five minutes. We cannot delete a Firebase user who does not come |
 | 57 | Contour has a Firebase project of its own, `yudiverse-contour-prod`, and the preview has `yudiverse-contour-preview` | Deleting an account deletes the Firebase user. With a shared project that breaks the account in the other place, and leaves a row there that nobody can delete | Two projects to set up. A test refuses a shared one |
 | 63 | Every action of the account page says for which user it is | All tabs share one sign-in, so another tab could change who is meant, and the wrong account would be deleted | – |
-| 58 | The account page is the window for signing in, and only this page loads Firebase. Other pages know from one stored word whether somebody signed in | 0 KB and no request for everybody without an account | The word can be out of date until the account page opens |
+| 58 | The account page is the window for signing in. Firebase loads on this page, and on the others only when the stored id of an account says that somebody signed in | 0 KB and no request for everybody without an account | The id can be out of date until the server has answered |
 | 59 | `worker/local.ts` accepts the unsigned tokens of the emulator. It is an entry of its own, which no deploy uses | A setting that turns the check off could be on by mistake. Code that is not there cannot | Two entries. A test checks that the real one does not contain it |
 | 60 | Known addresses of the app are a list in `scripts/hosting.ts`, and every other one is a real 404 | With the usual fallback of Cloudflare, a missing script was the page of the app with the status 200, and the browser kept it | A new page needs a line there. A test says so |
 | 61 | Files with a hash in their name are kept for 10 minutes, and after that used once more while the browser asks behind them. Only the Python files are `immutable` | A wrong answer during a deploy heals by itself | A request without content for each file on later visits, which is free |
-| 62 | The database is in the EU (`--jurisdiction eu`) | Personal data of people in the EU and the UK | Slower for people far away. It cannot be changed later |
+| 62 | The database is in the EU (`--jurisdiction eu`), and so are the pictures | Personal data of people in the EU and the UK | Slower for people far away. It cannot be changed later |
+| 64 | A save names the version that it is based on, and the server refuses it when it has another one. Then the user sees both and chooses. Nothing is joined by a program | Two changed versions of one drawing have no right mixture that a program could find | The user has to decide |
+| 65 | A save also names its editing session. Within a session the server replaces the content, and a new session keeps the one from before, up to ten | Ten versions of real work, and not of ten seconds. When the answer to a save is lost, the browser knows its own session again and nobody has to choose | A version in the middle of a session is gone. Undo has it, while the page is open |
+| 66 | Panning, zooming and turning the camera are no work for the account. The mark of a board leaves them out, and they travel with the next real change | Looking around on two devices would be a conflict | Another device can open the board at an older view |
+| 67 | A board never goes away from a browser because the server does not know it. Then it is a board of this browser only. The exceptions are the trash, when nothing here is newer, and signing out | An empty answer by mistake must not delete work | A board that was deleted for ever on one device can stay on another one that had changes |
+| 68 | Creating, saving, renaming, duplicating and going back to a version are all the same request. Only folders and the trash have their own | One way in which work travels, and one to test | Going back to a version sends the whole board again |
+| 69 | The browser gets the complete list and sorts and searches in it. There is no index for the time of the last change | 200 boards are little, and every index makes each save more expensive | More boards for each account would need pages in the interface |
+| 70 | Signing out removes the boards that the account has from the browser. What was not sent stays, hidden, until the same account signs in again | Others can use the same browser, and no work is lost | Signing in again loads the boards again |
+| 71 | "Keep both" is the first choice in a conflict. "Keep mine" leaves the other version among the older ones, and "Keep the other one" is a step of undo | No choice destroys work at once | The last one can be undone only until the user leaves the board |
+| 72 | One file in R2 for each board has its picture in both themes. It goes up at most every five minutes, and when the user leaves the board | The picture is extra, and a write costs more than a save | In a conflict the picture of the other version can be some minutes older than that version |
 
 ## Limits
 
@@ -131,18 +141,23 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | Characters in all formulas of a run | 50,000 |
 | Levels in one formula, such as fractions in fractions | 10 |
 | Zoom of the board, in pixels per unit | 0.000001 to 1,000,000 |
-| Boards per account | 200 |
+| Boards per account | 200, and as many again in the trash |
+| Older versions per board | 10 |
+| Days in the trash | 30 |
+| Saves in ten minutes | 40 |
+| Folder name | 60 characters |
 | Frames inside each other | 10 |
 | Parameters per frame | 50 |
 | Largest coordinate | 1e12 |
 
-These are starting values. They live in `src/core/board/limits.ts`.
+These are starting values. Those of a board live in `src/core/board/limits.ts`, those of an account in `worker/platform`.
 
 ## Needed from you
 
 | When | What |
 |---|---|
-| For the first deploy | The steps in [accounts.md](accounts.md). Everything in it is free |
-| Before phase 10 | R2 activation in the Cloudflare dashboard, which asks for a payment card also for the free amount |
+| For the first deploy | The steps in [accounts.md](accounts.md). Steps 1 to 9 are free and need no payment card |
+| Before the next deploy | R2, step 10 in [accounts.md](accounts.md), which asks for a payment card also for the free amount |
+| When you want it | The login in front of the preview, step 11 in [accounts.md](accounts.md) |
 | Before phase 15 | A decision about the Blaze plan of Firebase, because the free one sends 5 emails with links a day |
 | Before phase 15 | Terms of use and a privacy policy checked by a lawyer in your country, including the 18+ rule and reports about public content |

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { packContent } from '../../src/core/board/content'
+import { boardRoutes } from '../../worker/boards'
 import { call, codeOf, contentOf, patch, picture, put, server } from './boardCalls'
 
 /** Who may do what with a board. */
@@ -18,6 +19,12 @@ const ROUTES: readonly (readonly [method: string, path: string, body: () => Prom
   ['PUT', '/api/boards/one/picture', async () => picture(), 200],
   ['DELETE', '/api/boards/one', async () => undefined, 200],
 ]
+
+it('tries every route that there is', () => {
+  const tried = ROUTES.map(([method, path]) => `${method} ${path.replace(/\?.*/, '').replace('/api/boards', '').replace('/one', '/:id').replace('/1', '/:version') || '/'}`)
+  const real = boardRoutes().routes.filter(({ method }) => method !== 'ALL').map(({ method, path }) => `${method} ${path}`)
+  expect([...new Set(tried)].sort()).toEqual([...new Set(real)].sort())
+})
 
 describe('who may use a board', () => {
   const prepare = async (method: string) => {
