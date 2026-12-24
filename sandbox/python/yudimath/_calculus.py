@@ -630,8 +630,13 @@ def _round_levels(heights, count):
     rough = (high - low) / count
     power = 10.0 ** math.floor(math.log10(rough))
     # The round number that is nearest as a factor
-    step = min((factor * power for factor in (1, 2, 2.5, 5, 10)), key=lambda one: abs(math.log(one / rough)))
-    return [float(f"{index * step:.12g}") for index in range(math.ceil(low / step), math.floor(high / step) + 1)]
+    steps = sorted((factor * power for factor in (0.1, 0.2, 0.25, 0.5, 1, 2, 2.5, 5, 10)), key=lambda one: abs(math.log(one / rough)))
+    for step in steps:
+        found = range(math.ceil(low / step), math.floor(high / step) + 1)
+        # A large step can have all its round values outside
+        if found:
+            return [float(f"{index * step:.12g}") for index in found]
+    return []
 
 
 def _mixed(first, second, part):

@@ -127,9 +127,18 @@ class Drawing:
             self.add({"type": "points", "dimension": values.shape[1], "size": size, "color": colour}, points=values.ravel())
 
     def areas(self, polygons, colour):
-        """Filled polygons, each with a list of corners. Only in 2D."""
+        """Filled polygons, each with a list of corners in the plane. In 3D the first corner must see all of its polygon."""
         polygons = [np.asarray(corners, dtype=float) for corners in polygons if len(corners) > 2]
-        if polygons:
+        if polygons and _host.dimension() == 3:
+            triangles = []
+            first = 0
+            for corners in polygons:
+                along = first + np.arange(1, len(corners) - 1)
+                triangles.append(np.stack([np.full(len(along), first), along, along + 1], axis=1))
+                first += len(corners)
+            positions = np.insert(np.concatenate(polygons), 2, 0, axis=1)
+            self.surface(positions, np.tile([0.0, 0.0, 1.0], (first, 1)), np.concatenate(triangles), colour)
+        elif polygons:
             ends = np.cumsum([len(corners) for corners in polygons]).astype(np.uint32)
             self.add({"type": "area", "color": colour}, points=np.concatenate(polygons).ravel(), ends=ends)
 

@@ -26,14 +26,13 @@ def function_of(formula, variables, name):
 def values_at(values, *inputs):
     """The values of a function for arrays of inputs, as one row for each output. It raises what the function raised."""
     count = len(inputs[0])
+    given = np.array(inputs, dtype=float)
     result = np.empty((values.outputs, count))
     for start in range(0, count, CAPACITY):
         size = min(CAPACITY, count - start)
-        for row, numbers in zip(INPUTS, inputs):
-            row[:size] = numbers[start : start + size]
-        if not values.fill(size):
+        # Not the arrays of JavaScript, because it may be waiting for a function that calls this one
+        if not values.fill(size, given[:, start:], result[:, start:]):
             raise values.error
-        result[:, start : start + size] = OUTPUTS[: values.outputs, :size]
     return result
 
 
@@ -56,37 +55,40 @@ class Values:
         #: Why there was no value for some inputs, such as "division by zero"
         self.problem = None
 
-    def fill(self, count):
+    def fill(self, count, inputs=INPUTS, outputs=OUTPUTS):
         """Reads `count` inputs and writes the values. Gives False when the function has an error."""
+        given = inputs[: self.variables, :count]
         try:
             with np.errstate(all="ignore"):
-                if self.one_by_one or not self._fill_at_once(count):
+                if self.one_by_one or not self._fill_at_once(given, outputs):
                     self.one_by_one = True
-                    self._fill_one_by_one(count)
+                    self._fill_one_by_one(given, outputs)
             return True
         except BaseException as error:  # SystemExit too: nothing may skip the code that called us
             self.error = error
             return False
 
-    def _fill_at_once(self, count):
+    def _fill_at_once(self, given, outputs):
+        count = given.shape[1]
         try:
             # Copies, because the function may change its arguments
-            rows = self._rows(self.function(*(row[:count].copy() for row in INPUTS[: self.variables])), count)
+            rows = self._rows(self.function(*(row.copy() for row in given)), count)
         except Exception:
             return False
         if not self.checked:
             self.checked = True
-            if not self._agrees(rows, count):
+            if not self._agrees(rows, given):
                 return False
-        for target, row in zip(OUTPUTS, rows):
+        for target, row in zip(outputs, rows):
             target[:count] = row
         return True
 
-    def _agrees(self, rows, count):
+    def _agrees(self, rows, given):
         """Compares with calls for single numbers. ``np.linalg.norm([x, 1])`` means something else for arrays."""
+        count = given.shape[1]
         for index in {count // 7, count // 2, count * 6 // 7}:
             try:
-                single = self._rows(self.function(*INPUTS[: self.variables, index]), 1)
+                single = self._rows(self.function(*given[:, index]), 1)
             except Exception:
                 return True
             for row, value in zip(rows, single):
@@ -98,14 +100,14 @@ class Values:
                     return False
         return True
 
-    def _fill_one_by_one(self, count):
-        for index, numbers in enumerate(INPUTS[: self.variables, :count].T):
+    def _fill_one_by_one(self, given, outputs):
+        for index, numbers in enumerate(given.T):
             try:
                 rows = self._rows(self.function(*numbers), 1)
-                for target, row in zip(OUTPUTS, rows):
+                for target, row in zip(outputs, rows):
                     target[index] = row.item()
             except (ArithmeticError, ValueError) as error:
-                OUTPUTS[: self.outputs, index] = np.nan
+                outputs[: self.outputs, index] = np.nan
                 self.problem = self.problem or str(error)
 
     def _rows(self, result, count):

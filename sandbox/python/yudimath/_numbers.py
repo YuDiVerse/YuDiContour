@@ -27,23 +27,35 @@ def slope_at(values, at):
     return _measured(lambda places: values_at(values, places)[0], at, value)
 
 
+def _size_of_steps(at):
+    """A wave is as narrow far away as near 0, so steps only grow where doubles have no smaller ones."""
+    return np.maximum(1.0, 1e-8 * np.abs(at))
+
+
+def _sides(function, at, value, steps):
+    """The slopes to both sides for each step, and what rounding of the values can add to them."""
+    # Far from 0 a place is rounded, so the step is what it really is
+    above, below = at + steps, at - steps
+    high, low = function(above), function(below)
+    noise = 4 * np.finfo(float).eps * np.maximum(np.maximum(np.abs(high), np.abs(low)), np.abs(value)) / steps
+    return (high - value) / (above - at), (value - low) / (at - below), noise
+
+
 def _measured(function, at, value):
     """From values on both sides. At a corner the two sides stay different, however near they are."""
-    size = max(1.0, abs(at))
-    steps = size * np.array([1e-3, 1e-5])
-    right = (function(at + steps) - value) / steps
-    left = (value - function(at - steps)) / steps
+    size = _size_of_steps(at)
+    right, left, noise = _sides(function, at, value, size * np.array([1e-3, 1e-5]))
     if not np.isfinite([right, left]).all():
         return math.nan, "the function has no value on one side"
     gap = np.abs(right - left)
     largest = np.maximum(np.abs(right), np.abs(left))
     if largest[1] > 5 * largest[0] and largest[1] > 1:
         return math.nan, "the graph is vertical there or has a jump"
-    if gap[1] > 0.5 * gap[0] and gap[1] > 1e-5 * max(1.0, largest[1]):
+    if gap[1] > 0.5 * gap[0] and gap[1] > 1e-5 * max(1.0, largest[1]) + 2 * noise[1]:
         return math.nan, "the graph has a corner there, with another slope on each side"
     # Two steps on each side cancel the bend there, which can be another one on the other side
-    steps = size * np.array([1e-4, 2e-4])
-    near, far = np.array([(function(at + steps) - value) / steps, (value - function(at - steps)) / steps]).mean(axis=0)
+    right, left, _ = _sides(function, at, value, size * np.array([1e-4, 2e-4]))
+    near, far = (right + left) / 2
     return float(2 * near - far), None
 
 
@@ -54,16 +66,17 @@ def slopes(values, inputs, axis=0):
     except _series.Unknown:
         pass
     at = inputs[axis]
-    step = 6e-6 * np.maximum(1.0, np.abs(at))
+    step = 6e-6 * _size_of_steps(at)
 
-    def moved(steps):
-        return values_at(values, *inputs[:axis], at + steps * step, *inputs[axis + 1 :])[0]
+    def function(places):
+        return values_at(values, *inputs[:axis], places, *inputs[axis + 1 :])[0]
 
-    here = moved(0)
-    left, right, wide_left, wide_right = ((moved(steps) - here) / (steps * step) for steps in (-1, 1, -4, 4))
+    here = function(at)
+    right, left, noise = _sides(function, at, here, step)
+    wide_right, wide_left, _ = _sides(function, at, here, 4 * step)
     # As in `_measured`: a corner has the same gap between its sides, however near they are
     gap = np.abs(right - left)
-    is_corner = (gap > 0.5 * np.abs(wide_right - wide_left)) & (gap > 1e-4 * np.maximum(1, np.maximum(np.abs(left), np.abs(right))))
+    is_corner = (gap > 0.5 * np.abs(wide_right - wide_left)) & (gap > 1e-4 * np.maximum(1, np.maximum(np.abs(left), np.abs(right))) + 2 * noise)
     return np.where(is_corner, np.nan, (left + right) / 2)
 
 

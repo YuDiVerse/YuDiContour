@@ -347,6 +347,8 @@ def _space(drawing, space, colour):
         drawing.dots(np.zeros(size), colour)
     elif count == 1:
         drawing.line(np.zeros(size), space[0], faint(colour, "90"))
+    elif count == 2 and size == 2 and _host.dimension() == 3:
+        drawing.plane(np.zeros(3), np.array([0.0, 0.0, 1.0]), colour, 5)
     elif count == 2 and size == 2:
         drawing.band(0, -FAR, FAR, faint(colour, "18"))
     elif count == 2:
@@ -396,11 +398,15 @@ def _eigenspaces(values):
     left = list(np.linalg.eigvals(values))
     found = []
     while left:
-        group = [value for value in left if abs(value - left[0]) <= 2e-5 * scale]
-        mean = float(np.mean(group).real)
-        # Both numbers of a complex pair are in the group, or none of them is real
-        space = space_of(mean) if len(group) > 1 and abs(np.mean(group).imag) <= TINY * scale else []
-        if len(space) == 0:
+        # Other eigenvalues can be near too. Then the mean of all is none of them, and a smaller group is tried
+        for distance in 2e-5 * 0.25 ** np.arange(9):
+            group = [value for value in left if abs(value - left[0]) <= distance * scale]
+            mean = float(np.mean(group).real)
+            # Both numbers of a complex pair are in the group, or none of them is real
+            space = space_of(mean) if len(group) > 1 and abs(np.mean(group).imag) <= TINY * scale else []
+            if len(space) > 0:
+                break
+        else:
             group = left[:1]
             value = group[0]
             if abs(value.imag) <= TINY * scale:

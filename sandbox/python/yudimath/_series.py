@@ -112,7 +112,7 @@ def _power(a, b):
     if np.ndim(b) > 0:
         return _exponential(_multiply(_logarithm(a), b))
     exponent = float(b)
-    if exponent == int(exponent) and 0 <= exponent <= 64:
+    if exponent.is_integer() and exponent >= 0:
         # Without a division, so it also works at 0
         result, base, left = _series(1.0, len(a.parts)), a, int(exponent)
         while left:

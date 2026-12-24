@@ -193,6 +193,46 @@ describe('what is drawn', () => {
       for (const [x, y] of pointsOf(curve)) expect(x * x / 4 + y * y).toBeCloseTo((value as number[]).filter(level => level > 0)[index], 2)
     })
   })
+  it.each([[1], [2], [3]])('about %s level curves, and never none', count => {
+    const { value } = run(`plot_levels('x**2 + y**2', -5, 5, -5, 5, levels=${count})`)
+    expect((value as number[]).length).toBeGreaterThan(0)
+    expect((value as number[]).length).toBeLessThanOrEqual(2 * count)
+  })
+  it.each([['lambda x: math.sin(x)', Math.cos], ['lambda x: x*x if x > 0 else 0', (x: number) => (x > 0 ? 2 * x : 0)]])('the derivative of %s, which works only with single numbers', (formula, exact) => {
+    const [curve] = only(run(`import math\nplot_derivative(${formula}, -5, 5)\n0`).scene, 'curve')
+    const points = pointsOf(curve)
+    expect(points.length).toBeGreaterThan(50)
+    for (const [x, y] of points) expect(Math.abs(y - exact(x))).toBeLessThan(1e-4)
+  })
+  it.each([0, 1, 1000, 5000, 1e6])('the slope of a wave at x = %s without its formula', at => {
+    const { value, warnings } = run(`import math\nplot_tangent(lambda x: math.sin(x), ${at})`)
+    expect(warnings).toEqual([])
+    expect(value).toBeCloseTo(Math.cos(at), 5)
+    expect(run(`import math\nplot_tangent(lambda x: math.pow(x, 2), ${at})`).value as number / Math.max(1, 2 * at)).toBeCloseTo(at === 0 ? 0 : 1, 5)
+  })
+  it('a corner far from 0', () => {
+    expect(run('plot_tangent(lambda x: abs(x - 1000), 1000)').value).toBe('nan')
+  })
+  it('a Taylor polynomial of a high power', () => {
+    expect(run("plot_taylor('x**65 + x', 0, 3, -1, 1).tolist()").value).toEqual([0, 1, 0, 0])
+  })
+  it('two eigenvectors for a repeated value beside another one', () => {
+    const { scene } = run('draw_eigenvectors([[1, 0, 0], [0, 1, 0], [0, 0, 1.00001]])', '3d')
+    // The plane of the repeated value is a piece of z = 0
+    expect(only(scene, 'mesh')).toHaveLength(1)
+    for (const [, , z] of pointsOf({ points: only(scene, 'mesh')[0].positions, dimension: 3 })) expect(z).toBeCloseTo(0, 9)
+  })
+  it('areas of the plane in a frame in 3D, not far larger than the rest', () => {
+    for (const code of ['draw_span([[1, 0], [0, 1]])', 'draw_null_space([[0, 0], [0, 0]])', 'draw_angle([3, 0], [2, 2])']) {
+      const { scene } = run(code, '3d')
+      expect(only(scene, 'area')).toEqual([])
+      const [mesh] = only(scene, 'mesh')
+      for (const point of pointsOf({ points: mesh.positions, dimension: 3 })) {
+        expect(point[2]).toBe(0)
+        expect(Math.hypot(...point)).toBeLessThan(20)
+      }
+    }
+  })
   it('arrows and slopes with the direction of the field', () => {
     const { scene, value } = run("plot_field(['-y', 'x'], -5, 5, -5, 5, 5)")
     const [field] = only(scene, 'arrows')
