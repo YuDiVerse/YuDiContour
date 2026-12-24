@@ -42,6 +42,19 @@ const PROBE = 0.01
 const NOISE_BESIDE_PROBE = 1e-6
 
 /**
+ * Work that asks for values of a function and goes on when it has them. So several of them can ask
+ * together, and one call of the function answers all.
+ */
+export type Asking<Question, Result> = Generator<Question, Result, Float64Array>
+
+/** Does the work alone, with a call for each question. */
+export function answer<Question, Result>(work: Asking<Question, Result>, valuesFor: (question: Question) => Float64Array): Result {
+  let step = work.next()
+  while (!step.done) step = work.next(valuesFor(step.value))
+  return step.value
+}
+
+/**
  * Finds where a function is zero on many segments at the same time. The values `from` and `to` at the
  * ends of a segment have different signs, where zero counts as positive.
  *
@@ -53,16 +66,16 @@ const NOISE_BESIDE_PROBE = 1e-6
  * and where they grow the place of the pole, which is a zero of `1/f`. Points a little before and
  * after the guess enclose the place. Where that does not help there is a jump, and even steps find it.
  *
- * @param valueAt gets the numbers of segments and a position (0 to 1) on each of them
+ * It asks with the numbers of segments and a position (0 to 1) on each of them.
+ *
  * @param exactness how near the two sides of a zero must come, `EXACT` or `ROUGH`
  * @returns the position of the zero on each segment, or NaN
  */
-export function findZeros(
-  valueAt: (segments: Int32Array, t: Float64Array) => Float64Array,
+export function* findZeros(
   from: ArrayLike<number>,
   to: ArrayLike<number>,
   exactness = EXACT,
-): Float64Array {
+): Asking<{ segments: Int32Array; t: Float64Array }, Float64Array> {
   const count = from.length
   const result = new Float64Array(count).fill(NaN)
   // The part of the segment that has the change of sign, and the last points that were cut off on both sides
@@ -104,7 +117,7 @@ export function findZeros(
         at += guesses
       }
     }
-    const values = valueAt(segments, t)
+    const values = yield { segments, t }
 
     let left = 0
     at = 0
@@ -207,17 +220,12 @@ export function findZeros(
 /**
  * Sets the values on grid nodes to zero where they are only rounding noise. `sin(πx)` is 1e-16 and not
  * 0 at x = 1. The sign of such a value means nothing, and it can change from node to node along a
- * curve that follows a grid line.
+ * curve that follows a grid line. It asks with one array of positions for each axis.
  *
  * @param values one for each node. The first axis changes fastest. They are changed in place
  * @param lines the positions of the nodes along each axis
- * @param evaluate gets one array of positions for each axis
  */
-export function clearNoise(
-  values: Float64Array,
-  lines: Float64Array[],
-  evaluate: (positions: Float64Array[]) => Float64Array,
-): void {
+export function* clearNoise(values: Float64Array, lines: Float64Array[]): Asking<Float64Array[], void> {
   const strides = lines.map((_, axis) => lines.slice(0, axis).reduce((product, line) => product * line.length, 1))
   const cells = lines.map(line => line[1] - line[0])
   const lineOf = (node: number, axis: number) => Math.floor(node / strides[axis]) % lines[axis].length
@@ -246,8 +254,8 @@ export function clearNoise(
   if (probes.length === 0) return
 
   // The nodes beside this one can lie next to a pole and be very large, so they prove nothing yet
-  const found = evaluate(lines.map((line, axis) => Float64Array.from(probes, probe =>
-    line[lineOf(probe.node, axis)] + (probe.axis === axis ? probe.sign * PROBE * cells[axis] : 0))))
+  const found = yield lines.map((line, axis) => Float64Array.from(probes, probe =>
+    line[lineOf(probe.node, axis)] + (probe.axis === axis ? probe.sign * PROBE * cells[axis] : 0)))
   const near = new Map<number, number[]>()
   probes.forEach(({ node }, index) => near.set(node, [...(near.get(node) ?? []), found[index]]))
   for (const [node, around] of near) {

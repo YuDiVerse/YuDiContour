@@ -1,19 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { EXACT, findZeros, ROUGH } from '../../../src/core/math/roots'
+import { answer, EXACT, findZeros, ROUGH } from '../../../src/core/math/roots'
 
 /** Searches on the segment from `from` to `to` for each of them, and counts the work. */
 function search(f: (x: number) => number, segments: [number, number][], exactness = EXACT) {
   let [rounds, points] = [0, 0]
-  const zeros = findZeros(
-    (which, t) => {
-      rounds++
-      points += t.length
-      return t.map((position, index) => f(segments[which[index]][0] + position * (segments[which[index]][1] - segments[which[index]][0])))
-    },
-    segments.map(([from]) => f(from)),
-    segments.map(([, to]) => f(to)),
-    exactness,
-  )
+  const zeros = answer(findZeros(segments.map(([from]) => f(from)), segments.map(([, to]) => f(to)), exactness), ({ segments: which, t }) => {
+    rounds++
+    points += t.length
+    return t.map((position, index) => f(segments[which[index]][0] + position * (segments[which[index]][1] - segments[which[index]][0])))
+  })
   return { found: Array.from(zeros, (t, i) => segments[i][0] + t * (segments[i][1] - segments[i][0])), rounds, points: points / segments.length }
 }
 

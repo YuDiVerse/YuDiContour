@@ -184,6 +184,9 @@ describe('what is drawn', () => {
     const { scene, value } = run("plot_levels('x**2/4 + y**2', -5, 5, -5, 5)")
     const curves = only(scene, 'curve')
     expect(curves.length).toBeGreaterThan(5)
+    // From blue to amber, as its description says
+    expect([curves[0].color, curves.at(-1)!.color]).toEqual(['#3b82f6', '#f59e0b'])
+    expect(only(run("plot_levels('x', -1, 1, -1, 1, [-0.5, 0, 0.5])").scene, 'curve')[1].color).toBe('#989080')
     curves.forEach((curve, index) => {
       for (const [x, y] of pointsOf(curve)) expect(x * x / 4 + y * y).toBeCloseTo((value as number[]).filter(level => level > 0)[index], 2)
     })

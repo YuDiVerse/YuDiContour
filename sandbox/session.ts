@@ -29,7 +29,7 @@ interface PythonValues extends PyProxy {
 interface Kept {
   order: PlotOrder
   values: PythonValues
-  /** The place in the scene. */
+  /** The place of its first curve in the scene. The others follow it. */
   index: number
   /** A few inputs with the values they had, to see that the function still is the same. */
   known: { inputs: readonly Float64Array[]; outputs: Float64Array[] }
@@ -143,22 +143,22 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
   }
 
   /** Says why the user does not see all of it, or null. `isOutside`: there is something, but not in the visible part. */
-  function warningFor(order: PlotOrder, plotted: Plotted, hasValues: boolean, problem: string | null, view: SeenIn): { text: string; isOutside?: boolean } | null {
+  function warningFor(order: PlotOrder, plotted: Plotted, level: number, hasValues: boolean, problem: string | null, view: SeenIn): { text: string; isOutside?: boolean } | null {
     const place = `${order.line === null ? '' : `Line ${order.line}: `}${nameOf(order)}`
     if (plotted.missing) return { text: `${place} ${plotted.missing}` }
     if (!isEmpty(plotted)) return null
     if (order.type === 'implicit' && view.mode === '2d' && tracedRanges(order, view.seen).isPart) return { text: `${place} has nothing in the visible part of the frame`, isOutside: true }
     if (!hasValues) return { text: `${place} drew nothing, because the function has no value in this range${problem ? ` (${problem})` : ''}` }
-    if (order.type === 'implicit' || order.type === 'implicit3d') return { text: `${place} drew nothing, because the function is never ${order.type === 'implicit' && order.level ? order.level : 'zero'} in this range` }
+    if (order.type === 'implicit' || order.type === 'implicit3d') return { text: `${place} drew nothing, because the function is never ${level === 0 ? 'zero' : level} in this range` }
     if (order.type === 'surface') return { text: `${place} drew nothing` }
     return { text: `${place} is outside the visible part of the frame`, isOutside: true }
   }
 
-  function noteWarning(state: FrameState, index: number, { order: { line }, result }: { order: PlotOrder; result: NonNullable<ReturnType<typeof plotWith>> }) {
+  function noteWarning(state: FrameState, index: number, { line }: PlotOrder, { plotted, warning }: NonNullable<ReturnType<typeof plotWith>>['results'][number]) {
     state.warnings = state.warnings.filter(warning => warning.index !== index)
     state.seen.delete(index)
-    if (!isEmpty(result.plotted)) state.seen.set(index, line)
-    if (result.warning) state.warnings.push({ index, text: result.warning.text, ...(result.warning.isOutside && { line }) })
+    if (!isEmpty(plotted)) state.seen.set(index, line)
+    if (warning) state.warnings.push({ index, text: warning.text, ...(warning.isOutside && { line }) })
   }
 
   function plotWith(order: PlotOrder, values: PythonValues, view: SeenIn, draft: boolean) {
@@ -179,7 +179,11 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
       const plotted = calculate(order, keep, view, draft)
       // The whole graph is outside the visible part. Its values now tell later whether the function is the same
       if (plotted && !known && order.type === 'graph') keep([gridLines(order.x, KNOWN_INPUTS - 1)])
-      return plotted && { plotted: { ...plotted, object: withOrigin(plotted.object, order) }, known, warning: warningFor(order, plotted, hasValues, values.problem, view) }
+      const results = plotted?.map((one, index) => ({
+        plotted: { ...one, object: withOrigin(one.object, order) },
+        warning: warningFor(order, one, order.type === 'implicit' ? order.levels[index].value : 0, hasValues, values.problem, view),
+      }))
+      return results ? { results, known } : null
     } finally {
       end()
     }
@@ -202,9 +206,11 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
       state.warnings.push({ index: null, text: `A ${view.mode.toUpperCase()} frame cannot show ${what}` })
       return
     }
-    const problem = addToScene(result.plotted.object)
-    if (problem) return problem
-    noteWarning(state, index, { order, result })
+    for (const [at, one] of result.results.entries()) {
+      const problem = addToScene(one.plotted.object)
+      if (problem) return problem
+      noteWarning(state, index + at, order, one)
+    }
     if ((order.type === 'graph' || order.type === 'parametric' || order.type === 'implicit') && result.known) {
       state.kept.push({ order, values: values.copy(), index, known: result.known, part: draft ? 'draft' : partOf(order, view) })
     }
@@ -260,11 +266,13 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
           if (part !== '' && part === kept.part) continue
           if (!isStillTheSame(values, known)) return { type: 'changed', id }
           const result = plotWith(order, values, view, false)
-          if (!result || result.plotted.object.type !== 'curve') return { type: 'changed', id }
-          curves.push({ index, curve: result.plotted.object })
-          if (isExport) continue
-          kept.part = part
-          noteWarning(state, index, { order, result })
+          if (!result) return { type: 'changed', id }
+          for (const [at, one] of result.results.entries()) {
+            if (one.plotted.object.type !== 'curve') return { type: 'changed', id }
+            curves.push({ index: index + at, curve: one.plotted.object })
+            if (!isExport) noteWarning(state, index + at, order, one)
+          }
+          if (!isExport) kept.part = part
         }
       } catch (error) {
         // The run shows the error to the user, with its line

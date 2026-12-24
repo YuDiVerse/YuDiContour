@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { traceContour, type ContourOptions } from '../../../src/core/math/contour'
+import { traceContour, traceContours, type ContourOptions } from '../../../src/core/math/contour'
 import { distance, type Vec2 } from '../../../src/core/math/vec'
 import reference from '../../fixtures/math-reference.json'
 import { distanceToPolyline, polylineLength, withMiddles } from './helpers'
@@ -205,5 +205,31 @@ describe('implicit curves', () => {
     expect(small.lines).toHaveLength(1)
     expect(small.lines[0].points).toHaveLength(large.lines[0].points.length)
     small.lines[0].points.forEach(([x, y], index) => expect(distance([x / 1e-6, y / 1e-6], large.lines[0].points[index])).toBeLessThan(1e-9))
+  })
+})
+
+describe('several levels', () => {
+  const functions: [string, (x: number, y: number) => number, number[]][] = [
+    ['circles', (x, y) => x * x + y * y, [-1, 0, 0.5, 1, 2, 3]],
+    ['a saddle with a crossing at 0', (x, y) => x * y, [-1, 0, 0.25]],
+    ['branches with poles', (x, y) => y - Math.tan(3 * x), [-0.5, 0, 0.5]],
+  ]
+
+  it.each(functions)('gives the curves of %s that each level has alone', (_, f, levels) => {
+    const onGrid = (x: Float64Array, y: Float64Array) => x.map((value, index) => f(value, y[index]))
+    const options = { x: [-2, 2], y: [-2, 2], columns: 40, rows: 40 } as const
+    expect(traceContours(onGrid, levels, options)).toEqual(levels.map(level => trace((x, y) => f(x, y) - level)))
+  })
+
+  it('calls the function about as often for ten levels as for one, also with more nodes than are worked on at once', () => {
+    const roundsFor = (levels: number[], cells: number) => {
+      let rounds = 0
+      traceContours((x, y) => { rounds++; return x.map((value, index) => value * value + y[index] * y[index]) }, levels, { x: [-2, 2], y: [-2, 2], columns: cells, rows: cells })
+      return rounds
+    }
+    const ten = Array.from({ length: 10 }, (_, index) => 0.3 * (index + 1))
+    expect(roundsFor(ten, 40)).toBeLessThanOrEqual(roundsFor([1], 40) + 2)
+    // Two groups of five share the grid
+    expect(roundsFor(ten, 440)).toBeLessThanOrEqual(2 * roundsFor(ten, 40))
   })
 })

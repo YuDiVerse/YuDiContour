@@ -1,7 +1,7 @@
 import type { CurveObject, MeshObject } from '../src/core/board/scene'
 import { reverse } from '../src/core/math/affine'
 import { boxAround, cornersOf } from '../src/core/math/clip'
-import { traceContour } from '../src/core/math/contour'
+import { traceContours } from '../src/core/math/contour'
 import { sampleCurve, sampleGraph } from '../src/core/math/curve'
 import type { Range } from '../src/core/math/evaluate'
 import { traceIsosurface } from '../src/core/math/isosurface'
@@ -21,9 +21,9 @@ export type PlotOrder = {
   | { color: string } & (
     | { type: 'graph'; x: Range }
     | { type: 'parametric'; t: Range; dimension: 2 | 3 }
-    /** `level`: the curve where the function has this value, and not zero. */
-    | { type: 'implicit'; x: Range; y: Range; cells: number; level?: number }
   )
+  /** A curve for each level, on which the function has this value. */
+  | { type: 'implicit'; x: Range; y: Range; cells: number; levels: { value: number; color: string }[] }
   /** Without a colour a surface is coloured by height. */
   | { color: string | null; grid: boolean } & (
     | { type: 'surface'; x: Range; y: Range; cells: number }
@@ -77,8 +77,22 @@ const lookOf = ({ color, grid }: { color: string | null; grid: boolean }) => ({ 
 const TOO_FINE = 'has more detail than a screen can show, so a part of it is missing'
 const TOUCHES = 'also has places where the function is zero without a change of sign. They are not drawn'
 
-/** The curve or surface of an order. Null when a frame of this mode cannot show it. */
-export function calculate(order: PlotOrder, evaluate: Evaluate, view: SeenIn, draft: boolean): Plotted | null {
+/** What an order draws, which is one thing for most of them. Null when a frame of this mode cannot show it. */
+export function calculate(order: PlotOrder, evaluate: Evaluate, view: SeenIn, draft: boolean): Plotted[] | null {
+  if (order.type !== 'implicit') {
+    const plotted = calculateOne(order, evaluate, view, draft)
+    return plotted && [plotted]
+  }
+  if (view.mode !== '2d') return null
+  const cells = cellsFor(order, draft)
+  const options = { ...tracedRanges(order, view.seen), columns: cells, rows: cells, isRough: draft }
+  return traceContours((x, y) => evaluate([x, y])[0], order.levels.map(({ value }) => value), options).map(({ lines, isolated, touches }, index) => {
+    const parts = [...lines.map(({ points, closed }) => (closed ? [...points, points[0]] : points)), ...isolated.map(point => [point])]
+    return { object: { type: 'curve', source: 'plot_implicit', color: order.levels[index].color, ...linesOf(parts, 2) }, missing: touches ? TOUCHES : null }
+  })
+}
+
+function calculateOne(order: Exclude<PlotOrder, { type: 'implicit' }>, evaluate: Evaluate, view: SeenIn, draft: boolean): Plotted | null {
   const one = (...inputs: Float64Array[]) => evaluate(inputs)[0]
 
   switch (order.type) {
@@ -92,15 +106,6 @@ export function calculate(order: PlotOrder, evaluate: Evaluate, view: SeenIn, dr
       if (view.mode !== (dimension === 2 ? '2d' : '3d')) return null
       const { parts, complete } = sampleCurve<Vec2 | Vec3>(t => evaluate([t]), { range, ...view.seen as Seen<Vec2 | Vec3>, isRough: draft })
       return { object: { type: 'curve', source: 'plot_parametric', color: order.color, ...linesOf(parts, dimension) }, missing: complete ? null : TOO_FINE }
-    }
-    case 'implicit': {
-      if (view.mode !== '2d') return null
-      const cells = cellsFor(order, draft)
-      const { level = 0 } = order
-      const from = level === 0 ? one : (...inputs: Float64Array[]) => one(...inputs).map(value => value - level)
-      const { lines, isolated, touches } = traceContour(from, { ...tracedRanges(order, view.seen), columns: cells, rows: cells, isRough: draft })
-      const parts = [...lines.map(({ points, closed }) => (closed ? [...points, points[0]] : points)), ...isolated.map(point => [point])]
-      return { object: { type: 'curve', source: 'plot_implicit', color: order.color, ...linesOf(parts, 2) }, missing: touches ? TOUCHES : null }
     }
     case 'surface': {
       if (view.mode !== '3d') return null

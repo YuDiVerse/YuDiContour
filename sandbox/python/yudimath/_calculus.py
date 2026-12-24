@@ -132,7 +132,8 @@ def plot_riemann(formula, x_min=None, x_max=None, count=8, kind="left", color=No
     drawing.areas(below, faint(RED))
     drawing.lines(outlines, faint(colour, "a0"))
     if location is not None:
-        note = rf"\text{{sum }} {_latex(total)} \quad \text{{error }} {_latex(error)}"
+        # The braces keep a minus sign beside its number
+        note = rf"\text{{sum }} {{{_latex(total)}}} \quad \text{{error }} {{{_latex(error)}}}"
         drawing.label(note, _check.point(location, f"{name}() location"))
     return Sum(total, error)
 
@@ -267,9 +268,10 @@ def plot_levels(formula, x_min=None, x_max=None, y_min=None, y_max=None, levels=
         if len(chosen) > 100:
             raise ValueError(f"{name}() can draw up to 100 levels, not {len(chosen)}")
     drawing = Drawing(f"{len(chosen)} level curves of {_name_of(formula)}")
-    for index, level in enumerate(chosen):
-        colour = _check.colour(color, _mixed(BLUE, AMBER, index / max(1, len(chosen) - 1)))
-        drawing.plot({"type": "implicit", "x": x, "y": y, "cells": cells, "level": level, "color": colour}, values, name)
+    colours = [_check.colour(color, _mixed(BLUE, AMBER, index / max(1, len(chosen) - 1))) for index in range(len(chosen))]
+    curves = [{"value": level, "color": colour} for level, colour in zip(chosen, colours)]
+    if curves:
+        drawing.plot({"type": "implicit", "x": x, "y": y, "cells": cells, "levels": curves}, values, name)
     return list(chosen)
 
 
@@ -631,7 +633,7 @@ def _round_levels(heights, count):
 
 
 def _mixed(first, second, part):
-    channels = [(int(one[index : index + 2], 16) for one in (first, second)) for index in (1, 3, 5)]
+    channels = [(int(first[at : at + 2], 16), int(second[at : at + 2], 16)) for at in (1, 3, 5)]
     return "#" + "".join(f"{round(low + part * (high - low)):02x}" for low, high in channels)
 
 

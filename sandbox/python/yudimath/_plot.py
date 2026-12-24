@@ -92,7 +92,7 @@ def plot_implicit(equation, x_min=None, x_max=None, y_min=None, y_max=None, colo
         "x": _check.span(x_min, x_max, "x", name),
         "y": _check.span(y_min, y_max, "y", name),
         "cells": _check.resolution(resolution, IMPLICIT_CELLS, IMPLICIT_MOST, name),
-        "color": _check.colour(color),
+        "levels": [{"value": 0, "color": _check.colour(color)}],
     }
     _host.plot(thing, Values(function_of(equation, "xy", name), 2, 1, name))
 

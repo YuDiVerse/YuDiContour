@@ -1,6 +1,6 @@
 import { gridLines, valuesOf, type Function3, type Range } from './evaluate'
 import { TRIANGLES } from './marchingCubesTable'
-import { clearNoise, EXACT, findZeros, ROUGH } from './roots'
+import { answer, clearNoise, EXACT, findZeros, ROUGH } from './roots'
 
 /** Triangles that share their corners. Three numbers for each corner and each triangle. */
 export interface Mesh {
@@ -58,7 +58,7 @@ export function traceIsosurface(f: Function3, { x, y, z, cells, isRough = false 
     }
   }
   const values = Float64Array.from(evaluate(grid))
-  clearNoise(values, lines, evaluate)
+  answer(clearNoise(values, lines), evaluate)
 
   // An edge has the number 3·node + axis, where the node is its lower end
   const edges: number[] = []
@@ -88,12 +88,12 @@ export function traceIsosurface(f: Function3, { x, y, z, cells, isRough = false 
     }
     return at
   }
-  const zeros = findZeros(
-    (segments, t) => evaluate(pointsOn(segments, t)),
+  const search = findZeros(
     Float64Array.from(edges, edge => values[Math.floor(edge / 3)]),
     Float64Array.from(edges, edge => values[Math.floor(edge / 3) + strides[edge % 3]]),
     isRough ? ROUGH : EXACT,
   )
+  const zeros = answer(search, ({ segments, t }) => evaluate(pointsOn(segments, t)))
 
   const vertexOf = new Int32Array(3 * count).fill(-1)
   const kept: number[] = []

@@ -1,5 +1,5 @@
 import { gridLines, valuesOf, type Function2, type Range } from './evaluate'
-import { clearNoise, EXACT, findZeros, ROUGH } from './roots'
+import { answer, clearNoise, EXACT, findZeros, ROUGH, type Asking } from './roots'
 import { distance, type Vec2 } from './vec'
 
 export interface ContourOptions {
@@ -69,36 +69,89 @@ const ON_BORDER = 1e-6
 /** Around a crossing, up to this many cells are replaced on each side. */
 const MAX_REPAIR = 4
 
+/** So many nodes are worked on at the same time. Each takes about 60 bytes for every level. */
+const MOST_NODES = 1e6
+
+/** The nodes of the grid. The columns change fastest. */
+interface Grid { xs: Float64Array; ys: Float64Array; gridX: Float64Array; gridY: Float64Array }
+
+/** Positions as an array for x and one for y. */
+type Places = Float64Array[]
+
+/** Finds the curve `f(x, y) = 0`. */
+export const traceContour = (f: Function2, options: ContourOptions): Contour => traceContours(f, [0], options)[0]
+
 /**
- * Finds the curve `f(x, y) = 0` with marching squares.
+ * Finds the curves on which the function has the values `levels`. The function is slow to call and
+ * fast for many inputs, so the curves are searched side by side, and each call has the questions of
+ * all. Ten curves need about as many calls as one.
+ */
+export function traceContours(f: Function2, levels: readonly number[], options: ContourOptions): Contour[] {
+  const { columns, rows, isRough = false } = options
+  const [xs, ys] = [gridLines(options.x, columns), gridLines(options.y, rows)]
+  const count = (columns + 1) * (rows + 1)
+  const grid: Grid = { xs, ys, gridX: new Float64Array(count), gridY: new Float64Array(count) }
+  for (let at = 0; at < count; at++) {
+    grid.gridX[at] = xs[at % (columns + 1)]
+    grid.gridY[at] = ys[Math.floor(at / (columns + 1))]
+  }
+  const heights = valuesOf(f(grid.gridX, grid.gridY), count)
+
+  const together = Math.max(1, Math.floor(MOST_NODES / count))
+  const found: Contour[] = []
+  for (let first = 0; first < levels.length; first += together) {
+    const part = levels.slice(first, first + together)
+    const work = sideBySide(part.map(level => trace(grid, heights.map(height => height - level), isRough)), part)
+    found.push(...answer(work, ([x, y]) => valuesOf(f(x, y), x.length)))
+  }
+  return found
+}
+
+/** Asks the questions of all searches at once. Each gets its values less its level. */
+function* sideBySide(searches: Asking<Places, Contour>[], levels: readonly number[]): Asking<Places, Contour[]> {
+  const steps = searches.map(search => search.next())
+  for (;;) {
+    const questions = steps.map(step => (step.done ? null : step.value))
+    const sizes = questions.map(question => question?.[0].length ?? 0)
+    if (questions.every(question => question === null)) return steps.map(step => step.value as Contour)
+    const all: Places = [new Float64Array(sum(sizes)), new Float64Array(sum(sizes))]
+    let from = 0
+    questions.forEach((question, index) => {
+      question?.forEach((positions, axis) => all[axis].set(positions, from))
+      from += sizes[index]
+    })
+    const values = yield all
+    from = 0
+    questions.forEach((question, index) => {
+      if (!question) return
+      const own = values.slice(from, from + sizes[index])
+      from += sizes[index]
+      if (levels[index] !== 0) for (let at = 0; at < own.length; at++) own[at] -= levels[index]
+      steps[index] = searches[index].next(own)
+    })
+  }
+}
+
+const sum = (numbers: readonly number[]) => numbers.reduce((total, number) => total + number, 0)
+
+/**
+ * Finds the curve on which the values are zero, with marching squares.
  *
  * Every grid edge has at most one crossing, which both cells use, so the lines are connected and no
  * point is repeated. Crossings are searched on the edge itself, and poles are dropped there. Where
  * two branches cross, the cells near it only see that something is there, so that part is replaced
  * by the real crossing point.
+ *
+ * @param values one for each node. They are changed in place
  */
-export function traceContour(f: Function2, { x: xRange, y: yRange, columns, rows, isRough = false }: ContourOptions): Contour {
-  const xs = gridLines(xRange, columns)
-  const ys = gridLines(yRange, rows)
-  const width = columns + 1
-  const height = rows + 1
+function* trace({ xs, ys, gridX, gridY }: Grid, values: Float64Array, isRough: boolean): Asking<Places, Contour> {
+  const [width, height] = [xs.length, ys.length]
+  const [columns, rows] = [width - 1, height - 1]
   const node = (column: number, row: number) => row * width + column
 
   const positionOf = (index: number): Vec2 => [xs[index % width], ys[Math.floor(index / width)]]
 
-  const evaluateAt = (x: Float64Array, y: Float64Array) => valuesOf(f(x, y), x.length)
-  const evaluate = (points: Vec2[]) => evaluateAt(Float64Array.from(points, p => p[0]), Float64Array.from(points, p => p[1]))
-
-  const gridX = new Float64Array(width * height)
-  const gridY = new Float64Array(width * height)
-  for (let row = 0, at = 0; row < height; row++) {
-    for (let column = 0; column < width; column++, at++) {
-      gridX[at] = xs[column]
-      gridY[at] = ys[row]
-    }
-  }
-  const values = Float64Array.from(evaluateAt(gridX, gridY))
-  clearNoise(values, [xs, ys], ([x, y]) => evaluateAt(x, y))
+  yield* clearNoise(values, [xs, ys])
   const isKnown = (index: number) => Number.isFinite(values[index])
 
   // An edge has the number of its first node: twice for the edge to the right, twice plus one for the edge up
@@ -126,16 +179,7 @@ export function traceContour(f: Function2, { x: xRange, y: yRange, columns, rows
     x[at] = gridX[from] + t * (gridX[to] - gridX[from])
     y[at] = gridY[from] + t * (gridY[to] - gridY[from])
   }
-  const zeros = findZeros(
-    (segments, t) => {
-      const [x, y] = [new Float64Array(t.length), new Float64Array(t.length)]
-      for (let index = 0; index < t.length; index++) place(edges[segments[index]], t[index], x, y, index)
-      return evaluateAt(x, y)
-    },
-    Float64Array.from(edges, edge => values[edge >> 1]),
-    Float64Array.from(edges, edge => values[endOf(edge)]),
-    isRough ? ROUGH : EXACT,
-  )
+  const zeros = yield* searchEdges()
   // The crossing on each edge. NaN without one
   const crossX = new Float64Array(2 * values.length).fill(NaN)
   const crossY = new Float64Array(2 * values.length)
@@ -183,7 +227,7 @@ export function traceContour(f: Function2, { x: xRange, y: yRange, columns, rows
     addBorder(node(columns, row), node(columns, row + 1), -1)
   }
 
-  const flat = findFlatZeros()
+  const flat = yield* findFlatZeros()
   const crossed: Links = { from: [], to: [], through: new Map() }
   for (const zero of flat) if (zero.kind === 'crossing') repair(zero)
   for (let index = 0; index < cellLinks.length; index += 2) {
@@ -196,6 +240,22 @@ export function traceContour(f: Function2, { x: xRange, y: yRange, columns, rows
     lines: [...joinLinks(crossed, crossX, crossY), ...joinBorder(alongBorder)],
     isolated: flat.filter(zero => zero.kind === 'isolated').map(zero => zero.point),
     touches: flat.some(zero => zero.kind === 'touching'),
+  }
+
+  function* searchEdges(): Asking<Places, Float64Array> {
+    const search = findZeros(
+      Float64Array.from(edges, edge => values[edge >> 1]),
+      Float64Array.from(edges, edge => values[endOf(edge)]),
+      isRough ? ROUGH : EXACT,
+    )
+    let step = search.next()
+    while (!step.done) {
+      const { segments, t } = step.value
+      const [x, y] = [new Float64Array(t.length), new Float64Array(t.length)]
+      for (let index = 0; index < t.length; index++) place(edges[segments[index]], t[index], x, y, index)
+      step = search.next(yield [x, y])
+    }
+    return step.value
   }
 
   /**
@@ -214,7 +274,7 @@ export function traceContour(f: Function2, { x: xRange, y: yRange, columns, rows
    * Looks for points where the value and both derivatives are zero, with Newton's method on the
    * derivatives. The first round also asks for the middles of the saddles, to save a call.
    */
-  function findFlatZeros(): FlatZero[] {
+  function* findFlatZeros(): Asking<Places, FlatZero[]> {
     const stepX = (xs[columns] - xs[0]) / columns
     const stepY = (ys[rows] - ys[0]) / rows
 
@@ -228,7 +288,8 @@ export function traceContour(f: Function2, { x: xRange, y: yRange, columns, rows
       // The values one cell away are the measure for "zero"
       const beside = round === 5 ? starts.flatMap(({ at }) => stencil.slice(1).map(([i, j]): Vec2 => [at[0] + i * stepX, at[1] + j * stepY])) : []
       const middles = round === 0 ? saddles.map(({ center }) => center) : []
-      const around = evaluate([...near, ...beside, ...middles])
+      const asked = [...near, ...beside, ...middles]
+      const around = yield [Float64Array.from(asked, point => point[0]), Float64Array.from(asked, point => point[1])]
       const ring = round === 5 ? around.subarray(near.length) : null
       if (round === 0) joinSaddles(around.subarray(near.length))
       starts = starts.flatMap(({ start, at }, index) => {
