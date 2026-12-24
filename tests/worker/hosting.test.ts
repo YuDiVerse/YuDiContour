@@ -34,6 +34,8 @@ describe.each(NAMES)('the %s environment', name => {
 it('keeps the two environments apart', () => {
   const [one, other] = NAMES.map(app)
   expect(one.name).not.toBe(other.name)
+  // Deleting an account deletes the Firebase user, which must not break the account of the other place
+  expect(PLACES.preview.firebase.project).not.toBe(PLACES.production.firebase.project)
   expect(one.d1_databases[0].database_name).not.toBe(other.d1_databases[0].database_name)
   expect(one.ratelimits.map(limit => limit.namespace_id)).not.toEqual(other.ratelimits.map(limit => limit.namespace_id))
 })

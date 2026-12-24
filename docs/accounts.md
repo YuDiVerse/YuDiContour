@@ -7,7 +7,7 @@ What only the owner of the site can do, step by step. It takes about 30 minutes.
 | Address of the app | `contour.yudiverse.tech` |
 | Address of the sandbox, where Python runs | `contour-sandbox.yudiverse.tech` |
 | Addresses of the preview | `contour-preview.yudiverse.tech` and `contour-preview-sandbox.yudiverse.tech` |
-| Firebase project | `yudiverse-prod`, a new one, and `yudiverse-preview` for the preview |
+| Firebase project | `yudiverse-contour-prod`, a new one, and `yudiverse-contour-preview` for the preview |
 | Cloudflare | The account that has the domain `yudiverse.tech` already |
 
 ## What stays free, and the one limit
@@ -21,7 +21,7 @@ So skip Blaze and the budget alert for now.
 ## 1. Firebase project
 
 1. Open <https://console.firebase.google.com/> and choose **Create a project** (or **Add project**).
-2. Name: `yudiverse-prod`. Look at the **project ID** below the name and edit it to `yudiverse-prod` too. If that is taken, Firebase adds some characters. That is fine, but write the ID down, because it can never be changed.
+2. Name: `yudiverse-contour-prod`. Look at the **project ID** below the name and edit it to `yudiverse-contour-prod` too. If that is taken, Firebase adds some characters. That is fine, but write the ID down, because it can never be changed.
 3. Turn off Gemini and Google Analytics if it asks. We do not track users.
 4. Choose **Create project**. The plan is Spark at the start, so there is nothing to select.
 
@@ -52,7 +52,7 @@ Do not use one of your two existing projects: when somebody deletes their Contou
    | Application name | `Contour` |
    | Homepage URL | `https://contour.yudiverse.tech` |
    | Application description | leave empty |
-   | Authorization callback URL | the address that you copied, `https://yudiverse-prod.firebaseapp.com/__/auth/handler` |
+   | Authorization callback URL | the address that you copied, `https://yudiverse-contour-prod.firebaseapp.com/__/auth/handler` |
    | Enable Device Flow | off |
    | Expire user access tokens | leave it as it is |
 
@@ -82,7 +82,7 @@ These three are public by design: every visitor's browser gets them. They only s
 
 The preview is where a new version is tried before visitors get it. It needs its own Firebase project, because deleting an account there would break the real one of the same person. It is smaller:
 
-1. Repeat step 1 with the name `yudiverse-preview`.
+1. Repeat step 1 with the name `yudiverse-contour-preview`.
 2. Repeat step 2 (Google) and step 3 (email link). GitHub is not needed: its button then says that it is not turned on. If you want to try it too, repeat step 4 with the name `Contour preview`, because each project needs its own OAuth app.
 3. Repeat step 6 with the one address `contour-preview.yudiverse.tech`.
 4. Repeat step 7, and say which values belong to the preview.

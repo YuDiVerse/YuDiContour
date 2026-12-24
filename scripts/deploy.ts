@@ -25,10 +25,13 @@ function stop(message: string): never {
   process.exit(1)
 }
 
+/** Without a terminal, the answer to our own question must not end up in one of the commands. */
+const input = process.stdin.isTTY ? 'inherit' : 'ignore'
+
 /** All commands and options are written in this file, so none of them comes from outside. */
 function run(command: string, extra: Record<string, string> = {}): void {
   console.log(`\n> ${command}`)
-  if (spawnSync(command, { cwd: root, shell: true, stdio: 'inherit', env: { ...process.env, ...extra } }).status !== 0) stop(`"${command}" failed`)
+  if (spawnSync(command, { cwd: root, shell: true, stdio: [input, 'inherit', 'inherit'], env: { ...process.env, ...extra } }).status !== 0) stop(`"${command}" failed`)
 }
 
 function read(command: string): { isGood: boolean; text: string } {
@@ -82,8 +85,6 @@ async function check(what: string, url: string, isRight: (answer: Response) => b
 
 const has = (header: string, part: string) => (answer: Response) => answer.ok && (answer.headers.get(header) ?? '').includes(part)
 
-if (!firebase) stop('scripts/places.ts has no Firebase project yet. docs/accounts.md says how to get its values')
-if (PLACES.preview.firebase?.project === PLACES.production.firebase?.project) stop('the preview and the real app must not share a Firebase project, see scripts/places.ts')
 const commit = read('git rev-parse --short HEAD').text.trim()
 if (read('git status --porcelain').text.trim() !== '') stop('there are changes that are not committed')
 console.log(`This will put commit ${commit} on ${app} (${name}), with Python on ${sandbox} and the database "${database}".`)
