@@ -18,6 +18,16 @@ const wrangler = join(dirname(packages.resolve('wrangler/package.json')), 'bin',
 const firebase = join(dirname(packages.resolve('firebase-tools/package.json')), 'lib', 'bin', 'firebase.js')
 const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', WRANGLER_HIDE_BANNER: 'true', NO_UPDATE_NOTIFIER: '1' }
 
+/**
+ * An app that is known here without asking for its address on the internet, for the browser tests and for tools such as
+ * MCP Inspector, whose addresses are among these. The real server knows no app before it asks.
+ */
+const TEST_APP = {
+  clientId: 'local-test', clientName: 'Test app', tokenEndpointAuthMethod: 'none', authMethodExplicit: true,
+  redirectUris: ['http://127.0.0.1:6276/oauth/callback', 'http://127.0.0.1:6274/oauth/callback', 'http://localhost:6274/oauth/callback'],
+  grantTypes: ['authorization_code', 'refresh_token'], responseTypes: ['code'], registrationDate: 0,
+}
+
 function start(name: string, args: string[], cwd: string) {
   const child = spawn(process.execPath, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
   let output = ''
@@ -58,6 +68,7 @@ export async function startCloud({ app, api }: { app: number; api: number }): Pr
   const config = join(root, 'worker', 'wrangler.local.jsonc')
   const data = join(folder, 'data')
   execFileSync(process.execPath, [wrangler, 'd1', 'migrations', 'apply', 'DB', '--local', '--persist-to', data, '--config', config], { cwd: root, env, stdio: ['ignore', 'ignore', 'pipe'] })
+  execFileSync(process.execPath, [wrangler, 'kv', 'key', 'put', `client:${TEST_APP.clientId}`, JSON.stringify(TEST_APP), '--binding', 'OAUTH_KV', '--local', '--persist-to', data, '--config', config], { cwd: root, env, stdio: ['ignore', 'ignore', 'pipe'] })
   const worker = start('API', [wrangler, 'dev', '--config', config, '--port', String(api), '--inspector-port', String(app + 5), '--persist-to', data, '--var', `EMULATOR:${emulator}`, '--var', `APP:http://localhost:${app}`, '--var', `SANDBOX:http://localhost:${app + 1}`], root)
   await Promise.all([answers('emulator of Firebase', emulator, users), answers('API', `http://localhost:${api}/api/health`, worker)])
 }

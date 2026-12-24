@@ -325,7 +325,7 @@ test('a copy is in my boards, says where it is from, and does not run by itself'
   await page.getByRole('button', { name: 'Copy to my boards' }).click()
   await expect(page).toHaveURL(/\/board\/[\w-]{10,}$/)
   await expect(page.getByLabel('Name of the board')).toHaveValue('Take me')
-  await expect(page.getByText('Code from somebody else does not run by itself')).toBeVisible()
+  await expect(page.getByText('does not run by itself')).toBeVisible()
   await expect(page.getByText('Loading Python')).toBeHidden(SLOW)
   await expect(said(page)).toHaveText('')
   await page.getByRole('tab', { name: 'Properties' }).click()

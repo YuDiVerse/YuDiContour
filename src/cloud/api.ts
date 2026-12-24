@@ -1,6 +1,8 @@
+import type { ConnectionRequest } from '../../worker/connections'
 import type { ProblemCode } from '../../worker/errors'
 import type { BoardRow } from '../../worker/platform/boards'
 import type { ReviewRow } from '../../worker/platform/admin'
+import type { Connection } from '../../worker/platform/connections'
 import type { GalleryRow, Review, ShareRow, Visibility } from '../../worker/platform/shares'
 import type { Reason, Subject } from '../core/board/shareFile'
 
@@ -27,6 +29,9 @@ const TEXTS: Partial<Record<ApiProblemCode, string>> = {
   'too-large': 'This is too large for the server.',
   'too-many-shared': 'You share as many boards as an account can have. Make another one private first.',
   hidden: 'An administrator has hidden this board, so you cannot change how it is shared.',
+  'app-unknown': 'We could not check which app this is, so it cannot be connected. Go back to the app and try again. If it does not work, the app does not support this way to connect.',
+  'app-mistake': 'The app asked in a way that does not work here. Go back to it and start again.',
+  'too-many-connections': 'Your account made too many connections today. Try again tomorrow.',
   unavailable: 'The server could not reach the sign-in service. Try again in a moment.',
 }
 
@@ -34,10 +39,13 @@ export class ApiProblem extends Error {
   readonly code: ApiProblemCode
   /** After a conflict: what the server has. */
   readonly present?: { version: number; session: string }
-  constructor(code: ApiProblemCode, present?: { version: number; session: string }) {
+  /** Where an app gets to know that it cannot be connected. */
+  readonly back?: string
+  constructor(code: ApiProblemCode, { present, back }: Pick<ApiProblem, 'present' | 'back'> = {}) {
     super(TEXTS[code] ?? 'Something went wrong on the server. Try again later.')
     this.code = code
     this.present = present
+    this.back = back
   }
 }
 
@@ -63,8 +71,8 @@ async function send<T>(method: string, path: string, token: string | null, body:
     throw new ApiProblem('offline')
   }
   if (answer.type === 'opaqueredirect') throw new ApiProblem('locked')
-  const { code, present } = (data as { error?: { code?: ProblemCode; present?: ApiProblem['present'] } } | null)?.error ?? {}
-  throw new ApiProblem(code ?? (answer.status < 500 ? 'offline' : 'internal'), present)
+  const { code, ...more } = (data as { error?: { code?: ProblemCode } & Pick<ApiProblem, 'present' | 'back'> } | null)?.error ?? {}
+  throw new ApiProblem(code ?? (answer.status < 500 ? 'offline' : 'internal'), more)
 }
 
 type Bytes = Uint8Array<ArrayBuffer>
@@ -97,6 +105,17 @@ export const listVersions = async (token: string, id: string) => (await ask<{ ve
 export const getVersion = (token: string, id: string, version: number) => send('GET', `/boards/${id}/versions/${version}`, token, undefined, bytesOf)
 export const getPicture = (token: string, id: string) => send('GET', `/boards/${id}/picture`, token, undefined, bytesOf)
 export const savePicture = (token: string, id: string, pictures: Bytes) => ask<CloudBoard>('PUT', `/boards/${id}/picture`, token, pictures)
+
+// The apps that may use the boards. What the parts mean is in worker/connections.ts
+
+export type { Connection, ConnectionRequest }
+export const listConnections = async (token: string) => (await ask<{ connections: Connection[] }>('GET', '/connections', token)).connections
+export const endConnection = (token: string, id: string) => ask<object>('DELETE', `/connections/${id}`, token)
+/** `query`: what the app put into the address. */
+export const getConnectionRequest = (token: string, query: string) => ask<ConnectionRequest>('GET', `/connections/request?${query}`, token)
+/** Gives back where the browser goes with the answer. */
+export const answerRequest = async (token: string, query: string, answer: { isAllowed: boolean; canWrite: boolean }) =>
+  (await ask<{ goTo: string }>('POST', '/connections', token, { query, ...answer })).goTo
 
 // How a board of the account is shared. What the parts mean is in worker/shares.ts
 

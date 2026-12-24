@@ -17,6 +17,8 @@ const DocsPage = lazyPart('reference', loadPage.docs)
 const GalleryPage = lazyPart('gallery', loadPage.gallery)
 const AdminPage = lazyPart('page for administrators', loadPage.admin)
 const AccountPage = lazyPart('account', loadPage.account)
+const SetupPage = lazyPart('page about other apps', loadPage.connect)
+const AuthorizePage = lazyPart('page to connect an app', loadPage.authorize)
 
 function MissingPage() {
   return (
@@ -28,7 +30,7 @@ function MissingPage() {
 }
 
 const TITLES: Record<Exclude<Route['page'], BoardPageName>, string> = {
-  home: 'Contour: maths you can move', lessons: 'Lessons – Contour', examples: 'Examples – Contour', boards: 'My boards – Contour', gallery: 'Gallery – Contour', docs: 'Reference – Contour', admin: 'Administration – Contour', account: 'Account – Contour', missing: 'No page here – Contour',
+  home: 'Contour: maths you can move', lessons: 'Lessons – Contour', examples: 'Examples – Contour', boards: 'My boards – Contour', gallery: 'Gallery – Contour', docs: 'Reference – Contour', admin: 'Administration – Contour', account: 'Account – Contour', connect: 'Contour in Claude and other apps', authorize: 'Connect an app – Contour', missing: 'No page here – Contour',
 }
 
 function Page({ page }: { page: Route['page'] }) {
@@ -41,6 +43,8 @@ function Page({ page }: { page: Route['page'] }) {
     case 'gallery': return <GalleryPage />
     case 'admin': return <AdminPage />
     case 'account': return <AccountPage />
+    case 'connect': return <SetupPage />
+    case 'authorize': return <AuthorizePage />
     case 'missing': return <MissingPage />
   }
 }

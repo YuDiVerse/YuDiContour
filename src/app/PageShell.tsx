@@ -56,7 +56,7 @@ export default function PageShell({ children, isWide }: { children: ReactNode; /
       </header>
       <main id="content" tabIndex={-1} className={`flex-1 w-full outline-none ${isWide ? '' : 'page-width'}`}>{children}</main>
       <footer className="page-width pt-16 pb-8 text-sm text-text-secondary">
-        <p>{isSignedIn ? 'Your boards are in this browser and in your account. Nobody else sees them, except those that you share.' : 'Your boards and your code stay in this browser.'} Python runs on your computer, in a place of its own that reaches nothing else.</p>
+        <p>{isSignedIn ? 'Your boards are in this browser and in your account. Nobody else sees them, except those that you share and the apps that you connect.' : 'Your boards and your code stay in this browser.'} Python runs on your computer, in a place of its own that reaches nothing else.</p>
       </footer>
       <nav aria-label="Pages" className="shell-tabs">
         {PAGES.map(({ to, name, icon }) => <Link key={name} to={to} aria-current={page === to.page ? 'page' : undefined} className="shell-tab"><Icon name={icon} />{name}</Link>)}

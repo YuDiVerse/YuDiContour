@@ -11,6 +11,8 @@ export const loadPage = {
   gallery: () => import('../features/gallery/GalleryPage'),
   admin: () => import('../features/admin/AdminPage'),
   account: () => import('../features/account/AccountPage'),
+  connect: () => import('../features/account/SetupPage'),
+  authorize: () => import('../features/account/AuthorizePage'),
 }
 
 /** Starts the download of a page before React asks for it. */

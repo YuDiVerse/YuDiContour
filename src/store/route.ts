@@ -21,6 +21,10 @@ export type Route =
   | { page: 'admin' }
   /** Signing in, and the account of who is signed in. */
   | { page: 'account' }
+  /** How to use the boards from Claude and other apps. */
+  | { page: 'connect' }
+  /** An app asks whether it may use the boards. The question is in the rest of the address, see `connecting.ts`. */
+  | { page: 'authorize' }
   | { page: 'missing' }
 
 /** The pages that show a board. */
@@ -44,6 +48,8 @@ export function readPath(path: string): Route {
   if (first === 'gallery' && second === undefined) return { page: 'gallery' }
   if (first === 'admin' && second === undefined) return { page: 'admin' }
   if (first === 'account' && second === undefined) return { page: 'account' }
+  if (first === 'connect' && second === undefined) return { page: 'connect' }
+  if (first === 'authorize' && second === undefined) return { page: 'authorize' }
   return { page: 'missing' }
 }
 
@@ -59,6 +65,8 @@ export function pathOf(route: Route): string {
     case 'gallery': return `${BASE}/gallery`
     case 'admin': return `${BASE}/admin`
     case 'account': return `${BASE}/account`
+    case 'connect': return `${BASE}/connect`
+    case 'authorize': return `${BASE}/authorize`
     default: return `${BASE}/`
   }
 }

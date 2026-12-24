@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { Person, Provider } from '../../cloud/firebase'
-import { confirmLink, lookAgain, makeAccount, refuseAccount, sendLink, signInWith, useAccount } from '../../store/account'
+import { confirmLink, lookAgain, makeAccount, openAccount, refuseAccount, sendLink, signInWith, useAccount, type AccountStep } from '../../store/account'
 import { Checkbox } from '../../ui/fields'
 import Icon from '../../ui/Icon'
 
@@ -20,12 +20,18 @@ function EmailForm({ text, onSend }: { text: string; onSend: (email: string) => 
   )
 }
 
+/** What went well or wrong with the last step. */
+export function Said() {
+  const said = useAccount(state => state.said)
+  return said && <p role={said.isProblem ? 'alert' : 'status'} className={`message mb-6 ${said.isProblem ? 'tone-error' : 'tone-success'}`}>{said.text}</p>
+}
+
 /** All ways to sign in. */
-export function Ways() {
+function Ways({ intro }: { intro: string }) {
   const isBusy = useAccount(state => state.isBusy)
   return (
     <>
-      <p className="text-text-secondary">You do not need an account: every part of Contour works without one, and your boards stay in this browser. With an account you have them on all your devices. It is for people who are 18 or older.</p>
+      <p className="text-text-secondary">{intro}</p>
       <div className="mt-6 space-y-2.5">
         {PROVIDERS.map(({ id, name }) => <button key={id} className="key key-solid w-full" disabled={isBusy} onClick={() => signInWith(id)}>Continue with {name}</button>)}
       </div>
@@ -35,7 +41,7 @@ export function Ways() {
   )
 }
 
-export function LinkSent({ email }: { email: string }) {
+function LinkSent({ email }: { email: string }) {
   return (
     <>
       <p>We sent a link to <b className="break-all">{email}</b>. Open it in this browser, and you are signed in.</p>
@@ -45,7 +51,7 @@ export function LinkSent({ email }: { email: string }) {
   )
 }
 
-export function WhoseLink({ address }: { address: string }) {
+function WhoseLink({ address }: { address: string }) {
   return (
     <>
       <p className="mb-5 text-text-secondary">To be sure that the link is yours, enter the address that it was sent to.</p>
@@ -55,7 +61,7 @@ export function WhoseLink({ address }: { address: string }) {
 }
 
 /** The person is known, and there is no account before the confirmation of age. */
-export function NewAccount({ person }: { person: Person }) {
+function NewAccount({ person }: { person: Person }) {
   const [name, setName] = useState(person.name?.slice(0, 60) ?? '')
   const [isAdult, setIsAdult] = useState(false)
   const isBusy = useAccount(state => state.isBusy)
@@ -73,4 +79,16 @@ export function NewAccount({ person }: { person: Person }) {
       </div>
     </form>
   )
+}
+
+/** Everything up to the moment when the account is there. `intro`: why somebody should sign in. */
+export function SignInStep({ step, intro }: { step: Exclude<AccountStep, { name: 'signed-in' | 'blocked' }>; intro: string }) {
+  switch (step.name) {
+    case 'loading': return <p role="status" className="text-text-secondary">Loading…</p>
+    case 'signed-out': return <Ways intro={intro} />
+    case 'link-sent': return <LinkSent email={step.email} />
+    case 'whose-link': return <WhoseLink address={step.address} />
+    case 'new': return <NewAccount person={step.person} />
+    case 'failed': return <button className="key key-main" onClick={openAccount}>Try again</button>
+  }
 }

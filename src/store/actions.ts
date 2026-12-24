@@ -168,7 +168,7 @@ export function markForeign(ids: readonly string[]): void {
   if (!currentBoard().frames.some(({ id }) => foreignIds.has(id))) return
   notify({
     key: 'foreign', kind: 'info',
-    text: 'Code from somebody else does not run by itself. Look at it first, or run it if you trust where it comes from.',
+    text: 'Code from somebody else, or from a connected app, does not run by itself. Look at it first, or run it if you trust where it comes from.',
     action: { label: 'Run all frames', run: () => runAll(currentBoard().frames) },
   })
 }
