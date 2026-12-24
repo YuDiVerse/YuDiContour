@@ -33,12 +33,13 @@ test('has room for fingers, and nothing is wider than the screen', async ({ boar
   /** What is smaller than 44 pixels in both directions, or hard to hit. Links in a sentence may be small. */
   const small = () => page.evaluate(() => [...document.querySelectorAll('button, input:not([hidden]), select, a.key, [role=tab]')].flatMap(element => {
     const target = element.closest('label') ?? element
-    const { width, height } = target.getBoundingClientRect()
+    // Not the box on the screen: a button is a little smaller while it is pressed
+    const { offsetWidth: width, offsetHeight: height } = target as HTMLElement
     const isShown = width > 0 && getComputedStyle(element).visibility !== 'hidden' && !element.matches('.link, .sr-only')
     return isShown && (width < 24 || height < 24 || Math.max(width, height) < 44) ? [`${element.getAttribute('aria-label') ?? element.textContent} ${Math.round(width)}×${Math.round(height)}`] : []
   }))
   const isTooWide = () => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
-  for (const path of ['/', '/examples', '/docs']) {
+  for (const path of ['/', '/boards', '/examples', '/docs']) {
     await page.goto(path)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     expect(await isTooWide(), path).toBe(false)

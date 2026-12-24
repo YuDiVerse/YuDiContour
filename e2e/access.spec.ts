@@ -6,11 +6,23 @@ import { boardFile, expect, SLOW, test } from './fixtures'
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`axe finds no problem on the pages in the ${colorScheme} theme`, async ({ page }) => {
     await page.emulateMedia({ colorScheme })
-    for (const path of ['/', '/examples', '/docs', '/nothing']) {
+    for (const path of ['/', '/boards', '/examples', '/docs', '/nothing']) {
       await page.goto(path)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
       await expectNoProblems(page, path)
     }
+  })
+
+  test(`axe finds no problem in the list of boards and the search in the ${colorScheme} theme`, async ({ board, page }) => {
+    await page.emulateMedia({ colorScheme })
+    await board.show(boardFile([{ code: 'draw([2, 1])' }]))
+    await board.saved()
+    await page.getByRole('link', { name: 'My boards' }).click()
+    await expect(page.getByRole('link', { name: /From a file/ }).locator('img')).toBeVisible()
+    await expectNoProblems(page, 'the list')
+    await page.getByRole('button', { name: 'Search' }).click()
+    await expect(page.getByRole('dialog', { name: 'Search' })).toBeVisible()
+    await expectNoProblems(page, 'the search')
   })
 
   test(`axe finds no problem on a board in the ${colorScheme} theme`, async ({ board, page }) => {
@@ -53,7 +65,7 @@ test('makes a function and a vector with the keyboard only', async ({ board, pag
   await keyboard.press('Enter')
   await expect(board.canvas).toBeVisible()
 
-  // The third tool of the belt. The first field has the focus, and Python may still load
+  // The third tool of the dock. The first field has the focus, and Python may still load
   await keyboard.press('3')
   await expect(page.getByRole('form').getByRole('textbox').first()).toBeFocused()
   await keyboard.press('Control+A')

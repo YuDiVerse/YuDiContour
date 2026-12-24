@@ -8,6 +8,7 @@ test('draws nothing while the board is still, and one picture after a change', a
   await board.run("plot('tan(x)', -5, 5)\nplot_implicit('x**2 + y**2 - 4', -3, 3, -3, 3)\nshow_formula(r'\\frac{1}{2}', [1, 1])")
   await expect(page.locator('.formula-group .katex')).toBeVisible()
   await board.saved()
+  await board.pictured()
   await page.waitForTimeout(500)
 
   await countPictures(page)

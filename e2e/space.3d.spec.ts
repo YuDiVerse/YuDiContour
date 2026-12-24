@@ -118,7 +118,7 @@ test('shows its own picture again after another frame filled the window twice', 
   const [pink, green] = [await amount(page, PINK), await amount(page, GREEN)]
   // Both together need more than half of the pixels of a frame that fills the window, so the 3D canvas keeps its size
   await page.mouse.click(...await board.at(-8, -3, 40))
-  const back = page.getByRole('button', { name: 'Board', exact: true })
+  const back = page.getByRole('button', { name: 'Show the board' })
   for (let time = 0; time < 2; time++) {
     await page.keyboard.press('m')
     await expect(back).toBeVisible()
@@ -155,8 +155,8 @@ test('makes a surface with its form, and saves it as a picture', async ({ board,
   await board.open()
   await board.tools.getByRole('button', { name: 'Surface' }).click()
   const form = page.getByRole('form')
-  await form.getByRole('textbox').first().fill('4 - x**2 - y**2')
-  await expect(page.getByTestId('written-line')).toContainText("plot_surface('4 - x**2 - y**2'")
+  await form.getByRole('textbox').first().fill('2*sin(x)*cos(y)')
+  await expect(page.getByTestId('written-line')).toContainText("plot_surface('2*sin(x)*cos(y)'")
   await page.keyboard.press('Enter')
   await expect(form).toBeHidden()
   await expect(page.getByTestId('announcer')).toContainText('done, 1 object')
@@ -173,6 +173,36 @@ test('makes a surface with its form, and saves it as a picture', async ({ board,
     for (let at = 0; at < data.length; at += 4) if (Math.max(data[at], data[at + 1], data[at + 2]) - Math.min(data[at], data[at + 1], data[at + 2]) > 90) coloured++
     return coloured / (canvas.width * canvas.height)
   })
-  // The surface with its colours of the height fills a good part of the picture
+  // The surface with its colours of the height fills a good part of the picture, and its valleys have the accent
   expect(colours).toBeGreaterThan(0.05)
+})
+
+test('has a surface on the start page that one can turn, in the colours of the theme', async ({ page }) => {
+  /** How many pixels of the stage are strongly coloured, how many nearly white, and a number for the whole picture. */
+  const look = () => page.locator('.stage canvas').evaluate((canvas: HTMLCanvasElement) => {
+    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height)
+    const found = { strong: 0, pale: 0, sum: 0 }
+    for (let at = 0; at < data.length; at += 4) {
+      if (data[at + 3] < 250) continue
+      const [most, least] = [Math.max(data[at], data[at + 1], data[at + 2]), Math.min(data[at], data[at + 1], data[at + 2])]
+      if (most - least > 150) found.strong++
+      if (least > 200) found.pale++
+      found.sum = (31 * found.sum + data[at]) % 1_000_003
+    }
+    return found
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'A circle around a circle' }).click()
+  await expect(page.locator('.stage[data-ready]')).toBeVisible(SLOW)
+  // Its upper half is white in the light theme. Only the lowest part has the accent
+  await expect.poll(async () => { const { strong, pale } = await look(); return pale > 10_000 && strong < pale / 10 }).toBe(true)
+
+  const { sum } = await look()
+  const box = (await page.locator('.stage canvas').boundingBox())!
+  const [x, y] = [box.x + 0.6 * box.width, box.y + 0.4 * box.height]
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 20, y + 60)
+  await page.mouse.up()
+  await expect.poll(async () => (await look()).sum).not.toBe(sum)
 })

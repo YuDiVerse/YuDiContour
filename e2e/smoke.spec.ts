@@ -89,7 +89,7 @@ test('undoes, redoes, reloads, exports and imports a board', async ({ board, pag
   await board.shows('red')
 })
 
-test('gives every board an address, and the start page lists them', async ({ board, page }) => {
+test('gives every board an address, and My boards lists them with a picture', async ({ board, page }) => {
   await page.goto('/')
   await page.getByRole('link', { name: 'New board' }).click()
   await expect(page).toHaveURL(/\/board\/new$/)
@@ -100,8 +100,9 @@ test('gives every board an address, and the start page lists them', async ({ boa
   await board.saved()
   const address = page.url()
 
-  await page.getByRole('link', { name: 'All boards' }).click()
-  await expect(page).toHaveURL(/\/$/)
+  await page.getByRole('link', { name: 'My boards' }).click()
+  await expect(page).toHaveURL(/\/boards$/)
+  await expect(page.getByRole('link', { name: /Circles/ }).locator('img')).toBeVisible()
   await page.getByRole('link', { name: /Circles/ }).click()
   await expect(page).toHaveURL(address)
   await expect(page.getByLabel('Name of the board')).toHaveValue('Circles')
@@ -113,10 +114,10 @@ test('gives every board an address, and the start page lists them', async ({ boa
   // Its address says so
   await page.goto(address)
   await expect(page.getByRole('alert')).toContainText('does not exist')
-  await expect(page).toHaveURL(/\/$/)
+  await expect(page).toHaveURL(/\/boards$/)
   await page.goto('/nothing/here')
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'YuDiMath' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Contour' })).toBeVisible()
 })
 
 test('opens an example that runs at once, and a function of the reference', async ({ board, page }) => {

@@ -106,7 +106,7 @@ export class Board {
 
   /** A board from a file with all of its pictures. */
   async show(file: object) {
-    await this.page.goto('/')
+    await this.page.goto('/boards')
     await this.openFile(file)
     await this.runAll()
   }
@@ -125,6 +125,21 @@ export class Board {
         }
       }
     }))
+  }
+
+  /** Waits for the pictures of the boards for the list. They are drawn when a board was left alone for a while. */
+  async pictured() {
+    await expect.poll(() => this.page.evaluate(() => new Promise<number>((resolve, reject) => {
+      const opening = indexedDB.open('yudimath')
+      opening.onerror = () => reject(opening.error)
+      opening.onsuccess = () => {
+        const counting = opening.result.transaction('pictures').objectStore('pictures').count()
+        counting.onsuccess = () => {
+          opening.result.close()
+          resolve(counting.result)
+        }
+      }
+    }))).toBeGreaterThan(0)
   }
 
   /** The frames of the board that was saved last. */

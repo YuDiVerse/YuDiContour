@@ -9,6 +9,9 @@ global.ResizeObserver = class {
   disconnect() {}
 }
 
+// Nothing to scroll either
+if (typeof window !== 'undefined') window.scrollTo = () => {}
+
 // And its dialogs cannot open
 if (typeof HTMLDialogElement !== 'undefined') {
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }
