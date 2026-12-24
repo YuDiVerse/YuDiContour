@@ -94,9 +94,9 @@ A LaTeX formula can come from a stranger too. KaTeX builds page elements from it
 - **The name of an app can be a lie.** The page shows the domain that was checked and where the answer goes. For a program on the user's computer nothing can be checked, so the page warns. The answer goes only to an address that stands in the document of the app.
 - An app reads all boards of the account, and whoever runs it sees them. The page says so. Making and changing boards is a permission of its own, which the user can take away before saying yes.
 - No tool shares, publishes, deletes or runs code. Code that an app wrote waits until the user presses Run. Text of a board is marked as data for the model, and what looks like a key is replaced, as for the assistant.
-- What stays possible: a board of a stranger that the user has copied can trick the model into changing or reading other boards. The version from before stays, and what the model does with the text is up to the app.
+- What stays possible: a board of a stranger that the user has copied can trick the model into changing or reading other boards. The version from before the app's work stays, and what the model does with the text is up to the app.
 - Each request looks in D1 whether the app is still connected and the user is not blocked. Disconnecting works at once.
-- The server asks for the document of an app only at public addresses, and the library limits its size and the time. Without a signed-in user nothing is asked for and nothing is written to KV.
+- The server asks for the document of an app only at public addresses, and the library limits its size and the time. Without a signed-in user, or a code or token that belongs to that app, nothing is asked for and nothing is written to KV.
 
 ## Boards in an account
 

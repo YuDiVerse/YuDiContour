@@ -12,7 +12,7 @@ const hostOf = (client: string) => (URL.canParse(client) ? new URL(client).hostn
 
 /** The apps that may use the boards. A disconnected one stops at once. */
 export default function Connected({ person }: { person: Person }) {
-  const connections = useConnecting(state => state.connections)
+  const connections = useConnecting(state => (state.owner === person.uid ? state.connections : null))
   const readAt = useConnecting(state => state.readAt)
   const { isBusy, problem, run } = useTask()
   useEffect(() => {

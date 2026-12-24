@@ -133,8 +133,8 @@ Counted in the same way. `tests/worker/connections.test.ts` and `mcp.test.ts` fa
 
 | Action | Worker requests | KV reads | KV writes | D1 rows written |
 |---|---|---|---|---|
-| **Sign in with an app** | about 6 | 1 | **3** | 3 |
-| **A new token**, every 8 hours of use | 1 | 1 | **2** | 1 |
+| **Sign in with an app** | about 6 | 2 | **3** | 3 |
+| **A new token**, every 8 hours of use | 1 | 2 | **2** | 1 |
 | Each request of the app, such as one tool | 1 | 1 | 0 | 0, and 1 once an hour |
 | Make or change a board | 1 | 1 | 0 | 2 |
 | Disconnect | 1 | 0 | 0, and 1 list with 2 or more deletions | 1 |

@@ -24,11 +24,11 @@ const UNUSED_MS = 31 * DAY_MS
 /** Each of them is one or two writes to KV. An app that is in use all the time needs three a day. */
 const TOKENS_A_DAY = 60
 
-/** False when there is no such user, or when the user is blocked. */
+/** False when there is no such user, or when the user is blocked. It can come twice, when the first answer did not reach the app. */
 export async function addConnection(db: D1Database, owner: string, { id, client, name, canWrite, createdAt }: Omit<Connection, 'usedAt'>): Promise<boolean> {
   const [added] = await db.batch<{ id: string }>([
     db.prepare(`INSERT INTO connections (owner, id, client, name, can_write, created_at, used_at)
-      SELECT id, ?2, ?3, ?4, ?5, ?6, ?6 FROM users WHERE id = ?1 AND blocked_at IS NULL ON CONFLICT DO NOTHING RETURNING id`)
+      SELECT id, ?2, ?3, ?4, ?5, ?6, ?6 FROM users WHERE id = ?1 AND blocked_at IS NULL ON CONFLICT DO UPDATE SET used_at = excluded.used_at RETURNING id`)
       .bind(owner, id, client, name, Number(canWrite), createdAt),
     db.prepare(`DELETE FROM connections WHERE owner = ?1 AND id NOT IN (SELECT id FROM connections WHERE owner = ?1 ORDER BY used_at DESC, id LIMIT ${MOST_CONNECTIONS})`).bind(owner),
   ])

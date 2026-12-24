@@ -16,10 +16,12 @@ interface ConnectingState {
   question: Question
   /** Null while we do not know them. */
   connections: Connection[] | null
+  /** Whose they are. Somebody else can sign in on the same page. */
+  owner: string | null
   readAt: number
 }
 
-export const useConnecting = create<ConnectingState>(() => ({ question: { name: 'loading' }, connections: null, readAt: 0 }))
+export const useConnecting = create<ConnectingState>(() => ({ question: { name: 'loading' }, connections: null, owner: null, readAt: 0 }))
 const ask = (question: Question) => useConnecting.setState({ question })
 
 async function tokenOf(person: Person): Promise<string> {
@@ -53,6 +55,8 @@ export async function answerQuestion(person: Person, isAllowed: boolean, canWrit
     const goTo = await answerRequest(await tokenOf(person), questionNow(), { isAllowed, canWrite })
     if (!isPlace(goTo)) throw new Error('The server gave an address that cannot be opened')
     ask({ name: 'answered', isAllowed })
+    // KV takes one write a second for each key, and a program on this computer asks for its token at once
+    if (isAllowed) await new Promise(done => setTimeout(done, 1100))
     location.assign(goTo)
   } catch (error) {
     failed(error)
@@ -60,8 +64,10 @@ export async function answerQuestion(person: Person, isAllowed: boolean, canWrit
 }
 
 export async function readConnections(person: Person): Promise<void> {
+  const { uid } = person
+  if (useConnecting.getState().owner !== uid) useConnecting.setState({ connections: null, owner: uid })
   const connections = await listConnections(await tokenOf(person))
-  useConnecting.setState({ connections, readAt: Date.now() })
+  if (useConnecting.getState().owner === uid) useConnecting.setState({ connections, readAt: Date.now() })
 }
 
 /** Another device can have done it already, and then the list only has to be read again. */

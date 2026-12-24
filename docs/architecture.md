@@ -148,7 +148,7 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 90 | The question whether an app may use the boards is a page of our app, and its answer goes through the API with the token of the user | The normal sign-in, and no cookie. No other page can say yes for the user | The page must never be shown inside another one. `frame-ancestors 'none'` sees to that |
 | 91 | D1 has the list of connected apps, and each request of an app looks there | KV can be a minute behind. So an app stops at once when the user disconnects it, and a token can live for 8 hours, which saves writes | One more query for each request |
 | 92 | Code that an app wrote counts as code of somebody else | The rule of decisions 23 and 84. A text that the model has read can be behind the code | The user presses Run once |
-| 93 | What one app changes within 30 minutes is one version of the board | One step back takes back one piece of work, and ten small changes do not push out the older versions | A single change in the middle cannot be taken back alone |
+| 93 | What one app changes within 30 minutes of its first change is one version of the board | One step back takes back one piece of work, and ten small changes do not push out the older versions | A single change in the middle cannot be taken back alone |
 
 ## Limits
 

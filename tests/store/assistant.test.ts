@@ -253,7 +253,7 @@ describe('the work of the model', () => {
     markForeign(['aaaaaaaa-one'])
     const questions = answers(use(['run_frame', { frame: 'One' }], ['set_code', { frame: 'One', code: 'draw([1, 1]) # changed' }]), say('Look at it first.'))
     await ask('Run it')
-    expect(lastTurn(questions[0])).toContain('It runs after the user has pressed Run')
+    expect(lastTurn(questions[0])).toContain('It runs after they press Run')
     expect(python.runPython).not.toHaveBeenCalled()
     keepProposal()
     expect(useApp.getState().foreignIds.has('aaaaaaaa-one')).toBe(true)

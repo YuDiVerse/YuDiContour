@@ -66,6 +66,17 @@ describe('the question of an app', () => {
     expect((await answer('ada', newQuestion({ client_id: 'made-up' }).query)).data.error?.code).toBe('app-mistake')
   })
 
+  it('from an app that needs a key of its own is refused, and one that can do without is not', async () => {
+    const { publicKey } = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']) as CryptoKeyPair
+    const jwks = { keys: [{ ...await crypto.subtle.exportKey('jwk', publicKey), kid: 'one', alg: 'ES256', use: 'sig', key_ops: ['verify'] }] }
+    const { writes } = server.inTokens
+    publish(about({ token_endpoint_auth_method: 'private_key_jwt', jwks }))
+    expect((await answer('ada', newQuestion().query)).data.error?.code).toBe('app-unknown')
+    expect(server.inTokens.writes).toBe(writes)
+    publish(about({ token_endpoint_auth_method: 'private_key_jwt', token_endpoint_auth_methods_supported: ['none', 'private_key_jwt'], jwks }))
+    expect((await answer('ada', newQuestion().query)).status).toBe(200)
+  })
+
   it('can be answered with no', async () => {
     publish()
     const { goTo } = (await answer('ada', newQuestion().query, false)).data as { goTo?: string }
@@ -96,6 +107,19 @@ describe('a connection', () => {
     expect(status).toBe(403)
     expect(headers.get('WWW-Authenticate')).toMatch(/insufficient_scope.*boards:write/)
     expect((await runTool(access_token, 'list_boards')).data.boards).toEqual([])
+  })
+
+  it('comes about when the storage of the tokens was busy at first', async () => {
+    publish()
+    const { verifier, query } = newQuestion()
+    const { goTo } = (await answer('ada', query)).data as { goTo?: string }
+    const exchange = () => askToken({ grant_type: 'authorization_code', code: new URL(goTo!).searchParams.get('code')!, code_verifier: verifier, redirect_uri: 'https://claude.test/callback' })
+    vi.spyOn(server.env.OAUTH_KV, 'put').mockRejectedValueOnce(new Error('KV PUT failed: 429 Too Many Requests'))
+    expect((await exchange()).status).toBe(429)
+    const { status, data } = await exchange()
+    expect(status).toBe(200)
+    expect((await runTool(data.access_token, 'list_boards')).status).toBe(200)
+    expect(await connectionsOf()).toHaveLength(1)
   })
 
   it('ends at once when the user disconnects it, also for a new token', async () => {
@@ -261,6 +285,21 @@ describe('the limits', () => {
     expect(server.inTokens).toMatchObject({ writes, deletes, lists })
   })
 
+  it('do not let a stranger send our server to an address', async () => {
+    const { access_token, refresh_token } = await connect()
+    vi.mocked(fetch).mockClear()
+    const [owner, id] = access_token.split(':')
+    for (const code of ['a:b:c', 'made-up', '']) await askToken({ grant_type: 'authorization_code', code })
+    for (const client_id of ['https://victim.test/page', '']) {
+      expect((await askToken({ grant_type: 'refresh_token', refresh_token, client_id })).status).toBe(400)
+      expect((await askToken({ token: `${owner}:${id}:x`, client_id })).status).toBe(200)
+    }
+    const basic = { Authorization: `Basic ${btoa(`${encodeURIComponent('https://victim.test/page')}:x`)}` }
+    expect((await server.fetch(new Request(`${APP}/oauth/token`, { method: 'POST', headers: basic, body: new URLSearchParams({ client_id: CLIENT, grant_type: 'refresh_token', refresh_token }) }))).status).toBe(401)
+    expect((await server.fetch(new Request(`${APP}/oauth/token`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ client_id: 'https://victim.test/page', grant_type: 'refresh_token', refresh_token }) }))).ok).toBe(false)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   it('stop too many requests, by address and by user', async () => {
     const { access_token } = await connect()
     server.limits.user = false
@@ -288,8 +327,8 @@ it('costs three writes to KV for a sign-in, two for a new token, and none for th
   const refreshed = since()
   await runTool(access_token, 'list_boards')
   const used = since()
-  expect(signIn.writes).toBe(3)
-  expect(refreshed.writes - signIn.writes).toBe(2)
+  expect(signIn).toMatchObject({ reads: 2, writes: 3 })
+  expect([refreshed.reads - signIn.reads, refreshed.writes - signIn.writes]).toEqual([2, 2])
   expect(used.writes).toBe(refreshed.writes)
   expect([used.lists, used.deletes]).toEqual([0, 0])
 })

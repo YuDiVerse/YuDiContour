@@ -71,10 +71,10 @@ function saved(row: BoardRow, { foreign }: Content, frames: { frame: string; nam
   }
 }
 
-/** The one of this app goes on as long as nobody else saved the board and the last change is not long ago. */
-function sessionFor({ session, updatedAt }: Present, { caller: { connection }, now }: Work): string {
+/** The one of this app goes on for half an hour, as long as nobody else saves the board. Its name ends with the time when it began. */
+function sessionFor({ session }: Present, { caller: { connection }, now }: Work): string {
   const start = `mcp-${connection}-`
-  return session.startsWith(start) && now - updatedAt < SESSION_MS ? session : `${start}${now}`
+  return session.startsWith(start) && now - Number(session.slice(start.length)) < SESSION_MS ? session : `${start}${now}`
 }
 
 const wordsOf = (text = '') => text.toLowerCase().split(/\s+/).filter(Boolean)
@@ -94,7 +94,7 @@ export const TOOLS: Tools = {
       all.push(...page.boards)
       after = page.next
     }
-    const found = all.filter(({ deletedAt, title }) => deletedAt === null && hasWords(title, words)).sort((a, b) => b.updatedAt - a.updatedAt)
+    const found = all.filter(({ deletedAt, title }) => deletedAt === null && hasWords(hideKeys(title), words)).sort((a, b) => b.updatedAt - a.updatedAt)
     const boards = found.slice(0, MOST_LISTED).map(({ id, title, folder, version, updatedAt }) => ({
       board: id, name: hideKeys(title), ...folder && { folder: hideKeys(folder) }, version, changed: new Date(updatedAt).toISOString(), link: linkOf(env, id),
     }))
@@ -135,7 +135,9 @@ export const TOOLS: Tools = {
     const save = { id: row.id, title: next.board.settings.name, session: sessionFor(row, work), content: await packed(next), now }
     const done = await saveBoard(env.DB, caller.user.id, row, save)
     if (!done) throw tooLate()
-    return saved(done, next, frames, 'The board is changed. The user can go back to the version from before in the app.', work)
+    // What went on in the same session was replaced
+    const wayBack = save.session === row.session ? 'It is one version together with what you did in the last half hour, so the user cannot go back to a state in between.' : 'The user can go back to the version from before in the app.'
+    return saved(done, next, frames, `The board is changed. ${wayBack}`, work)
   },
 
   async list_drawing_functions({ group }) {

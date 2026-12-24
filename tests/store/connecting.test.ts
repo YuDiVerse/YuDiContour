@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Person } from '../../src/cloud/firebase'
-import { answerQuestion, disconnectApp, readQuestion, useConnecting } from '../../src/store/connecting'
+import { answerQuestion, disconnectApp, readConnections, readQuestion, useConnecting } from '../../src/store/connecting'
 
 vi.mock('../../src/cloud/firebase', () => ({ tokenOf: () => Promise.resolve('token') }))
 
@@ -38,6 +38,15 @@ it('does not open an address that would run something', async () => {
   answers.mockReturnValue(Response.json({ goTo: 'javascript:alert(1)' }))
   await answerQuestion(person, true, true)
   expect(question()).toMatchObject({ name: 'failed' })
+})
+
+it('never shows the apps of somebody who was here before', async () => {
+  answers.mockReturnValue(Response.json({ connections: [{ id: 'one' }] }))
+  await readConnections(person)
+  expect(useConnecting.getState()).toMatchObject({ owner: 'ada', connections: [{ id: 'one' }] })
+  answers.mockReturnValue(refusal('too-many-requests', 429))
+  await expect(readConnections({ uid: 'eve' } as Person)).rejects.toThrow()
+  expect(useConnecting.getState()).toMatchObject({ owner: 'eve', connections: null })
 })
 
 it('reads the list again when another device has disconnected the app already', async () => {

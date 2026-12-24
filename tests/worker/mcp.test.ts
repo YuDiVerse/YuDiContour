@@ -158,6 +158,8 @@ describe('reading', () => {
       expect(text + JSON.stringify(data)).not.toContain(key.slice(0, 20))
       expect(text).toContain('hidden')
     }
+    // A search must not say whether a guess is right
+    expect((await runTool(token, 'list_boards', { search: key.slice(0, 10) })).data.boards).toEqual([])
     const [{ version }] = (await runTool(token, 'list_boards')).data.boards as unknown as Saved[]
     const code = (await runTool(token, 'read_board', { board: 'keys' })).data.content as unknown as string
     const changed = await runTool(token, 'change_board', { board: 'keys', version, set_code: [{ frame: 'a', code: /"code": "(.+)"/.exec(code)![1] }] })
@@ -222,22 +224,29 @@ describe('changing a board', () => {
   it('keeps the version of the user, and makes one version of work that goes on', async () => {
     await put('ada', 'mine', 0, 'browser', 'of the user')
     vi.useFakeTimers({ now: Date.now(), toFake: ['Date'] })
+    const said: boolean[] = []
     const change = async (code: string, app = token) => {
       const [{ version }] = (await runTool(app, 'list_boards')).data.boards as unknown as Saved[]
-      expect((await runTool(app, 'change_board', { board: 'mine', version, set_code: [{ frame: 'a', code }] })).isError).toBe(false)
+      const { isError, text } = await runTool(app, 'change_board', { board: 'mine', version, set_code: [{ frame: 'a', code }] })
+      expect(isError).toBe(false)
+      said.push(text.includes('can go back to the version from before'))
       vi.setSystemTime(Date.now() + 60_000)
     }
     for (const code of ['one', 'two', 'three']) await change(code)
+    expect(said).toEqual([true, false, false])
     const versions = await versionsOf('mine')
     expect(versions).toHaveLength(1)
     const old = await unpackContent((await call('ada', 'GET', `/api/boards/mine/versions/${versions[0].version}`)).bytes)
     expect(old.ok && old.content.board.frames[0].code).toBe('of the user')
-    // Another app, and the same one after a pause, begin a version of their own
+    // Another app, and work that goes on for more than half an hour, begin a version of their own
     await change('four', (await connect()).access_token)
     expect(await versionsOf('mine')).toHaveLength(2)
-    vi.setSystemTime(Date.now() + 31 * 60_000)
-    await change('five', (await connect()).access_token)
-    expect(await versionsOf('mine')).toHaveLength(3)
+    const steady = (await connect()).access_token
+    for (let index = 0; index < 4; index++) {
+      await change(`steady ${index}`, steady)
+      vi.setSystemTime(Date.now() + 10 * 60_000)
+    }
+    expect(await versionsOf('mine')).toHaveLength(4)
     expect(await connectionsOf()).toHaveLength(3)
   })
 })

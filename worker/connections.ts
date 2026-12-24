@@ -37,6 +37,8 @@ async function read({ env }: Context<Env>, query: string) {
   const api = oauthApi(env)
   try {
     const request = await api.parseAuthRequest(new Request(`${env.APP}/authorize?${query}`))
+    // One that only signs in with a key of its own could never get a token here
+    if ((await api.lookupClient(request.clientId))?.tokenEndpointAuthMethod !== 'none') throw new Problem('app-unknown')
     const { clientName, clientDomain, redirectHost, redirectIsLoopback } = await api.describeConsent(request)
     // Without a choice of its own an app gets both, as our metadata says
     const wants = (scope: string) => request.scope.length === 0 || request.scope.includes(scope)

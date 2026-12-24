@@ -102,11 +102,14 @@ function executionOf(context: Context<Env>): ExecutionContext {
   }
 }
 
-/** An app can give back its token, which is its way to disconnect. Then the user must not see it in the list any more. */
-async function forgetRevoked(env: Bindings, token: string): Promise<void> {
-  const [owner, id] = token.split(':')
-  if (owner && id && await env.OAUTH_KV.get(`grant:${owner}:${id}`) === null) await removeConnection(env.DB, owner, id)
+/** What a code or a token belongs to stands in its first two parts. They can be made up. */
+interface Named { owner: string; id: string }
+function namedIn(form: FormData): Named | null {
+  const given = form.get('code') ?? form.get('refresh_token') ?? form.get('token')
+  const [owner, id] = typeof given === 'string' ? given.split(':') : []
+  return owner && id ? { owner, id } : null
 }
+const grantOf = ({ OAUTH_KV }: Bindings, { owner, id }: Named) => OAUTH_KV.get<{ clientId?: string }>(`grant:${owner}:${id}`, 'json')
 
 export function oauthRoutes() {
   const app = new Hono<Env>()
@@ -124,10 +127,16 @@ export function oauthRoutes() {
     const request = publicRequest(context)
     const form = request.method === 'POST' ? await request.clone().formData().catch(() => null) : null
     // The library remembers each signature of an app in KV. A stranger could fill it with them, and PKCE already protects the sign-in
-    if (form?.has('client_assertion')) return context.json({ error: 'invalid_client', error_description: 'This server only has public clients with PKCE' }, 401)
+    if (form?.has('client_assertion') || request.headers.has('Authorization')) return context.json({ error: 'invalid_client', error_description: 'This server only has public clients with PKCE' }, 401)
+    // The library asks the address of the app before it looks at the code. Without this, a stranger could send our server to any address
+    const named = form && namedIn(form)
+    const isGivenBack = form !== null && form.has('token') && !form.has('grant_type')
+    if (form && (!named || (await grantOf(context.env, named))?.clientId !== form.get('client_id'))) {
+      return isGivenBack ? context.body(null, 200) : context.json({ error: 'invalid_grant', error_description: 'This app is not connected any more' }, 400)
+    }
     const answer = await serversOf(context.env.APP).authorization.fetch(request, context.env, executionOf(context))
-    const token = form?.get('token')
-    if (answer.ok && typeof token === 'string' && !form?.has('grant_type')) await forgetRevoked(context.env, token)
+    // An app can give back its token, which is its way to disconnect. Then the user must not see it in the list any more
+    if (answer.ok && isGivenBack && named && await grantOf(context.env, named) === null) await removeConnection(context.env.DB, named.owner, named.id)
     return answer
   })
 
