@@ -2,13 +2,14 @@ import { create } from 'zustand'
 import { newId, newParameter, nextFrameName } from '../core/board/create'
 import { LIMITS } from '../core/board/limits'
 import { placedNewFrame } from '../core/board/place'
-import type { Frame, Mode, Parameter } from '../core/board/schema'
+import type { Frame, Mode, Parameter, View } from '../core/board/schema'
 import { problemWithSlider } from '../core/board/sliderProblem'
 import { modesFor, readForm, startForm, writeForm, type BuilderName, type Form, type Written } from '../core/code/builders'
 import { appendLine, lineOf, replaceLine } from '../core/code/call'
-import { freeSize, toFree } from './area'
+import type { Size } from '../core/math/camera'
+import { areaSize, freeSize, toFree } from './area'
 import { dismiss, dispatch, endTrial, notify, runByUser, select, setForm, startTrial } from './actions'
-import { showFrame } from './looking'
+import { flyTo, showFrame } from './looking'
 import { nextColour } from './preferences'
 import { hasFinishedOnce, previewCode } from './runner'
 import { currentBoard, findFrame, useApp, type AppState } from './state'
@@ -32,6 +33,20 @@ export interface Building {
 
 export const useBuilding = create<{ building: Building | null }>(() => ({ building: null }))
 const now = () => useBuilding.getState().building
+
+/** What the user looked at before a new frame moved the board. */
+let left: { view: View; size: Size; maximized: AppState['maximized'] } | null = null
+
+/** Goes back there, as soon as the closed form has given its room back. */
+function goBack({ view, size, maximized }: NonNullable<typeof left>): void {
+  const { id } = currentBoard()
+  globalThis.requestAnimationFrame?.(() => requestAnimationFrame(() => {
+    const { width, height } = areaSize()
+    if (now() || currentBoard().id !== id || width !== size.width || height !== size.height) return
+    if (maximized && findFrame(useApp.getState(), maximized.id)) useApp.setState({ maximized, selectedId: maximized.id })
+    flyTo(view)
+  }))
+}
 
 /** The frames that can show the form. Code from a file does not run before the user looked at it. */
 export const targetsOf = ({ history, foreignIds, trialId }: AppState, form: Pick<Form, 'builder' | 'way'>): Frame[] =>
@@ -83,6 +98,7 @@ export function startBuilding(builder: BuilderName): void {
   const count = state.history.board.frames.reduce((sum, { id }) => sum + (state.scenes[id]?.length ?? 0), 0)
   const form = startForm(builder, nextColour(count))
   const selected = targetsOf(state, form).find(({ id }) => id === (state.maximized?.id ?? state.selectedId))
+  left = { view: state.history.board.view, size: areaSize(), maximized: state.maximized }
   const frameId = selected?.id ?? tryNewFrame(modesFor(form)[0])
   if (frameId === null) return
   open({ form, frameId, isNewFrame: !selected, line: null, sliders: [] })
@@ -165,6 +181,7 @@ export function cancelBuilding(): void {
   stop()
   dismiss('change')
   leaveFrame(building)
+  if (building.isNewFrame && left) goBack(left)
 }
 
 setForm({ isOpen: () => now() !== null, close: cancelBuilding })

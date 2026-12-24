@@ -18,7 +18,7 @@ export default function Settings() {
     <Dialog title="Settings" onClose={() => openDialog(null)}>
       <p className="mb-5 text-sm text-text-secondary">These belong to this browser. A board that you share does not change them for others.</p>
       <Part title="Look">
-        <Choice label="Theme" value={now.theme} onChange={theme => prefer({ theme })} options={[{ value: 'system', text: 'As my device' }, { value: 'light', text: 'Light' }, { value: 'dark', text: 'Dark' }]} />
+        <Choice label="Theme" value={now.theme} onChange={theme => prefer({ theme })} options={[{ value: 'system', text: 'Automatic' }, { value: 'light', text: 'Light' }, { value: 'dark', text: 'Dark' }]} />
         <fieldset>
           <legend className="mb-1 text-sm font-medium">Colours for new things</legend>
           <div className="grid gap-2 sm:grid-cols-3">

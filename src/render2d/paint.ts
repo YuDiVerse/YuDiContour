@@ -205,8 +205,9 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
       else drawObjects(ctx, scene, 'curves', { toScreen, visible, pixel })
       drawObjects(ctx, scene, 'rest', { toScreen, visible, pixel })
     } else {
-      copySpace(placed)
+      // The picture lies above them, so no number stands on a surface
       drawLabels(ctx, labels.get(placed) ?? [], colourOfAxis, pixel)
+      copySpace(placed)
     }
     if (!isWhole) {
       // Inside its own clipping only the inner half would be there, so the border is wider and drawn in it

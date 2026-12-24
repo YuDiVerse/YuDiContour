@@ -13,12 +13,12 @@ const NAMES = ['First', 'Second', 'Third', 'Fourth', 'Fifth', 'Sixth', 'Seventh'
 export default function ColourField({ value, onChange, none }: ColourFieldProps) {
   const palette = PALETTES[usePreferences(state => state.palette)]
   const base = value?.slice(0, 7)
-  const swatch = 'relative w-8 h-8 pointer-coarse:w-10 pointer-coarse:h-10 rounded-full border-2 has-focus-visible:outline-2 has-focus-visible:outline-focus has-focus-visible:outline-offset-2'
+  const swatch = 'relative w-7.5 h-7.5 pointer-coarse:w-10 pointer-coarse:h-10 rounded-full border-2 has-focus-visible:outline-2 has-focus-visible:outline-focus has-focus-visible:outline-offset-2'
   const isOther = value !== null && !(palette as readonly string[]).includes(base!)
   return (
     <fieldset>
       <legend className="mb-1 text-sm font-medium">Colour</legend>
-      <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1 pointer-coarse:gap-1.5">
         {none !== null && (
           <label className={`${swatch} w-auto! px-3 flex items-center text-xs font-medium ${value === null ? 'border-text-primary' : 'border-line text-text-secondary'}`}>
             <input type="radio" name="colour" checked={value === null} onChange={() => onChange(null)} className="absolute inset-0 opacity-0 cursor-pointer" />

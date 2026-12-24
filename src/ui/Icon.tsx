@@ -46,11 +46,11 @@ const PATHS = {
 
 export type IconName = keyof typeof PATHS
 
-export default function Icon({ name, className = 'w-5 h-5' }: { name: IconName; className?: string }) {
+export default function Icon({ name, className = '' }: { name: IconName; className?: string }) {
   // A point is a line without a length, which only round ends show
   const isFilled = name === 'run' || name === 'stop'
   return (
-    <svg viewBox="0 0 24 24" fill={isFilled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${className}`} aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill={isFilled ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 ${/(^| )w-/.test(className) ? '' : 'w-5 h-5'} ${className}`} aria-hidden="true">
       <path d={PATHS[name]} />
     </svg>
   )

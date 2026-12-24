@@ -41,7 +41,7 @@ function SaveState() {
   const saving = useApp(state => state.saving)
   const isNew = useApp(({ boards, history }) => !boards.some(({ id }) => id === history.board.id))
   const text = saving === 'saved' && isNew ? 'New' : SAVING[saving]
-  return <p role="status" className={`px-2 text-sm truncate max-sm:sr-only ${saving === 'failed' || saving === 'off' ? 'text-error' : 'text-text-secondary'}`}>{text}{text === SAVING.saved && <span className="max-xl:sr-only"> in this browser</span>}</p>
+  return <p role="status" className={`px-2 text-sm truncate max-md:sr-only short:sr-only ${saving === 'failed' || saving === 'off' ? 'text-error' : 'text-text-secondary'}`}>{text}{text === SAVING.saved && <span className="max-xl:sr-only"> in this browser</span>}</p>
 }
 
 export default function TopBar() {
@@ -70,7 +70,7 @@ export default function TopBar() {
         </button>
       </span>
       <button className="key key-solid max-md:key-icon max-md:bg-transparent! max-md:text-text-primary! md:mx-1.5" onClick={() => openDialog('share')} aria-label="Share" title="Save as a picture or a file">
-        <Icon name="share" className="md:w-4.5 md:h-4.5" /><span className="max-md:hidden">Share</span>
+        <Icon name="share" className="w-5 h-5 md:w-4.5 md:h-4.5" /><span className="max-md:hidden">Share</span>
       </button>
       <button className="key key-flat key-icon" onClick={() => { if (hasForm) closeTool(); else togglePanel() }} aria-expanded={isPanelOpen || hasForm} aria-controls="panel" aria-label="Panel" title="Objects, code and properties (\)">
         <Icon name="panel" className="w-5 h-5 max-lg:hidden" /><Icon name="sheet" className="w-5 h-5 lg:hidden" />

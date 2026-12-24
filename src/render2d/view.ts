@@ -9,7 +9,7 @@ import { useDraft } from '../store/draft'
 import { freeSize, fromFree, setAreaSize, toFree } from '../store/area'
 import { startBuilding } from '../store/building'
 import { layoutIn, type Shown } from '../store/layout'
-import { fitBoard, outermost, setBoardView } from '../store/looking'
+import { fitBoard, maximize, outermost, setBoardView } from '../store/looking'
 import { currentBoard, useApp, type AppState } from '../store/state'
 import { useUi } from '../store/ui'
 import { upAxis, usePreferences } from '../store/preferences'
@@ -22,6 +22,9 @@ import { paint, visiblePart } from './paint'
  * Draws the board and keeps it right, without React. A picture is drawn when something in it changed,
  * at most once for each picture of the screen, and never while the board is still.
  */
+
+/** A board that is narrower or lower than this many pixels, as on a phone. */
+const SMALL_BOARD = 480
 
 export interface ViewElements {
   canvas: HTMLCanvasElement
@@ -102,7 +105,12 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
     const { fitsNext, opensTool } = useUi.getState()
     if ((!fitsNext && !opensTool) || !(size.width > 0 && size.height > 0)) return
     useUi.setState({ fitsNext: false, opensTool: null })
-    if (fitsNext) fitBoard(false)
+    if (fitsNext) {
+      fitBoard(false)
+      // The board around a single frame only takes its room
+      const { frames } = currentBoard()
+      if (frames.length === 1 && Math.min(size.width, size.height) < SMALL_BOARD && !useApp.getState().maximized) maximize(frames[0].id)
+    }
     if (opensTool) startBuilding(opensTool)
   }
 

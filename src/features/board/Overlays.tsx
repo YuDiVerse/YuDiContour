@@ -24,7 +24,7 @@ export function EmptyBoard() {
   ]
   return (
     <div className="absolute inset-0 pb-(--dock) flex items-center justify-center pointer-events-none">
-      <section aria-label="Start here" className="pointer-events-auto max-w-2xl p-4 text-center">
+      <section aria-label="Start here" className="quiet pointer-events-auto max-w-2xl p-4 text-center">
         <h1 className="text-5xl max-sm:text-4xl short:text-2xl">What do you want to see?</h1>
         <div className="flex flex-wrap justify-center gap-3 mt-7 short:mt-3">
           {starts.map(({ tool, icon, text }) => (
