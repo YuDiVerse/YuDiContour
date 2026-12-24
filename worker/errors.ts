@@ -2,8 +2,9 @@
 export type ProblemCode =
   | 'not-found' | 'signed-out' | 'no-account' | 'not-adult' | 'blocked' | 'sign-in-again'
   | 'bad-request' | 'too-large' | 'too-many' | 'unavailable' | 'internal'
+  | 'conflict' | 'in-trash' | 'full'
 
-const ANSWERS: Record<ProblemCode, readonly [status: 400 | 401 | 403 | 404 | 413 | 429 | 500 | 503, message: string]> = {
+const ANSWERS: Record<ProblemCode, readonly [status: 400 | 401 | 403 | 404 | 409 | 413 | 429 | 500 | 503, message: string]> = {
   'not-found': [404, 'There is nothing here'],
   'signed-out': [401, 'Sign in first'],
   'no-account': [404, 'There is no account yet'],
@@ -15,15 +16,22 @@ const ANSWERS: Record<ProblemCode, readonly [status: 400 | 401 | 403 | 404 | 413
   'too-many': [429, 'Too many requests. Wait a minute'],
   unavailable: [503, 'A service that we need does not answer'],
   internal: [500, 'Something went wrong on our side'],
+  conflict: [409, 'Another version was saved meanwhile'],
+  'in-trash': [409, 'This board is in the trash'],
+  full: [409, 'There is no room for another board'],
 }
 
 /** Ends a request with an answer that says what is wrong, and nothing about how the server works. */
 export class Problem extends Error {
   readonly code: ProblemCode
-  constructor(code: ProblemCode, options?: ErrorOptions) {
+  /** What the browser needs to go on. It goes into the answer. */
+  readonly present?: { version: number; session: string }
+  constructor(code: ProblemCode, options?: ErrorOptions & { present?: { version: number; session: string } }) {
     super(ANSWERS[code][1], options)
     this.code = code
+    this.present = options?.present
   }
 }
 
-export const answerOf = (code: ProblemCode) => ({ status: ANSWERS[code][0], body: { error: { code, message: ANSWERS[code][1] } } })
+export const answerOf = (code: ProblemCode, present?: Problem['present']) =>
+  ({ status: ANSWERS[code][0], body: { error: { code, message: ANSWERS[code][1], ...present && { present } } } })

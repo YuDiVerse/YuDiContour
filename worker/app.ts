@@ -1,9 +1,14 @@
-import { Hono, type Context } from 'hono'
+import type { ScheduledController } from '@cloudflare/workers-types'
+import { Hono, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { boardRoutes, clean, limitOf } from './boards'
 import { answerOf, Problem } from './errors'
 import { checkUserExists, deleteFirebaseUser } from './firebase'
+import { idsOf } from './platform/boards'
 import type { Bindings } from './platform/bindings'
+import { removePictures } from './platform/pictures'
 import { answers, createUser, deleteUser, findUser, refreshUser, renameUser, type User } from './platform/users'
+import { bodyOf, nameOf } from './request'
 import type { Identity } from './token'
 
 /** The API. Only addresses below `/api/` come here, because Cloudflare serves the files of the app itself. */
@@ -15,11 +20,8 @@ export interface Outside {
   firebase: string
 }
 
-interface Env { Bindings: Bindings; Variables: { identity: Identity; token: string } }
+export interface Env { Bindings: Bindings; Variables: { identity: Identity; token: string; /** Only below `/api/boards`. */ user: User } }
 
-const LONGEST_NAME = 60
-/** Nothing here needs more. Phase 10 has its own limit for boards. */
-const LARGEST_BODY = 4096
 /** Deleting an account needs somebody who has just signed in, not an open window on a shared computer. */
 const FRESH_SECONDS = 5 * 60
 
@@ -36,19 +38,6 @@ export function visitorOf(address: string): string {
 /** What the user may see of the own account. */
 const shown = ({ id, email, name, createdAt, maxBoards }: User) => ({ id, email, name, createdAt, maxBoards })
 
-async function bodyOf(context: Context): Promise<Record<string, unknown>> {
-  const body: unknown = await context.req.json().catch(() => null)
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new Problem('bad-request')
-  return body as Record<string, unknown>
-}
-
-function nameOf(value: unknown): string {
-  // Signs that cannot be seen, and those that turn the direction of the text around
-  const name = typeof value === 'string' ? value.replace(/[\p{Cc}\p{Zl}\p{Zp}\u202a-\u202e\u2066-\u2069]/gu, '').trim() : ''
-  if (name === '' || name.length > LONGEST_NAME) throw new Problem('bad-request')
-  return name
-}
-
 export function createApp({ readToken, firebase }: Outside) {
   const app = new Hono<Env>()
 
@@ -57,20 +46,25 @@ export function createApp({ readToken, firebase }: Outside) {
     if (!(await context.env.VISITOR_LIMIT.limit({ key: address })).success) throw new Problem('too-many')
     await next()
   })
-  app.use(bodyLimit({ maxSize: LARGEST_BODY, onError: () => { throw new Problem('too-large') } }))
+  app.use((context, next) => bodyLimit({ maxSize: limitOf(context.req.method, context.req.path), onError: () => { throw new Problem('too-large') } })(context, next))
 
   // For the check after a deploy
   app.get('/api/health', async context => context.json({ isWorking: await answers(context.env.DB) }))
 
-  app.use('/api/account/*', async (context, next) => {
+  const signedIn: MiddlewareHandler<Env> = async (context, next) => {
     const token = /^Bearer (\S+)$/.exec(context.req.header('Authorization') ?? '')?.[1]
     const identity = token ? await readToken(token, context.env.FIREBASE_PROJECT) : null
     if (!token || !identity) throw new Problem('signed-out')
-    if (!(await context.env.USER_LIMIT.limit({ key: identity.uid })).success) throw new Problem('too-many')
+    // A new device asks for many pictures at once, and that must not stop it from saving
+    const key = context.req.path.endsWith('/picture') ? `${identity.uid} pictures` : identity.uid
+    if (!(await context.env.USER_LIMIT.limit({ key })).success) throw new Problem('too-many')
     context.set('identity', identity)
     context.set('token', token)
     await next()
-  })
+  }
+  app.use('/api/account/*', signedIn)
+  app.use('/api/boards/*', signedIn)
+  app.route('/api/boards', boardRoutes())
 
   app.get('/api/account', async context => {
     const identity = context.get('identity')
@@ -112,6 +106,9 @@ export function createApp({ readToken, firebase }: Outside) {
   app.delete('/api/account', async context => {
     const { uid, signedInAt } = context.get('identity')
     if (Date.now() / 1000 - signedInAt > FRESH_SECONDS) throw new Problem('sign-in-again')
+    const user = await findUser(context.env.DB, uid)
+    // The pictures first, because their names come from the rows
+    if (user) await removePictures(context.env.PICTURES, (await idsOf(context.env.DB, user.id)).map(id => ({ owner: user.id, id })))
     // Our data first. If Firebase does not answer, the user can still sign in and try again
     await deleteUser(context.env.DB, uid)
     await deleteFirebaseUser(firebase, context.env.FIREBASE_KEY, context.get('token'))
@@ -124,7 +121,7 @@ export function createApp({ readToken, firebase }: Outside) {
     const code = error instanceof Problem ? error.code : 'internal'
     // The log has the cause, and the answer does not
     if (code === 'internal' || code === 'unavailable') console.error(code, error.message, error.cause ?? error.stack)
-    const { status, body } = answerOf(code)
+    const { status, body } = answerOf(code, error instanceof Problem ? error.present : undefined)
     return context.json(body, status)
   })
 
@@ -135,6 +132,10 @@ export function createApp({ readToken, firebase }: Outside) {
       const response = new Response(answer.body, answer)
       for (const [name, value] of Object.entries(HEADERS)) response.headers.set(name, value)
       return response
+    },
+    /** Once a day, see `triggers` in wrangler.jsonc. */
+    async scheduled(_: ScheduledController, env: Bindings): Promise<void> {
+      await clean(env, Date.now())
     },
   }
 }

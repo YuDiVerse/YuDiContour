@@ -1,0 +1,174 @@
+import { Hono, type Context } from 'hono'
+import { LARGEST_CONTENT, unpackContent } from '../src/core/board/content'
+import { LARGEST_PICTURE, splitPictures } from '../src/core/board/pictureFile'
+import type { Env } from './app'
+import { bodyOf, nameOf } from './request'
+import { Problem } from './errors'
+import type { Bindings } from './platform/bindings'
+import {
+  cleanTrash, createBoard, findBoard, listBoards, listVersions, markPicture, moveBoard, oldTrash, openBoard, readContent, removeBoard, restoreBoard, saveBoard, trashBoard, type BoardRow,
+} from './platform/boards'
+import { readPicture, removePictures, storePicture } from './platform/pictures'
+import { findUser } from './platform/users'
+
+/**
+ * The boards of an account, below `/api/boards`. The owner always is the user of the token, so a board of
+ * somebody else is one that does not exist.
+ */
+
+const LARGEST_BODY = 4096
+const ID = /^[A-Za-z0-9_-]{1,64}$/
+
+/** How many bytes a request may have. */
+export function limitOf(method: string, path: string): number {
+  if (method !== 'PUT' || !path.startsWith('/api/boards/')) return LARGEST_BODY
+  return path.endsWith('/picture') ? LARGEST_PICTURE : LARGEST_CONTENT
+}
+
+function numberOf(value: string | undefined): number {
+  if (value === undefined || !/^\d{1,9}$/.test(value)) throw new Problem('bad-request')
+  return Number(value)
+}
+
+function idOf(value: string | undefined): string {
+  if (value === undefined || !ID.test(value)) throw new Problem('bad-request')
+  return value
+}
+
+/** Bytes, and what we know about them in a header. A browser never shows them as a page. */
+const bytesAnswer = (context: Context<Env>, bytes: ArrayBuffer | Uint8Array<ArrayBuffer>, row?: BoardRow) =>
+  context.body(bytes as ArrayBuffer, 200, { 'Content-Type': 'application/octet-stream', ...row && aboutOf(row) })
+const aboutOf = ({ version, updatedAt, deletedAt }: BoardRow) => ({ 'X-Board': JSON.stringify({ version, updatedAt, deletedAt }) })
+
+/** Every board of a page of the list, or this one. */
+const orMissing = <T>(found: T | null): T => {
+  if (found === null) throw new Problem('not-found')
+  return found
+}
+
+export function boardRoutes() {
+  const app = new Hono<Env>()
+
+  app.use(async (context, next) => {
+    const user = await findUser(context.env.DB, context.get('identity').uid)
+    if (!user) throw new Problem('no-account')
+    // Reading still works, because the boards belong to the user
+    if (user.blockedAt !== null && context.req.method !== 'GET') throw new Problem('blocked')
+    context.set('user', user)
+    await next()
+  })
+
+  app.get('/', async context => {
+    const { id, maxBoards } = context.get('user')
+    const after = context.req.query('after')
+    return context.json({ account: { id, maxBoards }, ...await listBoards(context.env.DB, id, after === undefined ? '' : idOf(after)) })
+  })
+
+  app.use('/:id/*', async (context, next) => {
+    idOf(context.req.param('id'))
+    await next()
+  })
+
+  app.get('/:id', async context => {
+    const [db, owner, id] = placeOf(context)
+    const known = context.req.query('known')
+    if (known !== undefined) {
+      const row = orMissing(await findBoard(db, owner, id))
+      if (row.version === numberOf(known)) return context.body(null, 204, aboutOf(row))
+    }
+    const { row, content } = orMissing(await openBoard(db, owner, id))
+    return bytesAnswer(context, content, row)
+  })
+
+  // Makes a board when it is based on version 0. Asking twice does no harm: the second time is a conflict with the same session
+  app.put('/:id', async context => {
+    const [db, owner, id] = placeOf(context)
+    const base = numberOf(context.req.query('base'))
+    const session = idOf(context.req.query('session'))
+    const bytes = new Uint8Array(await context.req.arrayBuffer())
+    const read = await unpackContent(bytes)
+    if (!read.ok || read.content.board.id !== id) throw new Problem('bad-request')
+    const save = { id, session, title: read.content.board.settings.name, content: bytes, now: Date.now() }
+    if (base === 0) {
+      const made = await createBoard(db, owner, context.get('user').maxBoards, save)
+      if (made) return context.json(made, 201)
+    }
+    const present = await findBoard(db, owner, id)
+    if (!present) throw new Problem(base === 0 ? 'full' : 'not-found')
+    if (present.deletedAt !== null) throw new Problem('in-trash')
+    const saved = present.version === base ? await saveBoard(db, owner, present, save) : null
+    if (saved) return context.json(saved)
+    // Somebody else was faster, also when that was a moment ago
+    const { version, session: last } = present.version === base ? orMissing(await findBoard(db, owner, id)) : present
+    throw new Problem('conflict', { present: { version, session: last } })
+  })
+
+  // To another folder, into the trash and out of it. None of it is a new version
+  app.patch('/:id', async context => {
+    const [db, owner, id] = placeOf(context)
+    const { folder, isDeleted } = await bodyOf(context)
+    if ((folder === undefined) === (isDeleted === undefined)) throw new Problem('bad-request')
+    if (folder !== undefined) return context.json(orMissing(await moveBoard(db, owner, id, folder === '' ? '' : nameOf(folder))))
+    if (typeof isDeleted !== 'boolean') throw new Problem('bad-request')
+    if (isDeleted) return context.json(orMissing(await trashBoard(db, owner, id, Date.now())))
+    const restored = await restoreBoard(db, owner, id, context.get('user').maxBoards)
+    if (restored) return context.json(restored)
+    orMissing(await findBoard(db, owner, id))
+    throw new Problem('full')
+  })
+
+  // For ever, and only from the trash
+  app.delete('/:id', async context => {
+    const [db, owner, id] = placeOf(context)
+    if (orMissing(await findBoard(db, owner, id)).deletedAt === null) throw new Problem('bad-request')
+    // The picture first. Without its row nobody would find it any more
+    await removePictures(context.env.PICTURES, [{ owner, id }])
+    if (!await removeBoard(db, owner, id)) throw new Problem('not-found')
+    return context.json({ isDeleted: true })
+  })
+
+  app.get('/:id/versions', async context => {
+    const [db, owner, id] = placeOf(context)
+    const { contentVersion } = orMissing(await findBoard(db, owner, id))
+    return context.json({ versions: await listVersions(db, owner, id, contentVersion) })
+  })
+
+  app.get('/:id/versions/:version', async context => {
+    const [db, owner, id] = placeOf(context)
+    return bytesAnswer(context, orMissing(await readContent(db, owner, id, numberOf(context.req.param('version')))))
+  })
+
+  app.get('/:id/picture', async context => {
+    const [db, owner, id] = placeOf(context)
+    orMissing(await findBoard(db, owner, id))
+    return bytesAnswer(context, orMissing(await readPicture(context.env.PICTURES, owner, id)))
+  })
+
+  app.put('/:id/picture', async context => {
+    const [db, owner, id] = placeOf(context)
+    const bytes = await context.req.arrayBuffer()
+    if (!splitPictures(new Uint8Array(bytes))) throw new Problem('bad-request')
+    orMissing(await findBoard(db, owner, id))
+    await storePicture(context.env.PICTURES, owner, id, bytes)
+    const row = await markPicture(db, owner, id, Date.now())
+    // The board was deleted meanwhile, so nobody would ever delete its picture
+    if (!row) await removePictures(context.env.PICTURES, [{ owner, id }])
+    return context.json(orMissing(row))
+  })
+
+  return app
+}
+
+const placeOf = (context: Context<Env>) => [context.env.DB, context.get('user').id, context.req.param('id')!] as const
+
+/** Of one day. More wait for the next one. */
+const MOST_CLEANED = 500
+
+/** Removes what was in the trash for 30 days. */
+export async function clean({ DB, PICTURES }: Bindings, now: number): Promise<number> {
+  const old = await oldTrash(DB, now, MOST_CLEANED)
+  if (old.length === 0) return 0
+  await removePictures(PICTURES, old)
+  await cleanTrash(DB, now, old)
+  return old.length
+}

@@ -31,8 +31,11 @@ describe.each(NAMES)('the %s environment', name => {
   })
 
   it('has every binding that the Worker uses', () => {
-    const { d1_databases: databases, ratelimits } = app(name)
-    expect([...databases, ...ratelimits].map(one => 'binding' in one ? one.binding : one.name)).toEqual(['DB', 'VISITOR_LIMIT', 'USER_LIMIT'])
+    const { d1_databases: databases, r2_buckets: buckets, ratelimits, triggers } = app(name)
+    expect([...databases, ...buckets, ...ratelimits].map(one => 'binding' in one ? one.binding : one.name)).toEqual(['DB', 'PICTURES', 'VISITOR_LIMIT', 'USER_LIMIT'])
+    // Personal data stays in the EU. Without the trigger the trash would never get empty
+    expect(buckets[0].jurisdiction).toBe('eu')
+    expect(triggers.crons).toHaveLength(1)
   })
 })
 
@@ -42,6 +45,7 @@ it('keeps the two environments apart', () => {
   // Deleting an account deletes the Firebase user, which must not break the account of the other place
   expect(PLACES.preview.firebase.project).not.toBe(PLACES.production.firebase.project)
   expect(one.d1_databases[0].database_name).not.toBe(other.d1_databases[0].database_name)
+  expect(one.r2_buckets[0].bucket_name).not.toBe(other.r2_buckets[0].bucket_name)
   expect(one.ratelimits.map(limit => limit.namespace_id)).not.toEqual(other.ratelimits.map(limit => limit.namespace_id))
 })
 

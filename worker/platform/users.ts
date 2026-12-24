@@ -35,7 +35,7 @@ export const renameUser = (db: D1Database, uid: string, name: string) =>
 export const refreshUser = (db: D1Database, { uid, email, picture }: Identity) =>
   db.prepare(`UPDATE users SET email = ?, picture = ? WHERE firebase_uid = ? RETURNING ${COLUMNS}`).bind(email, picture, uid).first<User>()
 
-/** Removes everything that we have about a user. Later phases add their tables here. */
+/** Removes everything that we have about a user. The boards and their versions name the user, so they go too. */
 export const deleteUser = (db: D1Database, uid: string) => db.prepare('DELETE FROM users WHERE firebase_uid = ?').bind(uid).run()
 
 export const answers = async (db: D1Database) => (await db.prepare('SELECT 1 AS one').first<number>('one')) === 1

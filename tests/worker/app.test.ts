@@ -1,30 +1,22 @@
-import { readFileSync } from 'node:fs'
-import type { D1Database } from '@cloudflare/workers-types'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getPlatformProxy } from 'wrangler'
 import { createApp, visitorOf } from '../../worker/app'
-import { checkToken } from '../../worker/token'
-import { goodClaims, newKeys, only, PROJECT, sign } from './tokens'
+import { startServer, type Server } from './server'
+import { goodClaims, newKeys, sign } from './tokens'
 
-/** The API with the real database engine of Cloudflare and tokens that are really signed. Only Firebase is a stand-in. */
+/** The accounts. Only Firebase is a stand-in. */
 
-let platform: Awaited<ReturnType<typeof getPlatformProxy<{ DB: D1Database }>>>
-let db: D1Database
-let keys: CryptoKeyPair
+let server: Server
+let db: Server['db']
 beforeAll(async () => {
-  platform = await getPlatformProxy({ configPath: 'worker/wrangler.local.jsonc', persist: false })
-  db = platform.env.DB
-  const sql = readFileSync('worker/migrations/0001_users.sql', 'utf8').replace(/--.*$/gm, '').replace(/\s+/g, ' ')
-  await db.exec(sql.trim())
-  keys = await newKeys()
+  server = await startServer()
+  db = server.db
 }, 60_000)
-afterAll(() => platform?.dispose())
+afterAll(() => server?.stop())
 
-const limits = { visitor: true, user: true }
 const firebase = vi.fn<(action: string) => Response>()
 beforeEach(async () => {
   await db.exec('DELETE FROM users')
-  Object.assign(limits, { visitor: true, user: true })
+  Object.assign(server.limits, { visitor: true, user: true })
   firebase.mockReset().mockImplementation(() => Response.json({}))
   vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.stubGlobal('fetch', vi.fn(async (address: string) => {
@@ -35,18 +27,13 @@ beforeEach(async () => {
 })
 
 const seconds = () => Math.floor(Date.now() / 1000)
-const tokenOf = (sub: string, change: object = {}) => sign(keys, { ...goodClaims(seconds()), sub, email: `${sub}@example.com`, picture: `https://example.com/${sub}.png`, ...change })
-const app = createApp({ firebase: 'https://firebase.test', readToken: (token, project) => checkToken(token, project, only(keys)) })
+const tokenOf: Server['tokenOf'] = (...one) => server.tokenOf(...one)
 
 async function call(method: string, path: string, token: string | null, body?: unknown, headers: Record<string, string> = {}) {
-  const env = {
-    DB: db, FIREBASE_PROJECT: PROJECT, FIREBASE_KEY: 'public',
-    VISITOR_LIMIT: { limit: async () => ({ success: limits.visitor }) }, USER_LIMIT: { limit: async () => ({ success: limits.user }) },
-  }
-  const answer = await app.fetch(new Request(`https://contour.test${path}`, {
+  const answer = await server.fetch(new Request(`https://contour.test${path}`, {
     method, headers: { ...token !== null && { Authorization: `Bearer ${token}` }, ...headers },
     body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
-  }), env)
+  }))
   return { status: answer.status, body: await answer.json() as Record<string, unknown> & { error?: { code: string } }, headers: answer.headers }
 }
 const make = async (sub: string) => call('POST', '/api/account', await tokenOf(sub), { isAdult: true, name: sub })
@@ -175,9 +162,9 @@ describe('every address of the API', () => {
   })
 
   it('stops after too many requests of a visitor or of a user', async () => {
-    limits.visitor = false
+    server.limits.visitor = false
     expect(await call('GET', '/api/health', null)).toMatchObject({ status: 429, body: { error: { code: 'too-many' } } })
-    Object.assign(limits, { visitor: true, user: false })
+    Object.assign(server.limits, { visitor: true, user: false })
     expect((await call('GET', '/api/account', await tokenOf('ada'))).status).toBe(429)
   })
 
@@ -186,8 +173,7 @@ describe('every address of the API', () => {
     expect((await call('POST', '/api/account', token, { isAdult: true, name: 'a'.repeat(5000) })).status).toBe(413)
     const stream = new ReadableStream({ start(controller) { controller.enqueue(new Uint8Array(5000)); controller.close() } })
     const request = new Request('https://contour.test/api/account', { method: 'POST', body: stream, headers: { Authorization: `Bearer ${token}` }, duplex: 'half' } as RequestInit)
-    const always = { limit: async () => ({ success: true }) }
-    expect((await app.fetch(request, { DB: db, FIREBASE_PROJECT: PROJECT, FIREBASE_KEY: 'public', VISITOR_LIMIT: always, USER_LIMIT: always })).status).toBe(413)
+    expect((await server.fetch(request)).status).toBe(413)
   })
 
   it.each(['', '[1]', 'null', '{"name":', '"text"'])('refuses the body %j', async text => {
@@ -196,8 +182,7 @@ describe('every address of the API', () => {
 
   it('says nothing about the inside when something breaks', async () => {
     const answer = await createApp({ firebase: '', readToken: () => { throw new Error('secret detail of table users') } }).fetch(
-      new Request('https://contour.test/api/account', { headers: { Authorization: 'Bearer x' } }),
-      { DB: db, FIREBASE_PROJECT: PROJECT, FIREBASE_KEY: '', VISITOR_LIMIT: { limit: async () => ({ success: true }) }, USER_LIMIT: { limit: async () => ({ success: true }) } })
+      new Request('https://contour.test/api/account', { headers: { Authorization: 'Bearer x' } }), server.env)
     expect(answer.status).toBe(500)
     expect(await answer.text()).toBe('{"error":{"code":"internal","message":"Something went wrong on our side"}}')
   })
