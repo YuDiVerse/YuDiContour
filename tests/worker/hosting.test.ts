@@ -13,7 +13,7 @@ const sandbox = (env: string) => readConfig({ config: 'sandbox/wrangler.jsonc', 
 describe.each(NAMES)('the %s environment', name => {
   it('has the addresses that the build uses, and no other one', () => {
     for (const [config, address] of [[app(name), PLACES[name].app], [sandbox(name), PLACES[name].sandbox]] as const) {
-      expect(config.routes).toEqual([{ pattern: new URL(address).hostname, custom_domain: true }])
+      expect(config.routes).toEqual([{ pattern: new URL(address).hostname, zone_name: 'yudiverse.tech', custom_domain: true }])
       expect([config.workers_dev, config.preview_urls]).toEqual([false, false])
     }
   })
