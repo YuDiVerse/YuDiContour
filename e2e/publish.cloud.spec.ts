@@ -46,6 +46,13 @@ test('shares a board as it is, and later changes only when they are sent', async
   await expect(visitor.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex')
   await drawn(visitor)
   await expect(visitor.locator('meta[property="og:description"]')).toHaveAttribute('content', 'A straight line')
+  // Messengers show this picture beside the link
+  const card = await visitor.request.get(`/api/public/boards/${address.split('/').pop()}/card`)
+  expect(card.headers()['content-type']).toBe('image/jpeg')
+  expect(await visitor.evaluate(async bytes => {
+    const picture = await createImageBitmap(new Blob([new Uint8Array(bytes)]))
+    return [picture.width, picture.height]
+  }, [...await card.body()])).toEqual([1200, 630])
 
   // The owner goes on, and nobody sees it
   await board.run('plot(lambda x: x, -3, 3)\ndraw([1, 2])')
