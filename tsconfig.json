@@ -22,5 +22,5 @@
 
     "types": ["vite/client", "node", "vitest/globals", "@testing-library/jest-dom/vitest"]
   },
-  "include": ["src", "tests", "e2e", "sandbox", "scripts", "bench", "*.config.ts"]
+  "include": ["src", "tests", "e2e", "sandbox", "scripts", "bench", "questions", "*.config.ts"]
 }

@@ -22,6 +22,7 @@
     "verify": "node scripts/verify.mjs",
     "deploy": "node scripts/deploy.ts",
     "check:preview": "node scripts/check-preview.ts",
+    "questions": "node questions/run.ts",
     "bench": "npm run --silent build:app && node bench/run.ts",
     "prepare": "node scripts/install-hooks.mjs"
   },

@@ -24,7 +24,7 @@ export default defineConfig(
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none' }],
     },
   },
-  { files: ['scripts/**', 'bench/**'], rules: { 'no-console': 'off' } },
+  { files: ['scripts/**', 'bench/**', 'questions/**'], rules: { 'no-console': 'off' } },
   // Playwright fixtures have a callback called `use`, which is not a React hook
   { files: ['e2e/**'], rules: { 'react-hooks/rules-of-hooks': 'off' } },
 )

@@ -1,0 +1,146 @@
+// Asks the assistant twenty questions in the real app, and checks what is on the board after that.
+//
+// `npm run questions` uses made-up answers and costs nothing. It shows that the questions and their checks work.
+// `npm run questions -- --real` asks a real model, which costs money. More words choose questions by their name.
+//   AI_KEY       the key, or the file `ai.local` has it, which Git ignores. It is typed into the app like by a user, and never printed
+//   AI_PROVIDER  claude, openai, gemini or compatible. AI_ADDRESS is the address of a compatible one
+//   AI_MODEL     the id of a model from the list. Without it, the one that the app chooses
+//   AI_MOST      after this many dollars no question begins any more, 1 without it
+import { chromium, type BrowserContext, type Page } from '@playwright/test'
+import { spawn } from 'node:child_process'
+import { existsSync, readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { claudeSays, modelsOf } from '../tests/ai/recorded.ts'
+import { Board, boardFile } from '../e2e/fixtures.ts'
+import { QUESTIONS, type Outcome, type TestQuestion } from './questions.ts'
+
+const PORT = 4347
+const ORIGIN = `http://localhost:${PORT}`
+const AT_ONCE = 3
+/** A model can think for minutes, and there are up to six answers for a question. */
+const PATIENCE_MS = 8 * 60_000
+const CHOICES: Record<string, string> = { claude: 'Claude', openai: 'OpenAI', gemini: 'Gemini', compatible: 'Other' }
+
+const root = fileURLToPath(new URL('..', import.meta.url))
+const { AI_PROVIDER: provider = 'claude', AI_ADDRESS: address, AI_MODEL: model, AI_MOST } = process.env
+const most = Number(AI_MOST ?? 1)
+const isReal = process.argv.includes('--real')
+const keyFile = `${root}/ai.local`
+const key = isReal ? process.env.AI_KEY ?? (existsSync(keyFile) ? readFileSync(keyFile, 'utf8').trim() : '') : 'made-up'
+if (key === '' && provider !== 'compatible') throw new Error('There is no key in AI_KEY or in ai.local')
+if (!(provider in CHOICES) || !(most > 0)) throw new Error('AI_PROVIDER or AI_MOST has a value that does not exist')
+
+const wanted = process.argv.slice(2).filter(word => word !== '--real')
+const list = QUESTIONS.filter(({ name }) => wanted.length === 0 || wanted.some(word => name.includes(word)))
+
+async function setUp(page: Page): Promise<string> {
+  const board = new Board(page)
+  await page.goto(`${ORIGIN}/board/new`)
+  await board.tab('Assistant')
+  await page.getByRole('button', { name: 'Set up the assistant' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('radio', { name: CHOICES[provider] }).check({ force: true })
+  if (address) await dialog.getByRole('textbox', { name: 'Address' }).fill(address)
+  await dialog.getByRole('textbox', { name: /^Key/ }).fill(key)
+  await dialog.getByRole('button', { name: /^Save/ }).click()
+  const [saved, problem] = [dialog.getByRole('combobox', { name: 'Model' }), dialog.getByRole('alert')]
+  await saved.or(problem).waitFor()
+  if (await problem.isVisible()) throw new Error(await problem.innerText())
+  if (model) await saved.selectOption(model)
+  return saved.evaluate((element: HTMLSelectElement) => element.selectedOptions[0].text)
+}
+
+/** Answers with the solution of the question. */
+async function madeUp(page: Page, { solution: { say, calls = [] } }: TestQuestion) {
+  const answers = calls.length > 0 ? [claudeSays('I draw it.', ...calls), claudeSays(say)] : [claudeSays(say)]
+  await page.route('https://api.anthropic.com/v1/messages**', route =>
+    route.fulfill({ headers: { 'access-control-allow-origin': '*', 'content-type': 'text/event-stream' }, body: answers.shift() ?? claudeSays('Nothing more.') }))
+}
+
+async function answer(page: Page, question: TestQuestion): Promise<{ outcome: Outcome; used: string }> {
+  const board = new Board(page)
+  if (question.board) {
+    await page.goto(`${ORIGIN}/boards`)
+    await board.openFile(boardFile(question.board))
+    await board.runAll()
+  } else await board.open(`${ORIGIN}/board/new`)
+  await board.tab('Assistant')
+  const [field, log] = [page.getByRole('textbox', { name: 'Your question' }), page.getByRole('log')]
+  await field.fill(question.ask)
+  await page.keyboard.press('Enter')
+  await page.getByRole('button', { name: 'Stop', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Ask', exact: true }).waitFor({ timeout: PATIENCE_MS })
+
+  const errors = await log.getByRole('alert').allInnerTexts()
+  const used = await page.getByText(/^[\d,]+ tokens/).innerText().catch(() => 'no tokens')
+  const said = (await log.locator('> div').filter({ hasText: /^Assistant: / }).allInnerTexts()).join('\n').replace(/^Assistant:\s*/gm, '').trim()
+  const steps = await log.locator('> p').allInnerTexts()
+  const proposal = page.getByRole('region', { name: 'Proposal' })
+  const [added, changed]: [string[], string[]] = [[], []]
+  if (await proposal.isVisible()) {
+    for (const item of await proposal.locator('> ul > li').all()) (await item.locator('> p > span').innerText() === 'New' ? added : changed).push(await item.locator('> p > b').innerText())
+    errors.push(...await proposal.locator('.tone-error').allInnerTexts())
+    await proposal.getByRole('button', { name: 'Keep' }).click()
+  }
+  await board.tab('Objects')
+  // A frame without a result says that it is empty, or that its code changed
+  if (added.length + changed.length > 0) await page.getByRole('list', { name: /^Objects of/ }).first().waitFor()
+  await page.waitForTimeout(1500)
+  const objectsOf = async (name: string) => (await page.getByRole('list', { name: `Objects of ${name}`, exact: true }).locator('span[title]').allInnerTexts()).map(text => text.replaceAll('−', '-'))
+  const frames = await Promise.all((await board.frames()).map(async ({ name = '', mode, code, parameters }) => ({ name, mode, code, sliders: parameters.map(one => one.name), objects: await objectsOf(name) })))
+  return { outcome: { frames, added, changed, objects: frames.flatMap(({ objects }) => objects).join('\n'), errors, said: said.replaceAll('−', '-'), steps }, used }
+}
+
+const problemsOf = (question: TestQuestion, outcome: Outcome) =>
+  [...outcome.errors, outcome.said === '' && 'There is no answer', ...question.check(outcome)].filter(one => one !== false)
+
+const vite = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url))
+const server = spawn(process.execPath, [vite, 'preview', '--host', 'localhost', '--port', String(PORT), '--strictPort'], { cwd: root })
+process.on('exit', () => server.kill())
+await new Promise<void>((resolve, reject) => {
+  server.stdout.on('data', data => { if (String(data).includes(String(PORT))) resolve() })
+  server.on('exit', () => reject(new Error('The preview server ended')))
+})
+const browser = await chromium.launch()
+
+let [right, asked, spent, isPriceKnown] = [0, 0, 0, true]
+/** Each of them has a browser of its own, so that they do not see the boards of the others. */
+async function work(context: BrowserContext, waiting: TestQuestion[], isFirst: boolean) {
+  const page = await context.newPage()
+  page.setDefaultTimeout(60_000)
+  if (!isReal) await page.route('https://api.anthropic.com/v1/models**', route => route.fulfill({ ...modelsOf('claude'), headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' } }))
+  const label = await setUp(page)
+  if (isFirst) console.log(isReal ? `${label}, at most about $${most}\n` : 'Made-up answers. With --real it asks a real model, which costs money\n')
+  while (waiting.length > 0 && spent < most) {
+    const question = waiting.shift()!
+    asked++
+    if (!isReal) await madeUp(page, question)
+    try {
+      const { outcome, used } = await answer(page, question)
+      isPriceKnown &&= used.includes('$')
+      if (isReal) spent += Number(/about \$([\d.]+)/.exec(used)?.[1] ?? 0.01)
+      const problems = problemsOf(question, outcome)
+      if (problems.length === 0) right++
+      console.log(`${problems.length === 0 ? 'right' : 'WRONG'}  ${question.name} (${used})`)
+      for (const problem of problems) console.log(`       ${problem}`)
+      if (problems.length > 0) console.log(`       It said: ${outcome.said.slice(0, 600)}\n       Objects: ${outcome.objects.replaceAll('\n', '; ').slice(0, 400)}`)
+    } catch (error) {
+      console.log(`WRONG  ${question.name}\n       ${error instanceof Error ? error.message.split('\n')[0] : 'Unknown problem'}`)
+    }
+    if (!isReal) await page.unroute('https://api.anthropic.com/v1/messages**')
+  }
+}
+
+try {
+  const waiting = [...list]
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, list.length) }, async (_, index) => work(await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' }), waiting, index === 0)))
+} catch (error) {
+  // The log of a step that failed can have what was typed
+  console.log(String(error).replaceAll(key || '\n\n', '<key>'))
+} finally {
+  await browser.close()
+  server.removeAllListeners('exit')
+  server.kill()
+}
+console.log(`\n${right} of ${asked} right${asked < list.length ? `. ${list.length - asked} were not asked, because of the limit` : ''}${isReal ? `. About $${spent.toFixed(2)}${isPriceKnown ? '' : ', and the real price is not known'}` : ''}`)
+process.exitCode = right === list.length ? 0 : 1

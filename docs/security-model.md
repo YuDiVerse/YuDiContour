@@ -23,7 +23,8 @@
 | App to sandbox | Code, parameters, view | A private channel, opened by a message with a checked origin. No keys, no tokens |
 | Sandbox to app | Scene data | Schema with limits. A wrong or unexpected message ends the worker |
 | Sandbox to network | Nothing except its own files | Content policy with `connect-src 'self'` on the sandbox origin |
-| App to AI provider | Key, question, current board | Fixed list of addresses. A custom address is confirmed by the user |
+| App to AI provider | Key, question, current board, what its code prints | Fixed addresses. The user types and confirms any other one |
+| AI provider to app | Text and calls of tools | Text is never HTML or a link. Tools have schemas, and all of them together only make a proposal |
 | Browser to API | ID token, board | Token checked on each request, owner checked in each query |
 | MCP client to API | Access token with scopes | OAuth. Tokens only for this server |
 
@@ -31,7 +32,7 @@
 
 App origin: `script-src 'self'` plus the two paths of `apis.google.com` that Firebase sign-in needs, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` except on the embed page, `nosniff`, a strict referrer policy.
 
-Custom AI addresses need a wider `connect-src` (`https:`). That lets injected script send data anywhere, which is why script injection itself must be impossible: no inline scripts and no HTML from boards.
+The app page has a wide `connect-src` (`https:` and this computer), because the user can type the address of an AI provider. That lets injected script send data anywhere, which is why script injection itself must be impossible: no inline scripts and no HTML from boards or from a model. The pages of shared boards reach only our own files.
 
 Sandbox origin: `default-src 'none'`, scripts, workers and WebAssembly from itself, `connect-src 'self'`, and `frame-ancestors` set to the app.
 
@@ -62,6 +63,16 @@ A LaTeX formula can come from a stranger too. KaTeX builds page elements from it
 - Kept in IndexedDB on the app origin, for this device only. "Forget key" removes it. An option keeps it only until the tab closes.
 - Encryption in the browser would not stop a script on the page, because the page must be able to decrypt. The interface does not claim otherwise.
 - Users are advised to create a separate key with a spending limit.
+- A key goes in one header, to the address of its own provider. Requests carry no cookies and no address of our page, and a redirect is an error, because it could take the key along. Another address needs https, except for this computer, and cannot be that of a provider with an entry of its own. It is checked again before each request.
+- A key that the user wrote into the board or into a question is replaced before anything is sent. The same is done with the messages of providers, because some repeat the key in them.
+- `e2e/assistant.spec.ts` records every request of the browser with all four providers, and looks for the keys in the page, the log, the addresses and the stored boards. It also tries to read a key from Python and from the worker.
+
+## The assistant
+
+- What a model reads can be written by a stranger: the board, its comments and what its code prints. The model is told that this is data. That helps and is no border, so assume that a board can make the model do anything that its tools allow.
+- The tools can read the open board, change a copy of it and run Python in the sandbox. None of them shares, publishes, deletes, opens an address or knows a key. The user looks at the copy and keeps it or not.
+- What the model says appears as text with formulas. It has no links and no pictures, because their addresses could carry something of the board away.
+- What stays possible: a board can make the model say something false, or make it use all five rounds, which costs the user a little.
 
 ## Accounts
 

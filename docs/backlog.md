@@ -18,6 +18,9 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 - Names of authors in the gallery, for those who want it. Until then nobody sees who made a board
 - A gallery that is found by the words of the text too, and sorted by something other than the time
 - A message to the owner when a board was approved or hidden. Now the window for sharing says it
+- Conversations with the assistant that are still there after a reload
+- The assistant sees the picture of a frame, and not only the list of its objects
+- Another model that answers when the chosen one refuses, for those who want it
 - Lessons written by users, and exercises that check the answer
 - Forms for the teaching functions. Until then they are written in the code, with help from the editor and the reference
 - Points in 2D drawn with WebGL, as arrows are. Panning four frames with 5,000 points each takes 89 ms for a picture. Phase 14 needs this

@@ -27,6 +27,8 @@ Each layer may use only the ones above it in this list.
 |---|---|---|
 | `src/core/math` | Transforms, cameras, sampling, contours, surfaces | React, DOM, Three.js |
 | `src/core/board` | Board schema, limits, commands, undo | React, DOM, Three.js |
+| `src/core/tools` | What an AI model can do with a board: the tools, their schemas and what they answer. Shared with the MCP server | React, DOM, Three.js |
+| `src/ai` | One adapter for each AI provider, the instructions for the model, prices | React, the board that is open, where the keys are stored |
 | `src/runtime` | Talks to the sandbox: run, stop, results | React |
 | `src/storage` | Boards in IndexedDB and in files | React |
 | `src/cloud` | Asks our API, and signs in with Firebase. `firebase.ts` is only for `src/store/account.ts`, `sync.ts` and `admin.ts` | React |
@@ -35,7 +37,7 @@ Each layer may use only the ones above it in this list.
 | `src/render2d`, `src/render3d` | Draw a scene | React, except one thin component each |
 | `src/export` | Pictures as PNG and SVG, and those for the list of boards | React |
 | `src/ui`, `src/styles` | Buttons, dialogs, icons, and the colours of both themes | Anything that knows a board |
-| `src/features/*`, `src/app` | Interface: board, start page, reference, dialogs, shared boards, gallery, administration, later the assistant. The pages and how they load | Other features' internals |
+| `src/features/*`, `src/app` | Interface: board, start page, reference, dialogs, shared boards, gallery, administration, the assistant. The pages and how they load | Other features' internals |
 | `sandbox/` | Sandbox page, worker and the Python package `yudimath` | Anything in `src` except `src/core` and the messages in `src/runtime/protocol.ts` |
 | `worker/` | API, access checks, later the MCP server. Calls of Cloudflare are in `worker/platform` | React, DOM |
 
@@ -133,6 +135,13 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 77 | The viewer is the board page with `isViewer`, and not a second one | One way to draw, to move and to run | Every new way to change a board has to look at it. Browser tests press the keys |
 | 78 | An administrator approves one copy, named by its files. Each update and each change to public waits again | Nobody can put something else in the place of what was approved | A corrected letter waits too |
 | 79 | Administrators are a secret of the Worker, and the gallery has no names of authors | Nothing in the database can make somebody an administrator. A name is personal data, and nobody has agreed to show it | Adding an administrator needs a command. Authors get no credit yet |
+| 80 | A proposal of the assistant is a copy of the board with its own runs. The commands that lead to it go to the real board when the user keeps it, as one step of undo | Rejecting has nothing to take back, because the board was never different | The user can work on the board meanwhile, so the commands are carried out again on the newer board. The card says which frames would lose a change |
+| 81 | Claude is asked with the library of Anthropic, and the other providers with `fetch`. Each adapter loads when it is first used | The library is kept current by the provider. For the others, a small reader of streams is enough and serves three of them | The library has 101 kB of compressed JavaScript, for users of Claude only |
+| 82 | OpenAI and Gemini are asked not to store the conversation. We send all of it each time, and only add to it | Nothing stays at the provider for the sake of our app, and the part that did not change is cheap because the provider still has it | More to upload. Parts that a provider signed go back to the same model only |
+| 83 | Nothing is sent again by itself after an error, and no other model answers instead of the one that refused | Each request costs the user money, and the user chose the model | The user presses "Try again" |
+| 84 | The assistant does not run code of somebody else that the user has not run yet | The rule of decision 23 holds for it too | It can only read such code, and says so |
+| 85 | The conversation is in the memory of the page only | Nothing private is left in the browser, and nothing has to be deleted | It is gone after a reload. The panel says so |
+| 86 | The page of the app may send requests to every https address | The user can type the address of a provider | A script that got into the page could send data away, so the policy for scripts has to hold alone. The pages of shared boards and the sandbox keep the strict policy |
 
 ## Limits
 
@@ -154,6 +163,7 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | Saves in ten minutes | 40 |
 | Folder name | 60 characters |
 | Frames inside each other | 10 |
+| Rounds of tools for one question to the assistant | 5 |
 | Parameters per frame | 50 |
 | Largest coordinate | 1e12 |
 | Shared boards per account | 50 |
