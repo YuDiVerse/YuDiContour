@@ -142,6 +142,7 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 84 | The assistant does not run code of somebody else that the user has not run yet | The rule of decision 23 holds for it too | It can only read such code, and says so |
 | 85 | The conversation is in the memory of the page only | Nothing private is left in the browser, and nothing has to be deleted | It is gone after a reload. The panel says so |
 | 86 | The page of the app may send requests to every https address | The user can type the address of a provider | A script that got into the page could send data away, so the policy for scripts has to hold alone. The pages of shared boards and the sandbox keep the strict policy |
+| 87 | Keys for AI providers are encrypted with a secret that the browser keeps and does not give out | Nobody finds a key by looking at the storage, and nobody has to type a password | A copy of the whole browser profile has the secret too. A password would protect against that |
 
 ## Limits
 

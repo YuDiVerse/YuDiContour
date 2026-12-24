@@ -13,6 +13,34 @@ const { ProviderProblem } = await import('../../src/ai/provider')
 const KEY = 'a-key-that-no-pattern-knows'
 const LIST: Model[] = [{ id: 'small', label: 'Small' }, { id: 'claude-opus-5-6', label: 'Claude Opus 5.6', price: { input: 4, output: 20 } }]
 const { signal } = new AbortController()
+/** Everything that the database and the tab have, as somebody sees it who looks at the storage. */
+async function stored() {
+  const database = await new Promise<IDBDatabase>((resolve, reject) => {
+    const opening = indexedDB.open('yudimath-keys')
+    opening.onsuccess = () => resolve(opening.result)
+    opening.onerror = () => reject(opening.error)
+  })
+  const all = (name: string) => new Promise<unknown[]>(resolve => {
+    const reading = database.transaction(name).objectStore(name).getAll()
+    reading.onsuccess = () => resolve(reading.result)
+  })
+  const [keys, secrets] = [await all('keys') as Record<string, unknown>[], await all('secrets') as CryptoKey[]]
+  database.close()
+  return { keys, secrets, text: JSON.stringify([keys, { ...localStorage }, { ...sessionStorage }]) }
+}
+
+async function change(entry: Record<string, unknown>) {
+  await new Promise<void>((resolve, reject) => {
+    const opening = indexedDB.open('yudimath-keys')
+    opening.onerror = () => reject(opening.error)
+    opening.onsuccess = () => {
+      const transaction = opening.result.transaction('keys', 'readwrite')
+      transaction.objectStore('keys').put(entry)
+      transaction.oncomplete = () => { opening.result.close(); resolve() }
+    }
+  })
+}
+
 const save = (typed: Partial<Access> = {}, isForTab = false) => saveAccess({ provider: 'claude', key: KEY, ...typed }, isForTab, signal)
 
 /** What is left after the page was loaded again, and after the tab was closed as well. */
@@ -39,6 +67,55 @@ describe('a key', () => {
     expect((await indexedDB.databases()).map(({ name }) => name)).toEqual(['yudimath-keys'])
     expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }])).not.toContain(KEY)
     expect(knownKeys()).toEqual([KEY])
+  })
+
+  it.each([false, true])('is encrypted where it is stored, for the tab only: %s', async isForTab => {
+    await save({}, isForTab)
+    const first = await stored()
+    for (const hidden of [KEY, btoa(KEY), KEY.slice(0, 8)]) expect(first.text).not.toContain(hidden)
+    expect(first.text).toContain('sealed')
+    // One secret, which no script can read
+    expect(first.secrets).toHaveLength(1)
+    await expect(crypto.subtle.exportKey('raw', first.secrets[0])).rejects.toThrow()
+    // The same key looks different each time
+    await save({}, isForTab)
+    const second = await stored()
+    expect(second.text).not.toBe(first.text)
+    expect(second.secrets).toHaveLength(1)
+    expect((await reload()).claude).toMatchObject({ key: KEY, isForTab })
+  })
+
+  it('does not open for another address, for another browser or after a change', async () => {
+    await save({ provider: 'compatible', address: 'https://ai.example.org/v1' })
+    const [entry] = (await stored()).keys
+    await change({ ...entry, address: 'https://thief.example.org/v1' })
+    expect(await reload()).toEqual({})
+    await change({ ...entry, sealed: `A${String(entry.sealed).slice(1)}`.replace(/^AA/, 'AB') })
+    expect(await reload()).toEqual({})
+    await change(entry)
+    expect((await reload()).compatible?.key).toBe(KEY)
+    globalThis.indexedDB = new IDBFactory()
+    await save()
+    await change(entry)
+    expect(Object.keys(await reload())).toEqual(['claude'])
+  })
+
+  it('that an older version stored for everybody to read is deleted', async () => {
+    await new Promise<void>(resolve => {
+      const opening = indexedDB.open('yudimath-keys', 1)
+      opening.onupgradeneeded = () => { opening.result.createObjectStore('keys', { keyPath: 'provider' }).put({ provider: 'claude', key: KEY, model: 'small' }) }
+      opening.onsuccess = () => { opening.result.close(); resolve() }
+    })
+    expect(await reload()).toEqual({})
+    expect((await stored()).keys).toEqual([])
+  })
+
+  it('does not come back when it is forgotten while it is still being stored', async () => {
+    await save()
+    const choosing = chooseModel('claude', LIST[0])
+    await forgetAccess('claude')
+    await choosing
+    expect(await reload()).toEqual({})
   })
 
   it('is gone with the tab when the user wants that, and leaves the database', async () => {
@@ -90,7 +167,10 @@ describe('a key', () => {
   })
 
   it('that is broken in the storage is left out', async () => {
-    sessionStorage.setItem('yudimath-keys', JSON.stringify({ claude: { provider: 'claude', key: 5 }, other: { provider: 'other', key: 'a', model: 'b' } }))
+    // With a secret, so that the entries are really read
+    await save({ provider: 'gemini' })
+    await forgetAccess('gemini')
+    sessionStorage.setItem('yudimath-keys', JSON.stringify({ claude: { provider: 'claude', sealed: 5, model: 'a' }, openai: { provider: 'openai', sealed: '%', model: 'a' }, other: { provider: 'other', sealed: 'a', model: 'b' } }))
     expect(await reload()).toEqual({})
     sessionStorage.setItem('yudimath-keys', '{')
     expect(await reload()).toEqual({})

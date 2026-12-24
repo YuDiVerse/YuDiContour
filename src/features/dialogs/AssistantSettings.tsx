@@ -104,7 +104,7 @@ function KnownKey({ access, models, onModels }: { access: StoredAccess; models: 
   const list = models?.some(({ id }) => id === model) ? models : [{ id: model, label: modelLabel }, ...(models ?? [])]
   return (
     <div className="space-y-4">
-      <p className="flex items-center gap-2 text-sm"><Icon name="lock" className="w-4 h-4" />{key ? 'Your key is saved' : 'The address is saved'} {isForTab ? 'until you close this tab' : 'in this browser'}. It goes to {hostOf(access)}.</p>
+      <p className="flex items-center gap-2 text-sm"><Icon name="lock" className="w-4 h-4" />{key ? 'Your key is saved' : 'The address is saved'} {isForTab ? 'until you close this tab' : 'in this browser'}{key && ', encrypted'}. It goes to {hostOf(access)}.</p>
       <div>
         <label className="block text-sm font-medium" htmlFor={id}>Model</label>
         <select id={id} aria-describedby={`${id}-hint`} className="field mt-1 text-sm" value={model} onChange={({ target }) => { const found = list.find(({ id }) => id === target.value); if (found) void chooseModel(provider, found) }}>

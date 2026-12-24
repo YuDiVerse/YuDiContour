@@ -219,17 +219,29 @@ test('code in the sandbox cannot read a stored key', async ({ board, page }) => 
   await board.open()
   await board.drawFrame()
   await setUp(board, page)
-  // The key is there, for this page
-  const read = () => new Promise<string>((resolve, reject) => {
+  // Its place is not empty, but nobody can read the key there, or the secret that opens it
+  const read = () => new Promise<[string, string]>((resolve, reject) => {
     const opening = indexedDB.open('yudimath-keys')
     opening.onerror = () => reject(opening.error)
     opening.onsuccess = () => {
-      const reading = opening.result.transaction('keys').objectStore('keys').getAll()
+      const reading = opening.result.transaction(['keys', 'secrets'])
+      const [keys, secrets] = ['keys', 'secrets'].map(name => reading.objectStore(name).getAll())
       reading.onerror = () => reject(reading.error)
-      reading.onsuccess = () => { opening.result.close(); resolve(JSON.stringify(reading.result)) }
+      reading.oncomplete = () => {
+        opening.result.close()
+        crypto.subtle.exportKey('raw', secrets.result[0] as CryptoKey).then(() => 'readable', () => 'closed').then(secret => resolve([JSON.stringify(keys.result), secret]))
+      }
     }
   })
-  expect(await page.evaluate(read)).toContain(KEY)
+  const [entries, secret] = await page.evaluate(read)
+  expect(entries).toContain('"provider":"claude"')
+  expect(entries).not.toContain(KEY)
+  expect(secret).toBe('closed')
+  // After a reload the app itself can still use it
+  await page.reload()
+  await board.tab('Assistant')
+  const [asked] = await Promise.all([page.waitForRequest(request => request.url().startsWith('https://api.anthropic.com/v1/messages') && request.method() === 'POST'), ask(page, 'Do you know me?')])
+  expect(Object.values(await asked.allHeaders()).filter(value => value.includes(KEY))).toHaveLength(1)
 
   await board.run(String.raw`
 import js, gc, sys
