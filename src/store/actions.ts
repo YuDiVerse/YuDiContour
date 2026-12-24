@@ -94,6 +94,11 @@ export function redoChange(): void {
   if (!form.isOpen()) show(redo(getState().history), hasFinishedOnce)
 }
 
+/** Shows a step of a lesson. Like looking around it is no step of undo. `isMoving`: more changes are coming. */
+export function showStep(board: Board, isMoving: boolean): void {
+  show({ ...getState().history, board }, frame => hasFinishedOnce(frame) || getState().runs[frame.id]?.status === 'failed', isMoving)
+}
+
 const withFrames = (history: History, frames: Frame[]): History => ({ ...history, board: { ...history.board, frames } })
 
 /** Shows a frame that is not a part of the board yet, for an open form. It lies outside of a maximized one. */

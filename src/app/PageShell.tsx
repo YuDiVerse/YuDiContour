@@ -31,7 +31,7 @@ function useSearchKey() {
 
 /** The top and the end of every page that is not a board. On a phone and an upright tablet the pages are at the lower edge, near the thumbs. */
 export default function PageShell({ children, isWide }: { children: ReactNode; /** The page sets the width of its parts itself. */ isWide?: boolean }) {
-  const page = useRoute(state => (state.route.page === 'examples' ? 'home' : state.route.page))
+  const page = useRoute(state => (['lessons', 'examples'].includes(state.route.page) ? 'home' : state.route.page))
   useSearchKey()
   const newBoard: Route = { page: 'board', id: null }
   return (

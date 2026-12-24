@@ -1,20 +1,35 @@
 import { useEffect, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { newId } from '../../core/board/create'
+import { onStep } from '../../core/board/inputs'
+import { freeSliders } from '../../core/board/lesson'
 import type { Frame, Parameter } from '../../core/board/schema'
 import { nameOfFrame } from '../../core/code/describe'
 import { dispatch, select } from '../../store/actions'
 import { wantsStillness } from '../../store/preferences'
-import { findFrame, useApp, type AppState } from '../../store/state'
+import { currentBoard, findFrame, useApp, type AppState } from '../../store/state'
 import { openPanel, useUi } from '../../store/ui'
 import Icon from '../../ui/Icon'
 import Slider from '../../ui/Slider'
-import { onStep, sweep } from './sweep'
+import { sweep } from './sweep'
+
+/** Changes soon after each other are one step of undo. */
+const JOIN_MS = 1000
+let last = { slider: '', time: 0, gesture: '' }
 
 const change = (frameId: string, name: string, value: number, gesture?: string) => {
-  const frame = findFrame(useApp.getState(), frameId)
-  if (!frame) return
-  dispatch({ type: 'setParameters', id: frameId, parameters: frame.parameters.map(one => (one.name === name ? { ...one, value } : one)) }, gesture)
+  const { lesson, frames } = currentBoard()
+  const slider = `${frameId} ${name}`
+  const time = performance.now()
+  if (last.slider !== slider || time - last.time > JOIN_MS) last = { slider, time, gesture: newId() }
+  last.time = time
+  // In a lesson the sliders with the same name are one
+  const others = lesson ? frames.filter(frame => frame.id !== frameId && frame.parameters.some(one => one.name === name)).map(({ id }) => id) : []
+  for (const id of [frameId, ...others]) {
+    const frame = findFrame(useApp.getState(), id)
+    if (!frame) continue
+    dispatch({ type: 'setParameters', id, parameters: frame.parameters.map(one => (one.name === name ? { ...one, value } : one)) }, gesture ?? (others.length > 0 ? last.gesture : undefined))
+  }
 }
 
 /** With reduced motion the picture still changes, but one step each second. */
@@ -87,14 +102,17 @@ function SliderRow({ frame, slider }: { frame: Frame; slider: Parameter }) {
 }
 
 /** The frames whose sliders are shown. One that fills the board has the board for itself. */
-const withSliders = ({ history: { board: { frames } }, maximized }: AppState) =>
-  frames.filter(({ id, parameters }) => parameters.length > 0 && (maximized === null || id === maximized.id))
+const withSliders = ({ history: { board: { frames, lesson } }, maximized }: AppState) => {
+  const seen = maximized ? frames.filter(({ id }) => id === maximized.id) : frames
+  return seen.filter(frame => freeSliders(lesson, seen, frame).length > 0)
+}
 
 export const useHasSliders = () => useApp(state => withSliders(state).length > 0)
 
 /** The sliders of all frames, beside the board, so that they never cover a picture. */
 export default function Sliders() {
   const shown = useApp(useShallow(withSliders))
+  const lesson = useApp(state => state.history.board.lesson)
   const isPanelOpen = useUi(state => state.isPanelOpen)
   if (shown.length === 0) return null
   return (
@@ -106,7 +124,8 @@ export default function Sliders() {
             {!isPanelOpen && index === 0 && <button className="key min-h-9! short:min-h-8!" onClick={() => { select(frame.id); openPanel('code') }}><Icon name="code" className="w-4 h-4" />Python</button>}
           </div>
           <div className="grid gap-x-6 gap-y-1 grid-cols-[repeat(auto-fit,minmax(min(13rem,100%),1fr))]">
-            {frame.parameters.map(slider => <SliderRow key={slider.name} frame={frame} slider={slider} />)}
+            {/* The next step of a lesson stops a slider that plays */}
+            {freeSliders(lesson, shown, frame).map(slider => <SliderRow key={`${slider.name} ${lesson?.at}`} frame={frame} slider={slider} />)}
           </div>
         </div>
       ))}

@@ -39,7 +39,7 @@ test('has room for fingers, and nothing is wider than the screen', async ({ boar
     return isShown && (width < 24 || height < 24 || Math.max(width, height) < 44) ? [`${element.getAttribute('aria-label') ?? element.textContent} ${Math.round(width)}×${Math.round(height)}`] : []
   }))
   const isTooWide = () => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
-  for (const path of ['/', '/boards', '/examples', '/docs']) {
+  for (const path of ['/', '/boards', '/lessons', '/examples', '/docs']) {
     await page.goto(path)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     expect(await isTooWide(), path).toBe(false)
@@ -58,4 +58,17 @@ test('has room for fingers, and nothing is wider than the screen', async ({ boar
     expect(await small(), tab).toEqual([])
     await expectNoProblems(page, tab)
   }
+})
+
+test('reads a lesson with fingers, and sees picture, text and slider together', async ({ board, page }) => {
+  await page.goto('/lessons')
+  await page.getByRole('link', { name: /How steep is a curve/ }).tap()
+  const lesson = page.getByRole('region', { name: /^Lesson/ })
+  await lesson.getByRole('button', { name: 'Next' }).tap()
+  await expect(lesson.getByRole('heading')).toHaveText('Take a second point')
+  await expect(page.getByTestId('announcer')).toContainText('done', SLOW)
+  for (const part of [lesson.getByRole('button', { name: 'Next' }), page.getByRole('slider', { name: 'h' })]) await expect(part).toBeInViewport({ ratio: 1 })
+  const [canvas, card] = await Promise.all([board.canvas.boundingBox(), lesson.boundingBox()])
+  expect(card!.y - canvas!.y).toBeGreaterThan(250)
+  await expectNoProblems(page, 'a lesson')
 })

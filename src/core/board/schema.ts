@@ -71,6 +71,24 @@ export const settingsSchema = z.strictObject({
   gridStep,
 })
 
+/** A text beside the board that leads through it. See `lesson.ts`. */
+const lessonSchema = z.strictObject({
+  steps: z.array(z.strictObject({
+    title: z.string().check(z.minLength(1), z.maxLength(LIMITS.lessonTitle)),
+    text: z.string().check(z.maxLength(LIMITS.lessonText)),
+    /** New values for the sliders with these names, in every frame. */
+    sliders: z.optional(z.record(z.string().check(z.maxLength(40)), coordinate)),
+    /** The names of sliders that do nothing in this step, so the user does not see them. */
+    hidden: z.optional(z.array(z.string().check(z.maxLength(40))).check(z.maxLength(LIMITS.parameters))),
+    /** What the flat frames show. */
+    view: z.optional(viewSchema(LIMITS.frameZoom)),
+    /** The camera of the 3D frames. */
+    camera: z.optional(cameraSchema),
+  })).check(z.minLength(1), z.maxLength(LIMITS.lessonSteps)),
+  /** The present step, from 0. */
+  at: z.number().check(z.int(), z.minimum(0)),
+}).check(z.refine(({ steps, at }) => at < steps.length, 'must be at a step that it has'))
+
 export const BOARD_FORMAT = 'yudimath-board'
 export const BOARD_VERSION = 2
 
@@ -81,6 +99,7 @@ export const boardSchema = z.strictObject({
   settings: settingsSchema,
   view: viewSchema(LIMITS.boardZoom),
   frames: z.array(frameSchema).check(z.maxLength(LIMITS.frames)),
+  lesson: z.optional(lessonSchema),
 })
 
 export type Mode = z.infer<typeof mode>
@@ -89,4 +108,5 @@ export type Settings = z.infer<typeof settingsSchema>
 export type View = z.infer<ReturnType<typeof viewSchema>>
 export type Camera = z.infer<typeof cameraSchema>
 export type Frame = z.infer<typeof frameSchema>
+export type LessonStep = z.infer<typeof lessonSchema>['steps'][number]
 export type Board = z.infer<typeof boardSchema>

@@ -1,11 +1,12 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import PageShell from '../../app/PageShell'
 import { EXAMPLES, type Example } from '../../examples/examples'
+import { LESSONS } from '../../examples/lessons'
 import { themeName, usePreferences } from '../../store/preferences'
 import { useRoute } from '../../store/route'
 import Link from '../../ui/Link'
 import Slider from '../../ui/Slider'
-import ExampleCard from './ExampleCard'
+import { ExampleCard, LessonTile } from './Cards'
 import { STAGED, type Staged } from './scenes'
 import StageView, { posterOf } from './StageView'
 
@@ -57,12 +58,25 @@ function First() {
 }
 
 export default function HomePage() {
-  const isAtExamples = useRoute(state => state.route.page === 'examples')
-  useEffect(() => { if (isAtExamples) document.getElementById('examples')?.scrollIntoView() }, [isAtExamples])
+  // Both have an address of their own
+  const part = useRoute(({ route: { page } }) => (page === 'lessons' || page === 'examples' ? page : null))
+  useEffect(() => { if (part) document.getElementById(part)?.scrollIntoView() }, [part])
   return (
     <PageShell isWide>
       <First />
-      <section id="examples" aria-labelledby="examples-title" className="page-width scroll-mt-20 pt-8">
+      <section id="lessons" aria-labelledby="lessons-title" className="page-width scroll-mt-20 pt-8">
+        <h2 id="lessons-title" className="text-4xl max-sm:text-3xl">Lessons</h2>
+        <p className="mt-3 max-w-xl text-text-secondary">Each one starts with a question and leads to the answer in a few steps. The picture moves with you, and you can move it too.</p>
+        {[...new Set(LESSONS.map(({ field }) => field))].map(field => (
+          <section key={field} aria-label={field} className="mt-8">
+            <h3 className="text-xl">{field}</h3>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {LESSONS.filter(one => one.field === field).map(lesson => <LessonTile key={lesson.name} lesson={lesson} />)}
+            </div>
+          </section>
+        ))}
+      </section>
+      <section id="examples" aria-labelledby="examples-title" className="page-width scroll-mt-20 pt-16">
         <h2 id="examples-title" className="text-4xl max-sm:text-3xl">All examples</h2>
         <p className="mt-3 max-w-xl text-text-secondary">Each one opens as a board of your own. Move its sliders, then look at the code and change it. You cannot break anything.</p>
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">

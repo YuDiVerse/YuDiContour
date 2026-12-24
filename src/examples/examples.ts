@@ -1,5 +1,6 @@
 import { newBoard, newFrame, newId } from '../core/board/create'
 import type { Board, Camera, Mode, Parameter } from '../core/board/schema'
+import { slider } from './slider'
 
 /** Boards that show what the app can do. Their code is also there to be read, so it is short and has comments. */
 
@@ -19,8 +20,6 @@ export interface Example {
   sliders: readonly Parameter[]
   code: string
 }
-
-const slider = (name: string, value: number, min: number, max: number, step: number): Parameter => ({ name, value, min, max, step })
 
 export const EXAMPLES: readonly Example[] = [
   {

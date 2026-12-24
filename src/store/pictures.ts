@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { removePicture, storePicture } from '../storage/boards'
-import { routeNow, useRoute } from './route'
+import { isBoardPage, routeNow, useRoute } from './route'
 import { currentBoard, useApp } from './state'
 
 /** Takes the pictures of the boards for the list of them. They are extra: without one, the list shows a sign in its place. */
@@ -16,7 +16,7 @@ let isTaking = false
 /** How often the picture of a board was taken in this visit, so that the list shows the newest one. */
 export const usePictures = create<Record<string, number>>(() => ({}))
 
-const isOnBoard = () => ['board', 'example'].includes(routeNow().page)
+const isOnBoard = () => isBoardPage(routeNow().page)
 
 /** Call it when a board was saved. */
 export function pictureSoon(id: string): void {

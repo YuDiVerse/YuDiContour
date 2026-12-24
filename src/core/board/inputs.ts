@@ -17,3 +17,9 @@ export const slidersOf = ({ parameters }: { parameters: readonly Pick<Parameter,
 
 export const hasSameInputs = (a: Frame, b: Frame): boolean =>
   a.code === b.code && a.mode === b.mode && isSame(slidersOf(a), slidersOf(b)) && (!USES_AXES.test(b.code) || isSame(axesOf(a), axesOf(b)))
+
+/** The nearest value that the slider can have, without the noise of a sum such as 0.1 + 0.2. */
+export function onStep({ min, max, step }: Pick<Parameter, 'min' | 'max' | 'step'>, position: number): number {
+  const last = Math.floor((max - min) / step + 1e-9)
+  return Number((min + Math.min(last, Math.round((position - min) / step)) * step).toPrecision(12))
+}

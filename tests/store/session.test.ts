@@ -241,6 +241,24 @@ describe('several boards', () => {
     expect(tab.routeNow()).toEqual({ page: 'board', id: tab.board().id })
   })
 
+  it('opens a lesson with its first step, and saves it only when something changes', async () => {
+    const tab = await openTab()
+    tab.navigate({ page: 'lesson', name: 'squares' })
+    await vi.waitFor(() => expect(tab.board().lesson?.at).toBe(0))
+    // Two frames stay beside each other on the board, and all of them run
+    expect(tab.state().maximized).toBeNull()
+    await vi.waitFor(() => expect(new Set(ran).size).toBe(2))
+    await tab.settled()
+    expect(tab.state().saving).toBe('saved')
+    expect(tab.routeNow()).toEqual({ page: 'lesson', name: 'squares' })
+  })
+
+  it('goes to the lessons when there is no such lesson', async () => {
+    const tab = await openTab()
+    tab.navigate({ page: 'lesson', name: 'nothing' })
+    await vi.waitFor(() => expect(tab.routeNow()).toEqual({ page: 'lessons' }))
+  })
+
   it('goes to the examples when there is no such example', async () => {
     const tab = await openTab()
     tab.navigate({ page: 'example', name: 'nothing' })

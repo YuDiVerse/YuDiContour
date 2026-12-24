@@ -6,6 +6,10 @@ export const LIMITS = {
   codeBytes: 50 * 1024,
   boardBytes: 512 * 1024,
   parameters: 50,
+  lessonSteps: 30,
+  /** Of the title and of the text of one step */
+  lessonTitle: 100,
+  lessonText: 2_000,
   nameLength: 100,
   frameNameLength: 60,
   /** The largest coordinate. Far beyond it, numbers cannot tell two neighbouring units apart */

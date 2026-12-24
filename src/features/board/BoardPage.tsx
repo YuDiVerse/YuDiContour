@@ -6,6 +6,7 @@ import { useUi } from '../../store/ui'
 import Dock, { ZoomButtons } from './Dock'
 import FrameButtons from './FrameButtons'
 import { useKeys } from './keys'
+import LessonCard, { useHasLesson } from './LessonCard'
 import { Announcer, BoardText, EmptyBoard, MaximizedHeader, PythonState, RunNews } from './Overlays'
 import SidePanel from './panel/SidePanel'
 import Sliders, { useHasSliders } from './Sliders'
@@ -19,6 +20,7 @@ export default function BoardPage() {
   const isPanelOpen = useUi(state => state.isPanelOpen)
   const hasForm = useOpenTool() !== null
   const hasSliders = useHasSliders()
+  const hasLesson = useHasLesson()
   const hasPanel = isPanelOpen || hasForm
   useKeys()
 
@@ -30,7 +32,7 @@ export default function BoardPage() {
 
   if (!isOpen) return <p role="status" className="h-full flex items-center justify-center text-text-secondary">Opening the board…</p>
   return (
-    <div className="board-page glow" data-panel={isPanelOpen || undefined} data-form={hasForm || undefined}>
+    <div className="board-page glow" data-panel={isPanelOpen || undefined} data-form={hasForm || undefined} data-lesson={hasLesson || undefined}>
       <TopBar />
       <main className="board-area relative min-w-0 min-h-0 overflow-hidden select-none" tabIndex={-1} aria-label="Board">
         {/* The canvas takes the focus, and then a field does not get the keys any more */}
@@ -45,8 +47,9 @@ export default function BoardPage() {
         <ZoomButtons />
         <Dock />
       </main>
-      {(hasSliders || hasPanel) && (
+      {(hasLesson || hasSliders || hasPanel) && (
         <div className="board-side" data-both={(hasSliders && isPanelOpen && !hasForm) || undefined}>
+          <LessonCard />
           <Sliders />
           {hasPanel && <aside id="panel" aria-label="Panel" className="board-panel"><SidePanel /></aside>}
         </div>

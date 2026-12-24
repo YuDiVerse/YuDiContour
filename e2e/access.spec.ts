@@ -6,7 +6,7 @@ import { boardFile, expect, SLOW, test } from './fixtures'
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`axe finds no problem on the pages in the ${colorScheme} theme`, async ({ page }) => {
     await page.emulateMedia({ colorScheme })
-    for (const path of ['/', '/boards', '/examples', '/docs', '/nothing']) {
+    for (const path of ['/', '/boards', '/lessons', '/examples', '/docs', '/nothing']) {
       await page.goto(path)
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
       await expectNoProblems(page, path)

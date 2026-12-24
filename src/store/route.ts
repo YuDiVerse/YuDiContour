@@ -11,8 +11,15 @@ export type Route =
   | { page: 'examples' }
   /** A board made from an example. It is not saved before the user changes something. */
   | { page: 'example'; name: string; /** Sliders that start with another value. */ values?: Readonly<Record<string, number>> }
+  | { page: 'lessons' }
+  /** A board with steps, see `src/examples/lessons`. It is not saved before the user changes something either. */
+  | { page: 'lesson'; name: string }
   | { page: 'docs' }
   | { page: 'missing' }
+
+/** The pages that show a board. */
+export type BoardPageName = 'board' | 'example' | 'lesson'
+export const isBoardPage = (page: Route['page']): page is BoardPageName => page === 'board' || page === 'example' || page === 'lesson'
 
 /** Without the slash at the end. */
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, '')
@@ -25,6 +32,7 @@ export function readPath(path: string): Route {
   if (first === '') return { page: 'home' }
   if (first === 'board' && second && !isLong) return { page: 'board', id: second === 'new' ? null : second }
   if (first === 'examples' && !isLong) return second ? { page: 'example', name: second } : { page: 'examples' }
+  if (first === 'lessons' && !isLong) return second ? { page: 'lesson', name: second } : { page: 'lessons' }
   if (first === 'docs' && second === undefined) return { page: 'docs' }
   if (first === 'boards' && second === undefined) return { page: 'boards' }
   return { page: 'missing' }
@@ -36,6 +44,8 @@ export function pathOf(route: Route): string {
     case 'boards': return `${BASE}/boards`
     case 'examples': return `${BASE}/examples`
     case 'example': return `${BASE}/examples/${route.name}`
+    case 'lessons': return `${BASE}/lessons`
+    case 'lesson': return `${BASE}/lessons/${route.name}`
     case 'docs': return `${BASE}/docs`
     default: return `${BASE}/`
   }

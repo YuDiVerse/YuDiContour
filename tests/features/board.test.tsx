@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useKeys } from '../../src/features/board/keys'
+import { Announcer, RunNews } from '../../src/features/board/Overlays'
 import Sliders from '../../src/features/board/Sliders'
 import { undoChange } from '../../src/store/actions'
 import { useApp } from '../../src/store/state'
@@ -79,5 +80,27 @@ describe('a key that stays down', () => {
     // `fireEvent` gives false when the default was prevented
     expect([press('m'), press('m', { repeat: true })]).toEqual([false, false])
     expect([press('Tab'), press('Tab', { repeat: true })]).toEqual([true, true])
+  })
+})
+
+describe('a board with several frames and none selected', () => {
+  beforeEach(() => {
+    startWith(frameOf('a', { name: 'First' }), frameOf('b', { name: 'Second' }))
+    useApp.setState({
+      selectedId: null,
+      runs: { a: { status: 'done', output: '', warnings: [] }, b: { status: 'failed', output: '', error: { message: 'NameError: no x', line: 3, details: '' } } },
+    })
+  })
+
+  it('shows the mistake of the frame that has one, and Show goes there', () => {
+    render(<RunNews />)
+    expect(screen.getByTestId('run-news').textContent).toContain('Second. Line 3: NameError: no x')
+    fireEvent.click(screen.getByRole('button', { name: 'Show' }))
+    expect(useApp.getState().selectedId).toBe('b')
+  })
+
+  it('tells what every frame did', () => {
+    render(<Announcer />)
+    expect(screen.getByTestId('announcer').textContent).toBe('First: done, 0 objects. Second has a mistake in line 3: NameError: no x')
   })
 })

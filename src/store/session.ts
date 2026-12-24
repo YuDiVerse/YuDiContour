@@ -9,7 +9,7 @@ import { loadAllStored, loadStored, removeStored, store } from '../storage/board
 import { downloadBoard } from '../storage/files'
 import { dismiss, dispatch, markForeign, notify } from './actions'
 import { pictureSoon, startPictures } from './pictures'
-import { navigate, replaceRoute, routeNow, useRoute, type Route } from './route'
+import { isBoardPage, navigate, replaceRoute, routeNow, useRoute, type Route } from './route'
 import { hasFinished, rememberFinished, requestRun, resetRunner, resumeRuns, watchViews } from './runner'
 import { currentBoard, emptyState, useApp } from './state'
 import { useUi } from './ui'
@@ -283,19 +283,33 @@ async function openExample(name: string, values: Readonly<Record<string, number>
   const [{ exampleBoard }, { tryoutBoard }] = await Promise.all([import('../examples/examples'), import('../examples/tryouts')])
   const found = exampleBoard(name) ?? tryoutBoard(name)
   if (!found) return false
-  const board = { ...found, frames: found.frames.map(frame => ({ ...frame, parameters: frame.parameters.map(one => ({ ...one, value: values[one.name] ?? one.value })) })) }
+  await openMade({ ...found, frames: found.frames.map(frame => ({ ...frame, parameters: frame.parameters.map(one => ({ ...one, value: values[one.name] ?? one.value })) })) })
+  return true
+}
+
+async function openLesson(name: string): Promise<boolean> {
+  const { lessonBoard } = await import('../examples/lessonBoards')
+  const board = lessonBoard(name)
+  if (!board) return false
+  // The text is what the user reads first
+  useUi.setState({ isPanelOpen: false })
+  await openMade(board)
+  return true
+}
+
+/** Shows a board that we made. */
+async function openMade(board: Board): Promise<void> {
   show(board, { finished: board.frames.map(({ id }) => id) })
   useUi.setState({ fitsNext: true })
   // A space fills the board, because that is the best way to look at it
-  const [frame] = board.frames
-  if (frame.mode === '3d') setState({ selectedId: frame.id, maximized: { id: frame.id, view: frame.view, zoomRatio: 1 } })
+  const [frame, ...others] = board.frames
+  if (frame.mode === '3d' && others.length === 0) setState({ selectedId: frame.id, maximized: { id: frame.id, view: frame.view, zoomRatio: 1 } })
   await takeBoard(board.id)
-  return true
 }
 
 /** Opens what an address names. When there is no such board, the start page says why. */
 const openRouteNow = (route: Route) => inOrder(async () => {
-  if (route !== routeNow() || route === openRoute || (route.page !== 'board' && route.page !== 'example')) return
+  if (route !== routeNow() || route === openRoute || !isBoardPage(route.page)) return
   if (route.page === 'board' && route.id !== null && route.id === currentBoard().id && openRoute) {
     openRoute = route
     setState({ isOpen: true })
@@ -310,9 +324,9 @@ const openRouteNow = (route: Route) => inOrder(async () => {
     openRoute = route
     if (stored) return openStored(stored)
     if (route.page === 'board') return openNew(route.tool)
-    if (await openExample(route.name, route.values)) return
+    if (route.page === 'lesson' ? await openLesson(route.name) : route.page === 'example' && await openExample(route.name, route.values)) return
     openRoute = null
-    replaceRoute({ page: 'examples' })
+    replaceRoute({ page: route.page === 'lesson' ? 'lessons' : 'examples' })
   })
 })
 

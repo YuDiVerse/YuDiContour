@@ -1,10 +1,11 @@
-import type { Route } from '../store/route'
+import { isBoardPage, type Route } from '../store/route'
 
 /** Each page is a download of its own, so the first one is there soon. */
 export const loadPage = {
   home: () => import('../features/home/HomePage'),
   boards: () => import('../features/home/BoardsPage'),
   board: () => import('../features/board/BoardPage'),
+  lessons: () => import('../features/home/HomePage'),
   examples: () => import('../features/home/HomePage'),
   docs: () => import('../features/docs/DocsPage'),
 }
@@ -13,5 +14,5 @@ export const loadPage = {
 export function prepare({ page }: Route): void {
   if (page === 'missing') return
   // The page itself tells the user when this does not work
-  loadPage[page === 'example' ? 'board' : page]().catch(() => {})
+  loadPage[isBoardPage(page) ? 'board' : page]().catch(() => {})
 }

@@ -1,7 +1,9 @@
+import type { Frame } from '../../core/board/schema'
 import { listObjects, nameOfFrame, describeFrame } from '../../core/code/describe'
 import { loadPython } from '../../runtime/python'
+import { select } from '../../store/actions'
 import { minimize } from '../../store/looking'
-import { findFrame, useApp, type Run } from '../../store/state'
+import { findFrame, useApp, type AppState, type Run } from '../../store/state'
 import { goToLine, openPanel, useUi } from '../../store/ui'
 import Icon, { type IconName } from '../../ui/Icon'
 import Link from '../../ui/Link'
@@ -78,9 +80,13 @@ function newsOf(run: Run | undefined): { text: string; line: number | null; isEr
   return run?.status === 'done' && run.warnings.length > 0 ? { text: run.warnings[0], line: null, isError: false } : null
 }
 
+/** The frame that has something to tell: the one in hand, or else the first one of the board with news. */
+const frameWithNews = (state: AppState) => frameInHand(state) ?? state.history.board.frames.find(({ id }) => newsOf(state.runs[id]) !== null)
+
 /** A picture that is not there, or not whole, always has a reason. It stands here when the panel does not show it. */
 export function RunNews() {
-  const frame = useApp(frameInHand)
+  const frame = useApp(frameWithNews)
+  const isNamed = useApp(state => frameInHand(state) === undefined)
   const run = useApp(state => (frame ? state.runs[frame.id] : undefined))
   const isInPanel = useUi(state => state.isPanelOpen && state.tab === 'code')
   const isBusy = useOpenTool() !== null
@@ -88,8 +94,8 @@ export function RunNews() {
   if (!frame || !news || isInPanel || isBusy) return null
   return (
     <div className={`message shadow-(--float) w-full flex items-center gap-3 ${news.isError ? 'tone-error' : 'tone-warning'}`} data-testid="run-news">
-      <p className="flex-1 min-w-0 line-clamp-3 break-words">{news.line !== null && <b>Line {news.line}: </b>}{news.text}</p>
-      <button className="link shrink-0 min-h-6" onClick={() => (news.line === null ? openPanel('code') : goToLine(frame.id, news.line))}>Show</button>
+      <p className="flex-1 min-w-0 line-clamp-3 break-words">{isNamed && `${nameOfFrame(frame)}. `}{news.line !== null && <b>Line {news.line}: </b>}{news.text}</p>
+      <button className="link shrink-0 min-h-6" onClick={() => { if (news.line !== null) return goToLine(frame.id, news.line); select(frame.id); openPanel('code') }}>Show</button>
     </div>
   )
 }
@@ -98,13 +104,17 @@ export function RunNews() {
 export function Announcer() {
   const text = useApp(state => {
     const frame = frameInHand(state)
-    const run = frame && state.runs[frame.id]
-    if (!frame || !run || run.status === 'working') return ''
-    if (run.status === 'stopped') return `${nameOfFrame(frame)}: ${run.message}`
-    if (run.status === 'failed') return `${nameOfFrame(frame)} has a mistake${run.error.line === null ? '' : ` in line ${run.error.line}`}: ${run.error.message}`
-    return [`${nameOfFrame(frame)}: done, ${countText(state.scenes[frame.id]?.length ?? 0)}`, ...run.warnings].join('. ')
+    return (frame ? [frame] : state.history.board.frames).map(one => resultOf(one, state)).filter(Boolean).join('. ')
   })
   return <p role="status" aria-live="polite" className="sr-only" data-testid="announcer">{text}</p>
+}
+
+function resultOf(frame: Frame, { runs, scenes }: AppState): string {
+  const run = runs[frame.id]
+  if (!run || run.status === 'working') return ''
+  if (run.status === 'stopped') return `${nameOfFrame(frame)}: ${run.message}`
+  if (run.status === 'failed') return `${nameOfFrame(frame)} has a mistake${run.error.line === null ? '' : ` in line ${run.error.line}`}: ${run.error.message}`
+  return [`${nameOfFrame(frame)}: done, ${countText(scenes[frame.id]?.length ?? 0)}`, ...run.warnings].join('. ')
 }
 
 /** What the canvas shows, for people who cannot see it. The object list has the details. */

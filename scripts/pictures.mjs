@@ -1,4 +1,5 @@
-// Makes the still pictures of the start page: public/examples/<name>-<theme>.webp of each example, and
+// Makes the still pictures of the start page: public/examples/<name>-<theme>.webp of each example,
+// public/lessons/<name>-<theme>.webp of each lesson at the step in COVERS, and
 // public/scenes/<name>-<theme>.webp and -small.webp of each scene at its top.
 // Start `npm run dev` first, then run `node scripts/pictures.mjs [name...]`. Look at them before you commit them.
 import { chromium } from '@playwright/test'
@@ -11,11 +12,14 @@ const SMALL = { width: 320, height: 225 }
 /** The width of the stage for a small picture. Points and lines have a size in pixels, so they are larger on a smaller stage. */
 const SMALL_STAGE = { words: '230px' }
 const AT_ONCE = 4
+/** The step of each lesson that shows best what it is about. */
+const COVERS = { determinant: 2, eigenvectors: 4, basis: 3, squares: 5, derivative: 6, rectangles: 4, taylor: 5, gradient: 5, cone: 3, planes: 3, lines: 4, quadrics: 3 }
 
 const namesIn = (file, pattern) => [...readFileSync(new URL(file, import.meta.url), 'utf8').matchAll(pattern)].map(([, name]) => name)
 const wanted = process.argv.slice(2)
 const chosen = names => (wanted.length > 0 ? names.filter(name => wanted.includes(name)) : names)
 const examples = chosen(namesIn('../src/examples/examples.ts', /^ {4}name: '([a-z]+)'/gm))
+const lessons = chosen(namesIn('../src/examples/lessons.ts', /^ {2}\{ name: '([a-z]+)'/gm))
 const scenes = chosen(namesIn('../src/features/home/scenes.ts', /^ {2}\{ name: '([a-z]+)'/gm))
 
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
@@ -28,10 +32,13 @@ function save(folder, name, webp) {
 }
 
 /** The picture that the app itself makes for the list of boards. It has both themes. */
-async function takeExample(context, name) {
+async function takeBoard(context, folder, name) {
   const page = await context.newPage()
-  await page.goto(`${ADDRESS}/examples/${name}`)
-  await page.getByText(/: done, \d/).waitFor({ state: 'attached', timeout: 60_000 })
+  await page.goto(`${ADDRESS}/${folder}/${name}`)
+  // The text for people who cannot see the board says what each frame has
+  await page.waitForFunction(() => [...document.querySelectorAll('p.sr-only')].some(({ textContent }) => /^\d+ frames?\. /.test(textContent) && !/\. Empty/.test(textContent)), null, { timeout: 60_000 })
+  for (let step = 1; folder === 'lessons' && step < COVERS[name]; step++) await page.getByRole('button', { name: 'Next' }).click()
+  await page.waitForTimeout(1500)
   // Only a changed board is saved, and on another page its picture is made at once
   await page.getByLabel('Name of the board').fill(name)
   await page.getByText('Saved in this browser').waitFor()
@@ -49,8 +56,8 @@ async function takeExample(context, name) {
       return canvas.toDataURL('image/webp', 0.84)
     }))
   }, { id, size: EXAMPLE })
-  save('examples', `${name}-light`, pictures[0])
-  save('examples', `${name}-dark`, pictures[1])
+  save(folder, `${name}-light`, pictures[0])
+  save(folder, `${name}-dark`, pictures[1])
   await page.close()
 }
 
@@ -82,17 +89,17 @@ async function takeScenes(theme) {
   await context.close()
 }
 
-async function takeExamples() {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
-  const waiting = [...examples]
+async function takeBoards() {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+  const waiting = [...examples.map(name => ['examples', name]), ...lessons.map(name => ['lessons', name])]
   // The first one brings Python into the cache
-  if (waiting.length > 0) await takeExample(context, waiting.shift())
+  if (waiting.length > 0) await takeBoard(context, ...waiting.shift())
   await Promise.all(Array.from({ length: AT_ONCE }, async () => {
-    while (waiting.length > 0) await takeExample(context, waiting.shift())
+    while (waiting.length > 0) await takeBoard(context, ...waiting.shift())
   }))
   await context.close()
 }
 
 if (scenes.length > 0) await Promise.all([takeScenes('dark'), takeScenes('light')])
-await takeExamples()
+await takeBoards()
 await browser.close()

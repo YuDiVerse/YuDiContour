@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { DRAWING_FUNCTIONS } from '../../core/code/drawing'
 import { EXAMPLES } from '../../examples/examples'
+import { LESSONS } from '../../examples/lessons'
 import type { Route } from '../../store/route'
 import { useApp } from '../../store/state'
 import { openDialog } from '../../store/ui'
@@ -19,7 +20,7 @@ const fits = (words: readonly string[], ...texts: string[]) => {
   return words.every(word => all.includes(word))
 }
 
-/** Boards, examples and functions by name. */
+/** Boards, lessons, examples and functions by name. */
 export default function Search() {
   const boards = useApp(state => state.boards)
   const [text, setText] = useState('')
@@ -28,6 +29,10 @@ export default function Search() {
 
   const groups: { name: string; icon: IconName; found: Found[] }[] = [
     { name: 'My boards', icon: 'boards' as const, found: boards.filter(({ name }) => fits(words, name)).map(({ id, name }) => ({ key: id, title: name, detail: '', to: { page: 'board' as const, id } })) },
+    {
+      name: 'Lessons', icon: 'lesson' as const,
+      found: LESSONS.filter(one => fits(words, one.title, one.text, one.field)).map(({ name, title, field }) => ({ key: name, title, detail: field, to: { page: 'lesson' as const, name } })),
+    },
     {
       name: 'Examples', icon: 'compass' as const,
       found: EXAMPLES.filter(one => fits(words, one.title, one.text, one.subject)).map(({ name, title, subject }) => ({ key: name, title, detail: subject, to: { page: 'example' as const, name } })),
@@ -56,7 +61,7 @@ export default function Search() {
     <Dialog title="Search" onClose={() => openDialog(null)}>
       <div onKeyDown={onKey}>
         <div className="sticky top-0 z-1 pb-3 bg-panel">
-          <input data-first role="searchbox" enterKeyHint="go" autoComplete="off" className="field min-h-12! text-base!" aria-label="Search for boards, examples and functions" placeholder="A board, an example or a function" value={text} onChange={({ target }) => setText(target.value)} />
+          <input data-first role="searchbox" enterKeyHint="go" autoComplete="off" className="field min-h-12! text-base!" aria-label="Search for boards, lessons and functions" placeholder="A board, a lesson or a function" value={text} onChange={({ target }) => setText(target.value)} />
         </div>
         <div ref={list} className="space-y-5">
           {groups.map(({ name, icon, found }) => (

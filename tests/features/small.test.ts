@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { newParameter } from '../../src/core/board/create'
+import { onStep } from '../../src/core/board/inputs'
 import { problemWithSlider } from '../../src/core/board/sliderProblem'
-import { onStep, sweep } from '../../src/features/board/sweep'
+import { sweep } from '../../src/features/board/sweep'
 import { valueText } from '../../src/features/board/Sliders'
 import { timeText } from '../../src/features/home/timeText'
 

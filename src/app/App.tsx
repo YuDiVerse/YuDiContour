@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef } from 'react'
-import { useRoute, type Route } from '../store/route'
+import { isBoardPage, useRoute, type BoardPageName, type Route } from '../store/route'
 import { useApp } from '../store/state'
 import ErrorBoundary from '../ui/ErrorBoundary'
 import { lazyPart } from '../ui/lazyPart'
@@ -24,16 +24,16 @@ function MissingPage() {
   )
 }
 
-const TITLES: Record<Exclude<Route['page'], 'board' | 'example'>, string> = {
-  home: 'Contour: maths you can move', examples: 'Examples – Contour', boards: 'My boards – Contour', docs: 'Reference – Contour', missing: 'No page here – Contour',
+const TITLES: Record<Exclude<Route['page'], BoardPageName>, string> = {
+  home: 'Contour: maths you can move', lessons: 'Lessons – Contour', examples: 'Examples – Contour', boards: 'My boards – Contour', docs: 'Reference – Contour', missing: 'No page here – Contour',
 }
 
 function Page({ page }: { page: Route['page'] }) {
   switch (page) {
-    // The examples are the lower part of the start page
-    case 'home': case 'examples': return <HomePage />
+    // The lessons and the examples are the lower part of the start page
+    case 'home': case 'lessons': case 'examples': return <HomePage />
     case 'boards': return <BoardsPage />
-    case 'board': case 'example': return <BoardPage />
+    case 'board': case 'example': case 'lesson': return <BoardPage />
     case 'docs': return <DocsPage />
     case 'missing': return <MissingPage />
   }
@@ -41,9 +41,9 @@ function Page({ page }: { page: Route['page'] }) {
 
 export default function App() {
   const page = useRoute(state => state.route.page)
-  const isBoard = page === 'board' || page === 'example'
+  const isBoard = isBoardPage(page)
   const name = useApp(state => (state.isOpen ? state.history.board.settings.name : 'Board'))
-  useEffect(() => { document.title = isBoard ? `${name} – Contour` : TITLES[page] }, [isBoard, page, name])
+  useEffect(() => { document.title = isBoardPage(page) ? `${name} – Contour` : TITLES[page] }, [page, name])
 
   useEffect(() => (isBoard ? undefined : loadAhead()), [isBoard])
 
