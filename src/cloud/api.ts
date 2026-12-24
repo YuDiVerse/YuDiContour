@@ -118,7 +118,7 @@ export type { GalleryRow }
 /** `after`: the `next` of the answer before. */
 export const listGallery = (subject: Subject | null, words: string, after: string | null) =>
   ask<{ boards: GalleryRow[]; next: string | null }>('GET', `/public/boards?${new URLSearchParams({ ...subject && { subject }, ...words && { q: words }, ...after !== null && { after } })}`, null)
-export const shownPicture = (link: string, theme: 'light' | 'dark') => `/api/public/boards/${link}/${theme}`
+export const shownPicture = (link: string, part: 'light' | 'dark' | 'card') => `/api/public/boards/${link}/${part}`
 
 // For the administrators. What the parts mean is in worker/admin.ts
 

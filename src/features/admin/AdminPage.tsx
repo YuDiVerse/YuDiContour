@@ -3,7 +3,6 @@ import PageShell from '../../app/PageShell'
 import { blockAccount, dropReports, reviewBoard, shownPicture, turnPublicOff, type ReviewRow, type ToReview } from '../../cloud/api'
 import { REASONS, type Reason } from '../../core/board/shareFile'
 import { decide, openAdmin, useAdmin } from '../../store/admin'
-import { themeName, usePreferences } from '../../store/preferences'
 import Link from '../../ui/Link'
 import { useTask } from '../../ui/useTask'
 import { timeText } from '../home/timeText'
@@ -16,15 +15,26 @@ const stateOf = ({ review, visibility }: ReviewRow) => {
   return review === 'approved' ? 'In the gallery' : 'Waits for the gallery'
 }
 
+/** Whoever shares a board can send any three pictures, so all of them have to be seen: in the gallery for each theme, and in messengers. */
+const PICTURES = { light: 'In the light theme', dark: 'In the dark theme', card: 'In messengers' } as const
+
 function Row({ row, now, isBusy, act }: { row: ReviewRow; now: number; isBusy: boolean; act: Act }) {
-  const theme = usePreferences(() => themeName())
   const { link, title, about, subject, visibility, review, files, sharedAt, owner, ownerName, reports } = row
   const button = (text: string, work: Parameters<Act>[0], look = '') => <button className={`key ${look}`} disabled={isBusy} aria-label={`${text}: ${title}`} onClick={() => act(work)}>{text}</button>
   // Nobody can open a hidden board, so its picture is not there either
   const isOpen = review !== 'hidden'
   return (
     <li className="tile p-5 flex flex-wrap gap-5">
-      {isOpen && <img src={shownPicture(link, theme)} alt="" width={240} height={150} loading="lazy" className="w-60 max-sm:w-full aspect-8/5 rounded-xl object-cover bg-board" />}
+      {isOpen && (
+        <div className="w-full flex flex-wrap gap-4">
+          {Object.entries(PICTURES).map(([part, where]) => (
+            <figure key={part} className="w-60 max-sm:w-full">
+              <img src={shownPicture(link, part as keyof typeof PICTURES)} alt={`${where}: ${title}`} width={240} height={150} loading="lazy" className="w-full aspect-8/5 rounded-xl object-contain bg-board" />
+              <figcaption className="mt-1 text-xs text-text-secondary">{where}</figcaption>
+            </figure>
+          ))}
+        </div>
+      )}
       <div className="flex-1 min-w-60">
         <h3 className="text-lg wrap-anywhere">{title}</h3>
         <p className="text-sm text-text-secondary wrap-anywhere">{stateOf(row)} · {subject} · {timeText(sharedAt, now)} · by {ownerName}</p>

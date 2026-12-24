@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { sizeOf } from '../../../src/core/board/pictureFile'
 import { CARD_SIZE, joinShare, splitShare, type ShareFile } from '../../../src/core/board/shareFile'
-import { jpeg, movingWebp, png, webpOf } from './images'
+import { jpeg, movingPng, movingWebp, png, webpOf } from './images'
 
 describe('the size of a picture', () => {
   it('is in its first bytes', () => {
@@ -19,7 +19,7 @@ describe('the size of a picture', () => {
     const text = (value: string) => new TextEncoder().encode(value)
     for (const bytes of [
       new Uint8Array(), text('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>'), text('GIF89a........'), text('<!doctype html><script>alert(1)</script>'),
-      png(10, 10).slice(0, 20), webpOf(10, 10).slice(0, 14), jpeg(10, 10).slice(0, 10), movingWebp(10, 10),
+      png(10, 10).slice(0, 20), webpOf(10, 10).slice(0, 14), jpeg(10, 10).slice(0, 10), movingWebp(10, 10), movingPng(10, 10),
       // A JPEG whose parts lead around in a circle would never end
       Uint8Array.of(0xff, 0xd8, 0xff, 0xe0, 0, 0, 0xff, 0xe0),
     ]) expect(sizeOf(bytes)).toBeNull()

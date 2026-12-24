@@ -244,6 +244,11 @@ describe('the page of a shared board', () => {
     expect((await call(null, 'GET', `/api/public/boards/${link}`)).headers.get('Content-Security-Policy')).toBe("default-src 'none'; frame-ancestors 'none'")
   })
 
+  it('is only there under its own address, and not under another spelling of it', async () => {
+    const { link } = await share('ada', 'one')
+    for (const path of ['/%65mbed/', '/%73/']) expect((await call(null, 'GET', path + link)).status, path).toBe(404)
+  })
+
   it('is a page too when something goes wrong, and may still be in the page of somebody else', async () => {
     const { link } = await share('ada', 'one')
     server.limits.visitor = false

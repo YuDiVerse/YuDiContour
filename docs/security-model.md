@@ -103,10 +103,10 @@ Assume that every shared board was made by an attacker, and not with our app: th
 - Its page is one of our own origin, so nothing of a board may become a part of the page. The Worker escapes titles and texts, React writes text, and formulas have the rules above. The content policy of these pages allows only our own files, and not even Google and Firebase.
 - Nothing runs before the visitor presses Run, moves a slider or goes to another step. Then the sandbox holds it, as every other code.
 - What its code drew comes with it and goes through the schema of the sandbox again. It has limits that a phone can draw: 4 MB compressed, 200,000 points, and surfaces with a million. The browser stops to decompress at the limit.
-- Pictures are checked by their first bytes and by their size in pixels, and are always sent as pictures. Only what an administrator has seen is in the gallery.
+- Pictures are checked by their first bytes and by their size in pixels, and are always sent as pictures. Those that move are refused. An administrator sees all three before approving, because each can show something else: one for each theme, and one for messengers.
 - What its picture or its text shows can be false or offensive. For that there are reports and administrators.
 - Only `/embed/` may be in the page of somebody else, together with the page `/embed` of the sandbox. There is nothing to click that changes something: no account, no copying, no reports. A page around it could cover the buttons, but they only run the code of the board.
-- A copy in "My boards" keeps the code as foreign, so it does not run by itself. The note of the source is not in files and not in what is shared again.
+- A copy in "My boards" keeps the code as foreign, so it does not run by itself. Code that the visitor has run on the page of the board counts as run. The note of the source is not in files and not in what is shared again.
 
 `e2e/shared.cloud.spec.ts` and `e2e/gallery.cloud.spec.ts` have the hostile boards. Add each new idea for an attack there.
 

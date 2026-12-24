@@ -90,6 +90,8 @@ test('an administrator approves, hides and blocks', async ({ page, request }) =>
   await expectNoProblems(page, 'the administration')
   expect(await page.evaluate(() => 'hacked' in window)).toBe(false)
 
+  // Each of the three can show something else
+  for (const where of ['In the light theme', 'In the dark theme', 'In messengers']) await expect(row.getByRole('img', { name: where })).toBeVisible()
   await press('Approve')
   await expect(row).toContainText('In the gallery')
   const inGallery = async () => (await (await request.get('/api/public/boards?q=okapi')).json() as { boards: unknown[] }).boards.length

@@ -48,8 +48,9 @@ const missingOf = (template: string) => template
   .replace('<div id="root">', () => '<div id="root" data-missing>')
 
 async function show(context: Context<Env>, isEmbedded: boolean): Promise<Response> {
-  const { origin } = new URL(context.req.url)
-  const link = context.req.param('link') ?? ''
+  const { origin, pathname } = new URL(context.req.url)
+  // Another spelling such as /%65mbed/ leads here too, and the page itself would not know that it is the embedded one
+  const link = pathname.startsWith(isEmbedded ? '/embed/' : '/s/') ? context.req.param('link') ?? '' : ''
   const shown = await openShare(context.env.DB, link)
   const file = await context.env.ASSETS.fetch(`${origin}/share`)
   if (!file.ok) throw new Error(`The page for shared boards is missing: ${file.status}`)

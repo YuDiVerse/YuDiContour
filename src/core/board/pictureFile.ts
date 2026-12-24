@@ -23,12 +23,20 @@ export function sizeOf(bytes: Uint8Array): ImageSize | null {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const type = kindOf(bytes)
   try {
-    if (type === 'image/png') return starts(bytes, 12, 'IHDR') ? { type, width: view.getUint32(16), height: view.getUint32(20) } : null
+    if (type === 'image/png') return starts(bytes, 12, 'IHDR') && !isMovingPng(bytes, view) ? { type, width: view.getUint32(16), height: view.getUint32(20) } : null
     if (type === 'image/webp') return sizeOfWebp(bytes, view)
     return bytes[0] === 0xff && bytes[1] === 0xd8 ? sizeOfJpeg(view) : null
   } catch {
     // It ends before that
     return null
+  }
+}
+
+/** A PNG is a row of parts, and one before the picture itself says that it moves. Throws when no picture comes. */
+function isMovingPng(bytes: Uint8Array, view: DataView): boolean {
+  for (let at = 8; ; at += 12 + view.getUint32(at)) {
+    if (starts(bytes, at + 4, 'acTL')) return true
+    if (starts(bytes, at + 4, 'IDAT')) return false
   }
 }
 
