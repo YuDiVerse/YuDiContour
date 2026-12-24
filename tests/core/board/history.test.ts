@@ -125,6 +125,28 @@ describe('joining rapid changes', () => {
     expect(history.past).toHaveLength(4)
   })
 
+  it('makes one step of a gesture, however slow it is and whatever happens beside it', () => {
+    const play = (history: History, id: string, value: number, time: number, gesture: string) => {
+      const result = execute(history, { type: 'setParameters', id, parameters: [{ name: 'k', value, min: -100, max: 100, step: 1 }] }, time, gesture)
+      if (!result.ok) throw new Error(result.message)
+      return result.history
+    }
+    const before = start()
+    let history = before
+    for (let step = 1; step <= 50; step++) {
+      history = play(history, 'a', step, step * 3000, 'first')
+      history = play(history, 'b', -step, step * 3000, 'second')
+      // The user writes code meanwhile, and that is one step too
+      history = run(history, { type: 'setCode', id: 'b', code: 'x'.repeat(step) }, step * 300)
+    }
+    expect(history.past).toHaveLength(3)
+    expect(undoAll(history).board).toEqual(before.board)
+    // The slider moves again after undo, or by hand, or in another play
+    expect(play(undo(history), 'a', 7, 0, 'first').past).toHaveLength(3)
+    expect(slide(history, 'a', 7, 150_001).past).toHaveLength(4)
+    expect(play(history, 'a', 7, 150_001, 'third').past).toHaveLength(4)
+  })
+
   it('never joins adding frames', () => {
     const history = run(run(start(), { type: 'addFrames', frames: [frame('x')] }), { type: 'addFrames', frames: [frame('y')] })
     expect(history.past).toHaveLength(2)

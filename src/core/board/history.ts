@@ -9,13 +9,16 @@ export interface History {
   readonly future: readonly Board[]
   /** The last change, to join the next one with it */
   readonly last: { key: string; time: number } | null
+  /** The ids of gestures that have a step already, see `execute` */
+  readonly gestures: ReadonlySet<string>
 }
 
 const MAX_STEPS = 200
 /** Changes of the same thing within this time are one step, for example while a slider moves. */
 const JOIN_MS = 1000
+const NONE: ReadonlySet<string> = new Set()
 
-export const startHistory = (board: Board): History => ({ board, past: [], future: [], last: null })
+export const startHistory = (board: Board): History => ({ board, past: [], future: [], last: null, gestures: NONE })
 
 /** Two commands with the same key can be one step. Adding and deleting always are steps of their own. */
 function joinKey(command: Command): string | null {
@@ -31,20 +34,26 @@ function joinKey(command: Command): string | null {
 
 export type ExecuteResult = { ok: true; history: History } | { ok: false; message: string }
 
-/** `time` is in milliseconds, from any clock that only goes forward. */
-export function execute(history: History, command: Command, time: number): ExecuteResult {
+/**
+ * `time` is in milliseconds, from any clock that only goes forward. All changes with the same `gesture` are one step, however
+ * long they take and whatever else changes in between, for example while a slider plays.
+ */
+export function execute(history: History, command: Command, time: number, gesture?: string): ExecuteResult {
   const result = applyCommand(history.board, command)
   if (!result.ok) return result
   if (result.board === history.board) return { ok: true, history }
   const key = joinKey(command)
-  const joins = key !== null && history.last?.key === key && time - history.last.time <= JOIN_MS
+  const { last, gestures } = history
+  const joins = gesture === undefined ? key !== null && last?.key === key && time - last.time <= JOIN_MS : gestures.has(gesture)
   return {
     ok: true,
     history: {
       board: result.board,
       past: joins ? history.past : [...history.past, history.board].slice(-MAX_STEPS),
       future: [],
-      last: key === null ? null : { key, time },
+      // A gesture that goes on does not end what the user does beside it
+      last: gesture !== undefined ? (joins ? last : null) : key === null ? null : { key, time },
+      gestures: gesture === undefined || joins ? gestures : new Set([...gestures, gesture]),
     },
   }
 }
@@ -82,7 +91,7 @@ export function lookIntoFrame(history: History, id: string, look: { view?: View;
 /** The same steps for a copy of the board. */
 export function withBoardId({ board, past, future }: History, id: string): History {
   const renamed = (one: Board): Board => ({ ...one, id })
-  return { board: renamed(board), past: past.map(renamed), future: future.map(renamed), last: null }
+  return { board: renamed(board), past: past.map(renamed), future: future.map(renamed), last: null, gestures: NONE }
 }
 
 const withViewsOf = (target: Board, { view, frames }: Board): Board => {
@@ -102,11 +111,12 @@ export function undo(history: History): History {
     past: history.past.slice(0, -1),
     future: [history.board, ...history.future],
     last: null,
+    gestures: NONE,
   }
 }
 
 export function redo(history: History): History {
   const [next, ...future] = history.future
   if (!next) return history
-  return { board: withViewsOf(next, history.board), past: [...history.past, history.board], future, last: null }
+  return { board: withViewsOf(next, history.board), past: [...history.past, history.board], future, last: null, gestures: NONE }
 }
