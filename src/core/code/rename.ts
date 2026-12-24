@@ -155,6 +155,109 @@ function statementsOf(code: string, tokens: readonly Token[]): Statement[] {
 /** The functions that read a text as a formula, in which the sliders have their names too. */
 const TAKE_FORMULAS = new Set(['plot', 'plot_parametric', 'plot_implicit', 'plot_surface', 'plot_implicit_3d'])
 
+/** They give back the texts that they get. */
+const PASS_ON = new Set(['enumerate', 'zip', 'list', 'tuple', 'dict', 'reversed', 'sorted', 'array'])
+
+/**
+ * The places of the texts that a plot can get as a formula: in its brackets, or on the way there through variables,
+ * lists, loops and the arguments of functions of this code. The way is followed back from the plots.
+ */
+function formulasIn(tokens: readonly Token[], closing: ReadonlyMap<number, number>, statements: readonly Statement[]): Set<number> {
+  const textAt = (index: number) => tokens[index]?.text
+  const found = new Set<number>()
+  /** Variables that have formulas in them. */
+  const names = new Set<string>()
+  /** Which arguments of a function are formulas, by their places and names. */
+  const takers = new Map<string, Set<number | string>>()
+
+  /** The arguments or items between two brackets, as the places of their first token and after their last one. */
+  const itemsOf = (bracket: number): [from: number, to: number][] => {
+    const end = closing.get(bracket) ?? tokens.length
+    const items: [number, number][] = []
+    let from = bracket + 1
+    for (let index = from; index <= end; index++) {
+      if (index < end && !(tokens[index].bracket === bracket && textAt(index) === ',')) continue
+      if (index > from) items.push([from, index])
+      from = index + 1
+    }
+    return items
+  }
+  const isCompared = (index: number) => ['==', '!=', 'in'].includes(textAt(index - 1)!) || ['==', '!=', 'in'].includes(textAt(index + 1)!)
+  /** An opening bracket that reads an item of something, and not a list. */
+  const isItem = (index: number) => textAt(index) === '[' && index > 0 && (tokens[index - 1].kind === 'name' || ')]'.includes(tokens[index - 1].text)) &&
+    !['in', 'return', 'and', 'or', 'not', 'if', 'else'].includes(textAt(index - 1)!)
+
+  /** Every text and variable of a value that is a formula or has some in it. `place`: only this item of each inner list. */
+  function follow(from: number, to: number, place: number | null = null) {
+    if (textAt(from) === 'lambda') return
+    for (let index = from; index < to; index++) {
+      const { kind, text } = tokens[index]
+      const end = closing.get(index)
+      if (end !== undefined) {
+        const isCall = text === '(' && tokens[index - 1]?.kind === 'name' && index > from
+        if (text === FIELD || isItem(index) || (isCall && !PASS_ON.has(textAt(index - 1)!))) index = end
+        else if (place !== null) {
+          const items = itemsOf(index)
+          if (isCall && textAt(index - 1) === 'enumerate') { if (place === 1) items.forEach(item => follow(...item)) }
+          else if (isCall && textAt(index - 1) === 'zip') { if (items[place]) follow(...items[place]) }
+          else {
+            for (const [start, last] of items) {
+              const inner = '(['.includes(textAt(start)!) ? itemsOf(start)[place] : undefined
+              if (inner) follow(...inner)
+              else follow(start, last)
+            }
+          }
+          index = end
+        }
+        continue
+      }
+      // The name of an item, and not the item
+      if (kind === 'text' && textAt(index + 1) !== ':' && !isCompared(index)) found.add(index)
+      if (kind === 'name' && textAt(index + 1) !== '(' && !(textAt(index + 1) === '=' && tokens[index].bracket !== -1)) names.add(text)
+    }
+  }
+
+  const step = () => {
+    tokens.forEach(({ kind, text, bracket }, index) => {
+      if (kind === 'name' && textAt(index + 1) === '(' && textAt(index - 1) !== '.' && textAt(index - 1) !== 'def') {
+        const isPlot = TAKE_FORMULAS.has(text)
+        const taken = takers.get(text)
+        if (!isPlot && !taken) return
+        itemsOf(index + 1).forEach(([from, to], place) => {
+          const name = textAt(from + 1) === '=' ? textAt(from)! : null
+          if (isPlot ? name === 'color' : !taken!.has(name ?? place)) return
+          follow(name === null ? from : from + 2, to)
+        })
+      }
+      if (text === 'def') {
+        const taken = new Set(itemsOf(index + 2).flatMap(([from], place) => (names.has(textAt(from)!) ? [place, textAt(from)!] : [])))
+        if (taken.size > 0) takers.set(textAt(index + 1)!, taken)
+      }
+      // The usual value of an argument
+      if (kind === 'text' && bracket !== -1 && textAt(index - 1) === '=' && names.has(textAt(index - 2)!) && textAt(bracket - 2) === 'def') found.add(index)
+      if (text !== 'for') return
+      const end = closing.get(bracket) ?? tokens.length
+      let start = index + 1
+      while (start < end && !(textAt(start) === 'in' && tokens[start].bracket === bracket)) start++
+      let last = start + 1
+      while (last < end && !(tokens[last].bracket === bracket && [':', 'for', 'if', '\n'].includes(textAt(last)!))) last++
+      const variables = tokens.slice(index + 1, start).filter(one => one.kind === 'name').map(one => one.text)
+      variables.forEach((variable, place) => { if (names.has(variable)) follow(start + 1, last, variables.length > 1 ? place : null) })
+    })
+    for (const { from, to } of statements) {
+      if (tokens[from].kind !== 'name' || !names.has(tokens[from].text)) continue
+      let equals = from
+      while (equals < to && !(tokens[equals].bracket === -1 && ['=', '+='].includes(textAt(equals)!))) equals++
+      follow(equals + 1, to)
+    }
+  }
+  for (let before = -1; before !== found.size + names.size + takers.size;) {
+    before = found.size + names.size + takers.size
+    step()
+  }
+  return found
+}
+
 /**
  * The code with another name for one of its sliders, also in the formulas and in the fields of f-strings. A name after a
  * point, the name of an argument and the variable of a function belong to something else. So does a variable that the
@@ -176,19 +279,9 @@ export function renamed(code: string, name: string, to: string): string {
 
   // Formulas
 
-  /** In the brackets of a plot, but not in `color='…'`. */
-  const isFormulaArgument = (index: number) => {
-    const { bracket } = tokens[index]
-    if (bracket < 1 || textAt(bracket) !== '(' || !TAKE_FORMULAS.has(tokens[bracket - 1].text) || textAt(bracket - 2) === '.') return false
-    let start = index
-    while (start > bracket + 1 && !(textAt(start - 1) === ',' && tokens[start - 1].bracket === bracket)) start--
-    return !(textAt(start) === 'color' && textAt(start + 1) === '=')
-  }
-  const formulaNames = new Set(tokens.flatMap(({ kind, text }, index) => (kind === 'name' && isFormulaArgument(index) ? [text] : [])))
-  const isFormula = (index: number) => isFormulaArgument(index) ||
-    (tokens[index].bracket === -1 && textAt(index - 1) === '=' && formulaNames.has(textAt(index - 2)!))
+  const formulas = formulasIn(tokens, closing, statements)
   const inFormulas = tokens.flatMap(({ parts = [] }, index) => {
-    if (parts.length === 0 || code[parts[0][0]] === '#' || !isFormula(index)) return []
+    if (parts.length === 0 || code[parts[0][0]] === '#' || !formulas.has(index)) return []
     return parts.flatMap(([from, end]) => [...code.slice(from, end).matchAll(new RegExp(`(?<![\\w.])${name}(?!\\w)`, 'g'))]
       .map(match => ({ index, at: from + match.index })))
   })

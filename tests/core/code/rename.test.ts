@@ -16,6 +16,15 @@ describe('another name for a slider', () => {
     ['the fields of f-strings', "print(f'a = {a:.2f} {{a}} {b!a} {b:{a}}', rf\"{x['a'] + a}\")", "print(f'a = {k:.2f} {{a}} {b!a} {b:{k}}', rf\"{x['a'] + k}\")"],
     ['the same quotes inside of an f-string', "print(f'{d['a'] + a} a', a)", "print(f'{d['a'] + k} a', k)"],
     ['a use inside of a function', 'def f(x):\n    return a*x\n', 'def f(x):\n    return k*x\n'],
+    ['formulas in a list', "for f in ['sin(a*x)', 'cos(a*x)']: plot(f, -5, 5)", "for f in ['sin(k*x)', 'cos(k*x)']: plot(f, -5, 5)"],
+    ['a formula that is an item', "f = ['a*x']\nplot(f[0], 0, 1)", "f = ['k*x']\nplot(f[0], 0, 1)"],
+    ['formulas through two variables', "all = ('a*x',)\nfor f in all:\n    g = f\n    plot(g)", "all = ('k*x',)\nfor f in all:\n    g = f\n    plot(g)"],
+    ['formulas beside their names', "for n, f in [('a', 'a*x'), ('b', 'x')]:\n    plot(f)\n    print(n)", "for n, f in [('a', 'k*x'), ('b', 'x')]:\n    plot(f)\n    print(n)"],
+    ['formulas that go with something else', "for f, n in zip(['a*x'], ['a']): plot(f)\nfor i, f in enumerate(['a']): plot(f)", "for f, n in zip(['k*x'], ['a']): plot(f)\nfor i, f in enumerate(['k']): plot(f)"],
+    ['formulas by name', "d = {'a': 'a*x'}\nplot(d['a'], 0, 1)", "d = {'a': 'k*x'}\nplot(d['a'], 0, 1)"],
+    ['a formula for a function of the code', "def show(n, f='a'):\n    plot(f, 0, 1)\nshow('a', 'a*x')\nshow(1, f='a')", "def show(n, f='k'):\n    plot(f, 0, 1)\nshow('a', 'k*x')\nshow(1, f='k')"],
+    ['a formula that depends on a word', "f = 'a*x' if n == 'a' else 'x + a'\nplot(f)", "f = 'k*x' if n == 'a' else 'x + k'\nplot(f)"],
+    ['formulas of a list in one line', "[plot(f) for f in ['a*x']]", "[plot(f) for f in ['k*x']]"],
   ])('changes %s', (_, code, expected) => {
     expect(rename(code)).toBe(expected)
   })
