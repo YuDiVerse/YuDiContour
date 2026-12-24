@@ -11,8 +11,7 @@ describe('placedNewFrame', () => {
     const frame = placedNewFrame([], VIEW, DESKTOP, { id: 'a', mode: '2d' })
     expect(frameSchema.safeParse(frame).success).toBe(true)
     const { x, y, width, height } = frame.bounds
-    expect(x + width / 2).toBeCloseTo(0, 0)
-    expect(y + height / 2).toBeCloseTo(0, 0)
+    expect([x + width / 2, y + height / 2]).toEqual([0, 0])
     expect(width / frame.view.zoom / 2).toBeGreaterThan(5)
   })
 

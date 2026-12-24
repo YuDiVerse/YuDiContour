@@ -4,6 +4,7 @@ import { useApp } from '../store/state'
 import ErrorBoundary from '../ui/ErrorBoundary'
 import { lazyPart } from '../ui/lazyPart'
 import Link from '../ui/Link'
+import { loadAhead } from './ahead'
 import Dialogs from './Dialogs'
 import Notices from './Notices'
 import PageShell from './PageShell'
@@ -42,6 +43,8 @@ export default function App() {
   const isBoard = page === 'board' || page === 'example'
   const name = useApp(state => (state.isOpen ? state.history.board.settings.name : 'Board'))
   useEffect(() => { document.title = isBoard ? `${name} – YuDiMath` : TITLES[page] }, [isBoard, page, name])
+
+  useEffect(() => (isBoard ? undefined : loadAhead()), [isBoard])
 
   // A screen reader goes on at the top of the new page, and the keys belong to it
   const last = useRef(page)

@@ -2,7 +2,7 @@ import type { Layout, PlacedFrame } from '../core/board/layout'
 import type { Scene, SceneObjectOf } from '../core/board/scene'
 import { nameOfFrame } from '../core/code/describe'
 import { apply, reverse, type Affine } from '../core/math/affine'
-import { clipLine, clipPolygon, clipSegment, cornersOf, enlarged } from '../core/math/clip'
+import { clipLine, clipPolygon, clipSegment, cornersOf, enlarged, isInPolygon } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
 import { length, scale, type Vec2 } from '../core/math/vec'
 import { spaceLabels } from '../render3d/labels'
@@ -412,7 +412,7 @@ function drawParentGrid(ctx: Context, { frame, outer, toScreen, clip }: PlacedFr
 
 /**
  * The labels that are drawn. The frame on top chooses first. A label is left out when it would lie on
- * another one, or when a border would cut it.
+ * another one, under a frame, or when a border would cut it.
  */
 function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly PlacedFrame[], placeOf: (placed: PlacedFrame) => GridPlace, spaces: readonly ScreenSpace[]): Map<PlacedFrame | null, Label[]> {
   const widthOf = measureIn(ctx)
@@ -431,11 +431,13 @@ function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly Pla
     if (placed?.frame.mode === '3d' && !space) continue
     const place = placed ? placeOf(placed) : board
     if (!place) continue
+    const above = shown.slice(index + 1).map(({ border }) => border)
     // Its own border, those around it, and those drawn on top of it
     const own = cornersOf(place.visible)
-    const borders = [own, ...(placed && !isRectangle(placed.border) ? [placed.border] : []), ...shown.slice(index + 1).map(({ border }) => border)]
+    const borders = [own, ...(placed && !isRectangle(placed.border) ? [placed.border] : []), ...above]
     const labels = space ? labelsInSpace(space, widthOf) : labelsOf(place, widthOf)
-    chosen.set(placed, labels.filter(label => !borders.some(border => isCut(label, border)) && isIn(label, place.visible) && taken.take(label)))
+    chosen.set(placed, labels.filter(label =>
+      !borders.some(border => isCut(label, border)) && !above.some(border => isInPolygon([label.x, label.y], border)) && isIn(label, place.visible) && taken.take(label)))
   }
   if (!board) chosen.set(null, [])
   return chosen

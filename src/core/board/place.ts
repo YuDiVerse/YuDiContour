@@ -30,8 +30,9 @@ const overlaps = (a: Box<Vec2>, b: Box<Vec2>) => [0, 1].every(axis => a.min[axis
 export function placedNewFrame(frames: readonly Frame[], view: View, area: Size, { id, mode }: { id: string; mode: Mode }): Frame {
   const step = niceStep(20 / view.zoom)
   const unit = stepValue(step)
+  // Half of it is a number of steps, so the origin lies on a corner of the grid
   const [width, height] = [area.width, area.height].map((length, axis) =>
-    Math.max(unit, snapToStep(Math.min(LARGEST[axis], PART[axis] * length) / view.zoom, step)))
+    2 * Math.max(unit, snapToStep(Math.min(LARGEST[axis], PART[axis] * length) / view.zoom / 2, step)))
   const gap = Math.max(unit, snapToStep(GAP / view.zoom, step))
   const others = frames.filter(({ parentId }) => parentId === null).map(boxOf)
   const at = (x: number, y: number): Box<Vec2> => {

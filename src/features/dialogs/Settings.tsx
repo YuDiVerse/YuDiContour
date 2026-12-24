@@ -3,6 +3,7 @@ import { EDITOR_SIZES, PALETTES, prefer, usePreferences, type Preferences } from
 import { openDialog } from '../../store/ui'
 import Dialog from '../../ui/Dialog'
 import { Checkbox, Choice } from '../../ui/fields'
+import Icon from '../../ui/Icon'
 
 const PALETTE_NAMES: Record<Preferences['palette'], string> = { vivid: 'Vivid', distinct: 'Easy to tell apart', calm: 'Calm' }
 
@@ -46,6 +47,7 @@ export default function Settings() {
           </select>
         </label>
         <Checkbox label="Shortcuts with one key" help="Such as W to move up. Turn them off when you control the computer with your voice, or when you press them by mistake." isOn={now.usesSingleKeys} onChange={usesSingleKeys => prefer({ usesSingleKeys })} />
+        <button className="key" onClick={() => openDialog('shortcuts')}><Icon name="help" className="w-4 h-4" />What keys, mouse and fingers do</button>
       </Part>
     </Dialog>
   )

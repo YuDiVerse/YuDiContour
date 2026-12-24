@@ -529,6 +529,11 @@
   .board-page[data-form] .board-panel {
     height: 56dvh;
   }
+
+  /* The frame is small then, and its properties have the same buttons */
+  .board-page[data-panel] .frame-buttons {
+    display: none;
+  }
 }
 
 @media (min-width: 1024px), (min-width: 640px) and (max-height: 540px) {

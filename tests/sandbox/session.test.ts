@@ -162,6 +162,18 @@ describe('Python functions', () => {
   })
 })
 
+describe('a name that is not known', () => {
+  it.each([
+    ['plot(sin(x), 0, 1)', /'sin' is not defined\. Write np\.sin, or write the whole formula between quotes/],
+    ['print(x)', /'x' is not defined\. Write a formula between quotes/],
+    ["plto('x', 0, 1)", /'plto' is not defined\. Did you mean plot\?/],
+    ['prnt(1)', /Did you mean print\?/],
+    ['qqqqq', /^NameError: name 'qqqqq' is not defined$/],
+  ])('gets a hint in %s', (code, message) => {
+    expect(run(code).error?.message).toMatch(message)
+  })
+})
+
 describe('the other plots', () => {
   const ends = ({ points, dimension }: CurveObject) => [[...points.slice(0, dimension)], [...points.slice(-dimension)]].map(p => p.map(v => Math.round(v * 1e6) / 1e6 + 0))
 
