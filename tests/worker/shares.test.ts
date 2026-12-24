@@ -6,7 +6,8 @@ import { clean } from '../../worker/boards'
 import { TRASH_MS } from '../../worker/platform/boards'
 import { MOST_SHARED } from '../../worker/platform/shares'
 import { jpeg, png, webpOf } from '../core/board/images'
-import { askFor, call, contentOf, list, MARK, patch, picture, put, server, share, shareOf } from './boardCalls'
+import { askFor, call, contentOf, list, patch, picture, put, server, share, shareOf } from './boardCalls'
+import { MARK } from './shareFile'
 
 /** Shared boards. What an attacker could want: a board that is not open, one that stays open, and a page with a script. */
 

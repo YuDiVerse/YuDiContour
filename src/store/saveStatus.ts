@@ -40,6 +40,13 @@ export function statusOf(saving: AppState['saving'], updatedAt: number | null, r
   return STATES[state] ?? { text: 'Saving…' }
 }
 
+/** Who else can see a board, in a few words, and its sign. */
+const SEEN_BY = {
+  private: { text: 'Only you', icon: 'lock' }, link: { text: 'With the link', icon: 'link' }, public: { text: 'Everybody', icon: 'globe' },
+  hidden: { text: 'Hidden by an administrator', icon: 'lock' },
+} as const
+export const seenBy = (share: CloudRecord['share'] | undefined) => SEEN_BY[!share ? 'private' : share.review === 'hidden' ? 'hidden' : share.visibility]
+
 /** The record of the open board, when it belongs to who is signed in. */
 export function useOpenRecord(): CloudRecord | undefined {
   const id = useApp(state => state.history.board.id)

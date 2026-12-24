@@ -1,5 +1,5 @@
 import {
-  ApiProblem, changeBoard, deleteBoard, getBoard, getPicture, getVersion, listBoards, listVersions, saveBoard, savePicture, type CloudBoard, type Version,
+  ApiProblem, changeBoard, changeShare, deleteBoard, endShare, getBoard, getPicture, getVersion, listBoards, listVersions, putShare, saveBoard, savePicture, type CloudBoard, type ShareRow, type ShareText, type Version, type Visibility,
 } from '../cloud/api'
 import { markOf, packContent, runsOf, unpackContent, type Content } from '../core/board/content'
 import { newId } from '../core/board/create'
@@ -106,6 +106,8 @@ async function inCloud<T>(task: (cloud: Connection) => Promise<T>): Promise<T> {
   }
 }
 
+const REFUSALS = new Set<ApiProblem['code']>(['full', 'not-found', 'bad-request', 'in-trash', 'too-large', 'too-many-shared', 'hidden'])
+
 function failed(error: unknown) {
   const code = error instanceof ApiProblem ? error.code : null
   if (code === null) console.error('[sync]', error)
@@ -114,7 +116,7 @@ function failed(error: unknown) {
     return setState(code === 'blocked' ? 'blocked' : 'signed-out')
   }
   // The server has answered, and the user hears about it from who asked
-  if (code === 'full' || code === 'not-found' || code === 'bad-request' || code === 'in-trash') return setState('idle')
+  if (code !== null && REFUSALS.has(code)) return setState('idle')
   setState(code === 'locked' ? 'locked' : 'offline')
   clearTimeout(retry)
   const wait = RETRY_MS[Math.min(failures++, RETRY_MS.length - 1)]
@@ -126,12 +128,13 @@ async function list(token: () => Promise<string>): Promise<string> {
   const boards: CloudBoard[] = []
   let page = await listBoards(await token(), null)
   boards.push(...page.boards)
+  const shares = page.shares ?? []
   while (page.next !== null) {
     page = await listBoards(await token(), page.next)
     boards.push(...page.boards)
   }
   const { id: owner, maxBoards } = page.account
-  await remember(owner, boards)
+  await remember(owner, boards, shares)
   // Somebody else can have signed in with another tab
   rememberSignedIn(owner)
   useCloud.setState({ maxBoards })
@@ -139,14 +142,15 @@ async function list(token: () => Promise<string>): Promise<string> {
   return owner
 }
 
-const remember = (owner: string, boards: readonly CloudBoard[]) => together(async stores => {
+const remember = (owner: string, boards: readonly CloudBoard[], shares: readonly ShareRow[]) => together(async stores => {
+  const shareOf = new Map(shares.map(share => [share.board, share]))
   const known = new Map((await stores.records()).filter(record => record.owner === owner).map(record => [record.id, record]))
   for (const board of boards) {
     const record = known.get(board.id)
     known.delete(board.id)
     // The same board can be there from an account that was here before. Its work was not sent, so it stays with it
     if (!record && await stores.record(board.id)) continue
-    const next = { ...record ?? newRecord(board.id, owner, board.title, 0), ...saidBy(board) }
+    const next = { ...record ?? newRecord(board.id, owner, board.title, 0), ...saidBy(board), share: shareOf.get(board.id) ?? null }
     // Another device has taken it out of the trash
     stores.putRecord(next.problem === 'in-trash' && next.deletedAt === null ? { ...next, problem: null } : next)
   }
@@ -526,6 +530,34 @@ export const intoTrash = (id: string) => inCloud(async cloud => {
   await push(cloud, id)
   await change(id, saidBy(await changeBoard(await cloud.token(), id, { isDeleted: true })))
 }).then(useRoom)
+
+// Sharing. Asking twice does no harm, and the link stays the same
+
+/** Does something with how a board is shared. Without an answer nobody knows what the server did, so the next pass asks for the list. */
+const sharing = (id: string, work: (token: string) => Promise<ShareRow | null>) => inCloud(async cloud => {
+  try {
+    await change(id, { share: await work(await cloud.token()) })
+  } catch (error) {
+    if (!(error instanceof ApiProblem) || !REFUSALS.has(error.code) || error.code === 'hidden') connection = null
+    throw error
+  }
+}).catch((error: unknown) => {
+  if (error instanceof ApiProblem && error.code === 'hidden') void syncNow()
+  throw error
+})
+
+/** Lets others see this copy of a board. The account gets its newest work first, because only a board of the account can be shared. */
+export async function share(id: string, text: ShareText, file: Uint8Array<ArrayBuffer>): Promise<void> {
+  await inCloud(cloud => push(cloud, id))
+  const { version = 0, problem = null } = recordOf(id) ?? {}
+  if (problem === 'full') throw new ApiProblem('full')
+  if (version === 0) throw new Error('This board is not in your account yet. Look at the message beside its name.')
+  await sharing(id, token => putShare(token, id, text, file))
+}
+export const shareWith = (id: string, visibility: Visibility) => sharing(id, token => changeShare(token, id, { visibility }))
+/** The old link shows nothing from now on. */
+export const renewLink = (id: string) => sharing(id, token => changeShare(token, id, { isNewLink: true }))
+export const makePrivate = (id: string) => sharing(id, async token => { await endShare(token, id); return null })
 
 /** After a board went away: those that had no room are sent. */
 async function useRoom(): Promise<void> {

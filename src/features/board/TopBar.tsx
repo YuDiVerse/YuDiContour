@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from 'react'
 import { LIMITS } from '../../core/board/limits'
 import { dispatch, redoChange, undoChange } from '../../store/actions'
-import { useSaveStatus } from '../../store/saveStatus'
+import { seenBy, useOpenRecord, useSaveStatus } from '../../store/saveStatus'
 import { useApp } from '../../store/state'
 import { openDialog, togglePanel, useUi } from '../../store/ui'
 import Icon from '../../ui/Icon'
@@ -47,6 +47,18 @@ function SaveState() {
   )
 }
 
+/** Who else can see the board. A board that is in no account cannot be shared, so there is nothing to say. */
+function SeenBy() {
+  const record = useOpenRecord()
+  if (!record) return null
+  const { text, icon } = seenBy(record.share)
+  return (
+    <button className={`shrink-0 flex items-center gap-1.5 min-h-7 px-2 rounded-lg text-sm text-text-secondary hover:bg-(--ring) ${record.share ? '' : 'max-xl:hidden'}`} onClick={() => openDialog('share')} aria-label={`Seen by: ${text}`} title="Who can open this board">
+      <Icon name={icon} className="w-4 h-4" /><span className="max-lg:hidden">{text}</span>
+    </button>
+  )
+}
+
 export default function TopBar() {
   const { id, settings: { name } } = useApp(state => state.history.board)
   const canUndo = useApp(({ history, trialId }) => history.past.length > 0 || trialId !== null)
@@ -61,6 +73,7 @@ export default function TopBar() {
       <div className="flex-1 min-w-0 flex items-center">
         <BoardName key={id} name={name} />
         <SaveState />
+        <SeenBy />
       </div>
       <button className="key key-flat key-icon" onClick={undoChange} disabled={!canUndo} aria-label="Undo" title="Undo (Ctrl+Z)"><Icon name="undo" /></button>
       <button className="key key-flat key-icon" onClick={redoChange} disabled={!canRedo} aria-label="Redo" title="Redo (Ctrl+Shift+Z)"><Icon name="redo" /></button>
@@ -72,7 +85,7 @@ export default function TopBar() {
           <Icon name={isWorking ? 'stop' : 'run'} className="w-4 h-4" />{isWorking ? 'Stop' : 'Run'}
         </button>
       </span>
-      <button className="key key-solid max-md:key-icon max-md:bg-transparent! max-md:text-text-primary! md:mx-1.5" onClick={() => openDialog('share')} aria-label="Share" title="Save as a picture or a file">
+      <button className="key key-solid max-md:key-icon max-md:bg-transparent! max-md:text-text-primary! md:mx-1.5" onClick={() => openDialog('share')} aria-label="Share" title="Share it with a link, a picture or a file">
         <Icon name="share" className="w-5 h-5 md:w-4.5 md:h-4.5" /><span className="max-md:hidden">Share</span>
       </button>
       <button className="key key-flat key-icon" onClick={() => { if (hasForm) closeTool(); else togglePanel() }} aria-expanded={isPanelOpen || hasForm} aria-controls="panel" aria-label="Panel" title="Objects, code and properties (\)">

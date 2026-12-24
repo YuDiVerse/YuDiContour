@@ -77,33 +77,52 @@ const CARD_RATIO = 960 / CARD.width
 
 /** The open board for the list of boards, in both themes: a single frame fills the picture, and several are there with some space around them. Null for an empty board. */
 export async function makeCards(): Promise<{ light: Blob; dark: Blob } | null> {
+  const layout = cardLayout(CARD)
+  if (!layout) return null
+  const scenes = await scenesOf(layout)
+  return { light: await drawCard(layout, scenes, 'light'), dark: await drawCard(layout, scenes, 'dark') }
+}
+
+/** The same for messengers and search engines: one theme, and a kind of picture that all of them know. */
+export async function makePreview({ width, height }: Size): Promise<Blob | null> {
+  const ratio = 1.5
+  const layout = cardLayout({ width: width / ratio, height: height / ratio })
+  return layout && drawCard(layout, await scenesOf(layout), 'dark', { format: 'jpeg', pixelRatio: ratio })
+}
+
+function drawCard(layout: Layout, scenes: Scenes, theme: 'light' | 'dark', kind: Pick<Drawing, 'format' | 'pixelRatio'> = { format: 'webp', pixelRatio: CARD_RATIO }): Promise<Blob> {
+  const colours = coloursOf(theme)
+  return draw(layout, scenes, {
+    ...kind, title: useApp.getState().history.board.settings.name, isBare: true,
+    // It lies on a card
+    colours: { ...colours, background: colours.panel }, look: { ...usePreferences.getState(), showsNumbers: false },
+  })
+}
+
+function cardLayout(size: Size): Layout | null {
   const { trialId, history: { board } } = useApp.getState()
   const frames = board.frames.filter(({ id }) => id !== trialId)
   const outer = frames.filter(({ parentId }) => parentId === null)
   if (outer.length === 0) return null
-  const layout = cardLayout(frames, outer)
-  const scenes = await scenesOf(layout)
-  const inTheme = (theme: 'light' | 'dark') => {
-    const colours = coloursOf(theme)
-    return draw(layout, scenes, {
-      format: 'webp', pixelRatio: CARD_RATIO, title: board.settings.name, isBare: true,
-      // It lies on a card
-      colours: { ...colours, background: colours.panel }, look: { ...usePreferences.getState(), showsNumbers: false },
-    })
-  }
-  return { light: await inTheme('light'), dark: await inTheme('dark') }
+  if (outer.length > 1) return layoutOf(frames, viewOfBoxes(outer.map(boxOf), size, LAYOUT_ZOOM)!, size)
+  const [{ id, view, bounds: { width, height } }] = outer
+  return layoutOfMaximized(frames, id, { ...view, zoom: view.zoom * Math.min(size.width / width, size.height / height) }, size)
 }
 
-function cardLayout(frames: readonly Frame[], outer: readonly Frame[]): Layout {
-  if (outer.length > 1) return layoutOf(frames, viewOfBoxes(outer.map(boxOf), CARD, LAYOUT_ZOOM)!, CARD)
-  const [{ id, view, bounds: { width, height } }] = outer
-  return layoutOfMaximized(frames, id, { ...view, zoom: view.zoom * Math.min(CARD.width / width, CARD.height / height) }, CARD)
+/** What a visitor sees before any code runs. Each frame can fill a window there, and one can pan a little further than that. */
+const VISITOR: Size = { width: 1200, height: 800 }
+
+export async function scenesForVisitors(frames: readonly Frame[]): Promise<Scenes> {
+  const size = { width: 2 * VISITOR.width, height: 2 * VISITOR.height }
+  const views = frames.filter(({ parentId }) => parentId === null).flatMap(({ id, view, bounds: { width, height } }) =>
+    [...seenInPicture(layoutOfMaximized(frames, id, { ...view, zoom: view.zoom * Math.min(VISITOR.width / width, VISITOR.height / height) }, size), frames)])
+  return patiently(scenesFor(new Map(views)))
 }
 
 type Scenes = AppState['scenes']
 
 interface Drawing {
-  format: 'png' | 'svg' | 'webp'
+  format: 'png' | 'svg' | 'webp' | 'jpeg'
   pixelRatio: number
   colours: Colours
   look: Preferences
@@ -113,10 +132,10 @@ interface Drawing {
 }
 
 /** The curves of the screen are cut off where the screen ends, so a picture has its own. Without Python it has those of the screen. */
-const scenesOf = async (layout: Layout): Promise<Scenes> => await Promise.race([
-  scenesFor(seenInPicture(layout, useApp.getState().history.board.frames)),
-  new Promise<null>(resolve => setTimeout(() => resolve(null), PATIENCE_MS)),
-]) ?? useApp.getState().scenes
+const scenesOf = (layout: Layout): Promise<Scenes> => patiently(scenesFor(seenInPicture(layout, useApp.getState().history.board.frames)))
+
+const patiently = async (scenes: Promise<Scenes>): Promise<Scenes> =>
+  await Promise.race([scenes, new Promise<null>(resolve => setTimeout(() => resolve(null), PATIENCE_MS))]) ?? useApp.getState().scenes
 
 async function draw(layout: Layout, scenes: Scenes, { format, pixelRatio, colours, look, title, isBare = false }: Drawing): Promise<Blob> {
   const { frames, settings } = useApp.getState().history.board

@@ -63,7 +63,7 @@ export const saidBy = ({ title, folder, createdAt, updatedAt, picturedAt, delete
   ({ title, folder, createdAt, updatedAt, picturedAt, deletedAt, version })
 
 export const newRecord = (id: string, owner: string, title: string, now: number): CloudRecord => ({
-  id, owner, title, folder: '', createdAt: now, updatedAt: now, picturedAt: null, deletedAt: null, version: 0,
+  id, owner, title, folder: '', createdAt: now, updatedAt: now, picturedAt: null, deletedAt: null, share: null, version: 0,
   base: null, sameAt: 0, session: null, sentAt: 0, isUnsure: false, problem: null,
 })
 

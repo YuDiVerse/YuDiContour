@@ -425,6 +425,15 @@ export const deleteBoard = (id: string) => inOrder(async () => {
   setState(({ boards }) => ({ boards: boards.filter(board => board.id !== id) }))
 })
 
+/** Saves the open board now, also when nobody has changed it yet. Throws when that does not work. */
+export const saveNow = () => inOrder(async () => {
+  if (savedAt === 0) isWorthSaving = hasUnsavedChanges = true
+  await save()
+  if (!ownsBoard) throw new Error('This board is open in another tab. Close that tab first.')
+  if (savedAt === 0 || getState().saving === 'failed') throw new Error('This browser could not save the board.')
+  await readRecords()
+})
+
 /** Gives a stored board another name. It is a change like every other one, also for the account. */
 export const renameBoard = (id: string, name: string) => inOrder(async () => {
   if (id === currentBoard().id && ownsBoard) {

@@ -8,6 +8,7 @@ import Dialog from '../../ui/Dialog'
 import { Choice } from '../../ui/fields'
 import Icon from '../../ui/Icon'
 import OpenFile from './OpenFile'
+import ShareLink from './ShareLink'
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'The picture could not be made.')
 
@@ -94,11 +95,11 @@ function Picture() {
   )
 }
 
-/** Pictures and files. Links to a board come later, with accounts. */
 export default function Share() {
   return (
     <Dialog title="Share" onClose={() => openDialog(null)}>
-      <section>
+      <ShareLink />
+      <section className="mt-7">
         <h3 className="mb-3 text-base">As a picture</h3>
         <Picture />
       </section>

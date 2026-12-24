@@ -24,6 +24,8 @@ export interface ListedBoard {
   /** It has work that the account does not have */
   isUnsent: boolean
   problem: CloudRecord['problem']
+  /** Null: nobody else can see it */
+  share: CloudRecord['share']
 }
 
 export interface BoardList {
@@ -42,7 +44,7 @@ export function listOf(stored: AppState['boards'], records: Readonly<Record<stri
   for (const { id, name, updatedAt } of stored) {
     if (records[id] && records[id].owner !== accountId) hidden++
     else if (!records[id]) {
-      all.push({ id, name, updatedAt, folder: '', picturedAt: null, deletedAt: null, isInAccount: false, isOfAccount: false, isInBrowser: true, isNewerInAccount: false, isUnsent: false, problem: null })
+      all.push({ id, name, updatedAt, folder: '', picturedAt: null, deletedAt: null, isInAccount: false, isOfAccount: false, isInBrowser: true, isNewerInAccount: false, isUnsent: false, problem: null, share: null })
     }
   }
   for (const record of Object.values(records)) {
@@ -53,7 +55,7 @@ export function listOf(stored: AppState['boards'], records: Readonly<Record<stri
       id: record.id, folder: record.folder, picturedAt: record.picturedAt, deletedAt: record.deletedAt, problem: record.problem,
       // Looking around changes the time in the browser too, and that is no work
       name: isNewer ? board.name : record.title, updatedAt: isNewer ? board.updatedAt : record.updatedAt,
-      isInAccount: record.version > 0, isOfAccount: true, isInBrowser: board !== undefined, isNewerInAccount: isBehind(record), isUnsent: isNewer,
+      isInAccount: record.version > 0, isOfAccount: true, isInBrowser: board !== undefined, isNewerInAccount: isBehind(record), isUnsent: isNewer, share: record.share ?? null,
     })
   }
   return {

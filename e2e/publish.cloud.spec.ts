@@ -1,0 +1,124 @@
+import { test, expect, type Page } from '@playwright/test'
+import { expectNoProblems } from './access'
+import { button, newUser, newVisitor } from './account'
+import { Board, SLOW } from './fixtures'
+
+/** Sharing a board with the window of the app. What others can do with it is in `shared.cloud.spec.ts`. */
+
+const window = (page: Page) => page.getByRole('dialog', { name: 'Share' })
+const openWindow = async (page: Page) => {
+  await button(page, 'Share').click()
+  await expect(window(page)).toBeVisible()
+}
+const closeWindow = (page: Page) => window(page).getByRole('button', { name: 'Close' }).click()
+const choose = (page: Page, who: string) => window(page).getByRole('radio', { name: who }).check({ force: true })
+const linkIn = (page: Page) => window(page).getByLabel('Link', { exact: true })
+const seenBy = (page: Page, text: string) => expect(button(page, `Seen by: ${text}`)).toBeVisible()
+const drawn = (page: Page) => expect(page.locator('.board-canvas[data-drawn]')).toBeVisible(SLOW)
+
+async function newBoard(page: Page, name: string, code: string): Promise<Board> {
+  const board = new Board(page)
+  await board.open()
+  await board.drawFrame()
+  await page.getByLabel('Name of the board').fill(name)
+  await board.run(code)
+  await board.done(SLOW)
+  return board
+}
+
+test('shares a board as it is, and later changes only when they are sent', async ({ page, browser }) => {
+  await newUser(page, `publisher-${Date.now()}@example.com`)
+  const board = await newBoard(page, 'My curve', 'plot(lambda x: x, -3, 3)')
+  await openWindow(page)
+  await choose(page, 'With the link')
+  await window(page).getByLabel('What it shows, in a sentence or two').fill('A straight line')
+  await expectNoProblems(page, 'the window')
+  await button(page, 'Share with a link').click()
+  await expect(linkIn(page)).toHaveValue(/\/s\/[\w-]{24}$/, SLOW)
+  const address = await linkIn(page).inputValue()
+  await expect(window(page)).toContainText('it has not changed since then')
+  await closeWindow(page)
+  await seenBy(page, 'With the link')
+
+  const visitor = await newVisitor(browser, page)
+  await visitor.goto(address)
+  await expect(visitor).toHaveTitle('My curve · Contour')
+  await expect(visitor.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex')
+  await drawn(visitor)
+  await expect(visitor.locator('meta[property="og:description"]')).toHaveAttribute('content', 'A straight line')
+
+  // The owner goes on, and nobody sees it
+  await board.run('plot(lambda x: x, -3, 3)\ndraw([1, 2])')
+  await board.done(SLOW)
+  await visitor.reload()
+  await drawn(visitor)
+  await expect(visitor.getByText(/vector/i)).toHaveCount(0)
+  await openWindow(page)
+  await expect(window(page)).toContainText('without your later changes')
+  await button(page, 'Update shared version').click()
+  await expect(window(page)).toContainText('it has not changed since then', SLOW)
+  await expect(button(page, 'Update shared version')).toBeHidden()
+  await expect(linkIn(page)).toHaveValue(address)
+  // The old picture can be there for a minute
+  await expect.poll(async () => {
+    await visitor.reload()
+    await drawn(visitor)
+    return visitor.getByText(/vector/i).count()
+  }, SLOW).toBeGreaterThan(0)
+
+})
+
+test('replaces the link of a board, and takes it away', async ({ page, browser }) => {
+  await newUser(page, `replacer-${Date.now()}@example.com`)
+  await newBoard(page, 'My curve', 'plot(lambda x: x, -3, 3)')
+  await openWindow(page)
+  await choose(page, 'With the link')
+  await button(page, 'Share with a link').click()
+  await expect(linkIn(page)).toHaveValue(/\/s\/[\w-]{24}$/, SLOW)
+  const address = await linkIn(page).inputValue()
+  const visitor = await newVisitor(browser, page)
+  expect((await visitor.goto(address))!.status()).toBe(200)
+
+  await window(page).getByText('Put it into your own page, or replace the link').click()
+  await expect(window(page).getByRole('textbox', { name: 'Code for your page' })).toHaveValue(/^<iframe src="[^"]+\/embed\/[\w-]{24}" title="My curve"/)
+  await button(page, 'Make a new link').click()
+  await expect(linkIn(page)).not.toHaveValue(address)
+  const next = await linkIn(page).inputValue()
+  expect((await visitor.goto(address))!.status()).toBe(404)
+  expect((await visitor.goto(next))!.status()).toBe(200)
+  await choose(page, 'Only me')
+  await button(page, 'Make it private').click()
+  await expect(linkIn(page)).toHaveCount(0)
+  await closeWindow(page)
+  await expect(button(page, 'Seen by: With the link')).toHaveCount(0)
+  expect((await visitor.goto(next))!.status()).toBe(404)
+})
+
+test('warns of a key before anybody else sees it', async ({ page }) => {
+  await newUser(page, `careless-${Date.now()}@example.com`)
+  await newBoard(page, 'With a key', "api_key = 'sk-ant-api03-abcdefghijklmnop1234'\nplot(lambda x: x, -3, 3)")
+  await openWindow(page)
+  await choose(page, 'Everybody')
+  await expect(window(page)).toContainText('has text that looks like a key or a password')
+  await expect(button(page, 'Make it public')).toBeDisabled()
+  await expectNoProblems(page, 'the warning')
+  await window(page).getByLabel('Share it all the same').check()
+  await window(page).getByLabel('Subject').selectOption('Calculus')
+  await button(page, 'Make it public').click()
+  await expect(window(page)).toContainText('It waits until an administrator has looked at it', SLOW)
+  await closeWindow(page)
+  await seenBy(page, 'Everybody')
+
+  await page.goto('/boards')
+  await expect(page.getByRole('link', { name: /With a key.*Everybody/ })).toBeVisible()
+  await button(page, 'More about With a key').click()
+  await button(page, 'Make it private').click()
+  await expect(page.getByRole('link', { name: /With a key.*Everybody/ })).toHaveCount(0)
+})
+
+test('without an account the window says what one is for', async ({ page }) => {
+  await page.goto('/board/new')
+  await openWindow(page)
+  await expect(window(page).getByRole('link', { name: 'Sign in' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Seen by/ })).toHaveCount(0)
+})

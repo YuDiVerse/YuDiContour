@@ -2,11 +2,9 @@ import { afterAll, beforeAll, beforeEach, vi } from 'vitest'
 import { newBoard } from '../../src/core/board/create'
 import { packContent, unpackContent, type Content } from '../../src/core/board/content'
 import { joinPictures } from '../../src/core/board/pictureFile'
-import { joinShare } from '../../src/core/board/shareFile'
-import { packScenes } from '../../src/core/board/snapshot'
-import { jpeg, webpOf } from '../core/board/images'
 import { frame } from '../core/board/helpers'
 import { startServer, type Server } from './server'
+import { MARK, shareFileOf } from './shareFile'
 import { webp } from './webp'
 
 /** Two users with accounts, Ada and Eve, an administrator, Root, and what they ask the API about boards. Every test starts without boards. */
@@ -61,12 +59,7 @@ export const versionsOf = async (id: string) => (await call('ada', 'GET', `/api/
 
 export const picture = () => joinPictures(webp(), webp(40))
 
-/** What the browser of the owner sends to share a board. */
-export const shareOf = async (code: string, name?: string) => joinShare({
-  content: await packContent(contentOf('shared', code, name)), scenes: (await packScenes({ a: [{ type: 'vector', color: '#ff0000', start: [0, 0], end: [1, 1] }] }))!,
-  light: webpOf(960, 600), dark: webpOf(960, 599), card: jpeg(1200, 630),
-})
-export const MARK = 'a'.repeat(64)
+export const shareOf = (code: string, name?: string) => shareFileOf(contentOf('shared', code, name))
 export const askFor = (visibility: string, about = '', subject = 'Calculus') => `?${new URLSearchParams({ visibility, about, subject, mark: MARK })}`
 interface Share { link: string; visibility: string; review: string; about: string; subject: string; mark: string }
 /** Makes a board and shares it. */

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react'
 import { markOfBoard, type ListedBoard } from '../../store/boardList'
 import { useCloud } from '../../store/cloud'
+import { seenBy } from '../../store/saveStatus'
 import Icon from '../../ui/Icon'
 import Link from '../../ui/Link'
 import Logo from '../../ui/Logo'
@@ -38,17 +39,19 @@ export function BoardPicture({ board: { id, isInAccount, picturedAt }, className
 
 /** A board in the list. As a tile it is mostly its picture, and as a row mostly its name. */
 export default function BoardTile({ board, now, as, isLarge, onMore }: TileProps) {
-  const { id, name, folder, updatedAt } = board
+  const { id, name, folder, updatedAt, share } = board
   const mark = markOfBoard(board, useCloud(cloud => cloud.state))
   const more = <button className="tile-more key key-icon" onClick={onMore} aria-label={`More about ${name}`} title="Rename, move, delete and more"><Icon name="more" className="w-5 h-5" /></button>
   const marked = mark && <span className={`tile-mark ${mark.isProblem ? 'text-error' : ''}`}>{mark.text}</span>
+  const seen = seenBy(share)
+  const shared = share && <span className="inline-flex items-center gap-1 align-bottom" title="Who else can open it">{' \u00b7\u00a0'}<Icon name={seen.icon} className="w-3.5 h-3.5" />{seen.text}</span>
   if (as === 'list') return (
     <li className="board-row">
       <Link to={{ page: 'board', id }} className="flex-1 min-w-0 flex items-center gap-4 rounded-xl">
         <BoardPicture board={board} className="shrink-0 w-18 h-12 rounded-lg bg-board" />
         <strong className="min-w-0 truncate font-medium">{name}</strong>
         {marked}
-        <span className="ml-auto shrink-0 text-sm text-text-secondary max-sm:hidden">{folder && `${folder} · `}{timeText(updatedAt, now)}</span>
+        <span className="ml-auto shrink-0 text-sm text-text-secondary max-sm:hidden">{folder && `${folder} · `}{timeText(updatedAt, now)}{shared}</span>
       </Link>
       {more}
     </li>
@@ -61,7 +64,7 @@ export default function BoardTile({ board, now, as, isLarge, onMore }: TileProps
         <span className="tile-foot">
           <span className="min-w-0">
             <strong className="tile-name">{name}</strong>
-            <span className="tile-time">{timeText(updatedAt, now)}</span>
+            <span className="tile-time">{timeText(updatedAt, now)}{shared}</span>
           </span>
           {isLarge && <span className="key key-main shrink-0" aria-hidden="true">Continue</span>}
         </span>

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { unpackContent } from '../../src/core/board/content'
+import { newBoard } from '../../src/core/board/create'
+import { MARK, shareFileOf } from '../worker/shareFile'
 import { webp } from '../worker/webp'
 import { makeAccount, newDevice, server, type Device } from './devices'
 
@@ -640,5 +642,107 @@ describe('limits', () => {
       await page.save()
       await vi.waitFor(() => expect(page.recordOf(id)?.problem).toBeNull())
     })
+  })
+})
+
+describe('sharing', () => {
+  const text = { visibility: 'link', about: 'A line', subject: 'Other', mark: MARK } as const
+  const file = () => shareFileOf({ board: newBoard('shared', 'Shared'), finished: [], foreign: [] })
+  const shareOn = (device: Device, id: string) => device.on(async page => page.sync.share(id, text, await file()))
+  const shareNow = (device: Device, id: string) => device.on(page => page.recordOf(id)?.share ?? null)
+  const canOpen = async (link: string) => (await server.fetch(new Request(`https://contour.test/api/public/boards/${link}`))).status === 200
+
+  it('sends the newest work first, and every device knows of it', async () => {
+    const id = await shared()
+    await draw(laptop, 'second')
+    await shareOn(laptop, id)
+    expect((await onServer(id))[0]).toEqual(['first', 'second'])
+    const share = await shareNow(laptop, id)
+    expect(share).toMatchObject({ visibility: 'link', review: 'waiting', about: 'A line', mark: MARK })
+    expect(await canOpen(share!.link)).toBe(true)
+    await phone.on(page => page.sync.refresh(0))
+    expect(await shareNow(phone, id)).toEqual(share)
+
+    // Working on it later sends the board, and leaves alone what others see
+    await draw(phone, 'third')
+    await send(phone)
+    expect(await shareNow(phone, id)).toEqual(share)
+    await phone.on(page => page.sync.makePrivate(id))
+    expect(await canOpen(share!.link)).toBe(false)
+    await laptop.on(page => page.sync.refresh(0))
+    expect(await shareNow(laptop, id)).toBeNull()
+  })
+
+  it('is known after the answer was lost and the page was closed, and asking again keeps the link', async () => {
+    const id = await shared()
+    laptop.net((_, path) => (path.includes('/share') ? 'lost' : 'good'))
+    await expect(shareOn(laptop, id)).rejects.toMatchObject({ code: 'offline' })
+    laptop.close()
+    laptop.net('good')
+    const share = await shareNow(laptop, id)
+    expect(await canOpen(share!.link)).toBe(true)
+    await shareOn(laptop, id)
+    expect(await shareNow(laptop, id)).toMatchObject({ link: share!.link })
+    expect(await laptop.on(page => page.markers())).toEqual([])
+    expect((await onServer(id))[0]).toEqual(['first'])
+  })
+
+  it('says after a lost answer what the server really did, without closing the page', async () => {
+    const id = await shared()
+    await shareOn(laptop, id)
+    const { link } = (await shareNow(laptop, id))!
+    laptop.net((_, path) => (path.includes('/share') ? 'lost' : 'good'))
+    await expect(laptop.on(page => page.sync.renewLink(id))).rejects.toMatchObject({ code: 'offline' })
+    laptop.net('good')
+    await send(laptop)
+    const next = (await shareNow(laptop, id))!.link
+    expect(next).not.toBe(link)
+    expect([await canOpen(link), await canOpen(next)]).toEqual([false, true])
+
+    laptop.net((_, path) => (path.includes('/share') ? 'lost' : 'good'))
+    await expect(laptop.on(page => page.sync.makePrivate(id))).rejects.toMatchObject({ code: 'offline' })
+    laptop.net('good')
+    await send(laptop)
+    expect(await shareNow(laptop, id)).toBeNull()
+  })
+
+  it('stays as it was when there is no connection, and loses no work', async () => {
+    const id = await shared()
+    await shareOn(laptop, id)
+    const share = await shareNow(laptop, id)
+    laptop.net('offline')
+    await draw(laptop, 'second')
+    await expect(shareOn(laptop, id)).rejects.toMatchObject({ code: 'offline' })
+    await expect(laptop.on(page => page.sync.makePrivate(id))).rejects.toMatchObject({ code: 'offline' })
+    laptop.close()
+    // Nobody is told that it is private while others still see it
+    expect(await shareNow(laptop, id)).toEqual(share)
+    laptop.net('good')
+    await send(laptop)
+    expect((await onServer(id))[0]).toEqual(['first', 'second'])
+    expect(await shareNow(laptop, id)).toEqual(share)
+  })
+
+  it('keeps an example that nobody has changed, before it is shared', async () => {
+    const id = await laptop.on(async page => {
+      await page.openBoard(null)
+      await page.saveNow()
+      return page.board().id
+    })
+    expect((await laptop.stored()).map(board => board.id)).toContain(id)
+    laptop.close()
+    await shareOn(laptop, id)
+    expect(await canOpen((await shareNow(laptop, id))!.link)).toBe(true)
+  })
+
+  it('does not take the work of this browser away when an administrator has hidden the board', async () => {
+    const id = await shared()
+    await shareOn(laptop, id)
+    await server.db.exec("UPDATE shares SET review = 'hidden'")
+    await draw(laptop, 'second')
+    await expect(shareOn(laptop, id)).rejects.toMatchObject({ code: 'hidden' })
+    await send(laptop)
+    expect(await shareNow(laptop, id)).toMatchObject({ review: 'hidden' })
+    expect((await onServer(id))[0]).toEqual(['first', 'second'])
   })
 })

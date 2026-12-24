@@ -1,6 +1,7 @@
 import type { ProblemCode } from '../../worker/errors'
 import type { BoardRow } from '../../worker/platform/boards'
-import type { Reason } from '../core/board/shareFile'
+import type { ShareRow, Visibility } from '../../worker/platform/shares'
+import type { Reason, Subject } from '../core/board/shareFile'
 
 /** Asks our API. It never throws anything but an `ApiProblem`, also when nobody answers. */
 
@@ -21,6 +22,10 @@ const TEXTS: Partial<Record<ApiProblemCode, string>> = {
   locked: 'The login in front of this page has ended. Reload the page to log in again. What you changed stays in this browser and is sent after that.',
   full: 'There is no room for another board in your account. Delete some boards, and empty the trash too.',
   'not-found': 'This is not in your account any more.',
+  'in-trash': 'This board is in the trash. Take it out of there first.',
+  'too-large': 'This is too large for the server.',
+  'too-many-shared': 'You share as many boards as an account can have. Make another one private first.',
+  hidden: 'An administrator has hidden this board, so you cannot change how it is shared.',
   unavailable: 'The server could not reach the sign-in service. Try again in a moment.',
 }
 
@@ -36,14 +41,16 @@ export class ApiProblem extends Error {
 }
 
 const TIMEOUT_MS = 15_000
+/** A shared board can have several megabytes. */
+const UPLOAD_MS = 120_000
 
 /** `token`: null for what everybody may ask. */
-async function send<T>(method: string, path: string, token: string | null, body: object | Bytes | undefined, read: (answer: Response) => Promise<T>): Promise<T> {
+async function send<T>(method: string, path: string, token: string | null, body: object | Bytes | undefined, read: (answer: Response) => Promise<T>, timeout = TIMEOUT_MS): Promise<T> {
   let answer: Response
   let data: unknown
   try {
     answer = await fetch(`/api${path}`, {
-      method, signal: AbortSignal.timeout(TIMEOUT_MS), body: body instanceof Uint8Array ? body : body && JSON.stringify(body),
+      method, signal: AbortSignal.timeout(timeout), body: body instanceof Uint8Array ? body : body && JSON.stringify(body),
       headers: { ...token !== null && { Authorization: `Bearer ${token}` }, ...body && { 'Content-Type': body instanceof Uint8Array ? 'application/octet-stream' : 'application/json' } },
       // Our API never leads to another address, so only a login in front of it does
       redirect: 'manual',
@@ -73,7 +80,7 @@ export const deleteAccount = (token: string) => ask<{ id: string | null }>('DELE
 // The boards of the account. What the parts mean is in worker/boards.ts
 
 export type CloudBoard = BoardRow
-export interface BoardPage { account: { id: string; maxBoards: number }; boards: CloudBoard[]; next: string | null }
+export interface BoardPage { account: { id: string; maxBoards: number }; boards: CloudBoard[]; next: string | null; /** Only with the first page */ shares?: ShareRow[] }
 export interface Version { version: number; savedAt: number }
 
 export const listBoards = (token: string, after: string | null) => ask<BoardPage>('GET', `/boards${after === null ? '' : `?after=${after}`}`, token)
@@ -89,6 +96,17 @@ export const listVersions = async (token: string, id: string) => (await ask<{ ve
 export const getVersion = (token: string, id: string, version: number) => send('GET', `/boards/${id}/versions/${version}`, token, undefined, bytesOf)
 export const getPicture = (token: string, id: string) => send('GET', `/boards/${id}/picture`, token, undefined, bytesOf)
 export const savePicture = (token: string, id: string, pictures: Bytes) => ask<CloudBoard>('PUT', `/boards/${id}/picture`, token, pictures)
+
+// How a board of the account is shared. What the parts mean is in worker/shares.ts
+
+export type { ShareRow, Visibility }
+export interface ShareText { visibility: Visibility; about: string; subject: Subject; /** See `markOf` */ mark: string }
+
+/** Shares a board, or puts this in place of what others see of it. `file`: see `joinShare`. */
+export const putShare = (token: string, id: string, text: ShareText, file: Bytes) =>
+  send('PUT', `/boards/${id}/share?${new URLSearchParams({ ...text })}`, token, file, answer => answer.json() as Promise<ShareRow>, UPLOAD_MS)
+export const changeShare = (token: string, id: string, change: { visibility: Visibility } | { isNewLink: true }) => ask<ShareRow>('PATCH', `/boards/${id}/share`, token, change)
+export const endShare = (token: string, id: string) => ask<object>('DELETE', `/boards/${id}/share`, token)
 
 // Shared boards, for everybody. What the parts mean is in worker/public.ts
 

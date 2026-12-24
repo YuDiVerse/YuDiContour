@@ -1,3 +1,4 @@
+import type { ShareRow } from '../../worker/platform/shares'
 import type { Board } from '../core/board/schema'
 
 /**
@@ -31,6 +32,8 @@ export interface CloudRecord {
   updatedAt: number
   picturedAt: number | null
   deletedAt: number | null
+  /** Who else can see it, and how. Null: nobody */
+  share: ShareRow | null
   /** The newest version on the server that we heard of. 0: none */
   version: number
   /** The version that the board in this browser is based on, the mark of its work, and `runsOf` it. Null: it was never there, or never sent */

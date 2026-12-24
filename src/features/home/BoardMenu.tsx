@@ -3,6 +3,7 @@ import { LIMITS } from '../../core/board/limits'
 import type { ListedBoard } from '../../store/boardList'
 import { loadSync, useCloud } from '../../store/cloud'
 import { navigate } from '../../store/route'
+import { seenBy } from '../../store/saveStatus'
 import { deleteBoard, duplicateBoard, renameBoard, trashBoard } from '../../store/session'
 import { openDialog } from '../../store/ui'
 import Dialog from '../../ui/Dialog'
@@ -17,7 +18,7 @@ interface MenuProps {
 }
 
 /** What somebody can do with a board without opening it. */
-export default function BoardMenu({ board: { id, name, folder, isInAccount, isOfAccount, problem }, folders, onClose }: MenuProps) {
+export default function BoardMenu({ board: { id, name, folder, isInAccount, isOfAccount, problem, share }, folders, onClose }: MenuProps) {
   const [newName, setNewName] = useState(name)
   const [newFolder, setNewFolder] = useState(folder)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -61,6 +62,8 @@ export default function BoardMenu({ board: { id, name, folder, isInAccount, isOf
         )}
         <div className="flex flex-wrap gap-2.5">
           <button className="key" disabled={isBusy} onClick={doIt(() => duplicateBoard(id))}><Icon name="copy" className="w-4 h-4" />Duplicate</button>
+          {isInAccount && <button className="key" onClick={() => { onClose(); navigate({ page: 'board', id }); openDialog('share') }}><Icon name={seenBy(share).icon} className="w-4 h-4" />Seen by: {seenBy(share).text.toLowerCase()}</button>}
+          {share && share.review !== 'hidden' && <button className="key" disabled={isBusy} onClick={doIt(async () => (await loadSync()).makePrivate(id))}><Icon name="lock" className="w-4 h-4" />Make it private</button>}
           {isInAccount && <button className="key" onClick={() => { onClose(); navigate({ page: 'board', id }); openDialog('versions') }}><Icon name="clock" className="w-4 h-4" />Older versions</button>}
           {isSignedIn && !isOfAccount && <button className="key" disabled={isBusy} onClick={doIt(async () => (await loadSync()).addToAccount([id]))}><Icon name="user" className="w-4 h-4" />Add to my account</button>}
           {isInAccount
