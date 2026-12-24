@@ -6,6 +6,7 @@ import { useProviders } from '../../src/store/providers'
 import { useApp } from '../../src/store/state'
 import { done, failed, python } from './fakePython'
 import { frameNow, frameOf, startWith } from './helpers'
+import { wish, useWish } from '../../src/store/wishes'
 
 vi.mock('../../src/runtime/python', async () => (await import('./fakePython')).python)
 
@@ -82,6 +83,14 @@ describe('a question', () => {
     expect(questions).toHaveLength(2)
     expect(JSON.stringify(questions.map(({ turns, instructions, tools }) => ({ turns, instructions, tools })))).not.toContain(KEY)
   })
+
+  it('never has a part of a key either, where a printed text ends', async () => {
+    python.runPython.mockResolvedValue(done([], { output: `${'.'.repeat(3990)}${KEY}` }))
+    const questions = answers(use(['calculate', { code: 'print(1)' }], ['run_frame', { frame: 'One' }]), say('Yes'))
+    await ask('What does it print?')
+    expect(lastTurn(questions[1]).match(/\.{3990}\[hidden/g)).toHaveLength(2)
+    expect(lastTurn(questions[1])).not.toContain(KEY.slice(0, 5))
+  })
 })
 
 describe('a proposal', () => {
@@ -139,6 +148,46 @@ describe('a proposal', () => {
     expect(keepProposal()).toBe(false)
     expect(useApp.getState().notices[0].text).toContain('does not fit to the board any more')
     expect(now().proposal).not.toBeNull()
+  })
+
+  it('knows what the user changed while the model was still working', async () => {
+    const answer = use(['set_code', { frame: 'One', code: 'draw([3, 1])' }])
+    answers(async () => { dispatch({ type: 'setCode', id: 'aaaaaaaa-one', code: 'draw([9, 9])' }); return answer }, say('Done.'))
+    await ask('Longer')
+    expect(changedSince(now().proposal!, board())).toEqual(['One'])
+  })
+
+  it('counts a change before the next question only when the model did not see it', async () => {
+    startWith(frameOf('aaaaaaaa-one', { name: 'One' }), frameOf('bbbbbbbb-two', { name: 'Two' }))
+    answers(use(['set_code', { frame: 'One', code: 'draw([3, 1])' }]), say('Done.'), use(['set_code', { frame: 'Two', code: 'draw([3, 2])' }]), say('Done.'))
+    await ask('Longer')
+    for (const id of ['aaaaaaaa-one', 'bbbbbbbb-two']) dispatch({ type: 'setCode', id, code: 'draw([9, 9])' })
+    await ask('The other one too')
+    // It saw the new code of Two, but of One only its own
+    expect(changedSince(now().proposal!, board())).toEqual(['One'])
+  })
+
+  it('is gone with the next question when it does not fit any more, and both hear of it', async () => {
+    const questions = answers(use(['set_code', { frame: 'One', code: 'draw([3, 1])' }]), say('Done.'), say('Yes.'))
+    await ask('Longer')
+    dispatch({ type: 'deleteFrames', ids: ['aaaaaaaa-one'] })
+    await ask('And now?')
+    expect(now().proposal).toBeNull()
+    expect(said()).toContain('note: The proposal did not fit to the board any more, so it is gone.')
+    expect(lastTurn(questions[2])).toContain('did not fit to it any more')
+  })
+
+  it('runs the frames inside one that becomes 3D, and again on the board', async () => {
+    const inside = frameOf('bbbbbbbb-two', { name: 'Two', code: 'draw([2, 2])', parentId: 'aaaaaaaa-one' })
+    startWith(frameOf('aaaaaaaa-one', { name: 'One', code: 'draw([1, 1])' }), inside)
+    const questions = answers(use(['change_frame', { frame: 'One', mode: '3d' }]), say('Done.'))
+    await ask('In space')
+    expect(python.runPython.mock.calls.map(([{ frame, view }]) => [frame, view.mode])).toEqual([['apart-aaaaaaaa-one', '3d'], ['apart-bbbbbbbb-two', '3d']])
+    expect(lastTurn(questions[1])).toContain('inside it is different too')
+    expect(now().proposal!.changedIds).toEqual(['aaaaaaaa-one', 'bbbbbbbb-two'])
+    python.runPython.mockClear()
+    keepProposal()
+    await vi.waitFor(() => expect(python.runPython.mock.calls.map(([{ frame }]) => frame)).toEqual(['aaaaaaaa-one', 'bbbbbbbb-two']))
   })
 
   it('has nothing of an open form in it', async () => {
@@ -269,6 +318,38 @@ describe('when it goes wrong', () => {
     await ask('Go on')
     // The call has a result, and the provider accepts the conversation
     expect(questions[1].turns.map(({ role }) => role).slice(-3)).toEqual(['assistant', 'results', 'user'])
+  })
+
+  it('has no empty answer in the conversation, which the providers would refuse', async () => {
+    const questions = answers(say(' '), say('Yes.'))
+    await ask('What is this?')
+    expect(said().at(-1)).toContain('The model gave no answer')
+    await ask('Really?')
+    expect(questions[1].turns.map(({ role }) => role)).toEqual(['user', 'user'])
+  })
+
+  it.each([['calculate', { code: 'print(1)' }], ['set_code', { frame: 'One', code: 'draw([3, 1])' }]])('does not go on in a new conversation that begins during %s', async (name, input) => {
+    let end = (_: ReturnType<typeof done>) => {}
+    python.runPython.mockImplementation(() => new Promise(resolve => { end = resolve }))
+    python.stopPython.mockImplementation(() => end({ type: 'stopped', reason: 'user', message: 'Stopped' } as never))
+    const questions = answers(use([name, input]), say('Too late.'))
+    const first = ask('Slow')
+    await vi.waitFor(() => expect(python.runPython).toHaveBeenCalled())
+    newConversation()
+    await first
+    python.stopPython.mockReset()
+    expect(questions).toHaveLength(1)
+    expect(now()).toMatchObject({ entries: [], status: 'idle', proposal: null })
+  })
+
+  it('does not ask another board what was meant for this one', () => {
+    wish('explain', frameNow('aaaaaaaa-one')!)
+    useWish.setState({ draft: 'Half of a quest' })
+    // A copy goes on with it
+    useApp.setState(({ history }) => ({ history: { ...history, board: { ...history.board, id: 'copy' } } }))
+    expect(useWish.getState().question).toContain('One')
+    useApp.setState(({ history }) => ({ history: { ...history, board: { ...history.board, id: 'other-board', frames: [] } } }))
+    expect(useWish.getState()).toEqual({ question: null, draft: '' })
   })
 
   it('ends with the board', async () => {

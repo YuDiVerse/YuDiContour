@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { nameOfFrame } from '../core/code/describe'
-import type { Frame } from '../core/board/schema'
+import type { Board, Frame } from '../core/board/schema'
+import { useApp } from './state'
 import { openPanel } from './ui'
 
 /** Questions that the interface asks for the user. This file is small, so that a button does not load the assistant. */
@@ -14,6 +15,9 @@ export const WISHES: Readonly<Record<WishName, { label: string; question: (name:
   simplify: { label: 'Simplify the code', question: name => `Make the code of the frame “${name}” shorter and easier to read. The picture must stay the same.` },
 }
 
+/** A copy of a board has another id, but the same frames, and its conversation goes on. */
+export const isAnotherBoard = (board: Board, before: Board) => board.id !== before.id && board.frames !== before.frames
+
 /** `question`: the assistant asks it as soon as it is there. `draft`: what the user is writing, which stays when the panel shows something else. */
 export const useWish = create<{ question: string | null; draft: string }>(() => ({ question: null, draft: '' }))
 
@@ -21,3 +25,8 @@ export function wish(name: WishName, frame: Frame): void {
   useWish.setState({ question: WISHES[name].question(nameOfFrame(frame)) })
   openPanel('assistant')
 }
+
+/** They were about the board from before. The assistant would ask them about this one. */
+useApp.subscribe(({ history: { board } }, { history: { board: before } }) => {
+  if (isAnotherBoard(board, before)) useWish.setState({ question: null, draft: '' })
+})

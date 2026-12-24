@@ -112,7 +112,7 @@ function KnownKey({ access, models, onModels }: { access: StoredAccess; models: 
         </select>
         <p id={`${id}-hint`} className="mt-1 text-xs text-text-secondary">{models ? 'A larger model understands more, and costs more.' : 'Test the key to see the other models.'}</p>
       </div>
-      {access.price && <p className="text-xs text-text-secondary">About ${access.price.input} for a million tokens that it reads, and ${access.price.output} for those that it writes. The page of the provider has the exact price.</p>}
+      {access.price && <p className="text-xs text-text-secondary">About ${access.price.input} for a million tokens that it reads, and ${access.price.output} for those that it writes.{access.price.long && ` A request with more than ${access.price.long.over.toLocaleString('en')} tokens costs more.`} The page of the provider has the exact price.</p>}
       {problem && <p role="alert" className="message tone-error text-text-primary">{problem}</p>}
       {success && <p role="status" className="message tone-success text-text-primary">{success}</p>}
       <div className="flex flex-wrap gap-2">

@@ -1,4 +1,4 @@
-import type { Page, Request } from '@playwright/test'
+import type { Locator, Page, Request } from '@playwright/test'
 import { claudeSays, modelsOf, RECORDED } from '../tests/ai/recorded'
 import type { ProviderName } from '../src/ai/provider'
 import { expectNoProblems } from './access'
@@ -40,6 +40,33 @@ async function ask(page: Page, text: string) {
 }
 
 const RED: [string, object] = ['add_frame', { name: 'Red', mode: '2d', code: "draw([2, 1], color='#ff0000')" }]
+
+/** Where the red of a picture begins and ends, as parts of its width. */
+const redIn = (picture: Locator) => picture.evaluate(async (image: HTMLImageElement) => {
+  await image.decode()
+  const canvas = Object.assign(document.createElement('canvas'), { width: image.naturalWidth, height: image.naturalHeight })
+  const context = canvas.getContext('2d')!
+  context.drawImage(image, 0, 0)
+  const { data, width } = context.getImageData(0, 0, canvas.width, canvas.height)
+  const columns: number[] = []
+  for (let i = 0; i < data.length; i += 4) if (data[i] > 180 && data[i + 1] < 90 && data[i + 2] < 90) columns.push((i / 4) % width)
+  return columns.reduce(([from, to], x) => [Math.min(from, x / width), Math.max(to, x / width)], [1, 0])
+})
+
+test('the comparison shows all of a frame that lies partly outside of the window', async ({ board, page }) => {
+  const line = (height: number) => `plot('0*x + ${height}', -100, 100, color='#ff0000')`
+  await claude(page, claudeSays('Higher.', ['set_code', { frame: 'Line', code: line(2) }]), claudeSays('Done.'))
+  await board.show(boardFile([{ name: 'Line', code: line(1), x: 5, y: -5, width: 60, height: 10 }]))
+  await board.shows('red')
+  await setUp(board, page)
+  await ask(page, 'Higher')
+  await proposal(page).getByRole('button', { name: 'Compare' }).click(SLOW)
+  for (const name of ['Line, as it is now', 'Line, as it would be']) {
+    const [from, to] = await redIn(page.getByRole('dialog', { name: 'Compare' }).getByRole('img', { name }))
+    expect(from, name).toBeLessThan(0.02)
+    expect(to, name).toBeGreaterThan(0.98)
+  }
+})
 
 test('a proposal appears beside the board, and is one step of undo when it is kept', async ({ board, page }) => {
   const asked = await claude(page, claudeSays('I draw it.', RED), claudeSays('The **determinant** is $0$.'))

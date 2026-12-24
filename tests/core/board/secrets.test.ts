@@ -18,6 +18,10 @@ describe('what should not become public', () => {
     for (const line of ['api_key = "f81d4fae7dec11d0a765"', "PASSWORD: 'correct4horse9battery'", '{"access_token": "0f8fad5bd9cb469fa165"}']) expect(inCode(line)).toHaveLength(1)
   })
 
+  it('says in which line a private key begins', () => {
+    expect(inCode('x = 1\n\n-----BEGIN ' + 'PRIVATE KEY-----\nMIIEabc')).toEqual(['“Data”, line 3, has text that looks like a key or a password.'])
+  })
+
   it('does not disturb with ordinary maths', () => {
     for (const code of [
       'plot(lambda x: sin(x) / x)', 'token = words[3]', 'secret = "x"', 'risk = 1 - task_probability_of_the_other_one', 'api_key = ""', '# the password is not here', 'sk = [1, 2, 3]',

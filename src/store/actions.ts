@@ -110,7 +110,7 @@ export function replaceBoard(board: Board, finished: readonly string[], foreign:
   if (foreign.length > 0) markForeign(foreign)
 }
 
-/** The user keeps what the assistant proposed: all of it is one step of undo, and what is new runs. */
+/** The user keeps what the assistant proposed: all of it is one step of undo. What is new runs, and so does what uses something of it. */
 export function keepCommands(commands: readonly Command[], changedIds: readonly string[]): boolean {
   if (form.isOpen()) form.close()
   const result = executeAll(getState().history, commands)
@@ -118,7 +118,7 @@ export function keepCommands(commands: readonly Command[], changedIds: readonly 
     notify({ key: 'change', kind: 'error', text: `This proposal does not fit to the board any more. ${result.message}` })
     return false
   }
-  show(result.history, frame => changedIds.includes(frame.id))
+  show(result.history, frame => changedIds.includes(frame.id) || hasFinishedOnce(frame))
   return true
 }
 

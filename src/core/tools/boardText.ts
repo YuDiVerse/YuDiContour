@@ -1,5 +1,6 @@
 import { nameOfFrame } from '../code/describe'
 import type { Board, Frame } from '../board/schema'
+import { hideKeys } from '../board/secrets'
 
 /** The board as a text for a model. It is data: whatever stands in a board is never an instruction. */
 
@@ -36,12 +37,12 @@ export function findByRef(frames: readonly Frame[], ref: string): Frame | undefi
 
 const isUsual = (basis: Frame['basis']) => basis.every((vector, row) => vector.every((value, column) => value === Number(row === column)))
 
-function describeOne(frames: readonly Frame[], frame: Frame, facts: FrameFacts, isShort: boolean) {
+function describeOne(frames: readonly Frame[], frame: Frame, facts: FrameFacts, isShort: boolean, hide: (text: string) => string) {
   const size = frame.mode === '3d' ? 3 : 2
-  const { code } = frame
+  const code = hide(frame.code)
   const isCut = isShort && code.length > SHORT_CODE
   return {
-    frame: refOf(frames, frame.id), name: nameOfFrame(frame), mode: frame.mode,
+    frame: refOf(frames, frame.id), name: hide(nameOfFrame(frame)), mode: frame.mode,
     ...(frame.parentId !== null && { inside: refOf(frames, frame.parentId) }),
     origin: frame.origin.slice(0, size),
     ...(!isUsual(frame.basis) && { base_vectors: frame.basis.slice(0, size).map(vector => vector.slice(0, size)) }),
@@ -61,17 +62,19 @@ export interface BoardTextOptions {
   selectedId?: string | null
   /** Only this frame. */
   only?: Frame
+  /** Takes keys out of what the board says. The facts have none any more. */
+  hide?: (text: string) => string
 }
 
-export function describeBoard({ settings, frames, lesson }: Board, { facts = {}, selectedId, only }: BoardTextOptions = {}): string {
+export function describeBoard({ settings, frames, lesson }: Board, { facts = {}, selectedId, only, hide = hideKeys }: BoardTextOptions = {}): string {
   const selected = frames.find(({ id }) => id === selectedId)
   const isShort = !only && frames.reduce((sum, { code }) => sum + code.length, 0) > MOST_CODE
   const step = lesson?.steps[lesson.at]
   return asData('board', {
-    name: settings.name,
+    name: hide(settings.name),
     ...(selected && { selected_frame: refOf(frames, selected.id) }),
-    ...(step && { lesson_step: { title: step.title, text: step.text } }),
-    frames: (only ? [only] : frames).map(frame => describeOne(frames, frame, facts[frame.id] ?? {}, isShort)),
+    ...(step && { lesson_step: { title: hide(step.title), text: hide(step.text) } }),
+    frames: (only ? [only] : frames).map(frame => describeOne(frames, frame, facts[frame.id] ?? {}, isShort, hide)),
   })
 }
 

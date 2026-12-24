@@ -43,6 +43,10 @@ const claudeCall = (index: number, parts: string[], name = 'set_code', id = 'cal
 export const claudeSays = (text: string, ...calls: [name: string, input: object][]): string =>
   typed([claudeStart, ...claudeText(0, text), ...calls.flatMap(([name, input], index) => claudeCall(index + 1, [JSON.stringify(input)], name, `call_${index}`)), ...claudeEnd(calls.length > 0 ? 'tool_use' : 'end_turn')])
 
+/** An answer of Claude that ends for this reason. `input`: what came as the input of a call. */
+export const claudeEnds = (reason: string, text: string, input?: string): Recorded =>
+  ({ body: typed([claudeStart, ...claudeText(0, text), ...(input === undefined ? [] : claudeCall(1, [input])), ...claudeEnd(reason)]) })
+
 const claude: Record<Case, Recorded> = {
   text: { body: typed([claudeStart, ...claudeText(0, 'A matrix ', 'without an inverse'), { type: 'ping' }, ...claudeEnd('end_turn')]) },
   tool: { body: typed([claudeStart, ...thinking, ...claudeText(1, 'I change it.'), ...claudeCall(2, [half, rest]), ...claudeEnd('tool_use')]) },

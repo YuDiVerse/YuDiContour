@@ -5,6 +5,7 @@ import { adapterFor, ProviderProblem, type ProblemKind, type ToolCall, type Tool
 import type { Command } from '../core/board/commands'
 import { newFrame, newId } from '../core/board/create'
 import { executeAll, startHistory } from '../core/board/history'
+import { hasSameInputs } from '../core/board/inputs'
 import { layoutOfFrame } from '../core/board/layout'
 import type { Scene } from '../core/board/scene'
 import type { Board, Frame } from '../core/board/schema'
@@ -22,6 +23,7 @@ import { currentAccess, knownKeys } from './providers'
 import { runApart } from './runner'
 import { seenInPicture } from './seen'
 import { useApp, type AppState } from './state'
+import { isAnotherBoard } from './wishes'
 
 /**
  * The conversation with an AI model about the open board. The model changes a copy of the board, which runs in the sandbox like all
@@ -38,7 +40,7 @@ const MOST_PRINTED = 4_000
 export interface ProposedRun { scene: Scene | null; facts: FrameFacts }
 
 export interface Proposal {
-  /** The board that the model saw first. */
+  /** The board that the model saw. A frame that the proposal changes is as it was before the first of these changes. */
   base: Board
   /** With the changes. */
   board: Board
@@ -74,7 +76,9 @@ const { getState, setState } = useAssistant
 let turns: Turn[] = []
 /** The board as the model saw it last, so that it is only sent again when it is different. */
 let seenBoard = ''
-/** What the user did with the last proposal. */
+/** The same as a board, without a proposal. The user can go on with the board while the model works. */
+let boardAsked: Board | null = null
+/** What became of the last proposal. */
 let news = ''
 let stopping: AbortController | null = null
 let lastId = 0
@@ -91,12 +95,16 @@ function write(text: string): void {
 
 // What the model sees
 
+/** Before anything is cut or becomes JSON. */
+const hide = (text: string) => hideKeys(text, knownKeys())
+const printedText = (output: string) => hide(output).slice(0, MOST_PRINTED)
+
 const inWords = ({ title, detail }: Description) => (detail ? `${title} (${detail})` : title)
 const showsOf = (scene: Scene, code: string) => {
-  const objects = listObjects(scene, code).map(inWords)
+  const objects = listObjects(scene, code).map(one => hide(inWords(one)))
   return objects.length > MOST_OBJECTS ? [...objects.slice(0, MOST_OBJECTS), `and ${objects.length - MOST_OBJECTS} more`] : objects
 }
-const errorText = ({ message, line }: { message: string; line: number | null }) => (line === null ? message : `Line ${line}: ${message}`)
+const errorText = ({ message, line }: { message: string; line: number | null }) => hide(line === null ? message : `Line ${line}: ${message}`)
 
 function factsNow({ scenes, drawnBy, runs, foreignIds }: AppState, { id, code }: Frame): FrameFacts {
   const run = runs[id]
@@ -104,8 +112,8 @@ function factsNow({ scenes, drawnBy, runs, foreignIds }: AppState, { id, code }:
     ...(scenes[id] && drawnBy[id] === code && { shows: showsOf(scenes[id], code) }),
     ...(run?.status === 'failed' && { error: errorText(run.error) }),
     ...(run?.status === 'stopped' && { error: run.message }),
-    ...(run?.status === 'done' && { warnings: run.warnings }),
-    ...((run?.status === 'done' || run?.status === 'failed') && run.output && { printed: run.output.slice(0, MOST_PRINTED) }),
+    ...(run?.status === 'done' && { warnings: run.warnings.map(hide) }),
+    ...((run?.status === 'done' || run?.status === 'failed') && run.output && { printed: printedText(run.output) }),
     ...(foreignIds.has(id) && { waitsForUser: true }),
   }
 }
@@ -115,7 +123,7 @@ function factsOf(result: RunResult, code: string): FrameFacts {
   const { scene, error, warnings, output } = result
   return {
     ...(error ? { error: errorText(error) } : { shows: showsOf(scene, code) }),
-    warnings, ...(output && { printed: output.slice(0, MOST_PRINTED) }),
+    warnings: warnings.map(hide), ...(output && { printed: printedText(output) }),
   }
 }
 
@@ -131,12 +139,19 @@ function boardNow(): Board {
   return trialId === null ? board : { ...board, frames: board.frames.filter(({ id }) => id !== trialId) }
 }
 
-const freshProposal = (board = boardNow()): Proposal => ({ base: board, board, commands: [], changedIds: [], runs: {} })
+function freshProposal(): Proposal {
+  const board = boardNow()
+  return { base: boardAsked ?? board, board, commands: [], changedIds: [], runs: {} }
+}
 
 /** The user can have worked on the board since then. Null: the proposal does not fit to it any more. */
 function rebased(proposal: Proposal): Proposal | null {
-  const result = executeAll(startHistory(boardNow()), proposal.commands)
-  return result.ok ? { ...proposal, board: result.history.board } : null
+  const board = boardNow()
+  const result = executeAll(startHistory(board), proposal.commands)
+  if (!result.ok) return null
+  // The model sees the other frames as they are now. Of those that it changed, it only sees its own work
+  const old = new Map(proposal.base.frames.filter(({ id }) => proposal.changedIds.includes(id)).map(frame => [frame.id, frame]))
+  return { ...proposal, base: { ...board, frames: board.frames.map(frame => old.get(frame.id) ?? frame) }, board: result.history.board }
 }
 
 /** The names of the frames that the user changed after the model saw them, so that keeping the proposal would take something back. */
@@ -174,8 +189,8 @@ const calculation = (code: string): Frame => newFrame({ id: 'calculation', paren
 /** Carries out the calls of one answer in their order. Each frame that changed runs once, after the last change. */
 async function carryOut(calls: readonly ToolCall[], signal: AbortSignal): Promise<ToolResult[]> {
   const results: ToolResult[] = []
-  /** By frame: the result that tells about its run. */
-  const toRun = new Map<string, ToolResult>()
+  /** By frame: the result that tells about its run. `isInside`: the call was about a frame around it. */
+  const toRun = new Map<string, { result: ToolResult; isInside: boolean }>()
   for (const { id, name, input } of calls) {
     if (signal.aborted) throw new ProviderProblem('stopped')
     const result: ToolResult = { id, name, text: '', isError: false }
@@ -197,23 +212,27 @@ async function carryOut(calls: readonly ToolCall[], signal: AbortSignal): Promis
     if (request.name === 'run_frame') {
       const frame = findByRef(proposal.board.frames, request.input.frame)
       if (!frame) Object.assign(result, { isError: true, text: `There is no frame "${request.input.frame}".` })
-      else toRun.set(frame.id, result)
+      else toRun.set(frame.id, { result, isInside: false })
       continue
     }
     const { selectedId } = useApp.getState()
-    const context: ToolContext = { newId, view: toFree(boardNow().view), area: freeSize(), selectedId, facts: factsFor(proposal) }
+    const context: ToolContext = { newId, view: toFree(boardNow().view), area: freeSize(), selectedId, facts: factsFor(proposal), hide }
     const applied = applyTool(proposal.board, request, context)
     Object.assign(result, { text: applied.text, isError: !applied.ok })
     const { changedId } = applied
     if (!applied.ok || changedId === undefined) continue
-    toRun.set(changedId, result)
-    const { [changedId]: _, ...runs } = proposal.runs
-    setState({ proposal: { ...proposal, board: applied.board, commands: [...proposal.commands, ...applied.commands], changedIds: [...new Set([...proposal.changedIds, changedId])], runs } })
+    // When a frame becomes 3D, the ones inside it do too
+    const before = new Map(proposal.board.frames.map(frame => [frame.id, frame]))
+    const inside = applied.board.frames.filter(frame => frame.id !== changedId && !hasSameInputs(before.get(frame.id)!, frame)).map(frame => frame.id)
+    for (const one of [changedId, ...inside]) toRun.set(one, { result, isInside: one !== changedId })
+    const runs = Object.fromEntries(Object.entries(proposal.runs).filter(([one]) => one !== changedId && !inside.includes(one)))
+    setState({ proposal: { ...proposal, board: applied.board, commands: [...proposal.commands, ...applied.commands], changedIds: [...new Set([...proposal.changedIds, changedId, ...inside])], runs } })
     add({ type: 'step', text: `${STEPS[request.name]} “${nameOfFrame(applied.board.frames.find(({ id: one }) => one === changedId)!)}”` })
   }
-  for (const [id, result] of toRun) {
+  for (const [id, { result, isInside }] of toRun) {
     const { frames } = (getState().proposal ?? freshProposal()).board
     const frame = frames.find(one => one.id === id)!
+    if (isInside) result.text += `\nThe frame "${refOf(frames, id)}" inside it is different too.`
     if (useApp.getState().foreignIds.has(id)) {
       result.text += ` ${HIDDEN_CODE}`
       continue
@@ -231,7 +250,7 @@ async function carryOut(calls: readonly ToolCall[], signal: AbortSignal): Promis
 
 // The conversation
 
-const cleaned = (results: readonly ToolResult[]) => results.map(result => ({ ...result, text: hideKeys(result.text, knownKeys()) }))
+const cleaned = (results: readonly ToolResult[]) => results.map(result => ({ ...result, text: hide(result.text) }))
 const notDone = (calls: readonly ToolCall[], text: string) => ({ role: 'results' as const, results: calls.map(({ id, name }) => ({ id, name, text, isError: true })) })
 
 const LAST_ROUND = '\n\nThis was the last round of tools for this question. Answer the user now, without a tool.'
@@ -275,17 +294,19 @@ async function converse(start: number, signal: AbortSignal): Promise<void> {
     }
     if (answer.end === 'cut-off') {
       // Its last call can have half of an input, so nothing of it counts except for the text
-      if (answer.text) turns = [...turns, { role: 'assistant', text: answer.text, calls: [], raw: null }]
+      if (answer.text.trim()) turns = [...turns, { role: 'assistant', text: answer.text, calls: [], raw: null }]
       turns = [...turns, { role: 'user', text: 'Your last answer was too long, so its end is missing and none of its tools ran. Go on in smaller parts.' }]
       if (round < ROUNDS) continue
       add({ type: 'note', text: 'The answer was too long and was cut off.' })
       return
     }
-    turns = [...turns, { role: 'assistant', text: answer.text, calls: answer.calls, raw: { provider, model, items: answer.items } }]
-    if (answer.calls.length === 0) {
-      if (!answer.text.trim()) add({ type: 'note', text: 'The model gave no answer. Ask again, or choose another model.' })
+    if (answer.calls.length === 0 && !answer.text.trim()) {
+      // The providers refuse a conversation that has an empty answer in it
+      add({ type: 'note', text: 'The model gave no answer. Ask again, or choose another model.' })
       return
     }
+    turns = [...turns, { role: 'assistant', text: answer.text, calls: answer.calls, raw: { provider, model, items: answer.items } }]
+    if (answer.calls.length === 0) return
     if (answer.end !== 'tools' || round >= ROUNDS) {
       turns = [...turns, notDone(answer.calls, 'This did not run.')]
       add({ type: 'note', text: `It stopped after ${ROUNDS} rounds, so that it does not go on at your cost. You can ask it to continue.` })
@@ -295,6 +316,8 @@ async function converse(start: number, signal: AbortSignal): Promise<void> {
     let results: ToolResult[]
     try {
       results = cleaned(await carryOut(answer.calls, signal))
+      // Also after a new conversation has begun, which must not get any of this
+      if (signal.aborted) throw new ProviderProblem('stopped')
     } catch (error) {
       // Every call needs a result before the conversation can go on
       if (isNow(signal)) turns = [...turns, notDone(answer.calls, 'The user stopped this.')]
@@ -334,17 +357,23 @@ async function answerNow(): Promise<void> {
 /** The user asks something. A proposal that waits is a part of the board for the model, so it can be made better. */
 export async function ask(question: string): Promise<void> {
   if (getState().status !== 'idle' || question.trim() === '') return
-  const waiting = getState().proposal && rebased(getState().proposal!)
-  if (waiting !== getState().proposal) setState({ proposal: waiting })
+  const { proposal: last } = getState()
+  const waiting = last && rebased(last)
+  if (last) setState({ proposal: waiting })
+  if (last && !waiting) {
+    add({ type: 'note', text: 'The proposal did not fit to the board any more, so it is gone.' })
+    news = 'The user changed the board, and your last proposal did not fit to it any more. So it is gone, and the board is without it.'
+  }
+  boardAsked = boardNow()
   const shown = waiting ?? freshProposal()
-  const board = hideKeys(describeBoard(shown.board, { facts: factsFor(shown) }), knownKeys())
+  const board = hide(describeBoard(shown.board, { facts: factsFor(shown), hide }))
   const { frames } = shown.board
   const selected = frames.find(({ id }) => id === useApp.getState().selectedId)
   const text = [
     news,
     board === seenBoard ? '' : `This is the board now${waiting ? ', with your proposal, which the user has not kept yet' : ''}:\n${board}`,
     selected && `The user has selected the frame "${refOf(frames, selected.id)}".`,
-    `The user asks:\n${hideKeys(question.trim(), knownKeys())}`,
+    `The user asks:\n${hide(question.trim())}`,
   ].filter(Boolean).join('\n\n')
   news = ''
   seenBoard = board
@@ -390,11 +419,11 @@ export function newConversation(): void {
   stopping?.abort()
   stopping = null
   turns = []
-  ;[seenBoard, news] = ['', '']
+  ;[seenBoard, news, boardAsked] = ['', '', null]
   setState(NOTHING)
 }
 
-/** Another board has a conversation of its own. A copy of this one has the same frames, and goes on with it. */
+/** Another board has a conversation of its own. */
 useApp.subscribe(({ history: { board } }, { history: { board: before } }) => {
-  if (board.id !== before.id && board.frames !== before.frames) newConversation()
+  if (isAnotherBoard(board, before)) newConversation()
 })

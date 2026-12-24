@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { adapterFor, ProviderProblem, type Access, type ProviderName, type Question, type Turn } from '../../src/ai/provider'
 import { costOf, priceOf } from '../../src/ai/prices'
 import { TOOLS } from '../../src/core/tools/definitions'
-import { INPUT, modelsOf, RECORDED, type Recorded } from './recorded'
+import { claudeEnds, INPUT, modelsOf, RECORDED, type Recorded } from './recorded'
 
 const KEY = 'sk-test-4711-0815-secret-value'
 const NAMES: ProviderName[] = ['claude', 'openai', 'gemini', 'compatible']
@@ -167,6 +167,22 @@ describe('what only one of them does', () => {
     expect(sent.map(({ body }) => body.store)).toEqual([false, false])
   })
 
+  it('keeps the answer of Claude when the input of one tool is no JSON', async () => {
+    const sent = serve(claudeEnds('tool_use', 'I change it.', '{"frame": "a" "code"}'), RECORDED.claude.text)
+    const first = await ask('claude')
+    expect(first).toMatchObject({ text: 'I change it.', end: 'tools', calls: [{ id: 'call_1', name: 'set_code', input: undefined }], usage: { input: 1225, output: 15 } })
+    await ask('claude', { turns: [
+      user, { role: 'assistant', text: first.text, calls: first.calls, raw: { provider: 'claude', model: MODELS.claude, items: first.items } },
+      { role: 'results', results: [{ id: 'call_1', name: 'set_code', text: 'No JSON', isError: true }] },
+    ] })
+    expect(sent[1].body).toMatchObject({ messages: [{}, { content: [{ type: 'text' }, { type: 'tool_use', id: 'call_1', input: {} }] }, {}] })
+  })
+
+  it('says it when a conversation is too long for Claude', async () => {
+    serve(claudeEnds('model_context_window_exceeded', 'A mat'))
+    expect((await problemOf(ask('claude'))).kind).toBe('too-long')
+  })
+
   it('tests a key at OpenRouter with an address that needs one', async () => {
     const sent = serve({ body: '{"data":{}}' }, modelsOf('compatible'))
     await (await adapterFor('compatible')).models({ provider: 'compatible', key: KEY, address: 'https://openrouter.ai/api/v1/' }, new AbortController().signal)
@@ -190,4 +206,13 @@ it('estimates the cost with the lower price of what the provider had already', (
   const price = priceOf('claude', 'claude-opus-5-6')!
   expect(costOf({ input: 1_300_000, cached: 1_000_000, kept: 200_000, output: 100_000 }, price)).toBeCloseTo(0.1 * 4 + 1 * 0.2 + 0.2 * 5 + 0.1 * 20)
   expect(priceOf('claude', 'constructor')).toBeUndefined()
+})
+
+it('knows that a long request has other prices for all of its tokens', () => {
+  const haiku = priceOf('claude', 'claude-haiku-5-5')!
+  const usage = { input: 100_000, cached: 40_000, kept: 10_000, output: 1000 }
+  expect(costOf(usage, haiku)).toBeCloseTo((50_000 * 0.1 + 40_000 * 0.01 + 10_000 * 0.125 + 1000 * 0.5) / 1e6, 10)
+  expect(costOf({ ...usage, input: 100_001 }, haiku)).toBeCloseTo((50_001 * 0.5 + 40_000 * 0.05 + 10_000 * 0.625 + 1000 * 2.5) / 1e6, 10)
+  expect(priceOf('openai', 'gpt-6.2-sol')!.long).toEqual({ over: 272_000, input: 4, output: 15, cached: 0.2, kept: 5 })
+  expect(priceOf('claude', 'claude-sonnet-5-6')!.long).toBeUndefined()
 })

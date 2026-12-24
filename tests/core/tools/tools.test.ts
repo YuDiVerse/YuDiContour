@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { hideKeys } from '../../../src/core/board/secrets'
+import { HIDDEN_KEY, hideKeys } from '../../../src/core/board/secrets'
 import { executeAll, startHistory, undo } from '../../../src/core/board/history'
 import { checkBoard } from '../../../src/core/board/file'
 import type { Board } from '../../../src/core/board/schema'
 import { applyTool, type ToolContext } from '../../../src/core/tools/apply'
 import { describeBoard, findByRef, refOf } from '../../../src/core/tools/boardText'
 import { readRequest, TOOLS } from '../../../src/core/tools/definitions'
+import { layoutOf, placedFrame } from '../../../src/core/board/layout'
+import { apply } from '../../../src/core/math/affine'
 import { boardOf, frame, freeze } from '../board/helpers'
 
 const boardFrame = (id: string, parts = {}) => frame(id, null, parts)
@@ -76,6 +78,20 @@ describe('adding a frame', () => {
     expect(20 * view.zoom).toBeCloseTo(0.92 * bounds.width)
     const space = use(boardOf(), 'add_frame', { name: 'A', mode: '3d', code: '', x_range: [-10, 10], y_range: [0, 4] }).board.frames[0]
     expect(space.camera).toEqual({ position: [24, 16, 16], target: [0, 2, 0] })
+  })
+
+  it.each([[[[2, 1], [-1, 1]]], [[[0, 3], [1, 0]]], [[[0.1, 0], [0, 5]]]])('has all of the ranges in the frame with the base vectors %j', base_vectors => {
+    const { board } = use(boardOf(), 'add_frame', { name: 'A', mode: '2d', code: '', x_range: [0, 8], y_range: [-1, 3], base_vectors })
+    const { box, toScreen } = placedFrame(layoutOf(board.frames, context.view, context.area), board.frames[0].id)!
+    const corners = [[0, -1], [8, -1], [8, 3], [0, 3]].map(([x, y]) => apply(toScreen, [x, y]))
+    const parts = ([0, 1] as const).map(axis => {
+      const values = corners.map(corner => corner[axis])
+      expect(Math.min(...values)).toBeGreaterThan(box.min[axis])
+      expect(Math.max(...values)).toBeLessThan(box.max[axis])
+      return (Math.max(...values) - Math.min(...values)) / (box.max[axis] - box.min[axis])
+    })
+    // And not smaller than it has to be
+    expect(Math.max(...parts)).toBeCloseTo(0.92)
   })
 
   it('puts a frame with another basis inside another one', () => {
@@ -161,5 +177,40 @@ describe('the text of a board', () => {
     expect(text).not.toMatch(/sk-ant|abc123|unusual/)
     expect(text).toContain('a = 1')
     expect(hideKeys('plot("sin(x)", -3, 3)', [])).toBe('plot("sin(x)", -3, 3)')
+  })
+
+  it('has no key that stands in quotes, in the code, a name or a lesson', () => {
+    const secret = 'f81d4fae7dec11d0a765'
+    const line = `api_key = "${secret}"`
+    const board = {
+      ...boardOf(boardFrame(ids[0], { code: `${line}\ndraw([1, 1])`, name: line })),
+      settings: { name: line, gridStep: 1 }, lesson: { at: 0, steps: [{ title: line, text: `Use ${line}` }] },
+    }
+    const text = describeBoard(board)
+    expect(text).not.toContain(secret)
+    expect(text.split(HIDDEN_KEY)).toHaveLength(6)
+    expect(parsed(text).frames[0].code).toBe(`${HIDDEN_KEY}\ndraw([1, 1])`)
+  })
+
+  it('has nothing of a private key, also when its end is missing', () => {
+    const [begin, end] = ['-----BEGIN RSA ' + 'PRIVATE KEY-----', '-----END RSA ' + 'PRIVATE KEY-----']
+    expect(hideKeys(`a = 1\n${begin}\nMIIEabc\nxyz\n${end}\nb = 2`)).toBe(`a = 1\n${HIDDEN_KEY}\nb = 2`)
+    expect(hideKeys(`a = 1\n${begin}\nMIIEabc\nxyz`)).toBe(`a = 1\n${HIDDEN_KEY}`)
+  })
+
+  it('has no beginning of a key, where the code or a title was cut', () => {
+    const known = 'an-unusual-key-of-this-user'
+    expect(hideKeys(`Text “${known.slice(0, 20)}…”`, [known])).toBe(`Text “${HIDDEN_KEY}…”`)
+    const key = `sk-ant-api03-${'x1'.repeat(20)}`
+    const code = `${'#'.repeat(1490)}\n${key}\n${'#'.repeat(60_000)}`
+    expect(describeBoard(boardOf(boardFrame(ids[0], { code })))).not.toContain('sk-')
+  })
+
+  it('does not take code from a model that would delete a key', () => {
+    const board = boardOf(boardFrame(ids[0], { code: 'key = "f81d4fae7dec11d0a765"' }))
+    for (const [name, input] of [['set_code', { frame: ids[0] }], ['add_frame', { name: 'A', mode: '2d' }]] as const) {
+      const result = use(board, name, { ...input, code: `${HIDDEN_KEY}\ndraw([1, 1])` })
+      expect(result).toMatchObject({ ok: false, commands: [], text: expect.stringContaining('take it out') })
+    }
   })
 })

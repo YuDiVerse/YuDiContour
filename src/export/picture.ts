@@ -118,10 +118,13 @@ export async function scenesForVisitors(frames: readonly Frame[]): Promise<Scene
   return patiently(scenesFor(new Map(views)))
 }
 
-/** A frame of a board that is not open, such as a proposal of the assistant. */
-export function makeFramePicture(board: Board, frame: Frame, size: Size, scenes: Scenes): Promise<Blob> {
+/** A frame of the open board, or of a copy with changes, such as a proposal of the assistant. `drawn`: what the changed frames show, for this size. */
+export async function makeFramePicture(board: Board, frame: Frame, size: Size, drawn: Scenes): Promise<Blob> {
+  const layout = layoutOfFrame(board.frames, frame, size)
+  const others = [...seenInPicture(layout, board.frames)].filter(([id]) => !Object.hasOwn(drawn, id))
+  const scenes = { ...await patiently(scenesFor(new Map(others))), ...drawn }
   const colours = readColours(document.documentElement)
-  return draw(layoutOfFrame(board.frames, frame, size), scenes, { format: 'webp', pixelRatio: 2, colours, look: usePreferences.getState(), title: nameOfFrame(frame) }, board)
+  return draw(layout, scenes, { format: 'webp', pixelRatio: 2, colours, look: usePreferences.getState(), title: nameOfFrame(frame) }, board)
 }
 
 type Scenes = AppState['scenes']

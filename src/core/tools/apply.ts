@@ -2,6 +2,7 @@ import { applyCommand, type Command } from '../board/commands'
 import { newFrame, newParameter, nextFrameName } from '../board/create'
 import { allowedView } from '../board/history'
 import { LIMITS } from '../board/limits'
+import { HIDDEN_KEY } from '../board/secrets'
 import { placedNewFrame } from '../board/place'
 import type { Board, Camera, Frame, Parameter, View } from '../board/schema'
 import { problemWithSlider } from '../board/sliderProblem'
@@ -12,7 +13,7 @@ import type { SliderInput, ToolRequest } from './definitions'
 
 /** Carries out the tools that need no Python. The board that comes in is never changed. */
 
-export interface ToolContext extends Pick<BoardTextOptions, 'facts' | 'selectedId'> {
+export interface ToolContext extends Pick<BoardTextOptions, 'facts' | 'selectedId' | 'hide'> {
   newId: () => string
   /** What the user looks at, so that a new frame is placed there. */
   view: View
@@ -40,6 +41,12 @@ function frameOf(board: Board, ref: string): Frame {
   return frame
 }
 
+/** The model never saw the key, so with its code the user would lose it. */
+function checkedCode(code: string): string {
+  if (code.includes(HIDDEN_KEY)) throw new Refused('The code of this frame has a key or a password in it, which you do not get to see. Your code would delete it. Tell the user to take it out of the code first. A board never needs one.')
+  return code
+}
+
 const inSpace = ([x, y, z = 0]: readonly number[]): Vec3 => [x, y, z]
 
 function basisOf(vectors: readonly (readonly number[])[], mode: Frame['mode']): Frame['basis'] {
@@ -65,9 +72,12 @@ function lengthOf([from, to]: readonly number[]): number {
 }
 
 /** The view of a flat frame that has both ranges in it. */
-function viewFor({ x_range: x, y_range: y }: AddInput, { bounds, view }: Frame): View {
+function viewFor({ x_range: x, y_range: y }: AddInput, { bounds, view, basis: [i, j] }: Frame): View {
   if (!x && !y) return view
-  const zoom = Math.min(x ? bounds.width / lengthOf(x) : Infinity, y ? bounds.height / lengthOf(y) : Infinity)
+  // The base vectors make a parallelogram of the ranges, and the frame has room for the rectangle around it
+  const [across, up] = [x ? lengthOf(x) : 0, y ? lengthOf(y) : 0]
+  const [width, height] = [0, 1].map(axis => Math.abs(i[axis]) * across + Math.abs(j[axis]) * up)
+  const zoom = Math.min(bounds.width / width, bounds.height / height)
   const middle = (range?: readonly number[]) => (range ? (range[0] + range[1]) / 2 : 0)
   // A little space on each side
   return allowedView({ x: middle(x), y: middle(y), zoom: 0.92 * zoom }, LIMITS.frameZoom) ?? view
@@ -100,21 +110,18 @@ function addFrame(board: Board, input: AddInput, { newId, view, area }: ToolCont
   const placed = inside
     ? frameInside(frameOf(board, inside), input, newId())
     : placedNewFrame(board.frames, view, area, { id: newId(), mode })
-  return {
-    type: 'addFrames',
-    frames: [{
-      ...placed, name: input.name.trim() || nextFrameName(board.frames), code, parameters: slidersOf(sliders),
-      ...(vectors && { basis: basisOf(vectors, mode) }),
-      ...(mode === '2d' ? { view: viewFor(input, placed) } : { camera: cameraFor(input, placed) }),
-    }],
+  const frame = {
+    ...placed, name: input.name.trim() || nextFrameName(board.frames), code: checkedCode(code), parameters: slidersOf(sliders),
+    ...(vectors && { basis: basisOf(vectors, mode) }),
   }
+  return { type: 'addFrames', frames: [{ ...frame, ...(mode === '2d' ? { view: viewFor(input, frame) } : { camera: cameraFor(input, frame) }) }] }
 }
 
 function commandsFor(board: Board, request: Exclude<BoardRequest, { name: 'read_board' }>, context: ToolContext): Command[] {
   if (request.name === 'add_frame') return [addFrame(board, request.input, context)]
   const { id, mode, origin, name: oldName } = frameOf(board, request.input.frame)
   switch (request.name) {
-    case 'set_code': return [{ type: 'setCode', id, code: request.input.code }]
+    case 'set_code': return [{ type: 'setCode', id, code: checkedCode(request.input.code) }]
     case 'set_sliders': return [{ type: 'setParameters', id, parameters: slidersOf(request.input.sliders) }]
     case 'change_frame': {
       const { name = oldName, mode: newMode = mode, origin: newOrigin, base_vectors: vectors } = request.input

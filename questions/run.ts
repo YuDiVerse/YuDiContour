@@ -49,7 +49,14 @@ async function setUp(page: Page): Promise<string> {
   await saved.or(problem).waitFor()
   if (await problem.isVisible()) throw new Error(await problem.innerText())
   if (model) await saved.selectOption(model)
-  return saved.evaluate((element: HTMLSelectElement) => element.selectedOptions[0].text)
+  const label = await saved.evaluate((element: HTMLSelectElement) => element.selectedOptions[0].text)
+  // Each question opens a new page. So nothing is asked before a new page really has this model
+  await page.waitForTimeout(500)
+  await page.goto(`${ORIGIN}/board/new`)
+  await board.tab('Assistant')
+  const used = (await page.getByRole('button', { name: /change the model or the key/ }).innerText()).trim()
+  if (!used.startsWith(label)) throw new Error(`The app uses ${used}, and not ${label}`)
+  return label
 }
 
 /** Answers with the solution of the question. */
@@ -105,15 +112,20 @@ await new Promise<void>((resolve, reject) => {
 const browser = await chromium.launch()
 
 let [right, asked, spent, isPriceKnown] = [0, 0, 0, true]
-/** Also after a question that failed, because its answers cost money too. The app shows whole cents, so this rounds up. */
+/**
+ * Also after a question that failed, because its answers cost money too. The app shows whole cents, so this rounds up. When nobody
+ * knows the cost, it counts as much as a question can cost.
+ */
 async function count(page: Page): Promise<string> {
   await new Board(page).tab('Assistant')
   const stop = page.getByRole('button', { name: 'Stop', exact: true })
-  if (await stop.isVisible()) await stop.click()
+  const isCut = await stop.isVisible()
+  if (isCut) await stop.click()
   const line = page.getByText(/^[\d,]+ tokens/)
   const used = await line.isVisible() ? await line.innerText() : 'no tokens'
   isPriceKnown &&= used.includes('$')
-  if (isReal) spent += used === 'no tokens' ? 0 : Number(/about \$([\d.]+)/.exec(used)?.[1] ?? 0.005) + 0.005
+  const cents = used.includes('less than') ? 0.01 : Number(/about \$([\d.]+)/.exec(used)?.[1] ?? NaN) + 0.005
+  if (isReal) spent += (Number.isNaN(cents) ? RESERVE : cents) + (isCut ? RESERVE : 0)
   return used
 }
 

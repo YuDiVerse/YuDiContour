@@ -44,14 +44,19 @@ export interface Access {
   address?: string
 }
 
-export interface Price {
-  /** Dollars for a million tokens. */
+/** Dollars for a million tokens. */
+export interface Rates {
   input: number
   output: number
   /** For the part of the input that the provider still had from the request before. */
   cached?: number
   /** For the part that it keeps for the next one, when that costs more. */
   kept?: number
+}
+
+export interface Price extends Rates {
+  /** For all tokens of a request with more input than `over`. */
+  long?: Rates & { over: number }
 }
 
 export interface Model {
