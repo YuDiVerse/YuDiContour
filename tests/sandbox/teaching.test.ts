@@ -72,6 +72,8 @@ function areaOf({ points, ends }: { points: Float64Array; ends: Uint32Array }): 
   return sum
 }
 /** The volume inside a closed mesh, whose triangles all turn the same way. */
+const cross = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const minus = (a: number[], b: number[]) => a.map((value, axis) => value - b[axis])
 function volumeOf({ positions, triangles }: Extract<Drawn, { type: 'mesh' }>): number {
   let sum = 0
   for (let at = 0; at < triangles.length; at += 3) {
@@ -220,12 +222,24 @@ describe('what is drawn', () => {
   })
   it('columns whose volume is the sum', () => {
     const { scene, value } = run("plot_columns('x*y + 1', -2, 1, 0, 2, 5)", '3d')
-    // Half of the columns hang below the plane, where the sides of the box look inwards
+    // Some of the columns hang below the plane
     const volumes = only(scene, 'mesh').map(volumeOf)
     expect(volumes).toHaveLength(2)
-    expect(volumes[0]).toBeGreaterThan(0)
-    expect(volumes[1]).toBeLessThan(0)
-    expect(volumes[0] + volumes[1]).toBeCloseTo(value as number, 9)
+    expect(volumes.every(volume => volume > 0)).toBe(true)
+    expect(volumes[0] - volumes[1]).toBeCloseTo(value as number, 9)
+  })
+  it('no wall between columns of the same height, and only the step between others', () => {
+    const areaOfWalls = (code: string) => only(run(code, '3d').scene, 'mesh').reduce((sum, { positions, normals, triangles }) => {
+      let area = 0
+      for (let at = 0; at < triangles.length; at += 3) {
+        const [a, b, c] = [0, 1, 2].map(corner => [...positions.subarray(3 * triangles[at + corner], 3 * triangles[at + corner] + 3)])
+        if (normals[3 * triangles[at] + 2] === 0) area += Math.hypot(...cross(minus(b, a), minus(c, a))) / 2
+      }
+      return sum + area
+    }, 0)
+    expect(areaOfWalls("plot_columns('3 + 0*x', 0, 2, 0, 2, 4)")).toBeCloseTo(4 * 2 * 3, 9)
+    // Heights 1 and 3: the outer walls have 2·1 + 2·3 + 2·(1 + 3) for a width of 2 and a depth of 2 each, and the step is 2·2
+    expect(areaOfWalls("plot_columns('where(x < 1, 1, 3)', 0, 2, 0, 2, 2)")).toBeCloseTo(2 * 1 + 2 * 3 + 2 * (1 + 3) + 2 * 2, 9)
   })
   it('a plane, and a tangent plane that touches the surface', () => {
     const flat = only(run('draw_plane([1, 2, 2], 3)', '3d').scene, 'mesh')[0]

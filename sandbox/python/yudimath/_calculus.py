@@ -476,7 +476,8 @@ def plot_columns(formula, x_min=None, x_max=None, y_min=None, y_max=None, count=
     spans = [_check.span(x_min, x_max, "x", name), _check.span(y_min, y_max, "y", name)]
     along = whole(count, f"{name}() count", 1, 60)
     size = np.array([(end - start) / along for start, end in spans])
-    corners = _grid([start + step * np.arange(along) for (start, _), step in zip(spans, size)])
+    lines = [np.linspace(*span, along + 1) for span in spans]
+    corners = _grid([line[:-1] for line in lines])
     middles = _grid([_middles(*span, along) for span in spans])
     heights = values_at(Values(function_of(formula, "xy", name), 2, 1, name), *middles.T)[0]
     known = np.isfinite(heights)
@@ -485,8 +486,9 @@ def plot_columns(formula, x_min=None, x_max=None, y_min=None, y_max=None, count=
         _host.note(name, "has no sum, because the function has no value at one of the places")
     drawing = Drawing(f"{along} × {along} columns: volume {text(total)}")
     for is_part, colour in ((known & (heights >= 0), _check.colour(color, BLUE)), (known & (heights < 0), RED)):
+        if (is_part & (heights != 0)).any():
+            drawing.surface(*_block(np.where(is_part, heights, 0).reshape(along, along), lines), colour)
         if is_part.any():
-            drawing.surface(*_boxes(corners[is_part], size, heights[is_part]), colour)
             drawing.lines(_tops(corners[is_part], size, heights[is_part]), GREY)
     return total
 
@@ -637,24 +639,36 @@ def _mixed(first, second, part):
     return "#" + "".join(f"{round(low + part * (high - low)):02x}" for low, high in channels)
 
 
-#: The corners of a side with its two directions, and where it looks: bottom, top and four walls
-_SIDES = np.array([
-    [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]], [[0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]],
-    [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], [[0, 1, 0], [0, 1, 1], [1, 1, 1], [1, 1, 0]],
-    [[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]], [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]],
-], dtype=float)  # fmt: skip
-_LOOKS = np.array([[0, 0, -1], [0, 0, 1], [0, -1, 0], [0, 1, 0], [-1, 0, 0], [1, 0, 0]], dtype=float)
+def _block(heights, lines):
+    """Columns side by side on the plane z = 0, or below it. Between two of them there is a wall only where one is higher.
 
-
-def _boxes(corners, size, heights):
-    """Boxes that stand on the plane z = 0, or hang below it."""
-    count = len(corners)
-    scale = np.column_stack([np.tile(size, (count, 1)), heights])
-    origin = np.column_stack([corners, np.zeros(count)])
-    positions = origin[:, None] + _SIDES.reshape(1, 24, 3) * scale[:, None]
-    normals = np.tile(np.repeat(_LOOKS, 4, axis=0), (count, 1))
-    side = 4 * np.arange(6 * count)[:, None]
-    return positions.reshape(-1, 3), normals, side + np.array([0, 1, 2, 0, 2, 3])
+    heights: A row for each step of x. Where it is 0 there is no column.
+    lines: Where the columns start and end, along x and along y.
+    """
+    (left, back), (right, front) = np.meshgrid(*(line[:-1] for line in lines), indexing="ij"), np.meshgrid(*(line[1:] for line in lines), indexing="ij")
+    up = np.sign(heights.sum())
+    sides, looks = [], []
+    for level, look in ((heights, up), (np.zeros_like(heights), -up)):
+        sides.append(np.stack([left, back, level, right, back, level, right, front, level, left, front, level], axis=-1)[heights != 0])
+        looks.append(np.tile([0, 0, look], (len(sides[-1]), 1)))
+    for axis in (0, 1):
+        # Outside of the block the height is 0
+        around = np.pad(heights, [(1, 1) if one == axis else (0, 0) for one in (0, 1)])
+        before, after = (around[:-1], around[1:]) if axis == 0 else (around[:, :-1], around[:, 1:])
+        places = np.meshgrid(*(line if one == axis else line[:-1] for one, line in enumerate(lines)), indexing="ij")
+        ends = np.meshgrid(*(line if one == axis else line[1:] for one, line in enumerate(lines)), indexing="ij")
+        corners = np.stack([*places, before, *ends, before, *ends, after, *places, after], axis=-1)
+        sides.append(corners[before != after])
+        look = np.zeros((len(sides[-1]), 3))
+        look[:, axis] = np.sign(np.abs(before) - np.abs(after))[before != after]
+        looks.append(look)
+    positions = np.concatenate(sides).reshape(-1, 4, 3)
+    normals = np.concatenate(looks)
+    # Seen from the outside, the corners go around against the clock
+    turned = (np.cross(positions[:, 1] - positions[:, 0], positions[:, 2] - positions[:, 1]) * normals).sum(axis=1) < 0
+    positions[turned] = positions[turned, ::-1]
+    first = 4 * np.arange(len(positions))[:, None]
+    return positions.reshape(-1, 3), np.repeat(normals, 4, axis=0), first + np.array([0, 1, 2, 0, 2, 3])
 
 
 def _tops(corners, size, heights):

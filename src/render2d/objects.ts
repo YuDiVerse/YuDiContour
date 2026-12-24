@@ -54,43 +54,66 @@ export function drawArrow(ctx: Context, start: Vec2, end: Vec2, colour: string, 
   ctx.fill()
 }
 
-/** Many arrows as two paths, because a path for each one takes most of the time. */
-function drawArrows(ctx: Context, points: Float64Array, dimension: 2 | 3, colour: string, { toScreen: { origin, basis: [i, j] }, visible }: Place): void {
-  const [near, width] = [enlarged(visible, 4 * LINE_WIDTH), LINE_WIDTH]
+/** Half the width of the head of an arrow, for its length. */
+export const HEAD_WIDTH = 0.42
+/** The line ends inside the head, so its end does not show beside the tip. */
+export const HEAD_OVERLAP = 0.8
+/** One arrow of many has a thinner line than a vector. */
+export const ARROW_WIDTH = 0.75 * LINE_WIDTH
+
+/** The visible part of an arrow. `head` is the length of its head: 0 when the tip is cut off, and `DOT` when it is too short to have a direction. */
+type TakeArrow = (fromX: number, fromY: number, toX: number, toY: number, head: number) => void
+export const DOT = -1
+
+export function traceArrows({ points, dimension }: SceneObjectOf<'arrows'>, { toScreen: { origin, basis: [i, j] }, visible }: Place, take: TakeArrow): void {
+  const near = enlarged(visible, 4 * LINE_WIDTH)
+  const [[left, top], [right, bottom]] = [near.min, near.max]
   const x = (at: number) => origin[0] + points[at] * i[0] + points[at + 1] * j[0]
   const y = (at: number) => origin[1] + points[at] * i[1] + points[at + 1] * j[1]
-  const heads: number[] = []
-  ctx.strokeStyle = ctx.fillStyle = colour
-  ctx.lineWidth = 0.75 * width
-  ctx.beginPath()
+  const isNear = (px: number, py: number) => px >= left && px <= right && py >= top && py <= bottom
   for (let at = 0; at < points.length; at += 2 * dimension) {
-    const [fromX, fromY, toX, toY] = [x(at), y(at), x(at + dimension), y(at + dimension)]
-    const [dx, dy] = [toX - fromX, toY - fromY]
-    const size = Math.hypot(dx, dy)
+    const fromX = x(at)
+    const fromY = y(at)
+    const toX = x(at + dimension)
+    const toY = y(at + dimension)
+    const size = Math.sqrt((toX - fromX) ** 2 + (toY - fromY) ** 2)
     if (!Number.isFinite(size)) continue
-    const line = clipSegment([fromX, fromY], [toX, toY], near)
-    if (!line) continue
-    const head = Math.min(3 + 2 * width, 0.5 * size)
-    heads.push(toX, toY, size > 0 ? (head * dx) / size : 0, size > 0 ? (head * dy) / size : 0)
-    if (size <= head) continue
-    // The line ends inside the head, unless the tip is cut off
-    const isWhole = line[1][0] === toX && line[1][1] === toY
-    ctx.moveTo(...line[0])
-    if (isWhole) ctx.lineTo(toX - (0.8 * head * dx) / size, toY - (0.8 * head * dy) / size)
-    else ctx.lineTo(...line[1])
-  }
-  ctx.stroke()
-  ctx.beginPath()
-  for (let at = 0; at < heads.length; at += 4) {
-    const [toX, toY, hx, hy] = [heads[at], heads[at + 1], heads[at + 2], heads[at + 3]]
-    if (toX < near.min[0] || toX > near.max[0] || toY < near.min[1] || toY > near.max[1]) continue
-    // Too short to have a direction on the screen
-    if (Math.hypot(hx, hy) < 0.75) {
-      ctx.moveTo(toX + 1, toY)
-      ctx.arc(toX, toY, 1, 0, 2 * Math.PI)
+    const head = Math.min(3 + 2 * LINE_WIDTH, 0.5 * size)
+    const shown = head < 0.75 ? DOT : head
+    if (isNear(fromX, fromY) && isNear(toX, toY)) {
+      take(fromX, fromY, toX, toY, shown)
       continue
     }
-    tracePolygon(ctx, [[toX, toY], [toX - hx - 0.42 * hy, toY - hy + 0.42 * hx], [toX - hx + 0.42 * hy, toY - hy - 0.42 * hx]])
+    const line = clipSegment([fromX, fromY], [toX, toY], near)
+    if (!line) continue
+    const [start, end] = line
+    take(start[0], start[1], end[0], end[1], end[0] === toX && end[1] === toY ? shown : 0)
+  }
+}
+
+/** Many arrows as two paths, because a path for each one takes most of the time. */
+function drawArrows(ctx: Context, object: SceneObjectOf<'arrows'>, place: Place): void {
+  const heads: [tip: Vec2, along: Vec2][] = []
+  ctx.strokeStyle = ctx.fillStyle = object.color
+  ctx.lineWidth = ARROW_WIDTH
+  ctx.beginPath()
+  traceArrows(object, place, (fromX, fromY, toX, toY, head) => {
+    if (head === DOT) return heads.push([[toX, toY], [0, 0]])
+    const part = head / Math.hypot(toX - fromX, toY - fromY)
+    const [hx, hy] = [part * (toX - fromX), part * (toY - fromY)]
+    if (head > 0) heads.push([[toX, toY], [hx, hy]])
+    ctx.moveTo(fromX, fromY)
+    ctx.lineTo(toX - HEAD_OVERLAP * hx, toY - HEAD_OVERLAP * hy)
+  })
+  ctx.stroke()
+  ctx.beginPath()
+  for (const [[x, y], [hx, hy]] of heads) {
+    if (hx === 0 && hy === 0) {
+      ctx.moveTo(x + 1, y)
+      ctx.arc(x, y, 1, 0, 2 * Math.PI)
+      continue
+    }
+    tracePolygon(ctx, [[x, y], [x - hx - HEAD_WIDTH * hy, y - hy + HEAD_WIDTH * hx], [x - hx + HEAD_WIDTH * hy, y - hy - HEAD_WIDTH * hx]])
   }
   ctx.fill()
 }
@@ -109,7 +132,7 @@ export function drawParallelogram(ctx: Context, [a, b]: readonly Vec[], colour: 
 }
 
 /** What lies under what. Within one of these, the order of the code decides. */
-export type Stage = 'areas' | 'curves' | 'rest'
+export type Stage = 'areas' | 'curves' | 'arrows' | 'rest'
 
 interface Renderer<T extends SceneObject['type']> {
   stage: Stage
@@ -161,7 +184,7 @@ const RENDERERS: { [T in SceneObject['type']]: Renderer<T> | null } = {
       ctx.fill()
     },
   },
-  arrows: { stage: 'rest', draw: (ctx, { points, dimension, color }, place) => drawArrows(ctx, points, dimension, color, place) },
+  arrows: { stage: 'arrows', draw: drawArrows },
   curve: {
     stage: 'curves',
     draw(ctx, curve, place) {

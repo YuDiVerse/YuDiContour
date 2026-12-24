@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest'
 import type { Scene } from '../../src/core/board/scene'
 import { SvgContext } from '../../src/export/svg'
-import { drawObjects, type Place } from '../../src/render2d/objects'
+import { drawObjects, type Place, type Stage } from '../../src/render2d/objects'
 
 /** 10 pixels for a unit, with the origin in the middle of 200 × 200 pixels. */
 const PLACE: Place = { toScreen: { origin: [100, 100], basis: [[10, 0], [0, -10]] }, visible: { min: [0, 0], max: [200, 200] }, pixel: 1 }
 
 /** The paths of a stage, as numbers for each of their points. */
-function pathsOf(scene: Scene, stage: 'areas' | 'curves' | 'rest') {
+function pathsOf(scene: Scene, stage: Stage) {
   const ruler = { measureText: () => ({ width: 0 }) } as unknown as CanvasRenderingContext2D
   const ctx = new SvgContext({ width: 200, height: 200 }, ruler)
   drawObjects(ctx as unknown as CanvasRenderingContext2D, scene, stage, PLACE)
@@ -29,7 +29,7 @@ it('fills the polygons of an area as one path, cut to what can be seen', () => {
 
 it('draws many arrows as two paths, with every tip at its end', () => {
   const scene: Scene = [{ type: 'arrows', dimension: 2, color: '#ff0000', points: Float64Array.of(0, 0, 5, 0, 0, 0, 0, 5, 90, 90, 95, 90, 1, 1, 1, 1) }]
-  const [lines, heads, ...rest] = pathsOf(scene, 'rest')
+  const [lines, heads, ...rest] = pathsOf(scene, 'arrows')
   expect(rest).toEqual([])
   expect(lines.match(/M/g)).toHaveLength(2)
   expect(heads).toContain('M150 100L')

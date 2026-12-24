@@ -240,9 +240,18 @@ export function* clearNoise(values: Float64Array, lines: Float64Array[]): Asking
   })
   const largest = (numbers: number[]) => Math.max(0, ...numbers.filter(Number.isFinite).map(Math.abs))
 
+  // Most nodes are too large to be noise beside any other
+  let most = 0
+  for (let node = 0; node < values.length; node++) {
+    const value = Math.abs(values[node])
+    if (value > most && value !== Infinity) most = value
+  }
+  most *= limit
+
   const probes: { node: number; axis: number; sign: number }[] = []
   for (let node = 0; node < values.length; node++) {
     const value = Math.abs(values[node])
+    if (value > most) continue
     // A quick look first, because there are many nodes. At the border it looks at wrong neighbours, which costs only time
     let beside = 0
     for (const stride of strides) beside = Math.max(beside, Math.abs(values[node - stride] ?? 0), Math.abs(values[node + stride] ?? 0))

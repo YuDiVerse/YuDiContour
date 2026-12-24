@@ -12,7 +12,7 @@ import type { Preferences } from '../store/preferences'
 import type { Colours } from './colours'
 import { axisLine, gridLinesOf, labelsOf, TakenPlaces, type GridPlace, type Label } from './grid'
 import { lineLayer, type Cell } from './lines'
-import { drawArrow, drawDots, drawObjects, drawParallelogram, LINE_WIDTH, traceCurve, tracePolygon, type Dots } from './objects'
+import { ARROW_WIDTH, drawArrow, drawDots, drawObjects, drawParallelogram, LINE_WIDTH, traceArrows, traceCurve, tracePolygon, type Dots } from './objects'
 
 export interface Picture {
   layout: Layout
@@ -248,7 +248,10 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
       drawArrow(ctx, toScreen.origin, apply(toScreen, [0, 1]), colours.baseJ, 3, visible)
       const aside = curves.get(placed)
       if (aside) copyCurves(ctx, aside, pixelRatio)
-      else drawObjects(ctx, scene, 'curves', { toScreen, visible, pixel })
+      else {
+        drawObjects(ctx, scene, 'curves', { toScreen, visible, pixel })
+        drawObjects(ctx, scene, 'arrows', { toScreen, visible, pixel })
+      }
       drawObjects(ctx, scene, 'rest', { toScreen, visible, pixel })
     } else {
       // The picture lies above them, so no number stands on a surface
@@ -351,14 +354,15 @@ function writeLines(ctx: Context, text: string, [x, y]: Vec2, width: number) {
   lines.forEach((line, index) => ctx.fillText(line, x, y + (index - (lines.length - 1) / 2) * LINE_HEIGHT))
 }
 
-/** The curves of a frame on the line layer, and where they belong on the screen. */
+/** The curves of a frame and its many arrows on the line layer, and where they belong on the screen. */
 interface Aside { layer: HTMLCanvasElement; cell: Cell; left: number; top: number; dots: Dots[] }
 
-/** Draws the curves of all frames at once. A frame that is not in the result needs strokes. */
+/** Draws the curves and the many arrows of all frames at once. A frame that is not in the result needs strokes. */
 function drawCurvesAside(shown: readonly PlacedFrame[], scenes: Picture['scenes'], size: Layout['size'], pixelRatio: number): Map<PlacedFrame, Aside> {
   const result = new Map<PlacedFrame, Aside>()
   const isCurve = (object: Scene[number]): object is SceneObjectOf<'curve'> => object.type === 'curve'
-  const withCurves = shown.filter(({ frame }) => frame.mode === '2d' && scenes[frame.id]?.some(isCurve))
+  const isArrows = (object: Scene[number]): object is SceneObjectOf<'arrows'> => object.type === 'arrows'
+  const withCurves = shown.filter(({ frame }) => frame.mode === '2d' && scenes[frame.id]?.some(object => isCurve(object) || isArrows(object)))
   const layer = withCurves.length > 0 ? lineLayer() : null
   if (!layer) return result
   layer.begin(Math.ceil(size.width * pixelRatio), Math.ceil(size.height * pixelRatio))
@@ -372,9 +376,13 @@ function drawCurvesAside(shown: readonly PlacedFrame[], scenes: Picture['scenes'
       layer.buffer.start(curve.color, pixelRatio, cell.x - left, cell.y - top)
       return traceCurve(curve, place, layer.buffer)
     })
+    for (const arrows of scenes[placed.frame.id].filter(isArrows)) {
+      layer.arrows.start(arrows.color, pixelRatio, cell, left, top)
+      traceArrows(arrows, place, layer.arrows.add)
+    }
     result.set(placed, { layer: layer.canvas, cell, left, top, dots })
   }
-  layer.draw((LINE_WIDTH * pixelRatio) / 2)
+  layer.draw(LINE_WIDTH * pixelRatio, ARROW_WIDTH * pixelRatio)
   return result
 }
 

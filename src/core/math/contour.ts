@@ -101,7 +101,7 @@ export function traceContours(f: Function2, levels: readonly number[], options: 
   const found: Contour[] = []
   for (let first = 0; first < levels.length; first += together) {
     const part = levels.slice(first, first + together)
-    const work = sideBySide(part.map(level => trace(grid, heights.map(height => height - level), isRough)), part)
+    const work = sideBySide(part.map(level => trace(grid, less(heights, level), isRough)), part)
     found.push(...answer(work, ([x, y]) => valuesOf(f(x, y), x.length)))
   }
   return found
@@ -109,6 +109,7 @@ export function traceContours(f: Function2, levels: readonly number[], options: 
 
 /** Asks the questions of all searches at once. Each gets its values less its level. */
 function* sideBySide(searches: Asking<Places, Contour>[], levels: readonly number[]): Asking<Places, Contour[]> {
+  if (searches.length === 1 && levels[0] === 0) return [yield* searches[0]]
   const steps = searches.map(search => search.next())
   for (;;) {
     const questions = steps.map(step => (step.done ? null : step.value))
@@ -124,12 +125,23 @@ function* sideBySide(searches: Asking<Places, Contour>[], levels: readonly numbe
     from = 0
     questions.forEach((question, index) => {
       if (!question) return
-      const own = values.slice(from, from + sizes[index])
+      steps[index] = searches[index].next(less(values.subarray(from, from + sizes[index]), levels[index]))
       from += sizes[index]
-      if (levels[index] !== 0) for (let at = 0; at < own.length; at++) own[at] -= levels[index]
-      steps[index] = searches[index].next(own)
     })
   }
+}
+
+function less(values: Float64Array, level: number): Float64Array {
+  const result = values.slice()
+  if (level !== 0) for (let at = 0; at < result.length; at++) result[at] -= level
+  return result
+}
+
+/** As `Float64Array.from(items, valueOf)`, which takes ten times as long. */
+function numbersOf<Item>(items: readonly Item[], valueOf: (item: Item) => number): Float64Array {
+  const result = new Float64Array(items.length)
+  for (let at = 0; at < items.length; at++) result[at] = valueOf(items[at])
+  return result
 }
 
 const sum = (numbers: readonly number[]) => numbers.reduce((total, number) => total + number, 0)
@@ -193,9 +205,19 @@ function* trace({ xs, ys, gridX, gridY }: Grid, values: Float64Array, isRough: b
   // Up to two links for each cell, as pairs of edges. A cell has the number of its first node
   const cellLinks = new Int32Array(4 * values.length).fill(-1)
   const saddles: { corner: number; around: [number, number, number, number]; center: Vec2 }[] = []
+  // Most cells have no crossing. An edge belongs to the cell of its first node and to the one before it
+  const isNearLine = new Uint8Array(values.length)
+  for (let index = 0; index < edges.length; index++) {
+    if (Number.isNaN(zeros[index])) continue
+    const first = edges[index] >> 1
+    isNearLine[first] = 1
+    // Below or left of the grid nothing is written, or the last cell of the row before, which costs only time
+    isNearLine[first - (edges[index] % 2 === 0 ? width : 1)] = 1
+  }
   for (let row = 0; row < rows; row++) {
     for (let column = 0; column < columns; column++) {
       const corner = node(column, row)
+      if (isNearLine[corner] === 0) continue
       const bottom = 2 * corner
       const rightSide = 2 * corner + 3
       const top = 2 * (corner + width)
@@ -244,8 +266,8 @@ function* trace({ xs, ys, gridX, gridY }: Grid, values: Float64Array, isRough: b
 
   function* searchEdges(): Asking<Places, Float64Array> {
     const search = findZeros(
-      Float64Array.from(edges, edge => values[edge >> 1]),
-      Float64Array.from(edges, edge => values[endOf(edge)]),
+      numbersOf(edges, edge => values[edge >> 1]),
+      numbersOf(edges, edge => values[endOf(edge)]),
       isRough ? ROUGH : EXACT,
     )
     let step = search.next()
@@ -289,7 +311,7 @@ function* trace({ xs, ys, gridX, gridY }: Grid, values: Float64Array, isRough: b
       const beside = round === 5 ? starts.flatMap(({ at }) => stencil.slice(1).map(([i, j]): Vec2 => [at[0] + i * stepX, at[1] + j * stepY])) : []
       const middles = round === 0 ? saddles.map(({ center }) => center) : []
       const asked = [...near, ...beside, ...middles]
-      const around = yield [Float64Array.from(asked, point => point[0]), Float64Array.from(asked, point => point[1])]
+      const around = yield [numbersOf(asked, point => point[0]), numbersOf(asked, point => point[1])]
       const ring = round === 5 ? around.subarray(near.length) : null
       if (round === 0) joinSaddles(around.subarray(near.length))
       starts = starts.flatMap(({ start, at }, index) => {

@@ -69,6 +69,9 @@ export const nameOf = ({ type, call }: PlotOrder) => `${call ?? NAMES[type]}()`
 
 /** The most cells for a draft. The usual numbers are fast enough, so only finer pictures get coarser. */
 const DRAFT_CELLS = { implicit: 256, surface: 100, implicit3d: 50 } as const
+/** The same for each of many levels. */
+const DRAFT_LEVEL_CELLS = 100
+const FEW_LEVELS = 3
 const cellsFor = ({ type, cells }: { type: keyof typeof DRAFT_CELLS; cells: number }, draft: boolean) =>
   (draft ? Math.min(cells, DRAFT_CELLS[type]) : cells)
 
@@ -84,7 +87,7 @@ export function calculate(order: PlotOrder, evaluate: Evaluate, view: SeenIn, dr
     return plotted && [plotted]
   }
   if (view.mode !== '2d') return null
-  const cells = cellsFor(order, draft)
+  const cells = draft && order.levels.length > FEW_LEVELS ? Math.min(order.cells, DRAFT_LEVEL_CELLS) : cellsFor(order, draft)
   const options = { ...tracedRanges(order, view.seen), columns: cells, rows: cells, isRough: draft }
   return traceContours((x, y) => evaluate([x, y])[0], order.levels.map(({ value }) => value), options).map(({ lines, isolated, touches }, index) => {
     const parts = [...lines.map(({ points, closed }) => (closed ? [...points, points[0]] : points)), ...isolated.map(point => [point])]
