@@ -15,7 +15,7 @@ YuDiMath was the working name, and the code and these documents still use it. Th
 | 7 | [Interface](phases/phase-07-interface.md) | New look, builders, phone and keyboard use | 6 | Done |
 | 8 | [Linear algebra, calculus, geometry](phases/phase-08-maths-library.md) | Teaching functions and 12 lessons | 7 | Done |
 | 9 | [Cloud and sign-in](phases/phase-09-cloud-and-sign-in.md) | Cloudflare, Firebase sign-in, local deploy | 4 | Done, on the preview address. Not deployed for visitors yet |
-| 10 | [Dashboard](phases/phase-10-dashboard.md) | Boards on every device | 7, 9 | Done, not deployed yet. The next deploy needs step 10 of [accounts.md](accounts.md), and the login in front of the preview step 11 |
+| 10 | [Dashboard](phases/phase-10-dashboard.md) | Boards on every device | 7, 9 | Done, on the preview address, which is behind a login. Not deployed for visitors yet |
 | 11 | [Sharing](phases/phase-11-sharing.md) | Private, by link or public | 10 | |
 | 12 | [AI assistant](phases/phase-12-ai-assistant.md) | Own key: Claude, OpenAI, Gemini, compatible | 8 | |
 | 13 | [MCP server](phases/phase-13-mcp-server.md) | Boards from Claude and other clients | 10, 12 | |
