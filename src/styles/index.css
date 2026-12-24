@@ -616,7 +616,8 @@
   *,
   ::before,
   ::after {
-    transition-duration: 1ms !important;
+    /* A duration for every element would let a text follow the colour of its button a picture later */
+    transition: none !important;
     animation-duration: 1ms !important;
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
