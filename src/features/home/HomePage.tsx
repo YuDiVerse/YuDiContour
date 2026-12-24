@@ -46,8 +46,9 @@ function First() {
         <p>{text}</p>
       </div>
       <div className="first-slider">
+        {/* The value is no `output`: the label would belong to that, and the slider would have no name */}
         <label className="block">
-          <span className="flex justify-between gap-3 mb-1.5">{staged.label}<output className="font-mono font-medium">{value.toFixed(digitsOf(step))}</output></span>
+          <span className="flex justify-between gap-3 mb-1.5">{staged.label}<span className="font-mono font-medium" aria-hidden="true">{value.toFixed(digitsOf(step))}</span></span>
           <Slider value={value} min={min} max={max} step={step} onChange={next => { setValue(next); setIsChanged(true) }} />
         </label>
       </div>

@@ -1,3 +1,5 @@
+import { parseColour } from '../core/board/colour'
+
 /** The colours of the canvas. They are CSS variables, so the page and the canvas always have the same ones. */
 export interface Colours {
   background: string
@@ -32,7 +34,8 @@ const HEIGHTS = 6
 
 export function readColours(element: Element): Colours {
   const style = getComputedStyle(element)
-  const colour = (name: string) => style.getPropertyValue(`--color-${name}`).trim()
+  // The build makes the CSS shorter, so #ffffff arrives as #fff. The code that draws needs every digit
+  const colour = (name: string) => parseColour(style.getPropertyValue(`--color-${name}`)) ?? '#808080'
   return {
     background: colour('board'),
     panel: colour('panel'),

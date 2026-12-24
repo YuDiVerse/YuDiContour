@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import PageShell from '../../app/PageShell'
 import { LIMITS } from '../../core/board/limits'
 import { DRAWING_FUNCTIONS } from '../../core/code/drawing'
 import { isOptional, type DocumentedFunction } from '../../core/code/reference'
 import { tryoutName } from '../../examples/tryouts'
+import { useRoute } from '../../store/route'
 import Icon from '../../ui/Icon'
 import Link from '../../ui/Link'
 
@@ -15,7 +16,7 @@ function Code({ children }: { children: string }) {
 
 function FunctionPart({ one: { name, summary, details, arguments: list, examples } }: { one: DocumentedFunction }) {
   return (
-    <section id={name} aria-labelledby={`${name}-title`} className="pt-6 border-t scroll-mt-16">
+    <section id={name} tabIndex={-1} aria-labelledby={`${name}-title`} className="pt-6 border-t scroll-mt-16 outline-none">
       <h3 id={`${name}-title`} className="font-mono text-xl break-words">
         {name}<span className="font-normal text-base text-text-secondary">({list.map(argument => (isOptional(argument) ? `${argument.name}=…` : argument.name)).join(', ')})</span>
       </h3>
@@ -40,12 +41,20 @@ function FunctionPart({ one: { name, summary, details, arguments: list, examples
 }
 
 function Topic({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return <section id={id} aria-labelledby={`${id}-title`} className="mt-10 space-y-3 scroll-mt-16"><h2 id={`${id}-title`} className="text-2xl">{title}</h2>{children}</section>
+  return <section id={id} tabIndex={-1} aria-labelledby={`${id}-title`} className="mt-10 space-y-3 scroll-mt-16 outline-none"><h2 id={`${id}-title`} className="text-2xl">{title}</h2>{children}</section>
 }
 
 const TOPICS = [['start', 'How it works'], ['functions', 'Drawing functions'], ['space', 'In 3D'], ['formulas', 'Functions and formulas'], ['detail', 'More detail'], ['breaks', 'Breaks'], ['runs', 'Runs']] as const
 
 export default function DocsPage() {
+  // The browser goes to such a place only when it loads the page itself. Every visit is a new route
+  const route = useRoute(state => state.route)
+  useEffect(() => {
+    const place = location.hash && document.getElementById(location.hash.slice(1))
+    if (!place) return
+    place.scrollIntoView()
+    place.focus({ preventScroll: true })
+  }, [route])
   return (
     <PageShell>
       <div className="lg:grid grid-cols-[14rem_minmax(0,1fr)] gap-12 pt-6">

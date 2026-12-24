@@ -56,7 +56,7 @@ export default function Search() {
     <Dialog title="Search" onClose={() => openDialog(null)}>
       <div onKeyDown={onKey}>
         <div className="sticky top-0 z-1 pb-3 bg-panel">
-          <input autoFocus type="search" className="field min-h-12! text-base!" aria-label="Search for boards, examples and functions" placeholder="A board, an example or a function" value={text} onChange={({ target }) => setText(target.value)} />
+          <input data-first role="searchbox" enterKeyHint="go" autoComplete="off" className="field min-h-12! text-base!" aria-label="Search for boards, examples and functions" placeholder="A board, an example or a function" value={text} onChange={({ target }) => setText(target.value)} />
         </div>
         <div ref={list} className="space-y-5">
           {groups.map(({ name, icon, found }) => (

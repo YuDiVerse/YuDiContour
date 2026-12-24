@@ -19,6 +19,8 @@ export default function Dialog({ title, onClose, children, actions, isText }: Di
   useEffect(() => {
     const element = dialog.current!
     if (!element.open) element.showModal()
+    // Without this, the browser chooses the button that closes it. React's own `autoFocus` comes too early here
+    element.querySelector<HTMLElement>('[data-first]')?.focus()
     return () => element.close()
   }, [])
 
