@@ -328,6 +328,16 @@ describe('sampling again for another view', () => {
     expect(Math.max(...before.points.filter((_, index) => index % 2 === 0))).toBe(5)
   })
 
+  it('gives the curves for a picture without a change for the window', () => {
+    // Zoomed in, an implicit curve is traced on the visible part only
+    run("plot_implicit('y - x', -10, 10, -10, 10)\nplot('x + 1', 0, 5)", { frame: 'a', view: near })
+    const largest = (reply: ReturnType<typeof session.sample>) => reply.type === 'sampled' && reply.curves.map(({ curve }) => Math.max(...curve.points))
+    const picture = session.sample({ id: 1, frame: 'a', view: VIEW_2D, isExport: true })
+    expect(largest(picture)).toEqual([expect.closeTo(10, 9), 6])
+    // Later the window shows all of it too, and still gets the long curve
+    expect(largest(session.sample({ id: 2, frame: 'a', view: VIEW_2D }))).toEqual([expect.closeTo(10, 9), 6])
+  })
+
   it('asks for a new run when a function has changed or is gone', () => {
     run('for k in range(3): plot(lambda x: k * x, 0, 1)', { frame: 'a' })
     expect(session.sample({ id: 7, frame: 'a', view: near })).toEqual({ type: 'changed', id: 7 })

@@ -241,7 +241,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
       }
     },
 
-    sample({ id, frame, view }) {
+    sample({ id, frame, view, isExport = false }) {
       const state = frames.get(frame)
       if (!state) return { type: 'changed', id }
       rounds = 0
@@ -254,8 +254,9 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
           if (!isStillTheSame(values, known)) return { type: 'changed', id }
           const result = plotWith(order, values, view, false)
           if (!result || result.plotted.object.type !== 'curve') return { type: 'changed', id }
-          kept.part = part
           curves.push({ index, curve: result.plotted.object })
+          if (isExport) continue
+          kept.part = part
           noteWarning(state, index, { order, result })
         }
       } catch (error) {

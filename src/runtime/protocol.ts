@@ -30,8 +30,11 @@ export interface RunRequest {
   draft: boolean
 }
 
-/** Samples the curves of a frame again, after the user moved or zoomed the view. */
-export interface SampleRequest { type: 'sample'; id: number; frame: string; view: SeenIn }
+/**
+ * Samples the curves of a frame again, after the user moved or zoomed the view. `isExport`: they are for a picture that is
+ * saved, so the ones on the screen and their warnings stay.
+ */
+export interface SampleRequest { type: 'sample'; id: number; frame: string; view: SeenIn; isExport?: boolean }
 
 /** Frees what was kept for a deleted frame. */
 export interface ForgetRequest { type: 'forget'; frame: string }
@@ -120,8 +123,8 @@ const isAxes = (value: unknown): boolean =>
 /** What the app asks for, or null when it is not a message of the protocol. */
 export function readRequest(value: unknown): Request | null {
   if (!isObject(value) || typeof value.frame !== 'string') return null
-  const { type, id, code, sliders, axes, view, draft } = value
-  const isGood = type === 'forget' || (type === 'sample' && isWhole(id) && isView(view)) ||
+  const { type, id, code, sliders, axes, view, draft, isExport } = value
+  const isGood = type === 'forget' || (type === 'sample' && isWhole(id) && isView(view) && ['undefined', 'boolean'].includes(typeof isExport)) ||
     (type === 'run' && isWhole(id) && isView(view) && typeof code === 'string' && typeof draft === 'boolean' &&
       isAxes(axes) && isObject(sliders) && Object.values(sliders).every(Number.isFinite))
   return isGood ? value as unknown as Request : null
