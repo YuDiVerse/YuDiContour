@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { applyCommand } from '../../../src/core/board/commands'
 import { readBoard, writeBoard } from '../../../src/core/board/file'
 import { atStep, betweenSteps, freeSliders } from '../../../src/core/board/lesson'
 import type { Board, LessonStep } from '../../../src/core/board/schema'
@@ -101,4 +102,28 @@ describe('a lesson in a file', () => {
     ['a view that is not possible', { steps: [step({ view: { x: 0, y: 0, zoom: 0 } })] }],
     ['parts that a step does not have', { steps: [{ ...step(), html: '<b>x</b>' }] }],
   ])('is refused with %s', (_, part) => expect(broken(part)).toMatch(/^lesson/))
+})
+
+describe('a new name for a slider', () => {
+  const base = lesson(step({ hidden: ['a', 'b'] }), step({ sliders: { a: 7, b: 1 } }))
+  const board = { ...base, frames: base.frames.map(one => ({ ...one, code: "plot('a*x', -a, 1)" })) }
+  const rename = (from: Board, to: string) => applyCommand(freeze(from), { type: 'renameSlider', id: 'flat', name: 'a', to })
+
+  it('is new in every frame and in the steps, so the lesson goes on', () => {
+    const result = rename(board, 'p')
+    if (!result.ok) throw new Error(result.message)
+    expect(result.board.frames.map(({ code }) => code)).toEqual(["plot('p*x', -p, 1)", "plot('p*x', -p, 1)"])
+    expect(result.board.lesson!.steps.map(({ sliders, hidden }) => ({ sliders, hidden }))).toEqual([{ hidden: ['p', 'b'] }, { sliders: { p: 7, b: 1 } }])
+    expect(values(atStep(result.board, 1))).toEqual([[2, 7, 1], [2, 7, 1]])
+  })
+
+  it('cannot be the one of another slider, or of the step', () => {
+    expect(rename(board, 'c')).toEqual({ ok: false, message: 'There is a slider c already.' })
+    expect(rename(board, 'step')).toMatchObject({ ok: false })
+  })
+
+  it('stays in its frame on a board without a lesson', () => {
+    const result = rename({ ...board, lesson: undefined }, 'c')
+    expect(result.ok && names(result.board)).toEqual([['step', 'c', 'b'], ['step', 'a', 'c']])
+  })
 })

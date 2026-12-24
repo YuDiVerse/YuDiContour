@@ -1,14 +1,14 @@
 import { useState, type ReactNode } from 'react'
+import { STEP_SLIDER } from '../../../core/board/lesson'
 import { LIMITS } from '../../../core/board/limits'
 import type { Frame, Mode, Parameter } from '../../../core/board/schema'
 import { problemWithSlider } from '../../../core/board/sliderProblem'
-import { renamed } from '../../../core/code/rename'
 import { nameOfFrame } from '../../../core/code/describe'
 import { clearBoard, dispatch, duplicateFrame, runByUser } from '../../../store/actions'
 import { cameraFrameOf, fitCamera, lookFrom, resetCamera, setCamera } from '../../../store/cameras'
 import { maximize, minimize, setFrameView } from '../../../store/looking'
 import { hasFinished } from '../../../store/runner'
-import { findFrame, useApp } from '../../../store/state'
+import { currentBoard, findFrame, useApp } from '../../../store/state'
 import { openDialog, useUi } from '../../../store/ui'
 import { Checkbox, Choice, NumberField } from '../../../ui/fields'
 import Icon from '../../../ui/Icon'
@@ -81,7 +81,10 @@ function FrameName({ frame }: { frame: Frame }) {
 }
 
 function FrameProperties({ frame }: { frame: Frame }) {
-  const { id, mode, parameters, gridStep } = frame
+  const { id, mode, gridStep } = frame
+  const isLesson = useApp(state => state.history.board.lesson !== undefined)
+  // The steps move the slider with their number
+  const parameters = frame.parameters.filter(({ name }) => !isLesson || name !== STEP_SLIDER)
   const isMaximized = useApp(state => state.maximized?.id === id)
   // A frame inside a 3D frame is a part of its picture: it has no camera and no 2D form
   const isInside3D = useApp(state => findFrame(state, frame.parentId)?.mode === '3d')
@@ -125,7 +128,7 @@ function FrameProperties({ frame }: { frame: Frame }) {
   )
 }
 
-function SliderItem({ frame: { id, code, parameters }, slider }: { frame: Frame; slider: Parameter }) {
+function SliderItem({ frame: { id, parameters }, slider }: { frame: Frame; slider: Parameter }) {
   const [name, setName] = useState(slider.name)
   const [last, setLast] = useState(slider.name)
   if (last !== slider.name) {
@@ -140,8 +143,9 @@ function SliderItem({ frame: { id, code, parameters }, slider }: { frame: Frame;
   const rename = () => {
     if (name === slider.name) return
     if (problem) return setName(slider.name)
-    const wasDrawn = hasFinished({ id, code })
-    if (dispatch({ type: 'setContent', id, code: renamed(code, slider.name, name), parameters: set({ ...slider, name }) }) && wasDrawn) runByUser(id)
+    const drawn = currentBoard().frames.filter(frame => hasFinished(frame))
+    if (!dispatch({ type: 'renameSlider', id, name: slider.name, to: name })) return setName(slider.name)
+    for (const { id, code } of drawn) if (findFrame(useApp.getState(), id)?.code !== code) runByUser(id)
   }
   return (
     <li className="rounded-[13px] bg-raised">

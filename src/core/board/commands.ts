@@ -1,6 +1,8 @@
 import { add, type Vec3 } from '../math/vec'
+import { renamed } from '../code/rename'
 import { renewFrames, tooLarge, writeBoard } from './file'
 import { byteLength, LIMITS } from './limits'
+import { STEP_SLIDER } from './lesson'
 import { describeIssues, structureProblems } from './problems'
 import { frameSchema, settingsSchema, type Board, type Frame, type Mode, type Parameter, type Settings } from './schema'
 
@@ -14,6 +16,8 @@ export type Command =
   | { type: 'setParameters'; id: string; parameters: Parameter[] }
   /** What a form writes: a line of code, and the sliders that it needs. */
   | { type: 'setContent'; id: string; code: string; parameters: Parameter[] }
+  /** Also in the code. In a lesson sliders with the same name are one, and the steps name them too. */
+  | { type: 'renameSlider'; id: string; name: string; to: string }
   | { type: 'setMode'; id: string; mode: Mode }
   | { type: 'changeSettings'; changes: Partial<Settings> }
 
@@ -94,6 +98,25 @@ export function applyCommand(board: Board, command: Command): CommandResult {
       if (same(next, frame)) return { ok: true, board }
       changed.set(frame.id, next)
       break
+    }
+    case 'renameSlider': {
+      const { name, to } = command
+      const { lesson } = board
+      const has = ({ parameters }: Frame, wanted: string) => parameters.some(one => one.name === wanted)
+      const all = lesson ? board.frames : [frame]
+      if (!has(frame, name) || name === to) return { ok: true, board }
+      if ((lesson && to === STEP_SLIDER) || all.some(one => has(one, to))) return failed(`There is a slider ${to} already.`)
+      for (const one of all) {
+        if (has(one, name)) changed.set(one.id, { ...one, code: renamed(one.code, name, to), parameters: one.parameters.map(slider => (slider.name === name ? { ...slider, name: to } : slider)) })
+      }
+      if (!lesson) break
+      const newName = (old: string) => (old === name ? to : old)
+      const steps = lesson.steps.map(({ sliders, hidden, ...step }) => ({
+        ...step,
+        ...(sliders && { sliders: Object.fromEntries(Object.entries(sliders).map(([old, value]) => [newName(old), value])) }),
+        ...(hidden && { hidden: hidden.map(newName) }),
+      }))
+      return checked({ ...board, lesson: { ...lesson, steps } }, board.frames.map(one => changed.get(one.id) ?? one), new Set(changed.values()))
     }
     case 'setMode': {
       if (command.mode === frame.mode) return { ok: true, board }
