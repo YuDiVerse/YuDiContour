@@ -65,10 +65,3 @@ export function callAt(code: string, cursor: number, functions: ReadonlySet<stri
   const [, named] = /^\s*([A-Za-z_]\w*)\s*=(?!=)/.exec(code.slice(call.start, Math.max(to + 3, call.start))) ?? []
   return { name: call.name!, argument: named ?? call.commas }
 }
-
-/**
- * The code with another name for one of its variables, also in formulas that are texts. A name after a point belongs to
- * something else, and `size=` in a call is the name of an argument.
- */
-export const renamed = (code: string, from: string, to: string): string =>
-  code.replace(new RegExp(`(?<![\\w.#])${from}(?!\\w)(?!\\s*=(?!=))`, 'g'), () => to)

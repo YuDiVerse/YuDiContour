@@ -135,25 +135,23 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
     scene.push(object)
   }
 
-  /** Says why the user does not see all of it, or null. */
-  function warningFor(order: PlotOrder, plotted: Plotted, hasValues: boolean, problem: string | null, view: SeenIn): string | null {
+  /** Says why the user does not see all of it, or null. `isOutside`: there is something, but not in the visible part. */
+  function warningFor(order: PlotOrder, plotted: Plotted, hasValues: boolean, problem: string | null, view: SeenIn): { text: string; isOutside?: boolean } | null {
     const place = `${order.line === null ? '' : `Line ${order.line}: `}${NAMES[order.type]}()`
-    if (plotted.missing) return `${place} ${plotted.missing}`
+    if (plotted.missing) return { text: `${place} ${plotted.missing}` }
     if (!isEmpty(plotted)) return null
-    if (order.type === 'implicit' && view.mode === '2d' && tracedRanges(order, view.seen).isPart) return `${place} has nothing in the visible part of the frame`
-    if (!hasValues) return `${place} drew nothing, because the function has no value in this range${problem ? ` (${problem})` : ''}`
-    if (order.type === 'implicit' || order.type === 'implicit3d') return `${place} drew nothing, because the function is never zero in this range`
-    if (order.type === 'surface') return `${place} drew nothing`
-    return `${place} is outside the visible part of the frame`
+    if (order.type === 'implicit' && view.mode === '2d' && tracedRanges(order, view.seen).isPart) return { text: `${place} has nothing in the visible part of the frame`, isOutside: true }
+    if (!hasValues) return { text: `${place} drew nothing, because the function has no value in this range${problem ? ` (${problem})` : ''}` }
+    if (order.type === 'implicit' || order.type === 'implicit3d') return { text: `${place} drew nothing, because the function is never zero in this range` }
+    if (order.type === 'surface') return { text: `${place} drew nothing` }
+    return { text: `${place} is outside the visible part of the frame`, isOutside: true }
   }
-
-  const isOutside = (plotted: Plotted, hasValues: boolean) => isEmpty(plotted) && hasValues && !plotted.missing
 
   function noteWarning(state: FrameState, index: number, { order: { line }, result }: { order: PlotOrder; result: NonNullable<ReturnType<typeof plotWith>> }) {
     state.warnings = state.warnings.filter(warning => warning.index !== index)
     state.seen.delete(index)
     if (!isEmpty(result.plotted)) state.seen.set(index, line)
-    if (result.warning) state.warnings.push({ index, text: result.warning, ...(result.isOutside && { line }) })
+    if (result.warning) state.warnings.push({ index, text: result.warning.text, ...(result.warning.isOutside && { line }) })
   }
 
   function plotWith(order: PlotOrder, values: PythonValues, view: SeenIn, draft: boolean) {
@@ -174,7 +172,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
       const plotted = calculate(order, keep, view, draft)
       // The whole graph is outside the visible part. Its values now tell later whether the function is the same
       if (plotted && !known && order.type === 'graph') keep([gridLines(order.x, KNOWN_INPUTS - 1)])
-      return plotted && { isOutside: isOutside(plotted, hasValues), plotted: { ...plotted, object: withLine(plotted.object, order.line) }, known, warning: warningFor(order, plotted, hasValues, values.problem, view) }
+      return plotted && { plotted: { ...plotted, object: withLine(plotted.object, order.line) }, known, warning: warningFor(order, plotted, hasValues, values.problem, view) }
     } finally {
       end()
     }

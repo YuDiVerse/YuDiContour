@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { callAt, renamed } from '../../../src/core/code/cursor'
+import { callAt } from '../../../src/core/code/cursor'
 
 const FUNCTIONS = new Set(['plot', 'draw'])
 /** The cursor is at the |. */
@@ -21,13 +21,4 @@ describe('the call at the cursor', () => {
   ])('%s', (text, call) => expect(at(text)).toEqual(call))
 
   it.each(['x = |1', 'plot(1, 2)|', 'other(|1)', 'ax.plot(|1)', "'''\ndraw(\n'''\n|"])('%s has none', text => expect(at(text)).toBeNull())
-})
-
-describe('another name for a slider', () => {
-  it('changes the variable and nothing else', () => {
-    expect(renamed("plot('sin(a*x) + a', -a, 5, color='#a0a0a0')\nb = np.a + ab", 'a', 'speed'))
-      .toBe("plot('sin(speed*x) + speed', -speed, 5, color='#a0a0a0')\nb = np.a + ab")
-    expect(renamed('draw_points(p, size=size)', 'size', 's')).toBe('draw_points(p, size=s)')
-    expect(renamed('size == 3', 'size', 's')).toBe('s == 3')
-  })
 })

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { LIMITS } from '../../../core/board/limits'
 import type { Frame, Mode, Parameter } from '../../../core/board/schema'
-import { renamed } from '../../../core/code/cursor'
+import { renamed } from '../../../core/code/rename'
 import { nameOfFrame } from '../../../core/code/describe'
 import { clearBoard, dispatch, duplicateFrame, runByUser } from '../../../store/actions'
 import { cameraFrameOf, fitCamera, lookFrom, resetCamera, setCamera } from '../../../store/cameras'

@@ -47,11 +47,13 @@ export function placedNewFrame(frames: readonly Frame[], view: View, area: Size,
   const away = ({ min }: Box<Vec2>) => Math.hypot(min[0] - left, min[1] - bottom)
   const free = places.filter(place => !others.some(other => overlaps(place, other))).sort((a, b) => away(a) - away(b))
   const { min } = free[0] ?? places[0]
+  // Far out, a frame is so large that its content would need more zoom than a frame may have
+  const content = allowedView({ x: 0, y: 0, zoom: Math.min(width / UNITS, height / (UNITS * 0.7)) }, LIMITS.frameZoom)!
   return newFrame({
     id, mode, parentId: null,
     origin: [min[0] + width / 2, min[1] + height / 2, 0],
     bounds: { x: min[0], y: min[1], width, height },
-    view: { x: 0, y: 0, zoom: Math.min(width / UNITS, height / (UNITS * 0.7)) },
+    view: content,
   })
 }
 

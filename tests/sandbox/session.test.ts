@@ -285,6 +285,13 @@ describe('warnings', () => {
     expect(warnings("plot('x', -5, 5)\nplot('x + 100', -5, 5)")).toEqual([expect.stringMatching(/^Line 2: .*outside/)])
   })
 
+  it('says that an equation is never true, also when another one of the loop is seen', () => {
+    expect(warnings('for c in [4, -1]:\n  plot_implicit(lambda x, y: x**2 + y**2 - c, -5, 5, -5, 5)')).toEqual([expect.stringMatching(/^Line 2: .*never zero/)])
+    // A family of circles, some of them outside
+    const small = { ...VIEW_2D, seen: { ...VIEW_2D.seen, toScreen: { origin: [600, 600], basis: [[600, 0], [0, -600]] } } } as typeof VIEW_2D
+    expect(warnings('for c in [0.25, 16]:\n  plot_implicit(lambda x, y: x**2 + y**2 - c, -5, 5, -5, 5)', small)).toEqual([])
+  })
+
   it('says it once for a loop, with the line', () => {
     expect(warnings("a = 1\nfor k in range(9):\n  plot('log(x)', -5, -1)")).toEqual([expect.stringMatching(/^Line 3: plot\(\)/)])
     expect(warnings("plot('x', -5, 5)", VIEW_3D)).toEqual(['A 3D frame cannot show plot()'])
