@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { unpackContent } from '../../src/core/board/content'
+import { webp } from '../worker/webp'
 import { makeAccount, newDevice, server, type Device } from './devices'
 
 /** Two devices, bad connections and closed pages. No work may ever be lost, and nobody is asked without a reason. */
@@ -212,6 +213,108 @@ describe('a bad connection', () => {
   })
 })
 
+describe('a server that has a problem with one board', () => {
+  const makeBoards = (count: number) => phone.on(async page => {
+    const ids: string[] = []
+    for (let index = 0; index < count; index++) {
+      await page.openBoard(null)
+      page.draw(`board${index}`)
+      await page.save()
+      await vi.waitFor(() => expect(page.state().boards[0]?.id).toBe(page.board().id))
+      ids.push(page.board().id)
+    }
+    return ids
+  })
+
+  it('still gets the others, and the user hears about that one', async () => {
+    phone.net('offline')
+    const [first, bad, open] = await makeBoards(3)
+    phone.net((method, path) => (method === 'PUT' && path.includes(bad) ? 'broken' : 'good'))
+    await send(phone)
+    await send(phone)
+    expect([await onServer(first), await onServer(bad), await onServer(open)]).toEqual([[['board0']], [], [['board2']]])
+    expect(await problem(phone, bad)).toBe('refused')
+    expect(await phone.on(page => page.useCloud.getState().state)).toBe('idle')
+    // The next page tries again
+    phone.net('good')
+    phone.close()
+    await phone.on(page => page.settled())
+    expect(await onServer(bad)).toEqual([['board1']])
+    expect(await problem(phone, bad)).toBeNull()
+  })
+
+  it('is not asked for every board when it takes none', async () => {
+    phone.net('offline')
+    await makeBoards(6)
+    phone.net(method => (method === 'PUT' ? 'broken' : 'good'))
+    phone.machine.asked.length = 0
+    await send(phone)
+    expect(phone.machine.asked.filter(one => one.startsWith('PUT'))).toHaveLength(3)
+    expect(await phone.on(page => page.useCloud.getState().state)).toBe('offline')
+    expect(await phone.on(page => Object.values(page.useCloud.getState().records).map(one => one.problem))).toEqual(Array(6).fill(null))
+  })
+})
+
+describe('what has run', () => {
+  const run = (device: Device, id: string) => device.on(async page => {
+    const { rememberFinished } = await import('../../src/store/runner')
+    rememberFinished(page.board().frames[0])
+    // Something else that is no work, so that the board is stored
+    page.setBoardView({ x: Math.random(), y: 0, zoom: 80 })
+    await page.save()
+    await page.send()
+    return page.recordOf(id)?.problem
+  })
+  const finishedOf = async (id: string) => {
+    const content = await server.db.prepare('SELECT content FROM board_content WHERE board = ? ORDER BY version DESC').bind(id).first<number[]>('content')
+    const read = await unpackContent(new Uint8Array(content!))
+    return read.ok && read.content.finished
+  }
+
+  it('reaches the account without another change', async () => {
+    const id = await shared()
+    expect(await finishedOf(id)).toEqual([])
+    await run(phone, id)
+    expect(await finishedOf(id)).toEqual(['first'])
+  })
+
+  it('is never a reason to choose between two versions', async () => {
+    const id = await shared()
+    await draw(laptop, 'more')
+    await send(laptop)
+    expect(await run(phone, id)).toBeNull()
+    await phone.on(async page => {
+      await page.sync.refresh(0)
+      await vi.waitFor(() => expect(page.markers()).toEqual(['first', 'more']))
+    })
+    expect((await onServer(id))[0]).toEqual(['first', 'more'])
+  })
+})
+
+describe('a copy of the open board', () => {
+  it('is a copy of what the user sees, and the next change does not go over something newer', async () => {
+    const id = await shared()
+    await draw(laptop, 'laptop')
+    await send(laptop)
+    // The phone hears of the newer version and does not show it, for example because a form is open
+    await phone.on(async page => {
+      page.useApp.setState({ trialId: 'none' })
+      await page.sync.refresh(0)
+      await page.settled()
+      expect(page.recordOf(id)!.version).toBeGreaterThan(page.recordOf(id)!.base!.version)
+      await page.duplicateBoard(id)
+      expect(page.markers()).toEqual(['first'])
+      page.useApp.setState({ trialId: null })
+    })
+    const copies = (await phone.stored()).map(({ board }) => board.frames.map(one => one.id))
+    expect(copies).toEqual([['first'], ['first']])
+    await draw(phone, 'phone')
+    await send(phone)
+    expect(await problem(phone, id)).toBe('conflict')
+    expect((await onServer(id))[0]).toEqual(['first', 'laptop'])
+  })
+})
+
 describe('a conflict', () => {
   const theirs = (id: string) => phone.on(page => page.sync.download(id))
   const choose = async (id: string, choice: 'mine' | 'theirs' | 'both') => {
@@ -315,6 +418,52 @@ describe('the trash', () => {
     expect(await onServer(id)).toEqual([['first', 'late']])
   })
 
+  it('stops nobody from working when another device takes the board out again', async () => {
+    const id = await shared()
+    await laptop.on(page => page.trashBoard(id))
+    await draw(phone, 'late')
+    await send(phone)
+    expect(await problem(phone, id)).toBe('in-trash')
+    await laptop.on(page => page.sync.outOfTrash(id))
+    await phone.on(async page => { await page.sync.refresh(0); await page.settled() })
+    expect(await problem(phone, id)).toBeNull()
+    expect((await onServer(id))[0]).toEqual(['first', 'late'])
+  })
+
+  it('leaves nothing in the list after it was emptied, also when the board is still open', async () => {
+    const id = await shared()
+    await laptop.on(page => page.trashBoard(id))
+    await phone.on(async page => {
+      await page.sync.refresh(0)
+      await page.deleteForEver([id])
+      expect(page.state().boards).toEqual([])
+      expect(page.board().id).not.toBe(id)
+      await page.save()
+    })
+    expect(await phone.stored()).toEqual([])
+  })
+
+  it('does not mix up a board that was deleted for ever and added again with the one from before', async () => {
+    const id = await shared()
+    for (const marker of ['a', 'b', 'c']) { await draw(laptop, marker); await send(laptop) }
+    await phone.on(async page => { await page.sync.refresh(0); await vi.waitFor(() => expect(page.markers()).toEqual(['first', 'a', 'b', 'c'])) })
+    phone.net('offline')
+    // The first life of the board ends, and a second one begins with other work
+    const tablet = newDevice('ada', account)
+    await tablet.on(async page => { await page.openBoard(id); page.draw('tablet'); await page.save() })
+    await laptop.on(async page => { await page.trashBoard(id); await page.deleteForEver([id]) })
+    // As much later as the saves need
+    const { now } = Date
+    vi.spyOn(Date, 'now').mockImplementation(() => now() + 60_000)
+    await tablet.on(async page => { await page.send(); expect(page.recordOf(id)).toBeUndefined(); await page.sync.addToAccount([id]) })
+    expect(await onServer(id)).toEqual([['first', 'a', 'b', 'c', 'tablet']])
+    phone.net('good')
+    await phone.on(async page => {
+      await page.sync.refresh(0)
+      await vi.waitFor(() => expect(page.markers()).toEqual(['first', 'a', 'b', 'c', 'tablet']))
+    })
+  })
+
   it('never removes boards because the server has none', async () => {
     const id = await shared()
     await server.db.exec('DELETE FROM boards')
@@ -376,8 +525,16 @@ describe('signing in and out', () => {
     const id = await tablet.on(async page => { await page.openBoard(null); page.draw('early'); await page.save(); return page.board().id })
     await tablet.on(async page => { page.rememberSignedIn(account); await page.send(); expect(page.recordOf(id)).toBeUndefined() })
     expect(await onServer(id)).toEqual([])
-    await tablet.on(page => page.sync.addToAccount([id]))
+    const blob = new Blob([webp()])
+    await tablet.on(async page => {
+      const { storePicture } = await import('../../src/storage/boards')
+      // The number is from another account that the board was in
+      await storePicture({ id, light: blob, dark: blob, stamp: 5, takenAt: 5 })
+      await page.sync.addToAccount([id])
+      expect(page.recordOf(id)?.picturedAt).toBeGreaterThan(5)
+    })
     expect(await onServer(id)).toEqual([['early']])
+    expect((await server.pictures.list()).objects).toHaveLength(1)
   })
 
   it('leaves nothing of the account on this computer, except what was not sent', async () => {
@@ -421,5 +578,31 @@ describe('limits', () => {
     await send(phone)
     expect(await problem(phone, other)).toBeNull()
     expect(await onServer(other)).toEqual([['x']])
+  })
+
+  it('send it at once when this browser has made the room', async () => {
+    const id = await shared()
+    await server.db.exec('UPDATE users SET max_boards = 1')
+    const other = await phone.on(async page => { await page.openBoard(null); page.draw('x'); await page.save(); await page.send(); return page.board().id })
+    expect(await problem(phone, other)).toBe('full')
+    await phone.on(async page => {
+      await page.trashBoard(id)
+      await vi.waitFor(() => expect(page.recordOf(other)?.problem).toBeNull())
+    })
+    expect(await onServer(other)).toEqual([['x']])
+  })
+
+  it('do not hold back a board whose user took back what was too large', async () => {
+    const id = await shared()
+    await phone.on(async page => {
+      const { together } = await import('../../src/storage/boards')
+      page.draw('large')
+      await together(async stores => stores.putRecord({ ...(await stores.record(id))!, problem: 'too-large' }))
+      await (await import('../../src/store/cloud')).readRecords()
+      expect(page.recordOf(id)?.problem).toBe('too-large')
+      page.undoChange()
+      await page.save()
+      await vi.waitFor(() => expect(page.recordOf(id)?.problem).toBeNull())
+    })
   })
 })

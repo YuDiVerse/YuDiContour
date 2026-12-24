@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { Version } from '../../cloud/api'
 import { loadSync } from '../../store/cloud'
+import { isBoardPage, useRoute } from '../../store/route'
 import { goBackTo } from '../../store/session'
 import { useApp } from '../../store/state'
 import { openDialog } from '../../store/ui'
@@ -14,20 +15,25 @@ const exact = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 's
 export default function Versions() {
   const isOpen = useApp(state => state.isOpen)
   const id = useApp(state => state.history.board.id)
-  const [found, setFound] = useState<{ versions: Version[]; now: number } | { problem: string } | null>(null)
+  const isHere = useRoute(({ route }) => isBoardPage(route.page))
+  const [last, setLast] = useState<{ id: string } & ({ versions: Version[]; now: number } | { problem: string }) | null>(null)
+  // While another board opens, the list of the last one can still be there
+  const found = isOpen && last?.id === id ? last : null
   const { isBusy, problem, run } = useTask()
 
   useEffect(() => {
     if (!isOpen) return
     let isOver = false
     loadSync().then(sync => sync.versionsOf(id)).then(
-      versions => { if (!isOver) setFound({ versions, now: Date.now() }) },
-      (error: unknown) => { if (!isOver) setFound({ problem: error instanceof Error ? error.message : 'The versions could not be loaded.' }) },
+      versions => { if (!isOver) setLast({ id, versions, now: Date.now() }) },
+      (error: unknown) => { if (!isOver) setLast({ id, problem: error instanceof Error ? error.message : 'The versions could not be loaded.' }) },
     )
     return () => { isOver = true }
   }, [id, isOpen])
 
   const close = () => openDialog(null)
+  // The board could not open, and the list of the boards says why
+  useEffect(() => { if (!isHere) close() }, [isHere])
   const said = problem ?? (found && 'problem' in found ? found.problem : null)
   return (
     <Dialog title="Older versions" onClose={close}>

@@ -100,6 +100,20 @@ test('keeps mine and gives theirs back from the older versions', async ({ page, 
   await other.context().close()
 })
 
+test('shows no older versions of a board that cannot open', async ({ page, browser }) => {
+  await newUser(page, 'versions@example.com')
+  await newBoard(page, 'Far away')
+  const other = await secondDevice(browser, page, 'versions@example.com')
+  await other.goto('/boards')
+  await expect(tile(other, /Far away/)).toBeVisible()
+  await other.route('**/api/boards/*', route => route.abort())
+  await more(other, 'Far away')
+  await button(other, 'Older versions').click()
+  await expect(other.getByText('in your account and not in this browser yet')).toBeVisible()
+  await expect(other).toHaveURL(/\/boards$/)
+  await expect(other.getByRole('dialog')).toHaveCount(0)
+})
+
 test('changes made offline arrive when the connection is back', async ({ page, browser }) => {
   await newUser(page, 'offline-edits@example.com')
   const path = await newBoard(page, 'Before')

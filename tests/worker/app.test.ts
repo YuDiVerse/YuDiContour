@@ -111,7 +111,7 @@ describe('deleting an account', () => {
   it('removes every row and the Firebase user', async () => {
     await make('ada')
     firebase.mockClear()
-    expect(await call('DELETE', '/api/account', await tokenOf('ada'))).toMatchObject({ status: 200, body: { isDeleted: true } })
+    expect(await call('DELETE', '/api/account', await tokenOf('ada'))).toMatchObject({ status: 200, body: { id: expect.any(String) } })
     expect(await rows()).toEqual([])
     expect(firebase.mock.calls).toEqual([['delete']])
   })

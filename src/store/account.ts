@@ -4,8 +4,8 @@ import type { Person, Provider } from '../cloud/firebase'
 import { download } from '../storage/files'
 import { loadSync } from './cloud'
 import { pathOf, replaceRoute } from './route'
-import { leaveAccount } from './session'
-import { accountIdNow, rememberSignedIn } from './signedIn'
+import { forgetAccount, leaveAccount } from './session'
+import { rememberSignedIn } from './signedIn'
 
 /** Signing in and the account. Everything else in the app works without it. */
 
@@ -117,6 +117,8 @@ async function enter(firebase: Firebase, person: Person) {
     enterAs(person, await getAccount(await firebase.tokenOf(person)))
   } catch (error) {
     if (!(error instanceof ApiProblem) || (error.code !== 'no-account' && error.code !== 'blocked')) throw error
+    // The boards that are listed can be of somebody else, who was here before
+    if (error.code === 'no-account') rememberSignedIn(null)
     show({ name: error.code === 'blocked' ? 'blocked' : 'new', person })
   }
 }
@@ -197,8 +199,13 @@ export const downloadData = (person: Person) => run(async firebase => {
 
 /** Others may use this browser too, so the boards of the account do not stay here. What the server does not have does. */
 export const goAway = () => run(async firebase => {
-  const left = await leaveAccount()
+  const left = await leaveAccount().catch((error: unknown) => {
+    // Whoever wants to sign out has to get out
+    console.error('[sign-in] The boards are still here:', error)
+    return null
+  })
   await goOut(firebase)
+  if (left === null) return say('You are signed out. Your boards could not be taken out of this browser. Delete the data of this site in the settings of the browser if others use it too.', true)
   say(left === 0 ? 'You are signed out. The boards of your account are there when you sign in again.'
     : `You are signed out. ${left === 1 ? 'One board was' : `${left} boards were`} not sent to your account yet, and ${left === 1 ? 'it stays' : 'they stay'} in this browser. Sign in here again to see and send ${left === 1 ? 'it' : 'them'}.`)
 })
@@ -208,11 +215,10 @@ export const goAway = () => run(async firebase => {
  * no account: another tab can have made one meanwhile, so only the server can say that nothing is left.
  */
 const remove = (person: Person, text: string) => run(async firebase => {
-  await deleteAccount(await firebase.tokenOf(person))
-  const owner = accountIdNow()
+  const { id } = await deleteAccount(await firebase.tokenOf(person))
   await goOut(firebase)
-  // The boards that are here belong to nobody now, and everybody on this browser sees them
-  if (owner !== null) await (await loadSync()).forgetAccount(owner)
+  // The boards of it that are here belong to nobody now, and everybody on this browser sees them
+  if (id !== null) await forgetAccount(id)
   say(text)
 })
 export const removeAccount = (person: Person) => remove(person, 'Your account is deleted. The boards that are in this browser stay here.')

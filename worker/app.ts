@@ -112,7 +112,7 @@ export function createApp({ readToken, firebase }: Outside) {
     // Our data first. If Firebase does not answer, the user can still sign in and try again
     await deleteUser(context.env.DB, uid)
     await deleteFirebaseUser(firebase, context.env.FIREBASE_KEY, context.get('token'))
-    return context.json({ isDeleted: true })
+    return context.json({ id: user?.id ?? null })
   })
 
   app.notFound(() => { throw new Problem('not-found') })

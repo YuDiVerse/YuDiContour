@@ -47,13 +47,14 @@ async function send<T>(method: string, path: string, token: string, body: object
       redirect: 'manual',
     })
     if (answer.ok) return await read(answer)
-    data = answer.type === 'opaqueredirect' ? null : await answer.json()
+    // Cloudflare ends a request that takes too much with a page of its own
+    data = answer.type === 'opaqueredirect' ? null : await answer.json().catch((error: unknown) => { if (answer.status < 500) throw error })
   } catch {
     throw new ApiProblem('offline')
   }
   if (answer.type === 'opaqueredirect') throw new ApiProblem('locked')
   const { code, present } = (data as { error?: { code?: ProblemCode; present?: ApiProblem['present'] } } | null)?.error ?? {}
-  throw new ApiProblem(code ?? 'offline', present)
+  throw new ApiProblem(code ?? (answer.status < 500 ? 'offline' : 'internal'), present)
 }
 
 type Bytes = Uint8Array<ArrayBuffer>
@@ -64,7 +65,8 @@ export const getAccount = (token: string) => ask<Account>('GET', '/account', tok
 export const createAccount = (token: string, name: string, isAdult: boolean) => ask<Account>('POST', '/account', token, { name, isAdult })
 export const renameAccount = (token: string, name: string) => ask<Account>('PATCH', '/account', token, { name })
 export const getAccountData = (token: string) => ask<object>('GET', '/account/data', token)
-export const deleteAccount = (token: string) => ask<object>('DELETE', '/account', token)
+/** `id`: of the account that is gone, or null when there was none. */
+export const deleteAccount = (token: string) => ask<{ id: string | null }>('DELETE', '/account', token)
 
 // The boards of the account. What the parts mean is in worker/boards.ts
 

@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiProblem } from '../../src/cloud/api'
 import type { Person } from '../../src/cloud/firebase'
-import { confirmLink, disconnect, lookAgain, openAccount, refuseAccount, removeAccount, useAccount } from '../../src/store/account'
-import { useSignedIn } from '../../src/store/signedIn'
+import { confirmLink, disconnect, goAway, lookAgain, openAccount, refuseAccount, removeAccount, useAccount } from '../../src/store/account'
+import { rememberSignedIn, useSignedIn } from '../../src/store/signedIn'
 
 /** What happens when something goes wrong between the browser, Firebase and our server. */
 
@@ -24,9 +24,11 @@ const fake = vi.hoisted(() => {
       textOf: (problem: { code?: string }) => problem.code ?? 'unknown',
     },
     api: { getAccount: vi.fn(), deleteAccount: vi.fn() },
+    forgetAccount: vi.fn(async (_: string) => {}), leaveAccount: vi.fn(async () => 0),
   }
 })
 vi.mock('../../src/cloud/firebase', () => fake.firebase)
+vi.mock('../../src/store/session', () => ({ forgetAccount: fake.forgetAccount, leaveAccount: fake.leaveAccount }))
 vi.mock('../../src/cloud/api', async original => ({ ...await original<object>(), ...fake.api }))
 
 const person = (uid: string): Person => ({ uid, email: `${uid}@example.com`, name: uid, providers: ['google.com'] })
@@ -39,8 +41,9 @@ beforeEach(() => {
   history.replaceState(null, '', '/account')
   fake.state.user = null
   fake.api.getAccount.mockReset().mockImplementation(async (token: string) => accountOf(token.replace('token of ', '')))
-  fake.api.deleteAccount.mockReset().mockResolvedValue({})
+  fake.api.deleteAccount.mockReset().mockResolvedValue({ id: null })
   fake.firebase.signInWithLink.mockReset()
+  fake.forgetAccount.mockClear()
   useAccount.setState({ step: { name: 'loading' }, isBusy: false, said: null })
 })
 
@@ -132,6 +135,37 @@ it('removes also a row that this page does not know, when somebody wants no acco
   expect(fake.api.deleteAccount).toHaveBeenCalledWith('token of ada')
   expect(now().step.name).toBe('signed-out')
   expect(useSignedIn.getState().accountId).toBeNull()
+})
+
+describe('the boards of this browser', () => {
+  it('stay with their account when somebody else signs in and wants no account', async () => {
+    rememberSignedIn('ada')
+    fake.state.user = person('eve')
+    fake.api.getAccount.mockRejectedValueOnce(new ApiProblem('no-account'))
+    openAccount()
+    await settled()
+    // Nobody sees the boards of the other one
+    expect(useSignedIn.getState().accountId).toBeNull()
+    await refuseAccount(person('eve'))
+    expect(fake.forgetAccount).not.toHaveBeenCalled()
+  })
+
+  it('lose their account when that is the one that was deleted', async () => {
+    rememberSignedIn('somebody')
+    fake.state.user = person('ada')
+    fake.api.deleteAccount.mockResolvedValueOnce({ id: 'id of ada' })
+    await removeAccount(person('ada'))
+    expect(fake.forgetAccount.mock.calls).toEqual([['id of ada']])
+  })
+
+  it('do not keep anybody from signing out', async () => {
+    await openAs('ada')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    fake.leaveAccount.mockRejectedValueOnce(new Error('The database is broken'))
+    await goAway()
+    expect(now()).toMatchObject({ step: { name: 'signed-out' }, said: { text: expect.stringContaining('could not be taken out of this browser'), isProblem: true } })
+    expect([fake.state.user, useSignedIn.getState().accountId]).toEqual([null, null])
+  })
 })
 
 it('asks for a new sign-in when the server wants one', async () => {

@@ -86,6 +86,9 @@ export async function markOf(board: Board): Promise<string> {
   return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
+/** What a board has beside its work. It differs without a change by the user, so it is apart from the mark. */
+export const runsOf = ({ finished, foreign }: Pick<Content, 'finished' | 'foreign'>) => JSON.stringify([[...finished].sort(), [...foreign].sort()])
+
 function sorted(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sorted)
   if (typeof value !== 'object' || value === null) return value

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { ListedBoard } from '../../store/boardList'
 import { loadSync } from '../../store/cloud'
+import { deleteForEver } from '../../store/session'
 import Dialog from '../../ui/Dialog'
 import { useTask } from '../../ui/useTask'
 import { BoardPicture } from './BoardTile'
@@ -15,10 +16,7 @@ const leftText = (days: number) => (days === 0 ? 'Goes away today' : `Goes away 
 export default function TrashList({ boards, now }: { boards: readonly ListedBoard[]; now: number }) {
   const [deleting, setDeleting] = useState<readonly ListedBoard[] | null>(null)
   const { isBusy, problem, run } = useTask()
-  const remove = (list: readonly ListedBoard[]) => run(async () => {
-    const sync = await loadSync()
-    for (const { id } of list) await sync.deleteForEver(id)
-  })
+  const remove = (list: readonly ListedBoard[]) => run(() => deleteForEver(list.map(({ id }) => id)))
   if (boards.length === 0) return <p className="py-10 text-center text-text-secondary">The trash is empty.</p>
   return (
     <>

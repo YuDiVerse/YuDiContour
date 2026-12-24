@@ -8,7 +8,9 @@ it.each<[string, () => Promise<Response>, string]>([
   ['nobody answers', () => Promise.reject(new TypeError('Failed to fetch')), 'offline'],
   // A host without the API gives the page of the app for every address
   ['a page answers', async () => new Response('<!doctype html>'), 'offline'],
-  ['another server answers', async () => Response.json('Bad gateway', { status: 502 }), 'offline'],
+  ['another server answers', async () => Response.json('Not here', { status: 404 }), 'offline'],
+  // Cloudflare does so when the API took too much
+  ['the server ends with a page of its own', async () => new Response('<title>Worker exceeded resource limits</title>', { status: 503 }), 'internal'],
   ['the API refuses', async () => Response.json({ error: { code: 'blocked', message: '' } }, { status: 403 }), 'blocked'],
 ])('says what is wrong when %s', async (_, answer, code) => {
   answerWith(answer)

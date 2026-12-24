@@ -12,14 +12,14 @@ import { startServer, type Server } from '../worker/server'
  * a storage, locks and a connection of its own. A device can be closed and opened again, which keeps the first two.
  */
 
-/** `lost`: the server does what it is asked, and its answer never arrives. */
-export type Net = 'good' | 'offline' | 'lost' | 'locked'
+/** `lost`: the server does what it is asked, and its answer never arrives. `broken`: Cloudflare ends the request with a page of its own. */
+export type Net = 'good' | 'offline' | 'lost' | 'locked' | 'broken'
 
 interface Machine {
   idb: IDBFactory
   storage: Map<string, string>
   held: Map<string, Promise<unknown>>
-  net: Net | ((method: string) => Net)
+  net: Net | ((method: string, path: string) => Net)
   /** Every request, also those without an answer. */
   asked: string[]
   /** Who is signed in at Firebase. */
@@ -88,9 +88,10 @@ beforeEach(async () => {
     if (path.startsWith('https://firebase.test')) return Response.json({})
     const machine = here()
     await new Promise(resolve => setTimeout(resolve, machine.delay()))
-    const net = typeof machine.net === 'function' ? machine.net(init.method!) : machine.net
+    const net = typeof machine.net === 'function' ? machine.net(init.method!, path) : machine.net
     machine.asked.push(`${init.method} ${path}`)
     if (net === 'locked') return Object.defineProperties(new Response(null), { type: { value: 'opaqueredirect' }, status: { value: 0 }, ok: { value: false } })
+    if (net === 'broken') return new Response('<title>Worker exceeded resource limits</title>', { status: 503, headers: { 'Content-Type': 'text/html' } })
     if (net === 'offline') throw new TypeError('Failed to fetch')
     const answer = await server.fetch(new Request(`https://contour.test${path}`, { method: init.method, headers: init.headers, body: init.body }))
     await new Promise(resolve => setTimeout(resolve, machine.delay()))
@@ -142,7 +143,7 @@ export function newDevice(who: string | null, accountId: string | null) {
     await sync.syncNow()
     await settled()
     return {
-      ...session, ...actions, useCloud, recordOf, rememberSignedIn, navigate, routeNow, setBoardView, board, settled, sync, state: useApp.getState,
+      ...session, ...actions, useApp, useCloud, recordOf, rememberSignedIn, navigate, routeNow, setBoardView, board, settled, sync, state: useApp.getState,
       markers: () => board().frames.map(({ id }) => id),
       /** Saves the board in this browser, as looking at another tab does. */
       async save() {

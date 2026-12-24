@@ -1,7 +1,7 @@
 import {
   ApiProblem, changeBoard, deleteBoard, getBoard, getPicture, getVersion, listBoards, listVersions, saveBoard, savePicture, type CloudBoard, type Version,
 } from '../cloud/api'
-import { markOf, packContent, unpackContent, type Content } from '../core/board/content'
+import { markOf, packContent, runsOf, unpackContent, type Content } from '../core/board/content'
 import { newId } from '../core/board/create'
 import { checkBoard, writeBoard } from '../core/board/file'
 import { byteLength, LIMITS } from '../core/board/limits'
@@ -9,7 +9,7 @@ import type { Board } from '../core/board/schema'
 import { joinPictures, kindOf, LARGEST_PICTURE, splitPictures } from '../core/board/pictureFile'
 import { loadAllStored, loadPicture, loadRecords, storePicture, together, type CloudRecord, type StoredBoard, type StoredPicture } from '../storage/boards'
 import { notify } from './actions'
-import { isUnsent, newRecord, readRecords, recordOf, saidBy, useCloud, type CloudState } from './cloud'
+import { isBehind, isUnsent, newRecord, readRecords, recordOf, saidBy, useCloud, type CloudState } from './cloud'
 import { MOST_SAVES, waitFor } from './pace'
 import { isBoardPage, routeNow } from './route'
 import { accountIdNow, rememberSignedIn } from './signedIn'
@@ -146,7 +146,9 @@ const remember = (owner: string, boards: readonly CloudBoard[]) => together(asyn
     known.delete(board.id)
     // The same board can be there from an account that was here before. Its work was not sent, so it stays with it
     if (!record && await stores.record(board.id)) continue
-    stores.putRecord({ ...record ?? newRecord(board.id, owner, board.title, 0), ...saidBy(board) })
+    const next = { ...record ?? newRecord(board.id, owner, board.title, 0), ...saidBy(board) }
+    // Another device has taken it out of the trash
+    stores.putRecord(next.problem === 'in-trash' && next.deletedAt === null ? { ...next, problem: null } : next)
   }
   for (const record of known.values()) {
     // Not sent yet, or perhaps sent a moment ago
@@ -177,6 +179,12 @@ async function mineOf(id: string): Promise<Mine | null> {
 const refused = new Map<string, number>()
 /** There was no room for a new board, so this pass does not ask for each of them. */
 let isFull = false
+/** Boards that ended in an error of the server, and when the pass began in which that happened first. */
+const failing = new Map<string, number>()
+/** When the server saved a board for this page. */
+let savedAt = 0
+/** After so many errors in a row, the server is the problem and not the boards. */
+const MOST_ERRORS = 3
 
 /** Sends the board if the server does not have its work. Throws when there is no answer. */
 async function push(cloud: Connection, id: string): Promise<void> {
@@ -194,23 +202,27 @@ async function push(cloud: Connection, id: string): Promise<void> {
     }
     if (isFull && record.version === 0) return change(id, { problem: 'full' })
     const { board } = checked
-    const mark = await markOf(board)
-    // Somebody only looked around. After a save without an answer the server can have something else than `base`,
-    // so going back to that by hand is a change that it has to get
-    if (!record.isUnsure && record.base?.mark === mark) return change(id, { sameAt: stored.updatedAt, problem: null })
+    const isThere = (one: string) => board.frames.some(frame => frame.id === one)
+    const content: Content = { board, finished: stored.finished.filter(isThere), foreign: stored.foreign.filter(isThere) }
+    const [mark, runs] = [await markOf(board), runsOf(content)]
+    // After a save without an answer the server can have something else than `base`, so going back to that by hand
+    // is a change that it has to get
+    const isSameWork = !record.isUnsure && record.base?.mark === mark
+    // Somebody only looked around. Which code has run is worth a save, but never a choice between two versions
+    if (isSameWork && (record.base?.runs === runs || isBehind(record))) return change(id, { sameAt: stored.updatedAt, problem: null })
 
     const now = Date.now()
     const goesOn = record.session !== null && (record.isUnsure || now - record.sentAt < SESSION_MS)
     const session = goesOn ? record.session! : newId()
-    const isThere = (one: string) => board.frames.some(frame => frame.id === one)
-    const content = await packContent({ board, finished: stored.finished.filter(isThere), foreign: stored.foreign.filter(isThere) })
+    const packed = await packContent(content)
     const token = await cloud.token()
     await change(id, { session, sentAt: now, isUnsure: true })
     sent = [...sent, now].slice(-MOST_SAVES)
     setState('working')
     try {
-      const row = await saveBoard(token, id, record.base?.version ?? 0, session, content)
-      await change(id, { ...saidBy(row), base: { version: row.version, mark }, sameAt: stored.updatedAt, isUnsure: false, problem: null })
+      const row = await saveBoard(token, id, record.base?.version ?? 0, session, packed)
+      savedAt = Date.now()
+      await change(id, { ...saidBy(row), base: { version: row.version, mark, runs }, sameAt: stored.updatedAt, isUnsure: false, problem: null })
       if (id === currentBoard().id) tellAboutSize(bytes)
       return
     } catch (error) {
@@ -218,7 +230,8 @@ async function push(cloud: Connection, id: string): Promise<void> {
       const { code, present } = error
       if (code === 'conflict' && present) {
         // An earlier save of ours arrived, and only its answer got lost
-        if (present.session === session) await change(id, { base: { version: present.version, mark: '' }, version: present.version, isUnsure: false })
+        if (present.session === session) await change(id, { base: { version: present.version, mark: '', runs: '' }, version: present.version, isUnsure: false })
+        else if (isSameWork) return change(id, { version: present.version, sameAt: stored.updatedAt, isUnsure: false, session: null })
         else return change(id, { problem: 'conflict', version: present.version, isUnsure: false, session: null })
       } else if (code === 'in-trash') {
         return change(id, { problem: 'in-trash', deletedAt: record.deletedAt ?? now, isUnsure: false })
@@ -237,6 +250,36 @@ async function push(cloud: Connection, id: string): Promise<void> {
   }
   // Every answer was about another version. The next try starts again
   throw new ApiProblem('internal')
+}
+
+/** Everything that the server does not have. One board that it cannot take must not keep the others from it. */
+async function pushAll(cloud: Connection): Promise<void> {
+  let problem: ApiProblem | null = null
+  let inARow = 0
+  const begin = Date.now()
+  for (const id of await unsentIds(cloud.owner)) {
+    try {
+      await push(cloud, id)
+      failing.delete(id)
+      inARow = 0
+    } catch (error) {
+      if (!(error instanceof ApiProblem) || error.code !== 'internal') throw error
+      const since = failing.get(id)
+      if (since !== undefined && savedAt >= since) {
+        // It failed again, and the server has taken another board. The next change tries again, and so does the next page
+        failing.delete(id)
+        const stored = (await mineOf(id))?.stored
+        if (stored) refused.set(id, stored.updatedAt)
+        await change(id, { problem: 'refused' })
+        continue
+      }
+      if (since === undefined) failing.set(id, begin)
+      problem ??= error
+      if (++inARow === MOST_ERRORS) break
+    }
+  }
+  await pushPictures(cloud)
+  if (problem) throw problem
 }
 
 function tellAboutSize(bytes: number) {
@@ -289,25 +332,24 @@ export async function syncNow(): Promise<void> {
   try {
     await inCloud(async cloud => {
       isFull = false
-      for (const id of await unsentIds(cloud.owner)) await push(cloud, id)
-      await pushPictures(cloud)
+      await pushAll(cloud)
     })
-  } catch {
-    // The state says it, and there is another try
-    return
+  } catch (error) {
+    // The state says it, and there is another try. An error with one board does not hold back what is new
+    if (!(error instanceof ApiProblem) || error.code !== 'internal') return
   }
   // Something changed meanwhile, when it was not clear yet whether the server answers
   plan()
   tellNews()
 }
 
-/** The open board comes first. */
+/** The open board comes first, and those with which the server had an error come last. */
 async function unsentIds(owner: string): Promise<string[]> {
   const stored = new Map((await loadAllStored() as StoredBoard[]).map(({ id, updatedAt }) => [id, updatedAt]))
   const open = currentBoard().id
   return (await loadRecords())
     .filter(record => record.owner === owner && stored.has(record.id) && isUnsent(record, stored.get(record.id)!))
-    .map(({ id }) => id).sort((a, b) => Number(b === open) - Number(a === open))
+    .map(({ id }) => id).sort((a, b) => Number(failing.has(a)) - Number(failing.has(b)) || Number(b === open) - Number(a === open))
 }
 
 function plan() {
@@ -322,8 +364,10 @@ export async function changed(id: string): Promise<void> {
   const mine = await mineOf(id)
   if (!mine) return
   const checked = checkBoard(mine.stored.board)
-  if (!mine.record.isUnsure && mine.record.base && checked.ok && mine.record.base.mark === await markOf(checked.board)) {
-    await change(id, { sameAt: mine.stored.updatedAt })
+  const { base, isUnsure, problem } = mine.record
+  if (!isUnsure && base && checked.ok && base.runs === runsOf(mine.stored) && base.mark === await markOf(checked.board)) {
+    // Undo has also taken back what the server did not want
+    await change(id, { sameAt: mine.stored.updatedAt, problem: problem === 'too-large' || problem === 'refused' ? null : problem })
     return readRecords()
   }
   lastAt = Date.now()
@@ -419,7 +463,7 @@ export async function takeTheirs(id: string, { version, updatedAt: theirTime, de
     stores.removePicture(id)
     stores.putRecord({
       ...record ?? newRecord(id, owner, content.board.settings.name, theirTime), deletedAt, version: Math.max(version, record?.version ?? 0),
-      base: { version, mark }, sameAt: updatedAt, session: null, isUnsure: false, problem: null,
+      base: { version, mark, runs: runsOf(content) }, sameAt: updatedAt, session: null, isUnsure: false, problem: null,
     })
     return next
   })
@@ -429,7 +473,7 @@ export async function takeTheirs(id: string, { version, updatedAt: theirTime, de
 
 /** The version here goes on top of theirs, which stays as an older one. */
 export async function sendOver(id: string, version: number): Promise<void> {
-  await change(id, { base: { version, mark: '' }, session: null, problem: null })
+  await change(id, { base: { version, mark: '', runs: '' }, session: null, problem: null })
   await syncNow()
 }
 
@@ -475,7 +519,12 @@ export const moveTo = (id: string, folder: string) => inCloud(async cloud => {
 export const intoTrash = (id: string) => inCloud(async cloud => {
   await push(cloud, id)
   await change(id, saidBy(await changeBoard(await cloud.token(), id, { isDeleted: true })))
-})
+}).then(useRoom)
+
+/** After a board went away: those that had no room are sent. */
+async function useRoom(): Promise<void> {
+  if ((await loadRecords()).some(({ owner, problem }) => owner === accountIdNow() && problem === 'full')) void syncNow()
+}
 
 export const outOfTrash = (id: string) => inCloud(async cloud => {
   await change(id, { ...saidBy(await changeBoard(await cloud.token(), id, { isDeleted: false })), problem: null })
@@ -521,17 +570,28 @@ export const deleteForEver = (id: string) => inCloud(async cloud => {
     stores.removeBoard(id)
     stores.removeRecord(id)
   })
-})
+}).then(useRoom)
 
 /** Boards that were made without an account, or that were too many before. */
 export async function addToAccount(ids: readonly string[]): Promise<void> {
   const { owner } = await connected()
-  await together(async stores => {
+  const added = await together(async stores => {
+    const all: string[] = []
     for (const id of ids) {
       const board = await stores.board(id)
-      if (board && !await stores.record(id)) stores.putRecord(newRecord(id, owner, board.board?.settings.name ?? '', Date.now()))
+      if (!board || await stores.record(id)) continue
+      stores.putRecord(newRecord(id, owner, board.board?.settings.name ?? '', Date.now()))
+      all.push(id)
     }
+    return all
   })
+  for (const id of added) {
+    const picture = await loadPicture(id)
+    if (!picture?.light || !picture.dark) continue
+    // The account does not have it, also when an account had it once
+    await storePicture({ ...picture as StoredPicture, stamp: null })
+    unsentPictures.add(id)
+  }
   await syncNow()
 }
 

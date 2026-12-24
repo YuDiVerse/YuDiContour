@@ -51,6 +51,13 @@ export const listVersions = async (db: D1Database, owner: string, id: string, pr
   (await db.prepare(`SELECT version, saved_at AS savedAt FROM board_content WHERE owner = ? AND board = ? AND version < ? ORDER BY version DESC`)
     .bind(owner, id, present).all<{ version: number; savedAt: number }>()).results
 
+/**
+ * The first version of a board that is made now: the seconds since 2026. Somebody can delete a board for ever and add it
+ * again from another device. Its versions then go on above the old ones, because nobody saves once a second, and a
+ * device that has the old board sees that there is something newer.
+ */
+const firstVersion = (now: number) => Math.floor((now - Date.UTC(2026, 0)) / 1000)
+
 export interface Save { id: string; title: string; session: string; content: Uint8Array<ArrayBuffer>; now: number }
 
 /**
@@ -58,15 +65,16 @@ export interface Save { id: string; title: string; session: string; content: Uin
  * so that making and deleting boards cannot fill the database.
  */
 export async function createBoard(db: D1Database, owner: string, maxBoards: number, { id, title, session, content, now }: Save): Promise<BoardRow | null> {
+  const version = firstVersion(now)
   const [made] = await db.batch<BoardRow>([
     db.prepare(`INSERT INTO boards (owner, id, title, version, content_version, session, created_at, updated_at)
-      SELECT ?1, ?2, ?3, 1, 1, ?4, ?5, ?5
+      SELECT ?1, ?2, ?3, ?7, ?7, ?4, ?5, ?5
       WHERE (SELECT COUNT(*) FROM boards WHERE owner = ?1 AND deleted_at IS NULL) < ?6 AND (SELECT COUNT(*) FROM boards WHERE owner = ?1) < 2 * ?6
-      ON CONFLICT DO NOTHING RETURNING ${COLUMNS}`).bind(owner, id, title, session, now, maxBoards),
+      ON CONFLICT DO NOTHING RETURNING ${COLUMNS}`).bind(owner, id, title, session, now, maxBoards, version),
     // Only when the row above is new. An id that is taken keeps its content
     db.prepare(`INSERT INTO board_content (owner, board, version, saved_at, content)
-      SELECT owner, id, 1, ?3, ?4 FROM boards WHERE owner = ?1 AND id = ?2 AND version = 1
-      ON CONFLICT DO NOTHING`).bind(owner, id, now, content),
+      SELECT owner, id, version, ?3, ?4 FROM boards WHERE owner = ?1 AND id = ?2 AND version = ?5 AND content_version = ?5
+      ON CONFLICT DO NOTHING`).bind(owner, id, now, content, version),
   ])
   return made.results[0] ?? null
 }

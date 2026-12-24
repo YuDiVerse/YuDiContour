@@ -9,29 +9,30 @@ import { call, codeOf, contentOf, patch, picture, put, server } from './boardCal
 const ROUTES: readonly (readonly [method: string, path: string, body: () => Promise<string | Uint8Array<ArrayBuffer> | undefined>, works: number])[] = [
   ['GET', '/api/boards', async () => undefined, 200],
   ['GET', '/api/boards/one', async () => undefined, 200],
-  ['PUT', '/api/boards/one?base=2&session=s3', () => packContent(contentOf('one', 'third')), 200],
+  ['PUT', '/api/boards/one?base=SECOND&session=s3', () => packContent(contentOf('one', 'third')), 200],
   ['PATCH', '/api/boards/one', async () => '{"folder":"Maths"}', 200],
   ['PATCH', '/api/boards/one', async () => '{"isDeleted":true}', 200],
   ['PATCH', '/api/boards/one', async () => '{"isDeleted":false}', 200],
   ['GET', '/api/boards/one/versions', async () => undefined, 200],
-  ['GET', '/api/boards/one/versions/1', async () => undefined, 200],
+  ['GET', '/api/boards/one/versions/FIRST', async () => undefined, 200],
   ['GET', '/api/boards/one/picture', async () => undefined, 200],
   ['PUT', '/api/boards/one/picture', async () => picture(), 200],
   ['DELETE', '/api/boards/one', async () => undefined, 200],
 ]
 
 it('tries every route that there is', () => {
-  const tried = ROUTES.map(([method, path]) => `${method} ${path.replace(/\?.*/, '').replace('/api/boards', '').replace('/one', '/:id').replace('/1', '/:version') || '/'}`)
+  const tried = ROUTES.map(([method, path]) => `${method} ${path.replace(/\?.*/, '').replace('/api/boards', '').replace('/one', '/:id').replace('/FIRST', '/:version') || '/'}`)
   const real = boardRoutes().routes.filter(({ method }) => method !== 'ALL').map(({ method, path }) => `${method} ${path}`)
   expect([...new Set(tried)].sort()).toEqual([...new Set(real)].sort())
 })
 
 describe('who may use a board', () => {
   const prepare = async (method: string) => {
-    await put('ada', 'one', 0, 's1', 'first')
+    const { data: { version } } = await put('ada', 'one', 0, 's1', 'first')
     await put('ada', 'one', 1, 's2', 'second')
     await call('ada', 'PUT', '/api/boards/one/picture', picture())
     if (method === 'DELETE') await patch('ada', 'one', { isDeleted: true })
+    return (path: string) => path.replace('FIRST', `${version}`).replace('SECOND', `${version + 1}`)
   }
   const everything = async () => JSON.stringify([
     (await server.db.prepare('SELECT * FROM boards ORDER BY owner, id').all()).results,
@@ -39,8 +40,8 @@ describe('who may use a board', () => {
     (await server.pictures.list()).objects.map(({ key, etag }) => [key, etag]),
   ])
 
-  it.each(ROUTES)('%s %s: signed out gives 401, another user finds nothing, and the owner succeeds', async (method, path, body, works) => {
-    await prepare(method)
+  it.each(ROUTES)('%s %s: signed out gives 401, another user finds nothing, and the owner succeeds', async (method, pattern, body, works) => {
+    const path = (await prepare(method))(pattern)
     const before = await everything()
     expect(await call(null, method, path, await body())).toMatchObject({ status: 401, data: { error: { code: 'signed-out' } } })
     const other = await call('eve', method, path, await body())

@@ -3,7 +3,7 @@ import type { Account } from '../../cloud/api'
 import type { Person } from '../../cloud/firebase'
 import { connect, disconnect, downloadData, goAway, removeAccount, rename, useAccount } from '../../store/account'
 import { useBoardList } from '../../store/boardList'
-import { useCloud } from '../../store/cloud'
+import { askCloud, useCloud } from '../../store/cloud'
 import Dialog from '../../ui/Dialog'
 import Link from '../../ui/Link'
 import { PROVIDERS } from './SignIn'
@@ -28,11 +28,11 @@ function NameForm({ name, person }: { name: string; person: Person }) {
 
 export function DeleteButton({ person }: { person: Person }) {
   const [isAsking, setIsAsking] = useState(false)
-  const away = useBoardList().boards.filter(({ isInBrowser }) => !isInBrowser).length
+  const away = useBoardList().boards.filter(({ isNewerInAccount }) => isNewerInAccount).length
   const isBusy = useAccount(state => state.isBusy)
   return (
     <>
-      <button className="key key-danger" disabled={isBusy} onClick={() => setIsAsking(true)}>Delete my account</button>
+      <button className="key key-danger" disabled={isBusy} onClick={() => { askCloud(); setIsAsking(true) }}>Delete my account</button>
       {isAsking && (
         <Dialog
           title="Delete your account?" onClose={() => setIsAsking(false)}
@@ -44,7 +44,7 @@ export function DeleteButton({ person }: { person: Person }) {
           )}
         >
           <p>Your name, your email address, your sign-in and all boards of the account are removed from our server and from Firebase, with the trash and all older versions. This cannot be undone.</p>
-          <p className="mt-3">{away === 0 ? 'The boards in this browser stay here.' : `The boards in this browser stay here, and ${away === 1 ? 'one board that is' : `${away} boards that are`} only in your account ${away === 1 ? 'goes' : 'go'} away. Use “Download my data” first if you want to keep ${away === 1 ? 'it' : 'them'}.`}</p>
+          <p className="mt-3">{away === 0 ? 'The boards in this browser stay here.' : `The boards in this browser stay here as they are. ${away === 1 ? 'One board is' : `${away} boards are`} only in your account, or newer there, and you would lose that. Use “Download my data” first if you want to keep ${away === 1 ? 'it' : 'them'}.`}</p>
         </Dialog>
       )}
     </>

@@ -7,7 +7,7 @@ import { statusOf } from '../../src/store/saveStatus'
 
 /** The server has version 3 of it, and so has this browser. */
 const record = (id: string, changes: Partial<CloudRecord> = {}): CloudRecord =>
-  ({ ...newRecord(id, 'ada', `${id} at the server`, 100), version: 3, base: { version: 3, mark: 'm' }, sameAt: 500, ...changes })
+  ({ ...newRecord(id, 'ada', `${id} at the server`, 100), version: 3, base: { version: 3, mark: 'm', runs: '' }, sameAt: 500, ...changes })
 const list = (stored: [id: string, updatedAt: number][], records: CloudRecord[], accountId: string | null = 'ada') =>
   listOf(stored.map(([id, updatedAt]) => ({ id, name: `${id} here`, updatedAt })), Object.fromEntries(records.map(one => [one.id, one])), accountId)
 
@@ -28,6 +28,11 @@ describe('the list of the boards', () => {
     const records = [record('hers', { owner: 'eve' }), record('hers-away', { owner: 'eve' })]
     expect(list([['hers', 1], ['mine', 2]], records)).toMatchObject({ hidden: 1, boards: [{ id: 'mine' }] })
     expect(list([['hers', 1]], records, null)).toEqual({ hidden: 1, boards: [], trash: [] })
+  })
+
+  it('knows what would get lost with the account', () => {
+    const { boards } = list([['same', 500], ['older', 500], ['alone', 50]], [record('same'), record('older', { version: 4 }), record('away', { base: null, sameAt: 0 })])
+    expect(boards.filter(({ isNewerInAccount }) => isNewerInAccount).map(({ id }) => id).sort()).toEqual(['away', 'older'])
   })
 
   it('has the trash apart, last deleted first, and counts its days', () => {

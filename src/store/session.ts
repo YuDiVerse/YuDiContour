@@ -266,7 +266,9 @@ async function findStored(id: string): Promise<Stored | null> {
   if (record?.deletedAt) return refuse('This board is in the trash. Take it out of there to open it.')
   try {
     const stored = await readStored(id)
-    if (accountIdNow() !== null && (!stored || (record && isBehind(record)))) {
+    // What this tab shows is changed by `catchUp` only. Otherwise the next save would go on top of a version that nobody saw
+    const isShown = id === currentBoard().id && ownsBoard
+    if (accountIdNow() !== null && (!stored || (record && isBehind(record) && !isShown))) {
       const newer = await fetchNewer(id, stored !== null).catch((error: unknown) => {
         if (stored) return null
         throw error
@@ -574,12 +576,40 @@ export const leaveAccount = () => inOrder(async () => {
   await save()
   const owner = accountIdNow()
   if (owner === null) return 0
+  const sync = await loadSync()
+  return listAfter(() => sync.leaveBrowser(owner, whileFree))
+})
+
+/** For work that can remove boards from this browser, also the open one. */
+async function listAfter<T>(work: () => Promise<T>): Promise<T> {
   const { id } = currentBoard()
   const wasListed = getState().boards.some(board => board.id === id)
-  const left = await (await loadSync()).leaveBrowser(owner, whileFree)
-  await listStored()
-  if (wasListed && !getState().boards.some(board => board.id === id)) closeBoard(id)
-  return left
+  try {
+    return await work()
+  } finally {
+    await listStored()
+    if (wasListed && !getState().boards.some(board => board.id === id)) closeBoard(id)
+  }
+}
+
+/** After the account was deleted. */
+export const forgetAccount = (owner: string) => inOrder(async () => {
+  await save()
+  const sync = await loadSync()
+  await listAfter(() => sync.forgetAccount(owner))
+})
+
+/** Deletes boards of the trash on every device. */
+export const deleteForEver = (ids: readonly string[]) => inOrder(async () => {
+  const sync = await loadSync()
+  await listAfter(async () => {
+    for (const id of ids) {
+      let problem: unknown
+      const wasFree = await whileFree(id, () => sync.deleteForEver(id).catch((error: unknown) => { problem = error }))
+      if (!wasFree) return tellBusy()
+      if (problem) throw problem
+    }
+  })
 })
 
 /** Lists the boards, and opens the one of the address. Called once, before React. */

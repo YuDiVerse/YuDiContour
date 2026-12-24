@@ -1,15 +1,16 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { packContent } from '../../src/core/board/content'
 import { joinPictures } from '../../src/core/board/pictureFile'
 import { OLD_VERSIONS, TRASH_MS } from '../../worker/platform/boards'
-import { call, codeIn, codeOf, contentOf, list, patch, picture, put, server, versionsOf, webp } from './boardCalls'
+import { call, codeIn, codeOf, contentOf, list, patch, picture, put, server, versionsOf } from './boardCalls'
+import { webp } from './webp'
 
 /** The boards of an account. No save is ever lost or written over. */
 
 describe('saving', () => {
   it('replaces the content within a session, and keeps the one from before it', async () => {
-    expect(await put('ada', 'one', 0, 's1', 'a')).toMatchObject({ status: 201, data: { version: 1, title: 'My board', folder: '' } })
-    expect(await put('ada', 'one', 1, 's1', 'b', 'New name')).toMatchObject({ status: 200, data: { version: 2, title: 'New name' } })
+    expect(await put('ada', 'one', 0, 's1', 'a')).toMatchObject({ status: 201, count: 1, data: { title: 'My board', folder: '' } })
+    expect(await put('ada', 'one', 1, 's1', 'b', 'New name')).toMatchObject({ status: 200, count: 2, data: { title: 'New name' } })
     expect(await versionsOf('one')).toEqual([])
     await put('ada', 'one', 2, 's2', 'c')
     await put('ada', 'one', 3, 's2', 'd')
@@ -23,7 +24,7 @@ describe('saving', () => {
     await put('ada', 'one', 0, 'phone', 'a')
     await put('ada', 'one', 1, 'phone', 'from the phone')
     const late = await put('ada', 'one', 1, 'laptop', 'from the laptop')
-    expect(late).toMatchObject({ status: 409, data: { error: { code: 'conflict', present: { version: 2, session: 'phone' } } } })
+    expect(late).toMatchObject({ status: 409, count: 2, data: { error: { code: 'conflict', present: { session: 'phone' } } } })
     expect(await codeOf('one')).toBe('from the phone')
     // Also a board that seems to be new, and a version from the future
     expect((await put('ada', 'one', 0, 'laptop', 'x')).data.error?.code).toBe('conflict')
@@ -57,7 +58,7 @@ describe('saving', () => {
   })
 
   it('refuses everything that is no board, and leaves the one that is there', async () => {
-    await put('ada', 'one', 0, 's', 'good')
+    const { data: { version } } = await put('ada', 'one', 0, 's', 'good')
     const gzip = async (text: string) => new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer())
     const good = contentOf('one', 'x')
     const bodies = [
@@ -75,7 +76,7 @@ describe('saving', () => {
     expect((await call('ada', 'PATCH', '/api/boards/one', JSON.stringify({ folder: 'x'.repeat(5000) }))).status).toBe(413)
     expect((await call('ada', 'GET', `/api/boards/${'x'.repeat(65)}`)).data.error?.code).toBe('bad-request')
     expect(await codeOf('one')).toBe('good')
-    expect((await list()).boards[0].version).toBe(1)
+    expect((await list()).boards[0].version).toBe(version)
   }, 60_000)
 })
 
@@ -97,9 +98,9 @@ describe('the list', () => {
   })
 
   it('has the folder, also with a name in any language', async () => {
-    await put('ada', 'one', 0, 's', 'a')
+    const { data: { version } } = await put('ada', 'one', 0, 's', 'a')
     expect((await patch('ada', 'one', { folder: '  Приклади 📐 ' })).data.folder).toBe('Приклади 📐')
-    expect((await list()).boards[0]).toMatchObject({ folder: 'Приклади 📐', version: 1 })
+    expect((await list()).boards[0]).toMatchObject({ folder: 'Приклади 📐', version })
     expect((await patch('ada', 'one', { folder: '' })).data.folder).toBe('')
     for (const change of [{}, { folder: 7 }, { folder: 'x'.repeat(61) }, { isDeleted: 'yes' }, { folder: 'a', isDeleted: true }]) expect((await patch('ada', 'one', change)).data.error?.code).toBe('bad-request')
   })
@@ -127,6 +128,18 @@ describe('the trash', () => {
     expect((await call('ada', 'DELETE', '/api/boards/one')).status).toBe(200)
     expect((await server.db.prepare('SELECT board FROM board_content').all()).results).toEqual([{ board: 'two' }])
     expect((await server.pictures.list()).objects.map(({ key }) => key)).toEqual([expect.stringMatching(/two$/)])
+  })
+
+  it('goes on above the old versions when a board comes back after that, so that a device with the old one sees it', async () => {
+    const { data: { version } } = await put('ada', 'one', 0, 's1', 'a')
+    await patch('ada', 'one', { isDeleted: true })
+    await call('ada', 'DELETE', '/api/boards/one')
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 1000)
+    const again = await put('ada', 'one', 0, 's2', 'b')
+    vi.mocked(Date.now).mockRestore()
+    expect(again.status).toBe(201)
+    expect(again.data.version).toBeGreaterThan(version)
+    expect(await codeOf('one')).toBe('b')
   })
 
   it('empties itself after 30 days, and not one hour earlier', async () => {

@@ -33,8 +33,8 @@ export interface CloudRecord {
   deletedAt: number | null
   /** The newest version on the server that we heard of. 0: none */
   version: number
-  /** The version that the board in this browser is based on, and the mark of its work. Null: it was never there, or never sent */
-  base: { version: number; mark: string } | null
+  /** The version that the board in this browser is based on, the mark of its work, and `runsOf` it. Null: it was never there, or never sent */
+  base: { version: number; mark: string; runs: string } | null
   /** The `updatedAt` of the stored board that had the work of `base` the last time that somebody compared them */
   sameAt: number
   /** The editing session of the last save, see `push` in `store/sync` */
