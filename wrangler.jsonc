@@ -54,7 +54,7 @@
         // The weekly copies of the database, see worker/backup.ts
         { "binding": "BACKUPS", "bucket_name": "contour-preview-backups", "jurisdiction": "eu" }
       ],
-      "kv_namespaces": [{ "binding": "OAUTH_KV" }],
+      "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "bed2d1d292be4375a77f309837a26eeb" }],
       // Once a day it removes what was in the trash for 30 days. On Sundays it copies the database, a little in each minute
       "triggers": { "crons": ["17 3 * * *", "* 4-23 * * SUN"] },
       "ratelimits": [
