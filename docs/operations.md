@@ -44,7 +44,12 @@ npx wrangler rollback --config sandbox/wrangler.jsonc --env production
 
 Without more, `rollback` takes the version from before. For an older one, write its version id after the word. It asks for a reason and for a yes. Then open the site and run some code.
 
-The rehearsal of this is not done yet.
+**Rehearsal** on 25 December 2026 in the preview: each of the two commands took 6 seconds, and visitors got the earlier version 9 seconds after the start.
+
+Two things to know:
+
+- A version remembers its database. After a restore, a version from before it goes back to the old database.
+- The times of the schedule in `wrangler.jsonc` do not go back. Only the next deploy sets them.
 
 Afterwards: find the mistake, fix it, and deploy again. A rollback does not change Git, so the next deploy brings the mistake back if it is not fixed.
 
@@ -82,7 +87,7 @@ Without `--preview` it takes the copy of the visitors' database, and without a d
 
 The copy has accounts, boards with their versions, folders, shares, reports and connected apps. It does not have what lies in R2: pictures, tables of data and shared copies. They are still in their bucket, unless that is gone too.
 
-The rehearsal of a restore is not done yet.
+**Rehearsal** on 25 December 2026 in the preview: a copy with 2 accounts and 43 boards was a new database after 22 seconds. Every row was the same, byte for byte. The preview then ran on it, and showed a shared board from it. A larger copy takes longer, because each of its files is fetched on its own.
 
 ## Block a board or a user
 

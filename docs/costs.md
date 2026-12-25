@@ -16,7 +16,7 @@ You may choose the $5 plan at launch anyway. On the free plan the API stops answ
 
 ## Assumptions
 
-How much people do is an estimate. What each action costs is measured, see [Boards](#boards-phase-10). Replace the estimate with real numbers after launch. One active user has in a month 8 sessions, 120 saves, 40 uploads of a picture, 80 looks at the list, 24 boards that open from the server, 10 views of shared boards, 2 visits of the gallery, 2 boards that are shared or updated, 5 boards and 10 older versions of each.
+What each action costs is measured, see [Boards](#boards-phase-10) and [Measured in the preview](#measured-in-the-preview-phase-15). How much people do is still an estimate, because nobody but the owner uses the app yet. Replace it with the numbers of the status page after the launch. One active user has in a month 8 sessions, 120 saves, 40 uploads of a picture, 80 looks at the list, 24 boards that open from the server, 10 views of shared boards, 2 visits of the gallery, 2 boards that are shared or updated, 5 boards and 10 older versions of each.
 
 | Per active user and month | Amount | Based on |
 |---|---|---|
@@ -168,6 +168,24 @@ Counted in the same way. `tests/worker/data.test.ts` fails when one of these num
 - **The data that everybody has** is in the static files, so it costs nothing.
 
 Cost: **$0** up to about 3,000 active users, as before.
+
+## Measured in the preview (phase 15)
+
+6,000 requests from one computer on 25 December 2026, 14 in each second for seven minutes. All of them got the right answer. The times are from the computer to Cloudflare and back, and the processor times are from the log of the Worker, which showed 860 of them.
+
+| Request | Half within | 99% within | Processor, half | Processor, 99% | Processor, most |
+|---|---|---|---|---|---|
+| Start page, a static file | 20 ms | 45 ms | None | None | None |
+| Page of a shared board | 58 ms | 90 ms | 0 ms | 7 ms | 8 ms |
+| Content of a shared board | 54 ms | 85 ms | 1 ms | 5 ms | 8 ms |
+| Picture of a shared board, 18 KB | 54 ms | 85 ms | 1 ms | 3 ms | 6 ms |
+| Gallery | 48 ms | 62 ms | 0 ms | 1 ms | 2 ms |
+| Refused without a sign-in | 15 ms | 32 ms | 0 ms | 1 ms | 1 ms |
+
+- **The free 10 ms are enough** for all of these. The most was 9 ms, for the check of the database that the deploy uses.
+- **One visitor of a shared board needs three requests.** So the free 100,000 a day are 33,000 views.
+- **Saving was not measured there**, because it needs a real sign-in. Its rows are counted on this computer by the same database engine.
+- **The weekly copy** of 43 boards took three runs, with 6, 5 and 1 ms of the processor. Later runs of the day only look at one file, below 1 ms.
 
 ## Backup and status (phase 15)
 
