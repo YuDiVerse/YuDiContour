@@ -162,6 +162,21 @@ describe('a run', () => {
     expect(await running).toMatchObject({ type: 'stopped', reason: 'time', message: expect.stringContaining('10 seconds') as string })
   })
 
+  it('has more time when Python has to read a table before it', async () => {
+    await ready()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    app.giveTable({ hash: '0'.repeat(64), columns: [{ name: 'a', kind: 'number' }], text: '"a"\n1\n' })
+    const running = app.runPython(request)
+    await vi.advanceTimersByTimeAsync(1000 * (LIMITS.runSeconds + 5))
+    expect(ended).toEqual([])
+    answer(0, result)
+    expect(await running).toEqual(result)
+    // The next run does not wait for it any more
+    const next = app.runPython(request)
+    await vi.advanceTimersByTimeAsync(1000 * LIMITS.runSeconds + 100)
+    expect(await next).toMatchObject({ type: 'stopped', reason: 'time' })
+  })
+
   it.each([
     ['something that is not a message', { type: 'open', url: 'https://example.com' }],
     ['the result of another run', { ...result, id: 8 }],

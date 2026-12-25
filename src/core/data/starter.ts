@@ -1,5 +1,6 @@
 import { withRanges, type Range } from '../board/place'
-import type { Frame } from '../board/schema'
+import { LIMITS } from '../board/limits'
+import { frameSchema, type Frame } from '../board/schema'
 import { pythonText } from '../code/call'
 import type { Column, Table } from './table'
 
@@ -45,7 +46,7 @@ export function starterFor(name: string, { rows, columns }: Table): Start {
   const part = (column: Column) => `data[${pythonText(column.name)}]`
   const numbers = columns.flatMap(column => {
     const range = column.kind === 'number' ? rangeOf(column.values) : null
-    return column.kind === 'number' && range ? [{ column, range, isCounter: isCounter(column.values) }] : []
+    return column.kind === 'number' && range && canShow(range) ? [{ column, range, isCounter: isCounter(column.values) }] : []
   })
   // With only two columns, a counter can be the time
   const useful = numbers.length > 2 ? numbers.filter(one => !one.isCounter) : numbers
@@ -77,8 +78,17 @@ export function starterFor(name: string, { rows, columns }: Table): Start {
   }
 }
 
-/** The frame with this code, which shows all of its picture. */
+const wider = ([least, most]: Range): Range => [least - MARGIN * (most - least), most + MARGIN * (most - least)]
+
+/** Whether a frame can show this. The time in milliseconds is too large for it, and some differences are too small. */
+const canShow = (range: Range) => {
+  const largest = Math.max(...wider(range).map(Math.abs))
+  return largest <= LIMITS.coordinate && range[1] - range[0] >= Math.max(1e-9, 1e-12 * largest)
+}
+
+/** The frame with this code, which shows all of its picture. When that is not possible at this size, it shows its usual part of the plane. */
 export function frameWithStart(frame: Frame, name: string, { code, x, y }: Start): Frame {
-  const wider = ([least, most]: Range): Range => [least - MARGIN * (most - least), most + MARGIN * (most - least)]
-  return withRanges({ ...frame, name, code }, wider(x), wider(y))
+  const plain = { ...frame, name, code }
+  const fitting = withRanges(plain, wider(x), wider(y))
+  return frameSchema.safeParse(fitting).success ? fitting : plain
 }

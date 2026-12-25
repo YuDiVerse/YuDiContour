@@ -1,5 +1,5 @@
 import { hashOf, pack, unpack } from '../board/gzip'
-import { LIMITS } from '../board/limits'
+import { byteLength, LIMITS } from '../board/limits'
 import type { TableAbout } from '../board/schema'
 import { writeTable, type Table } from './table'
 
@@ -18,7 +18,7 @@ const LARGEST_TEXT = 2 * LIMITS.dataBytes
 /** Null when it is too large, also when it is compressed. */
 export async function packTable(name: string, table: Table): Promise<{ about: TableAbout; bytes: Bytes } | null> {
   const text = writeTable(table)
-  if (text.length > LARGEST_TEXT) return null
+  if (byteLength(text) > LARGEST_TEXT) return null
   const bytes = await pack(text)
   if (bytes.length > LIMITS.dataBytes) return null
   const columns = table.columns.map(one => ({ name: one.name, kind: one.kind }))

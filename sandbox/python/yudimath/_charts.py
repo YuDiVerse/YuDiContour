@@ -16,6 +16,8 @@ TWO_SIDES = ("#2166ac", "#92c5de", "#f7f7f7", "#f4a582", "#b2182b")
 MANY, VERY_MANY = 1_000, 10_000
 #: The most points of one call, bars, and cells of a heat map
 MOST_POINTS, MOST_BARS, MOST_CELLS = 200_000, 1_000, 100_000
+#: A longer side does not fit into a picture of the browser
+MOST_IN_A_ROW = 8_192
 
 
 def scatter(x, y, z=None, group=None, value=None, color=None, size=None, title=""):
@@ -64,7 +66,7 @@ def scatter(x, y, z=None, group=None, value=None, color=None, size=None, title="
             raise ValueError(f"scatter() needs {len(found)} colors for {len(found)} groups, not {len(colours)}")
         for index, _ in enumerate(found):
             drawing.add({**thing, "color": faint(colours[index], strength), "sign": SIGNS[index]}, points=points[codes == index].ravel())
-        show_legend(drawing, short(title), [(name or "(no name)", colours[index][:7], SIGNS[index]) for index, name in enumerate(found)])
+        show_legend(drawing, short(title), [(short(name) or "(no name)", colours[index][:7], SIGNS[index]) for index, name in enumerate(found)])
     elif shades is not None:
         low, high = float(shades.min()), float(shades.max())
         painted = _painted(shades, SCALE, low, high)
@@ -232,7 +234,7 @@ def box_plot(groups, labels=None, points=True, color=None):
     if singles:
         drawing.dots(singles, colour[:7], 7.0)
     if labels is not None:
-        _write_below(drawing, names(labels, "box_plot() labels"), min(row[0][1] for row in lines))
+        _write_below(drawing, names(labels, "box_plot() labels"), min(at for _, at in [*(row[0] for row in lines), *singles]))
     return np.array(result)
 
 
@@ -256,9 +258,9 @@ def _latex_text(value):
 
 
 def _write_below(drawing, labels, low):
-    """Names below the axis, or below the lowest bar."""
+    """Names below everything that is drawn."""
     for index, name in enumerate(labels, start=1):
-        drawing.label(_latex_text(name), [index, min(0.0, low)], size=14, align="below")
+        drawing.label(_latex_text(name), [index, low], size=14, align="below")
 
 
 def bar_chart(heights, labels=None, errors=None, meaning=None, color=None):
@@ -294,7 +296,7 @@ def bar_chart(heights, labels=None, errors=None, meaning=None, color=None):
     if errors is not None:
         _errors(drawing, "bar_chart", at, values, errors, meaning, 0.12)
     if labels is not None:
-        _write_below(drawing, names(labels, "bar_chart() labels"), float(np.nanmin(values)))
+        _write_below(drawing, names(labels, "bar_chart() labels"), min(0.0, float(np.nanmin(values))))
 
 
 def error_bars(x, y, errors, meaning=None, color=None):
@@ -363,6 +365,8 @@ def heat_map(values, x=None, y=None, middle=None, title="", write=False):
     if cells.size > MOST_CELLS or np.isinf(cells).any() or np.isnan(cells).all():
         raise ValueError(f"heat_map() needs finite numbers in at most {MOST_CELLS:,} cells, not {cells.size:,}")
     rows, columns = cells.shape
+    if max(rows, columns) > MOST_IN_A_ROW:
+        raise ValueError(f"heat_map() can have at most {MOST_IN_A_ROW:,} rows and as many columns, not {rows:,} and {columns:,}")
     left, right = [0.5, columns + 0.5] if x is None else _range_of(x, "x")
     low, high = [0.5, rows + 0.5] if y is None else _range_of(y, "y")
     least, most = float(np.nanmin(cells)), float(np.nanmax(cells))

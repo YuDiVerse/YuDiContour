@@ -187,7 +187,8 @@ const isCells = ({ corner, size, columns, rows, colors }: Record<string, unknown
   isPoint(corner, [2]) && isPoint(size, [2]) && size.every(value => value > 0) && isCount(columns) && isCount(rows) &&
   colors instanceof Uint8Array && colors.length === 4 * columns * rows
 
-const isShortText = (value: unknown) => typeof value === 'string' && value.length <= LIMITS.legendText
+/** Python counts characters. Some, such as an emoji, are two units of a text here. */
+const isShortText = (value: unknown) => typeof value === 'string' && value.length <= 2 * LIMITS.legendText && [...value].length <= LIMITS.legendText
 const areOf = (value: unknown, most: number, isOne: (one: unknown) => boolean) => Array.isArray(value) && value.length <= most && value.every(isOne)
 const isColour = (value: unknown) => typeof value === 'string' && parseColour(value) === value
 

@@ -30,6 +30,9 @@ it('accepts points with own colours, cells and legends, and nothing that only lo
     { ...legend, scale: { colors: ['url(x)'], texts: [] } },
   ]
   for (const one of wrong) expect(isScene([one]), JSON.stringify(one)).toBe(false)
+  // Python counts an emoji as one character
+  expect(isScene([{ ...legend, title: '😀'.repeat(LIMITS.legendText) }])).toBe(true)
+  expect(isScene([{ ...legend, title: '😀'.repeat(LIMITS.legendText + 1) }])).toBe(false)
   // Many cells count like points
   const many = { ...cells, columns: 1000, rows: 501, colors: new Uint8Array(4 * 501_000) }
   expect(pointCount(many)).toBe(501_000)

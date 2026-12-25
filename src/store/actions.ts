@@ -61,7 +61,7 @@ export function dispatch(command: Command, gesture?: string): boolean {
   }
   // Code runs when the user asks for it. When something else changes that it uses, it runs again at once
   const mayRun = (frame: Frame, before: Frame | undefined) => command.type !== 'setCode' && before !== undefined &&
-    (hasFinishedOnce(frame) || getState().runs[frame.id]?.status === 'failed' ||
+    (hasTried(frame) ||
       // The picture of an open form uses the sliders too
       (command.type === 'setParameters' && getState().preview?.id === frame.id))
   if (result.history !== history) show(result.history, mayRun, command.type === 'setParameters')
@@ -97,8 +97,11 @@ export function redoChange(): void {
 
 /** Shows a step of a lesson. Like looking around it is no step of undo. `isMoving`: more changes are coming. */
 export function showStep(board: Board, isMoving: boolean): void {
-  show({ ...getState().history, board }, frame => hasFinishedOnce(frame) || getState().runs[frame.id]?.status === 'failed', isMoving)
+  show({ ...getState().history, board }, hasTried, isMoving)
 }
+
+/** Its code has run here, perhaps with an error that a change of something else can solve. */
+const hasTried = (frame: Frame) => hasFinishedOnce(frame) || getState().runs[frame.id]?.status === 'failed'
 
 /** Puts other content in place of the whole board, as one step of undo. Code of others waits, as after opening a file. */
 export function replaceBoard(board: Board, finished: readonly string[], foreign: readonly string[]): void {
@@ -119,7 +122,7 @@ export function addCommands(commands: readonly Command[], changedIds: readonly s
     notify({ key: 'change', kind: 'error', text: `${problem}${result.message}` })
     return false
   }
-  show(result.history, frame => changedIds.includes(frame.id) || hasFinishedOnce(frame))
+  show(result.history, frame => changedIds.includes(frame.id) || hasTried(frame))
   return true
 }
 

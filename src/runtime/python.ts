@@ -31,6 +31,8 @@ interface PythonWorker {
   isUsed: boolean
   /** The tables that it has, by their hashes. */
   tables: Set<string>
+  /** It got a table after its last answer, so it reads that before it does anything else. */
+  isReading: boolean
 }
 
 interface Pending {
@@ -110,7 +112,7 @@ function close({ number, port }: PythonWorker) {
 
 function addWorker() {
   const { port1: port, port2 } = new MessageChannel()
-  const worker: PythonWorker = { number: ++lastNumber, port, isUsed: false, tables: new Set(), status: { state: 'loading', step: 0, of: 3, text: 'Loading Python' } }
+  const worker: PythonWorker = { number: ++lastNumber, port, isUsed: false, tables: new Set(), isReading: false, status: { state: 'loading', step: 0, of: 3, text: 'Loading Python' } }
   workers.push(worker)
   port.onmessage = ({ data }: MessageEvent) => receive(worker, data)
   tell({ type: 'start', worker: worker.number }, [port2]).catch((error: Error) => {
@@ -163,6 +165,7 @@ function receive(worker: PythonWorker, data: unknown) {
   if (pending?.worker !== worker || !('id' in reply) || reply.id !== pending.id || ++pending.messages > MOST_MESSAGES) {
     return broken('The code sent messages that nobody asked for')
   }
+  worker.isReading = false
   if (reply.type === 'loading') {
     pending.onProgress(reply.text)
     return limitTime(LIMITS.loadSeconds, 'Loading the packages took too long. Check the connection and run the code again')
@@ -187,7 +190,8 @@ function ask(request: RunRequest | SampleRequest, onProgress: Pending['onProgres
     worker.isUsed = true
     pending = { worker, id: request.id, messages: 0, timer: setTimeout(() => {}, 0), onProgress, finish: resolve }
     // A task that an earlier run left behind can keep Python busy, so the limit is there from the start
-    limitTime(LIMITS.runSeconds, TOO_LONG)
+    if (worker.isReading) limitTime(LIMITS.loadSeconds, 'Reading the data took too long. Use a smaller table')
+    else limitTime(LIMITS.runSeconds, TOO_LONG)
     worker.port.postMessage(request satisfies Request)
   })
 }
@@ -215,6 +219,7 @@ export function giveTable(table: Omit<DataRequest, 'type'>): void {
   if (worker?.status.state !== 'ready') return
   worker.isUsed = true
   worker.tables.add(table.hash)
+  worker.isReading = true
   worker.port.postMessage({ ...table, type: 'data' } satisfies Request)
 }
 

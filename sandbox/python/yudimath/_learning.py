@@ -5,7 +5,7 @@ import math
 import numpy as np
 
 from . import _check, _host
-from ._columns import PALETTE, SIGNS, bytes_of, complete, groups_of, palette, show_legend, table
+from ._columns import PALETTE, SIGNS, bytes_of, complete, groups_of, left_out, names, palette, short, show_legend, table
 from ._distributions import generator
 from ._evaluate import Values, function_of, values_at
 from ._numbers import slopes
@@ -406,10 +406,26 @@ class Network:
 
     def loss(self, points, groups):
         """The mean cross-entropy for these points: 0 when it is sure and right."""
-        places = [self.groups.index(one) for one in groups_of(groups, "loss() groups")[0]]
-        codes = np.array(places)[groups_of(groups, "loss() groups")[1]]
-        chances = self.chances(points)[np.arange(len(codes)), codes]
+        values, is_there = table(points, "loss")
+        texts, is_named = _named(groups, "loss", is_there)
+        unknown = [one for one in texts if one not in self.groups]
+        if unknown:
+            raise ValueError(f"loss() got the group {short(unknown[0])!r}, which this network has not learned")
+        codes = np.array([self.groups.index(one) for one in texts], dtype=int)
+        chances = self.chances(values[is_named])[np.arange(len(codes)), codes]
         return float(-np.log(np.maximum(chances, 1e-300)).mean())
+
+
+def _named(groups, function, is_there):
+    """The groups of the points that are there, without those that have none. Also which of these points have one."""
+    if len(groups) != len(is_there):
+        raise ValueError(f"{function}() needs a group for each point, not {len(groups)} groups for {len(is_there)} points")
+    texts = [text for text, is_one in zip(names(groups, f"{function}() groups"), is_there) if is_one]
+    is_named = np.array([text != "" for text in texts], dtype=bool)
+    left_out(function, int((~is_named).sum()))
+    if not is_named.any():
+        raise ValueError(f"{function}() needs a group for at least 1 point")
+    return [text for text in texts if text], is_named
 
 
 def train_network(points, groups, hidden=8, steps=500, rate=0.05, seed=0):
@@ -431,10 +447,9 @@ def train_network(points, groups, hidden=8, steps=500, rate=0.05, seed=0):
     """
     name = "train_network"
     values, is_there = table(points, name, least=2)
-    if len(groups) != len(is_there):
-        raise ValueError(f"{name}() needs a group for each point, not {len(groups)} groups for {len(is_there)} points")
-    given = np.asarray(groups)[is_there]
-    found, codes = groups_of(given, f"{name}() groups")
+    texts, is_named = _named(groups, name, is_there)
+    values, given = values[is_named], np.asarray(groups)[is_there][is_named]
+    found, codes = groups_of(texts, f"{name}() groups")
     if len(found) < 2:
         raise ValueError(f"{name}() needs at least two different groups")
     sizes = [whole(size, f"{name}() hidden", 1, 200) for size in np.atleast_1d(np.asarray(hidden)).tolist()]
@@ -500,6 +515,10 @@ def confusion_matrix(truth, predicted):
     """
     if len(truth) != len(predicted) or len(truth) == 0:
         raise ValueError(f"confusion_matrix() needs two lists of the same length, not {len(truth)} and {len(predicted)} values")
-    _, codes = groups_of([*truth, *predicted], "confusion_matrix() groups", 50)
+    pairs = [pair for pair in zip(names(truth, "confusion_matrix() groups"), names(predicted, "confusion_matrix() groups")) if all(pair)]
+    left_out("confusion_matrix", len(truth) - len(pairs))
+    if not pairs:
+        raise ValueError("confusion_matrix() needs at least 1 row in which no group is missing")
+    _, codes = groups_of([text for column in zip(*pairs) for text in column], "confusion_matrix() groups", 50)
     size = codes.max() + 1
-    return np.bincount(codes[: len(truth)] * size + codes[len(truth) :], minlength=size * size).reshape(size, size)
+    return np.bincount(codes[: len(pairs)] * size + codes[len(pairs) :], minlength=size * size).reshape(size, size)

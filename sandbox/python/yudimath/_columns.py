@@ -1,5 +1,7 @@
 """Lists of measured values: what the charts and the statistics take. A missing value is never a 0, and the user reads how many there are."""
 
+import math
+
 import numpy as np
 
 from . import _check, _host
@@ -25,18 +27,24 @@ def numbers(values, name):
 
 
 def names(values, name):
-    """A list of texts."""
-    result = [short(value) for value in (values.tolist() if hasattr(values, "tolist") else values)]
+    """A list of whole texts, so that long ones that begin in the same way stay different. A missing one is empty."""
+    result = [_name(value) for value in (values.tolist() if hasattr(values, "tolist") else values)]
     if any(isinstance(value, (list, tuple, dict)) for value in values):
         raise TypeError(f"{name} must be a list of names")
     return result
 
 
-def short(value):
-    """A name from somebody's data, for a legend."""
-    if isinstance(value, float) and value == int(value):
+def _name(value):
+    if value is None or (isinstance(value, float) and math.isnan(value)):
+        return ""
+    if isinstance(value, float) and value.is_integer():
         value = int(value)
-    text = " ".join(str(value).split())
+    return " ".join(str(value).split())
+
+
+def short(value):
+    """A name from somebody's data, for a legend or a label."""
+    text = _name(value)
     return text if len(text) <= 40 else f"{text[:39]}…"
 
 
@@ -88,9 +96,10 @@ def groups_of(values, name, most=len(PALETTE)):
 def _order(text):
     """Numbers by their size, and then the texts."""
     try:
-        return (0, float(text), text)
+        number = float(text)
     except ValueError:
-        return (1, 0.0, text)
+        number = math.nan
+    return (1, 0.0, text) if math.isnan(number) else (0, number, text)
 
 
 def palette(colours, name):

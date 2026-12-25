@@ -180,6 +180,30 @@ describe('data', () => {
     expect(warnings).toEqual([expect.stringMatching(/scatter\(\) left out 2 rows with a missing value/) as string])
     expect(run("s = summary([1, float('nan'), 3])\n[s['count'], s['missing'], s['mean']]").value).toEqual([2, 1, 2])
   })
+  it('takes a missing group for one without a name, and never for a group of its own in a model', () => {
+    expect(textsOf("scatter([1, 2, 3], [1, 2, 3], group=['a', float('nan'), None])")).toEqual(['(no name)', 'a'])
+    expect(textsOf('scatter([1, 2, 3], [1, 2, 3], group=np.array([2.0, np.nan, 1.0]))')).toEqual(['1', '2', '(no name)'])
+    const learned = run("n = train_network([[0], [1], [5], [6], [9]], ['a', 'a', 'b', 'b', ''], steps=5)\n[n.groups, n.chances([[1]]).shape, n.loss([[0], [6]], ['a', '']) > 0]")
+    expect(learned.value).toEqual([['a', 'b'], [1, 2], true])
+    expect(learned.warnings).toEqual(['train_network', 'loss'].map(name => expect.stringContaining(`${name}() left out 1 row with a missing value`) as string))
+    const { value, warnings } = run("confusion_matrix(['a', 'b', '', 'b'], ['a', 'a', 'b', 'b']).tolist()")
+    expect(value).toEqual([[1, 0], [1, 1]])
+    expect(warnings).toEqual([expect.stringContaining('confusion_matrix() left out 1 row with a missing value')])
+  })
+  it('tells long names apart that begin in the same way', () => {
+    const [first, second] = ['one', 'two'].map(end => `${'The same long beginning of a name, and '.repeat(2)}${end}`)
+    const { scene, value } = run(`scatter([1, 2], [1, 2], group=['${first}', '${second}'])\nconfusion_matrix(['${first}', '${second}'], ['${first}', '${first}']).tolist()`)
+    expect(only(scene, 'points')).toHaveLength(2)
+    expect(only(scene, 'legend')[0].entries.map(({ text }) => text.length)).toEqual([40, 40])
+    expect(value).toEqual([[1, 0], [1, 0]])
+  })
+  it('writes the names of boxes below the lowest value, and those of bars below 0', () => {
+    const heightOf = (code: string) => only(run(`${code}\n0`).scene, 'formula')[0].position[1]
+    expect(heightOf("box_plot({'a': [100, 101, 102, 103, 104]})")).toBe(100)
+    expect(heightOf("box_plot({'a': [10, 101, 102, 103, 104]})")).toBe(10)
+    expect(heightOf("bar_chart({'a': 3})")).toBe(0)
+    expect(heightOf("bar_chart({'a': 3, 'b': -2})")).toBe(-2)
+  })
   it('gives a table that the code can change, without a change for the next run', () => {
     run("d = dataset('co2')\nd['ppm'][:] = 0\n0")
     expect(run("dataset('co2')['ppm'][0]").value).toBe(315.98)
@@ -218,5 +242,8 @@ describe('says what is wrong', () => {
     ["train_network(np.zeros((5000, 2)), [0, 1] * 2500, hidden=[200, 200], steps=5000)", /would need too long/],
     ['draw_regions(lambda p: 1, 0, 1, 0, 1)', /one group for each row/],
     ['heat_map([[1, 2], [3]])', /same length/],
+    ['heat_map(np.zeros((1, 9000)))', /at most 8,192 rows and as many columns, not 1 and 9,000/],
+    ["train_network([[0], [1], [2]], ['a', 'b', 'c'], steps=1).loss([[0]], ['d'])", /the group 'd', which this network has not learned/],
+    ["confusion_matrix([''], ['a'])", /at least 1 row in which no group is missing/],
   ])('%s', (code, message) => expect(errorOf(code)).toMatch(message))
 })

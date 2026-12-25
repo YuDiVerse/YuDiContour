@@ -151,6 +151,8 @@ export interface ColumnReport {
   /** Cells that are not numbers in a column that has mostly numbers. As a number they are missing. */
   wrong: number
   first: Problem | null
+  /** Its cells look like numbers, but some would lose digits, so it is text unless the user says something else. */
+  hasCodes: boolean
 }
 
 export interface ReadTable {
@@ -170,7 +172,11 @@ export interface ReadTable {
 /** Most cells of a column are numbers, so the rest can be a mistake. */
 const MOSTLY = 0.8
 
-const shorter = (text: string, most: number) => (text.length > most ? `${text.slice(0, most - 1)}…` : text)
+/** Half of an emoji is no text, so it goes too. */
+const shorter = (text: string, most: number) => (text.length > most ? `${text.slice(0, most - 1).replace(/[\ud800-\udbff]$/, '')}…` : text)
+
+/** A postcode such as 01234 or a long number of an account. As a number it would lose its zeros or its last digits. */
+const isCode = (cell: string) => /^0\d+$/.test(cell) || (cell.length > 15 && /^[+-]?\d+$/.test(cell) && !Number.isSafeInteger(Number(cell)))
 
 /** Names that are all different, not empty and not too long. */
 function namesFor(cells: readonly string[]): string[] {
@@ -185,7 +191,9 @@ function namesFor(cells: readonly string[]): string[] {
 }
 
 /** Reads a file, or what somebody pasted. A problem says where the file is wrong. */
-export function readTable(text: string, options: ReadOptions = {}): ReadTable | { problem: Problem } {
+export function readTable(source: string, options: ReadOptions = {}): ReadTable | { problem: Problem } {
+  // What is pasted can have halves of an emoji, which no file can keep
+  const text = /\p{Surrogate}/u.test(source) ? source.replace(/\p{Surrogate}/gu, '\ufffd') : source
   const wrong = (row: number, column: number, message: string) => ({ problem: { row, column, text: message } })
   if (text.includes('\u0000')) return wrong(1, 1, 'This is not a text file. Save it as CSV first')
   const delimiter = options.delimiter ?? guessDelimiter(text)
@@ -211,7 +219,7 @@ export function readTable(text: string, options: ReadOptions = {}): ReadTable | 
   const columns = names.map((name, column): Column => {
     const cells = Array.from({ length: rows }, (_, row) => all[row + first][column])
     const values = new Float64Array(rows)
-    const report: ColumnReport = { missing: 0, wrong: 0, first: null }
+    const report: ColumnReport = { missing: 0, wrong: 0, first: null, hasCodes: false }
     cells.forEach((cell, row) => {
       const value = isNoNumber(cell) ? NaN : numberOf(cell, decimals) ?? Infinity
       if (Number.isNaN(value)) report.missing++
@@ -222,7 +230,9 @@ export function readTable(text: string, options: ReadOptions = {}): ReadTable | 
       values[row] = value === Infinity ? NaN : value
     })
     const there = rows - report.missing
-    const kind = options.kinds?.[column] ?? (there > 0 && report.wrong === 0 ? 'number' : 'text')
+    const chosen = options.kinds?.[column]
+    report.hasCodes = chosen === undefined && there > 0 && report.wrong === 0 && cells.some(isCode)
+    const kind = chosen ?? (there > 0 && report.wrong === 0 && !report.hasCodes ? 'number' : 'text')
     const isMostlyNumbers = there > 0 && (there - report.wrong) / there >= MOSTLY
     // In a column of names nothing is wrong
     if (!isMostlyNumbers && kind === 'text') Object.assign(report, { wrong: 0, first: null })

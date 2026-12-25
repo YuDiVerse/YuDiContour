@@ -2,11 +2,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { newBoard } from '../../src/core/board/create'
 import { applyCommand } from '../../src/core/board/commands'
 import type { TableAbout } from '../../src/core/board/schema'
-import { addFramesOf, dispatch, runByUser, undoChange } from '../../src/store/actions'
+import { addCommands, addFramesOf, dispatch, runByUser, undoChange } from '../../src/store/actions'
 import { stopRun } from '../../src/store/runner'
 import { useApp } from '../../src/store/state'
 import { textOf } from '../../src/store/tables'
-import { done, python, setStatus } from './fakePython'
+import { done, failed, python, setStatus } from './fakePython'
 import { frameOf, startWith } from './helpers'
 
 vi.mock('../../src/runtime/python', async () => (await import('./fakePython')).python)
@@ -59,6 +59,16 @@ describe('code that uses data', () => {
     stopRun('a')
     await vi.waitFor(() => expect(status()).toEqual({ status: 'stopped', message: 'Stopped' }))
     expect(python.runPython).not.toHaveBeenCalled()
+  })
+
+  it('runs again after an error when the user adds the data that was missing', async () => {
+    startWith(frameOf('a', { code: 'points(dataset("mine"))' }))
+    python.runPython.mockImplementationOnce(async () => failed('There is no data with the name "mine"'))
+    runByUser('a')
+    await vi.waitFor(() => expect(status()?.status).toBe('failed'))
+    addCommands([{ type: 'putData', table: mine }])
+    await isDone()
+    expect(given()).toEqual([{ name: 'mine', hash: mine.hash }])
   })
 
   it('runs again when its data changes, also with undo, and other code does not', async () => {

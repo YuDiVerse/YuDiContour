@@ -32,7 +32,8 @@ const SIGNS: readonly (readonly [DecimalSign, string])[] = [['point', 'Point, as
 /** What the user should know before the data is on the board. Nothing is changed in silence. */
 function notesOf({ table, reports, cut, shortened, isDecimalsUnsure }: ReadTable): string[] {
   const notes = table.columns.flatMap(({ name, kind }, index) => {
-    const { wrong, first } = reports[index]
+    const { wrong, first, hasCodes } = reports[index]
+    if (hasCodes) return [`${name}: some of its numbers begin with 0 or are very long. The column is text, so that they keep all their digits.`]
     if (!first) return []
     const cells = wrong === 1 ? '1 cell is not a number' : `${wrong.toLocaleString('en')} cells are not numbers`
     return [`${name}: ${cells}. ${placeOf(first)}: ${first.text}. ${kind === 'text' ? 'So the column is text. As numbers, these cells would be missing.' : 'These cells are missing now.'}`]
@@ -41,7 +42,7 @@ function notesOf({ table, reports, cut, shortened, isDecimalsUnsure }: ReadTable
     ...cut > 0 ? [`Only the first ${LIMITS.dataRows.toLocaleString('en')} rows are taken. ${cut.toLocaleString('en')} more do not fit.`] : [],
     ...shortened > 0 ? [`${shortened === 1 ? 'One text is' : `${shortened.toLocaleString('en')} texts are`} longer than ${LIMITS.dataCell} characters. Only the beginning is taken.`] : [],
     ...isDecimalsUnsure ? ['A number such as 1,234 can be a bit more than one or more than a thousand. Check the decimal sign.'] : [],
-    ...notes.slice(0, SHOWN_NOTES), ...notes.length > SHOWN_NOTES ? [`${notes.length - SHOWN_NOTES} more columns have cells that are not numbers.`] : [],
+    ...notes.slice(0, SHOWN_NOTES), ...notes.length > SHOWN_NOTES ? [`${notes.length - SHOWN_NOTES} more columns have such cells.`] : [],
   ]
 }
 

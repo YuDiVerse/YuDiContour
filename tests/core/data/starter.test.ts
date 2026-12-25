@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { newFrame } from '../../../src/core/board/create'
+import { frameSchema } from '../../../src/core/board/schema'
 import { contentTransform } from '../../../src/core/math/frames'
 import { frameWithStart, starterFor } from '../../../src/core/data/starter'
 import { readTable } from '../../../src/core/data/table'
@@ -38,6 +39,29 @@ describe('the first picture of a table', () => {
   it('has a range also when all numbers are the same, and when there are none', () => {
     expect(start('a,b\n5,1\n5,2\n').x).toEqual([4.5, 5.5])
     expect(start('a,b\n"",""\n"",""\n').code).toContain('print(data)')
+  })
+})
+
+describe('numbers that a frame cannot show', () => {
+  const plain = newFrame({ id: 'a', parentId: null, mode: '2d', origin: [0, 0, 0], bounds: { x: -5, y: -4, width: 10, height: 8 } })
+
+  it('are left out of the picture, such as the time in milliseconds', () => {
+    const only = start('time,a,b\n1766620800000,1,5\n1766707200000,2,3\n1766793600000,4,4\n')
+    expect(only.code).toContain("scatter(data['a'], data['b'])")
+    expect(start('time,a\n1766620800000,1\n1766707200000,2\n').code).toContain("histogram(data['a'], bins=20)")
+    expect(start('a\n1e300\n-1e300\n').code).toContain('print(data)')
+    expect(start('a,b\n1,1e-200\n2,2e-200\n').code).toContain("histogram(data['a'], bins=20)")
+  })
+
+  it('never give a frame that the board refuses', () => {
+    for (const cells of [['1766620800000', '1766707200000'], ['1e300', '-1e300'], ['1e-12', '2e-12'], ['999999999999', '999999999999'], ['5e11', '-5e11'], ['1', '1.000000001']]) {
+      for (const width of [1e-6, 10, 1e10]) {
+        const frame = { ...plain, bounds: { x: 0, y: 0, width, height: width } }
+        const made = frameWithStart(frame, 'mine', start(`a,b\n${cells[0]},1\n${cells[1]},2\n`))
+        expect(frameSchema.safeParse(made).success, `${cells.join()} in ${width}`).toBe(true)
+        expect(made.code).toContain('dataset(')
+      }
+    }
   })
 })
 

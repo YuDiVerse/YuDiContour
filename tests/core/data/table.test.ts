@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { LIMITS } from '../../../src/core/board/limits'
+import { packTable, unpackTable } from '../../../src/core/data/packed'
 import { DATASETS } from '../../../src/core/data/datasets'
 import { cellText, readKept, readTable, writeTable, type ReadOptions, type ReadTable, type Table } from '../../../src/core/data/table'
 
@@ -103,12 +104,22 @@ describe('a bad file', () => {
     const text = 'a,b\n1,1\n2,2\n\n3,oops\n4,4\n5,5\n6,6'
     const { table, reports } = read(text)
     expect(table.columns.map(({ kind }) => kind)).toEqual(['number', 'text'])
-    expect(reports[1]).toEqual({ missing: 0, wrong: 1, first: { row: 5, column: 2, text: '“oops” is not a number' } })
+    expect(reports[1]).toEqual({ missing: 0, wrong: 1, first: { row: 5, column: 2, text: '“oops” is not a number' }, hasCodes: false })
     expect(valuesOf(read(text, { kinds: { 1: 'number' } }).table).b).toEqual([1, 2, NaN, 4, 5, 6])
   })
 
   it('has nothing wrong in a column of names', () => {
-    expect(read('a\nx\n1\ny').reports[0]).toEqual({ missing: 0, wrong: 0, first: null })
+    expect(read('a\nx\n1\ny').reports[0]).toEqual({ missing: 0, wrong: 0, first: null, hasCodes: false })
+  })
+
+  it('keeps the digits of postcodes and of very long numbers, unless the user wants numbers', () => {
+    const text = 'code,account,zero,large\n01234,12345678901234567890,0,9007199254740991\n98765,NA,0.5,1e20\n'
+    const { table, reports } = read(text)
+    expect(table.columns.map(({ kind }) => kind)).toEqual(['text', 'text', 'number', 'number'])
+    expect(reports.map(({ hasCodes }) => hasCodes)).toEqual([true, true, false, false])
+    expect(valuesOf(table)).toMatchObject({ code: ['01234', '98765'], account: ['12345678901234567890', ''] })
+    const chosen = read(text, { kinds: { 0: 'number' } })
+    expect([chosen.reports[0].hasCodes, valuesOf(chosen.table).code]).toEqual([false, [1234, 98765]])
   })
 })
 
@@ -119,6 +130,23 @@ describe('big files', () => {
     expect(shortened).toBe(2)
     expect([0, 1, 2].map(row => cellText(column, row))).toEqual([fits, ...Array(2).fill(`${'x'.repeat(LIMITS.dataCell - 1)}…`)])
   })
+  it('never have half of an emoji, so what is kept is the same text', async () => {
+    const half = '😀'.slice(0, 1)
+    const { table } = read(`a${half}b,c\n${'x'.repeat(LIMITS.dataCell - 2)}😀😀,${half}\n`)
+    expect(cellText(table.columns[0], 0)).toBe(`${'x'.repeat(LIMITS.dataCell - 2)}…`)
+    const { about, bytes } = (await packTable('mine', table))!
+    expect(readKept((await unpackTable(bytes, about.hash))!, about.columns)).toEqual(table)
+  })
+
+  it('are refused when their text is too large to be read again, also when that is only so in bytes', async () => {
+    const text = 'я'.repeat(200)
+    const rows = 60_000
+    // 12 million characters are 24 million bytes, and they are very small when they are compressed
+    const table: Table = { rows, columns: [{ name: 'a', kind: 'text', names: [text], codes: new Uint32Array(rows) }] }
+    expect(writeTable(table).length).toBeLessThan(2 * LIMITS.dataBytes)
+    expect(await packTable('mine', table)).toBeNull()
+  })
+
   it('are cut after the last row that fits, and it says how many are missing', () => {
     const { table, cut } = read(`a,b\n${'1,2\n'.repeat(LIMITS.dataRows + 7)}`)
     expect([table.rows, cut]).toEqual([LIMITS.dataRows, 7])
