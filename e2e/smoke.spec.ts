@@ -28,7 +28,7 @@ test('shows a mistake at its line, and keeps the picture that was there', async 
   await board.shows('red')
 
   // The panel can be closed. Then the board says it
-  await page.getByRole('button', { name: 'Panel' }).click()
+  await page.getByRole('button', { name: 'Panel', exact: true }).click()
   await page.getByTestId('run-news').getByRole('button', { name: 'Show' }).click()
   await expect(board.error).toBeVisible()
 })

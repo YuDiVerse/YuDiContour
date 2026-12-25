@@ -22,7 +22,7 @@ test('makes a function and a vector with fingers only', async ({ board, page }) 
   await expect.poll(async () => (await board.frames()).map(({ code }) => code)).toEqual([expect.stringMatching(/^plot\('0\*x \+ 2'.*\ndraw\(\[3, -1\]/)])
 
   // The list is in a sheet, and the board stays above it
-  await page.getByRole('button', { name: 'Panel' }).tap()
+  await page.getByRole('button', { name: 'Panel', exact: true }).tap()
   await expect(page.getByRole('list', { name: /^Objects of/ })).toContainText('Vector (3, −1)')
   const [canvas, sheet] = await Promise.all([board.canvas.boundingBox(), page.getByRole('complementary', { name: 'Panel' }).boundingBox()])
   expect(canvas!.height).toBeGreaterThan(200)
@@ -51,7 +51,7 @@ test('has room for fingers, and nothing is wider than the screen', async ({ boar
   // All tools can be seen without scrolling
   const last = (await board.tools.getByRole('button', { name: 'Slider' }).boundingBox())!
   expect(last.x + last.width).toBeLessThanOrEqual(390)
-  await page.getByRole('button', { name: 'Panel' }).tap()
+  await page.getByRole('button', { name: 'Panel', exact: true }).tap()
   for (const tab of ['Objects', 'Code', 'Properties'] as const) {
     await board.tab(tab)
     // It loads when it is needed, and has to be there for the checks
