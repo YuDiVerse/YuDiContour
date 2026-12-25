@@ -14,6 +14,8 @@ Phase 7 replaced the last of the old code. The concept and the names of the func
 
 On 25 December 2026, at commit `72f0ca9`, three reviews looked at the whole app: security, maths and rendering. Those who made the last two did not know the results of earlier reviews. The tables have what was found and fixed. What is open stands below them, and nothing there is critical or high.
 
+A review of the changes themselves then found six more mistakes, all repaired in `e2e5423`: an account at its limit for the day could not end the sharing of a board, one full account could stop a restore, copies of the database could stay too long, a heat map in a very thin frame stopped the drawing, a p-value for a huge count needed all of the memory, and the list of boards did not say that the server rests.
+
 ### Security
 
 Nothing critical. The review used the API as a signed-in user, as a stranger and as the owner, and read the sandbox, the pages of shared boards and the MCP server. The hostile boards of phase 11 still do no harm.
