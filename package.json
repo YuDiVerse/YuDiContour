@@ -21,6 +21,7 @@
     "test:e2e": "playwright test",
     "verify": "node scripts/verify.mjs",
     "deploy": "node scripts/deploy.ts",
+    "restore": "node scripts/restore.ts",
     "check:preview": "node scripts/check-preview.ts",
     "questions": "node questions/run.ts",
     "bench": "npm run --silent build:app && node bench/run.ts",

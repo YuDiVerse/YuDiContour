@@ -54,8 +54,8 @@ export async function startServer() {
   // Otherwise all test files write to one file in the home of the user, and on Windows two of them at once are an error
   const registry = mkdtempSync(join(tmpdir(), 'contour-registry-'))
   process.env.WRANGLER_REGISTRY_PATH = registry
-  const platform = await getPlatformProxy<{ DB: D1Database; PICTURES: R2Bucket; OAUTH_KV: KVNamespace }>({ configPath: 'worker/wrangler.local.jsonc', persist: false })
-  const { DB: db, PICTURES: pictures, OAUTH_KV: tokens } = platform.env
+  const platform = await getPlatformProxy<{ DB: D1Database; PICTURES: R2Bucket; BACKUPS: R2Bucket; OAUTH_KV: KVNamespace }>({ configPath: 'worker/wrangler.local.jsonc', persist: false })
+  const { DB: db, PICTURES: pictures, BACKUPS: backups, OAUTH_KV: tokens } = platform.env
   for (const file of readdirSync('worker/migrations').sort()) {
     const sql = readFileSync(`worker/migrations/${file}`, 'utf8').replace(/--.*$/gm, '')
     for (const statement of sql.split(';').map(one => one.replace(/\s+/g, ' ').trim()).filter(Boolean)) await db.prepare(statement).run()
@@ -67,7 +67,7 @@ export async function startServer() {
   const count: Written = { rowsRead: 0, rowsWritten: 0 }
   const inTokens = { reads: 0, writes: 0, deletes: 0, lists: 0 }
   const env: Bindings = {
-    DB: watched(db, statements, count), PICTURES: pictures, OAUTH_KV: counted(tokens, inTokens), APP: 'https://contour.test', FIREBASE_PROJECT: PROJECT, FIREBASE_KEY: 'public',
+    DB: watched(db, statements, count), PICTURES: pictures, BACKUPS: backups, OAUTH_KV: counted(tokens, inTokens), APP: 'https://contour.test', FIREBASE_PROJECT: PROJECT, FIREBASE_KEY: 'public',
     VISITOR_LIMIT: { limit: async () => ({ success: limits.visitor }) }, USER_LIMIT: { limit: async () => ({ success: limits.user }) },
     VIEW_LIMIT: { limit: async () => ({ success: limits.view }) }, REPORT_LIMIT: { limit: async () => ({ success: limits.report }) }, SANDBOX: 'https://sandbox.test', ADMINS: 'root, somebody-else',
     // The build is not there, so this is the page as it is in the source
@@ -77,7 +77,7 @@ export async function startServer() {
   const tokenOf = (sub: string, change: object = {}) =>
     sign(keys, { ...goodClaims(seconds()), sub, email: `${sub}@example.com`, picture: `https://example.com/${sub}.png`, ...change })
   return {
-    db, pictures, tokens, inTokens, app, env, limits, statements, tokenOf, seconds,
+    db, pictures, backups, tokens, inTokens, app, env, limits, statements, tokenOf, seconds,
     fetch: (request: Request) => app.fetch(request, env),
     /** What an action costs. */
     async costOf(action: () => Promise<unknown>): Promise<Written> {

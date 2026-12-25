@@ -24,9 +24,10 @@ const wrong = options.filter(option => option !== '--preview')
 if (wrong.length > 0) stop(`Unknown option ${wrong.join(' ')}. There is only --preview`)
 const name = options.includes('--preview') ? 'preview' : 'production'
 const { app, sandbox, firebase } = PLACES[name]
-const database = name === 'preview' ? 'contour-preview' : 'contour'
 const config = readConfig({ config: join(root, 'wrangler.jsonc'), env: name })
-const bucket = config.r2_buckets[0]!.bucket_name!
+// Another one after a restore, see restore.ts
+const database = config.d1_databases[0]!.database_name!
+const buckets = config.r2_buckets.map(one => one.bucket_name!)
 /** Only the preview has a login in front of it. */
 const token = name === 'preview' ? tokenOfChecks() : null
 
@@ -101,7 +102,7 @@ function prepareDatabase(): void {
 /** The same for the storage of the tokens of connected apps. */
 function prepareTokens(): void {
   const path = join(root, 'wrangler.jsonc')
-  const title = `${database}-tokens`
+  const title = `${config.name}-tokens`
   const idOf = () => {
     const { isGood, text } = read('npx wrangler kv namespace list')
     if (!isGood) stop('Cloudflare did not give the list of KV namespaces')
@@ -126,11 +127,12 @@ function prepareTokens(): void {
   console.log('The id of the KV namespace is in wrangler.jsonc now. Commit it.')
 }
 
-/** True when the storage of the pictures is there. Without R2 in the account nothing can be deployed, so this comes before every change. */
-function hasBucket(): boolean {
+/** The buckets that are not there yet. Without R2 in the account nothing can be deployed, so this comes before every change. */
+function missingBuckets(): string[] {
   const { isGood, text } = read('npx wrangler r2 bucket list --jurisdiction eu')
   if (!isGood) stop('Cloudflare did not give the list of R2 buckets. R2 has to be activated once in the dashboard, see "R2 for the pictures" in docs/accounts.md')
-  return text.split('\n').some(line => /^name:/.test(line) && line.slice(5).trim() === bucket)
+  const there = new Set(text.split('\n').filter(line => line.startsWith('name:')).map(line => line.slice(5).trim()))
+  return buckets.filter(bucket => !there.has(bucket))
 }
 
 const names = new Resolver({ timeout: 3000, tries: 2 })
@@ -196,13 +198,13 @@ run('npm run --silent build', { VITE_APP_ORIGIN: app, VITE_SANDBOX_ORIGIN: sandb
 addHosting(root, { app, sandbox, signInPage: `https://${firebase.domain}`, isHidden: name === 'preview' })
 
 checkAccount()
-const isBucketThere = hasBucket()
+const missing = missingBuckets()
 await confirm(`Deploy ${commit} to ${app} with this account?`)
 
 prepareDatabase()
 prepareTokens()
-// Pictures belong to people too, so they stay in the EU
-if (!isBucketThere) run(`npx wrangler r2 bucket create ${bucket} --jurisdiction eu --update-config=false`)
+// Pictures and copies of the database belong to people too, so they stay in the EU
+for (const bucket of missing) run(`npx wrangler r2 bucket create ${bucket} --jurisdiction eu --update-config=false`)
 run(`npx wrangler d1 migrations apply DB --remote --env ${name}`)
 run(`npx wrangler deploy --config sandbox/wrangler.jsonc --env ${name}`)
 run(`npx wrangler deploy --env ${name} --var FIREBASE_PROJECT:${firebase.project} --var FIREBASE_KEY:${firebase.key} --var APP:${app} --var SANDBOX:${sandbox}`)

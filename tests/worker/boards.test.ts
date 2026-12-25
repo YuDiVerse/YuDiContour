@@ -149,7 +149,7 @@ describe('the trash', () => {
     const setTime = (id: string, time: number) => server.db.prepare('UPDATE boards SET deleted_at = ? WHERE id = ?').bind(time, id).run()
     await setTime('old', now - TRASH_MS - 60_000)
     await setTime('young', now - TRASH_MS + 3600_000)
-    await server.app.scheduled({ scheduledTime: now, cron: '', noRetry: () => {} }, server.env)
+    await server.app.scheduled({ cron: '17 3 * * *' }, server.env)
     expect((await list()).boards.map(({ id }) => id)).toEqual(['used', 'young'])
     expect((await server.db.prepare('SELECT board FROM board_content ORDER BY board').all()).results).toEqual([{ board: 'used' }, { board: 'young' }])
     expect((await server.pictures.list()).objects).toEqual([])

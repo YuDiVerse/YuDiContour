@@ -5,6 +5,8 @@ export interface Bindings {
   DB: D1Database
   /** How the boards look, and the copies of the shared ones. */
   PICTURES: R2Bucket
+  /** The weekly copies of the database. */
+  BACKUPS: R2Bucket
   /** The tokens of connected apps. The library for OAuth wants this name. */
   OAUTH_KV: KVNamespace
   /** The files of the app. */

@@ -2,6 +2,7 @@ import type { ExecutionContext, ScheduledController } from '@cloudflare/workers-
 import { Hono, type Context, type MiddlewareHandler } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { adminRoutes, isAdmin } from './admin'
+import { backUp } from './backup'
 import { boardRoutes, clean, limitOf } from './boards'
 import { connectionRoutes, dropGrants } from './connections'
 import { answerOf, isUsedUp, Problem } from './errors'
@@ -170,12 +171,16 @@ export function createApp({ readToken, firebase }: Outside) {
       for (const [name, value] of Object.entries(HEADERS)) if (!response.headers.has(name)) response.headers.set(name, value)
       return response
     },
-    /** Once a day, see `triggers` in wrangler.jsonc. */
-    async scheduled(_: ScheduledController, env: Bindings): Promise<void> {
-      await clean(env, Date.now())
+    /** See `triggers` in wrangler.jsonc. */
+    async scheduled({ cron }: Pick<ScheduledController, 'cron'>, env: Bindings): Promise<void> {
+      if (cron === BACKUP_TIMES) await backUp(env.DB, env.BACKUPS, Date.now())
+      else await clean(env, Date.now())
     },
   }
 }
+
+/** The minutes on Sunday in which the database is copied. */
+export const BACKUP_TIMES = '* 4-9 * * SUN'
 
 /** An answer of the API is data for our own page, and never a page itself. */
 const HEADERS = {
