@@ -87,6 +87,24 @@ test('a table from a file fits on the screen', async ({ board, page }) => {
   await expect(page.getByTestId('announcer')).toContainText('trees: done', SLOW)
 })
 
+test('reaches the lower edge while the bar of the browser is hidden', async ({ board, page }) => {
+  // Only a real phone has the bar. While it is hidden, Chrome still counts it for heights in percent, as here
+  const hideBar = () => page.addStyleTag({ content: 'html { height: calc(100dvh - 56px) !important }' })
+  const below = (selector: string) => page.locator(selector).evaluate(element => innerHeight - element.getBoundingClientRect().bottom)
+  await board.open()
+  await hideBar()
+  expect(await below('.board-page')).toBe(0)
+  await page.getByRole('button', { name: 'Panel', exact: true }).tap()
+  for (const tab of ['Assistant', 'Objects'] as const) {
+    await board.tab(tab)
+    expect(await below('#panel'), tab).toBe(0)
+  }
+  await page.goto('/boards')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await hideBar()
+  expect(await below('.shell')).toBeLessThanOrEqual(0)
+})
+
 test('writes code above the keyboard, and sees the picture after Run', async ({ board, page }) => {
   // Only a real phone has the keyboard. Safari tells about it in this way and changes nothing else
   await page.addInitScript(() => {

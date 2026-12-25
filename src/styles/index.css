@@ -147,9 +147,16 @@
 
 @layer base {
   html,
-  body,
-  #root {
+  body {
     height: 100%;
+  }
+
+  /*
+   * What can be seen now. In Chrome on a phone 100% is the height with the bar of the browser, also while the bar is
+   * hidden, and then a strip as high as the bar would stay empty below a board.
+   */
+  #root {
+    height: 100dvh;
   }
 
   html {
