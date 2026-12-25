@@ -10,6 +10,7 @@ import { lessonBoard } from '../../src/examples/lessonBoards'
 import { LESSONS } from '../../src/examples/lessons'
 import type { Bindings } from '../platform/bindings'
 import { createBoard, listBoards, openBoard, saveBoard, type BoardRow, type Present } from '../platform/boards'
+import { hashesOf } from '../platform/tables'
 import type { Caller } from './caller'
 
 /** What each tool does. The boards are those of the user who connected the app, and of nobody else. */
@@ -120,7 +121,7 @@ export const TOOLS: Tools = {
     const { env, caller, now } = work
     const { content, frames } = accepted(makeContent(input, newId))
     const { id, settings: { name } } = content.board
-    const row = await createBoard(env.DB, caller.user.id, caller.user.maxBoards, { id, title: name, session: `mcp-${caller.connection}-${now}`, content: await packed(content), now })
+    const row = await createBoard(env.DB, caller.user.id, caller.user.maxBoards, { id, title: name, session: `mcp-${caller.connection}-${now}`, content: await packed(content), data: hashesOf(content.board), now })
     if (!row) throw new Refused('There is no room for another board in the account. The user can delete some boards and empty the trash.')
     return saved(row, content, frames, 'The board is in the account of the user.', work)
   },
@@ -132,7 +133,7 @@ export const TOOLS: Tools = {
     if (row.version !== version) throw tooLate()
     const { content: next, frames } = accepted(changeContent(content, changes satisfies ChangeInput, newId))
     if (next.board === content.board) return saved(row, content, [], 'Nothing is different: the board was like this already.', work)
-    const save = { id: row.id, title: next.board.settings.name, session: sessionFor(row, work), content: await packed(next), now }
+    const save = { id: row.id, title: next.board.settings.name, session: sessionFor(row, work), content: await packed(next), data: hashesOf(next.board), now }
     const done = await saveBoard(env.DB, caller.user.id, row, save)
     if (!done) throw tooLate()
     // What went on in the same session was replaced

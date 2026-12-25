@@ -27,6 +27,8 @@ const TEXTS: Partial<Record<ApiProblemCode, string>> = {
   'not-found': 'This is not in your account any more.',
   'in-trash': 'This board is in the trash. Take it out of there first.',
   'too-large': 'This is too large for the server.',
+  'data-missing': 'The data of this board is not in your account yet. Try again in a moment.',
+  'no-room': 'There is no room for this data in your account. Remove data from other boards, or delete boards for ever.',
   'too-many-shared': 'You share as many boards as an account can have. Make another one private first.',
   hidden: 'An administrator has hidden this board, so you cannot change how it is shared.',
   'app-unknown': 'We could not check which app this is, so it cannot be connected. Go back to the app and try again. If it does not work, the app does not support this way to connect.',
@@ -39,12 +41,15 @@ export class ApiProblem extends Error {
   readonly code: ApiProblemCode
   /** After a conflict: what the server has. */
   readonly present?: { version: number; session: string }
+  /** The tables that the server needs before the board, and how many bytes it has room for. */
+  readonly missing?: { hashes: string[]; room: number }
   /** Where an app gets to know that it cannot be connected. */
   readonly back?: string
-  constructor(code: ApiProblemCode, { present, back }: Pick<ApiProblem, 'present' | 'back'> = {}) {
+  constructor(code: ApiProblemCode, { present, missing, back }: Pick<ApiProblem, 'present' | 'missing' | 'back'> = {}) {
     super(TEXTS[code] ?? 'Something went wrong on the server. Try again later.')
     this.code = code
     this.present = present
+    this.missing = missing
     this.back = back
   }
 }
@@ -71,7 +76,7 @@ async function send<T>(method: string, path: string, token: string | null, body:
     throw new ApiProblem('offline')
   }
   if (answer.type === 'opaqueredirect') throw new ApiProblem('locked')
-  const { code, ...more } = (data as { error?: { code?: ProblemCode } & Pick<ApiProblem, 'present' | 'back'> } | null)?.error ?? {}
+  const { code, ...more } = (data as { error?: { code?: ProblemCode } & Pick<ApiProblem, 'present' | 'missing' | 'back'> } | null)?.error ?? {}
   throw new ApiProblem(code ?? (answer.status < 500 ? 'offline' : 'internal'), more)
 }
 
@@ -96,9 +101,12 @@ export const listBoards = (token: string, after: string | null) => ask<BoardPage
 export const getBoard = (token: string, id: string) => send('GET', `/boards/${id}`, token, undefined, async answer => ({
   about: JSON.parse(answer.headers.get('X-Board')!) as Pick<CloudBoard, 'version' | 'updatedAt' | 'deletedAt'>, content: await bytesOf(answer),
 }))
-/** Based on version 0 it makes a new board. */
-export const saveBoard = (token: string, id: string, base: number, session: string, content: Bytes) =>
-  ask<CloudBoard>('PUT', `/boards/${id}?base=${base}&session=${session}`, token, content)
+/** Based on version 0 it makes a new board. `without`: the hashes of tables that cannot be sent. */
+export const saveBoard = (token: string, id: string, base: number, session: string, content: Bytes, without: readonly string[]) =>
+  ask<CloudBoard>('PUT', `/boards/${id}?base=${base}&session=${session}${without.length > 0 ? `&without=${without.join(',')}` : ''}`, token, content)
+/** A table of data. It goes there before the board that uses it. */
+export const saveTable = (token: string, hash: string, bytes: Bytes) => send('PUT', `/data/${hash}`, token, bytes, answer => answer.json() as Promise<object>, LARGE_MS)
+export const getTable = (token: string, hash: string) => send('GET', `/data/${hash}`, token, undefined, bytesOf, LARGE_MS)
 export const changeBoard = (token: string, id: string, change: { folder: string } | { isDeleted: boolean }) => ask<CloudBoard>('PATCH', `/boards/${id}`, token, change)
 export const deleteBoard = (token: string, id: string) => ask<object>('DELETE', `/boards/${id}`, token)
 export const listVersions = async (token: string, id: string) => (await ask<{ versions: Version[] }>('GET', `/boards/${id}/versions`, token)).versions
@@ -132,6 +140,8 @@ export const endShare = (token: string, id: string) => ask<object>('DELETE', `/b
 
 /** See `splitShown`. */
 export const getShown = (link: string) => send('GET', `/public/boards/${link}`, null, undefined, bytesOf, LARGE_MS)
+/** The tables of a shared board, see `ShareFile`. */
+export const getShownData = (link: string) => send('GET', `/public/boards/${link}/data`, null, undefined, bytesOf, LARGE_MS)
 export const reportBoard = (link: string, reason: Reason, text: string) => ask<object>('POST', `/public/boards/${link}/report`, null, { reason, text })
 export type { GalleryRow }
 /** `after`: the `next` of the answer before. */

@@ -68,6 +68,8 @@ describe('the state in the top bar', () => {
     ['saved', 501, record('a'), 'offline', 'Offline, saved in this browser'],
     ['saved', 501, record('a'), 'locked', 'Login ended, saved in this browser'],
     ['saved', 501, record('a'), 'signed-out', 'Signed out, saved in this browser'],
+    ['saved', 500, record('a', { lacking: ['0'] }), 'idle', 'Data only here, the board is in your account'],
+    ['saved', 501, record('a', { lacking: ['0'] }), 'idle', 'Saving…'],
     ['pending', 501, record('a', { problem: 'conflict' }), 'idle', 'Conflict with another device'],
     ['saved', 501, record('a', { problem: 'full' }), 'idle', 'No room in your account'],
   ] as const)('says what is true, for %s at %s with %o, the server being %s: %s', (saving, updatedAt, one, state, expected) => {

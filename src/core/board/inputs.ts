@@ -18,6 +18,21 @@ export const slidersOf = ({ parameters }: { parameters: readonly Pick<Parameter,
 export const hasSameInputs = (a: Frame, b: Frame): boolean =>
   a.code === b.code && a.mode === b.mode && isSame(slidersOf(a), slidersOf(b)) && (!USES_AXES.test(b.code) || isSame(axesOf(a), axesOf(b)))
 
+/** The code can read the tables of the board. */
+export const usesData = ({ code }: Pick<Frame, 'code'>) => /\bdataset\b/.test(code)
+
+/** A slider with this name chooses the random numbers. Which one is the next says nothing, so it gets a button for a new sample. */
+export const isSeed = ({ name, step }: Pick<Parameter, 'name' | 'step'>) => name === 'seed' && step >= 1
+
+/** Another value of the slider. `chance` is from 0 to less than 1. */
+export function anotherOnStep(slider: Pick<Parameter, 'min' | 'max' | 'step' | 'value'>, chance: number): number {
+  const { min, max, step, value } = slider
+  const now = Math.round((value - min) / step)
+  const others = Math.floor((max - min) / step + 1e-9)
+  const next = Math.floor(chance * others)
+  return onStep(slider, min + (next < now ? next : next + 1) * step)
+}
+
 /** The nearest value that the slider can have, without the noise of a sum such as 0.1 + 0.2. */
 export function onStep({ min, max, step }: Pick<Parameter, 'min' | 'max' | 'step'>, position: number): number {
   const last = Math.floor((max - min) / step + 1e-9)

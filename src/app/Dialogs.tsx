@@ -10,6 +10,7 @@ const DIALOGS = {
   cloud: lazyPart('window about the account', () => import('../features/dialogs/CloudState')),
   assistant: lazyPart('settings of the assistant', () => import('../features/dialogs/AssistantSettings')),
   compare: lazyPart('comparison', () => import('../features/dialogs/Compare')),
+  data: lazyPart('window for data', () => import('../features/dialogs/Data')),
   versions: lazyPart('older versions', () => import('../features/dialogs/Versions')),
 }
 

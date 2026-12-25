@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import type { Scene } from '../../src/core/board/scene'
 import type { PythonStatus, RunResult } from '../../src/runtime/python'
-import type { RunRequest } from '../../src/runtime/protocol'
+import type { DataRequest, RunRequest } from '../../src/runtime/protocol'
 
 /** Stands in for `src/runtime/python`, which needs a worker. The tests in `sandbox` and `e2e` use the real one. */
 
@@ -31,4 +31,6 @@ export const python = {
   forgetFrame: vi.fn(),
   runPython: vi.fn<Run>(async () => done()),
   samplePython: vi.fn(async (): Promise<unknown> => null),
+  hasTable: vi.fn<(hash: string) => boolean>(() => true),
+  giveTable: vi.fn<(table: Omit<DataRequest, 'type'>) => void>(),
 }

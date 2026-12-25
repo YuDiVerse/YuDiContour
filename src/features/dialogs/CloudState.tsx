@@ -1,13 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { compareBoards } from '../../core/board/compare'
 import { LIMITS } from '../../core/board/limits'
-import { downloadBoard } from '../../storage/files'
 import type { CloudRecord } from '../../storage/boards'
 import { loadSync, useCloud, type CloudState as State } from '../../store/cloud'
 import { useOpenRecord, useSaveStatus } from '../../store/saveStatus'
 import { keepOutOfTrash, settleConflict, type Choice } from '../../store/session'
 import { currentBoard, useApp } from '../../store/state'
 import type { Theirs } from '../../store/sync'
+import { exportBoard } from '../../store/tables'
 import { openDialog } from '../../store/ui'
 import Dialog from '../../ui/Dialog'
 import Icon from '../../ui/Icon'
@@ -101,8 +101,8 @@ function Conflict({ id }: { id: string }) {
           {difference && difference.onlyTheirs.length > 0 && <p>Only there: {listText(difference.onlyTheirs)}</p>}
         </Version>
       </div>
-      {difference && (difference.changed.length > 0 || difference.hasOtherGrid) && (
-        <p className="mt-3 text-sm">{difference.changed.length > 0 && <>Different in both: {listText(difference.changed)}. </>}{difference.hasOtherGrid && 'The grid of the board is different.'}</p>
+      {difference && (difference.changed.length > 0 || difference.hasOtherGrid || difference.hasOtherData) && (
+        <p className="mt-3 text-sm">{difference.changed.length > 0 && <>Different in both: {listText(difference.changed)}. </>}{difference.hasOtherGrid && 'The grid of the board is different. '}{difference.hasOtherData && 'The data is different.'}</p>
       )}
       <ul className="mt-4 space-y-1 text-sm text-text-secondary">
         <li><b className="text-text-primary">Keep both</b> makes a new board with your version. This board gets the other one.</li>
@@ -134,7 +134,7 @@ function InTrash({ id }: { id: string }) {
 
 type Told = { title: string; text: ReactNode; action?: ReactNode }
 
-const Export = () => <button className="key" onClick={() => downloadBoard(currentBoard())}>Save as a file</button>
+const Export = () => <button className="key" onClick={() => void exportBoard(currentBoard())}>Save as a file</button>
 
 const PROBLEMS: Record<'full' | 'too-large' | 'refused', Told> = {
   full: {
@@ -149,6 +149,11 @@ const PROBLEMS: Record<'full' | 'too-large' | 'refused', Told> = {
     title: 'The server did not accept this board', action: <Export />,
     text: 'It is saved in this browser only. Save it as a file too, so that you do not lose it. The next change tries again.',
   },
+}
+
+const LACKING: Told = {
+  title: 'There is no room for the data', action: <button className="key key-main" onClick={() => openDialog('data')}>Data of this board</button>,
+  text: `The board is in your account, and some of its data is only in this browser. An account has room for ${LIMITS.accountData / 1024 / 1024} MB of data with all boards and their older versions. Delete a board with data that you do not need, also from the trash. The next change of this board tries again.`,
 }
 
 const STATES: Partial<Record<State, Told>> = {
@@ -175,7 +180,8 @@ export default function CloudState() {
   const { hasMore } = useSaveStatus()
   if (record?.problem === 'conflict') return <Conflict id={record.id} />
   if (record?.problem === 'in-trash') return <InTrash id={record.id} />
-  const { title, text, action } = (hasMore ? record?.problem ? PROBLEMS[record.problem] : STATES[state] : null)
+  const isLacking = hasMore && record !== undefined && !record.problem && record.lacking.length > 0
+  const { title, text, action } = (hasMore ? record?.problem ? PROBLEMS[record.problem] : STATES[state] : null) ?? (isLacking ? LACKING : null)
     ?? {
       title: 'Everything is saved', action: <button className="key" onClick={() => openDialog('versions')}><Icon name="clock" className="w-4 h-4" />Older versions</button>,
       text: 'This board is in this browser and in your account, so you have it on every device where you sign in. Your account also keeps how it was before each time that you worked on it.',

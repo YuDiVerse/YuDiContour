@@ -1,6 +1,6 @@
 # Running cost
 
-Prices were read on 23 December 2026, and those and the limits of Cloudflare and Firebase again on 24 December, from the pages linked below. Check them again before you rely on them.
+Prices were read on 23 December 2026, those and the limits of Cloudflare and Firebase again on 24 December, and those of R2 on 25 December, from the pages linked below. Check them again before you rely on them.
 
 ## Summary
 
@@ -22,18 +22,18 @@ How much people do is an estimate. What each action costs is measured, see [Boar
 |---|---|---|
 | Worker requests | 370 | 290 API, 30 for views of shared boards and 50 for the gallery |
 | D1 rows written | 310 | 2 for each save, 1 for each picture, 1 more when an old version goes, 4 for each board that is shared |
-| D1 rows read | 2,000 | 6 for each save, one for each board in the list, and about 200 for each visit of the gallery |
+| D1 rows read | 2,100 | 7 for each save, one for each board in the list, and about 200 for each visit of the gallery |
 | D1 storage | 110 KB | 55 documents of 2 KB compressed. Our examples have 0.5 to 1 KB and the lessons 1.4 to 2 KB |
-| R2 storage | 600 KB | 5 pictures of 33 KB, each in both themes, and 2 shared boards of about 200 KB. The size of a shared board is an estimate: it has three pictures and everything that its code drew |
+| R2 storage | 700 KB | 5 pictures of 33 KB, each in both themes, and 2 shared boards of about 200 KB. The size of a shared board is an estimate: it has three pictures and everything that its code drew. 100 KB of data, see [Data](#data-phase-14) |
 | R2 uploads | 48 | One for each 5 minutes of work on a board, one when somebody leaves it, and 4 for each board that is shared |
 
 | Limit | 100 users | 1,000 users | 10,000 users | Free limit |
 |---|---|---|---|---|
 | Worker requests per day | 1,230 | 12,300 | **123,000** | 100,000 |
 | D1 rows written per day | 1,030 | 10,300 | **103,000** | 100,000 |
-| D1 rows read per day | 6,700 | 67,000 | 670,000 | 5 million |
+| D1 rows read per day | 7,000 | 70,000 | 700,000 | 5 million |
 | D1 storage | 11 MB | 110 MB | **1.1 GB** | 500 MB per database |
-| R2 storage | 60 MB | 600 MB | 6 GB | 10 GB |
+| R2 storage | 70 MB | 700 MB | 7 GB | 10 GB |
 | R2 uploads per month | 4,800 | 48,000 | 480,000 | 1 million |
 
 **The first limit is the storage of D1**, at about 4,500 active users who have all their older versions. Requests follow at about 8,000 and written rows at almost 10,000 on an average day. Busy days can be three times the average, so plan the move to the paid plan at about 3,000. It includes 5 GB, 50 million rows written and 10 million requests a month, well above the 3.1 million rows and 3.7 million requests at 10,000 users.
@@ -56,7 +56,7 @@ Uploads are small: about 2 KB per save and 33 KB per picture.
 | Workers | 100,000 requests a day, 10 ms CPU each | $5 a month with 10 million requests, then $0.30 per million |
 | Static files | Free, 25 MiB per file, 20,000 files | Free, 100,000 files |
 | D1 | 5 million rows read and 100,000 written a day, 500 MB per database | 25 billion read and 50 million written a month, then $1 per million written |
-| R2 | 10 GB, 1 million writes, 10 million reads a month | $0.015 per GB, **$0.0185 from 1 January 2027**, $4.50 per million writes. Deleting is free |
+| R2 | 10 GB, 1 million writes, 10 million reads a month | $0.015 per GB, **$0.0185 from 1 January 2027**, and from 15 March 2027 for a subscription from before. $4.50 per million writes, $0.36 per million reads. Deleting is free |
 | Access, for the preview | 50 users | Not needed |
 | KV, for the tokens of connected apps only | 100,000 reads and 1,000 writes a day, 1 GB | 10 million reads and 1 million writes a month, then $5 per million writes |
 | Firebase sign-in | 50,000 active users a month | $0.0055 per user after that |
@@ -86,14 +86,14 @@ Counted by the database engine on this computer. `tests/worker/boards.test.ts` f
 | Action | D1 rows read | D1 rows written | R2 |
 |---|---|---|---|
 | Make a board | 4 | 2 | – |
-| Save | 6 | 2 | – |
+| Save | 7 | 2 | – |
 | First save of a session, which keeps the version from before | 9 | 2 | – |
-| The same when the board has 10 older versions | 20 | 3 | – |
+| The same when the board has 10 older versions | 21 | 3 | – |
 | Open a board from the server | 3 | 0 | – |
 | The list | 1 for each board, and 1 | 0 | – |
 | Upload a picture | 4 | 1 | 1 write |
 | Move to the trash | 3 | 2 | – |
-| Delete for ever, with 10 older versions | 38 | 12 | 1 deletion, free |
+| Delete for ever, with 10 older versions | 49 | 12 | 1 deletion, free |
 
 - **A save waits** for a pause of 5 seconds, or 30 seconds while somebody goes on, with 20 seconds between two saves. A browser test changes a board every 4 seconds for ten minutes and counts **19 or 20 saves**. The code allows at most 40 in ten minutes.
 - **Looking at another tab and back** asks for the list again, at most every 15 seconds. A look that comes sooner gets it when that time is over. With 200 boards that is 201 rows, so 100 times a day are 20,000 of the 5 million rows. Moving the view of a board sends nothing.
@@ -121,7 +121,7 @@ Counted in the same way. `tests/worker/shares.test.ts` fails when one of these n
 - **A shared board that many people open** is the first thing that can use up a day. 100,000 requests are about 33,000 views. After that the API and the shared pages stop until midnight UTC, and the app itself and its boards go on, because they are static files and in the browser. The paid plan has no such limit, and a million views cost about $0.90 there.
 - **Every view asks the Worker**, so that a link that is off is off at once. The files behind it are kept by the data centre of the visitor for a day, which saves reads from R2. They have a random name for each copy, so nobody gets an old one.
 - **A search reads all approved boards**, because it looks for a part of the title. With 1,000 of them 5,000 searches a day are free. Then it needs another kind of index.
-- **The worst case for storage.** An account can share 50 boards of at most 6.6 MB, so 330 MB. Thirty accounts that want to do harm fill the free 10 GB, and each further one costs less than one cent a month. An administrator can block them.
+- **The worst case for storage.** An account can share 50 boards of at most 6.6 MB, and 11.6 MB with their data, so 580 MB. Sixteen accounts that want to do harm fill the free 10 GB, and each further one costs about one cent a month. An administrator can block them.
 - **One visitor** gets at most 900 requests a minute for shared boards, because a whole school can have one address. So one computer can use up the free day in two hours, and the API stops then. It costs nothing, and the boards in the browsers go on.
 - **Reports** are limited to 5 a minute for one address and 20 for one board.
 
@@ -146,6 +146,27 @@ Counted in the same way. `tests/worker/connections.test.ts` and `mcp.test.ts` fa
 - **The Worker** has 305 KB compressed with the library for MCP, the one for OAuth, the functions and the examples. The free limit is 3 MB.
 
 Cost: **$0** up to about 160 apps that are in use all day.
+
+## Data (phase 14)
+
+Counted in the same way. `tests/worker/data.test.ts` fails when one of these numbers gets larger. The numbers are for a board with one table.
+
+| Action | Worker requests | D1 rows read | D1 rows written | R2 |
+|---|---|---|---|---|
+| Send a table to the account, once | 1 | 3 | 1 | 1 write |
+| Make a board with it | 1 | 6 | 4 | – |
+| Save a board that has it | 1 | 11 | 2, as without data | – |
+| Get it on another device, once | 1 | 2 | 0 | 1 read |
+| A visitor runs code with shared data | 1 | 3 | 0 | 1 read |
+| The daily cleaning | – | all tables and their uses | 1 for each that goes | Deletions, free |
+
+- **The amount is an estimate**: one active user of five brings two tables, each of 250 KB when it is compressed. That is 100 KB for each user, so 10 MB for 100 users, 100 MB for 1,000 and 1 GB for 10,000. The free 10 GB hold it together with the pictures.
+- **An account has room for 50 MB** of compressed data with all boards and older versions, and the code refuses more. A table has at most 10 MB and 100,000 rows, and a shared board 5 MB of data. 50 MB cost less than a tenth of a cent a month.
+- **The same table is stored once** for an account, because its name is the hash of its bytes. It goes away one hour after the last version of a board that uses it, with the next daily cleaning.
+- **The daily cleaning reads every table.** With 10,000 users these are about 4,000 tables and their uses, below 1% of the free rows.
+- **The data that everybody has** is in the static files, so it costs nothing.
+
+Cost: **$0** up to about 3,000 active users, as before.
 
 ## Traps
 

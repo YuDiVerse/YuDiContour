@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { packContent, unpackContent } from '../../src/core/board/content'
-import { joinShare, splitShown, type ShareFile } from '../../src/core/board/shareFile'
+import { joinShare, LARGEST_SHARE, splitShown, type ShareFile } from '../../src/core/board/shareFile'
 import { unpackScenes } from '../../src/core/board/snapshot'
 import { clean } from '../../worker/boards'
 import { TRASH_MS } from '../../worker/platform/boards'
@@ -53,7 +53,7 @@ describe('sharing a board', () => {
 
   it('takes JPEG too, because Safari has no WebP and its PNG can be too large', async () => {
     await put('ada', 'one', 0, 's', 'x')
-    const file = joinShare({ content: await packContent(contentOf('shared', 'x')), scenes: new Uint8Array(3), light: jpeg(960, 600), dark: webpOf(960, 600), card: jpeg(1200, 630) })
+    const file = joinShare({ content: await packContent(contentOf('shared', 'x')), scenes: new Uint8Array(3), light: jpeg(960, 600), dark: webpOf(960, 600), card: jpeg(1200, 630), data: null })
     const { link } = (await call('ada', 'PUT', `/api/boards/one/share${askFor('link')}`, file)).data as unknown as { link: string }
     expect((await call(null, 'GET', `/api/public/boards/${link}/light`)).headers.get('Content-Type')).toBe('image/jpeg')
   })
@@ -90,7 +90,7 @@ describe('sharing a board', () => {
 
   it('refuses what is no board, no picture or not complete, and keeps nothing of it', async () => {
     await put('ada', 'one', 0, 's', 'x')
-    const good: ShareFile = { content: await packContent(contentOf('shared', 'x')), scenes: new Uint8Array(3), light: webpOf(10, 10), dark: webpOf(10, 10), card: jpeg(10, 10) }
+    const good: ShareFile = { content: await packContent(contentOf('shared', 'x')), scenes: new Uint8Array(3), light: webpOf(10, 10), dark: webpOf(10, 10), card: jpeg(10, 10), data: null }
     const script = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')
     for (const change of [{ content: new Uint8Array(9) }, { light: script }, { dark: script }, { card: script }, { card: png(10, 10) }, { dark: png(50_000, 50_000) }]) {
       expect((await call('ada', 'PUT', `/api/boards/one/share${askFor('link')}`, joinShare({ ...good, ...change }))).status).toBe(400)
@@ -98,7 +98,7 @@ describe('sharing a board', () => {
     for (const query of ['', askFor('private'), askFor('link', '', 'Nonsense'), askFor('link', 'x'.repeat(301)), askFor('link').replace(MARK, 'no')]) {
       expect((await call('ada', 'PUT', `/api/boards/one/share${query}`, joinShare(good))).status).toBe(400)
     }
-    expect((await call('ada', 'PUT', `/api/boards/one/share${askFor('link')}`, new Uint8Array(9 * 1024 * 1024))).status).toBe(413)
+    expect((await call('ada', 'PUT', `/api/boards/one/share${askFor('link')}`, new Uint8Array(LARGEST_SHARE + 1))).status).toBe(413)
     expect(await files()).toEqual([])
     expect((await list()).boards).toHaveLength(1)
   })

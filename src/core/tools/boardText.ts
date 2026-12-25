@@ -66,7 +66,7 @@ export interface BoardTextOptions {
   hide?: (text: string) => string
 }
 
-export function describeBoard({ settings, frames, lesson }: Board, { facts = {}, selectedId, only, hide = hideKeys }: BoardTextOptions = {}): string {
+export function describeBoard({ settings, frames, lesson, data }: Board, { facts = {}, selectedId, only, hide = hideKeys }: BoardTextOptions = {}): string {
   const selected = frames.find(({ id }) => id === selectedId)
   const isShort = !only && frames.reduce((sum, { code }) => sum + code.length, 0) > MOST_CODE
   const step = lesson?.steps[lesson.at]
@@ -74,6 +74,8 @@ export function describeBoard({ settings, frames, lesson }: Board, { facts = {},
     name: hide(settings.name),
     ...(selected && { selected_frame: refOf(frames, selected.id) }),
     ...(step && { lesson_step: { title: hide(step.title), text: hide(step.text) } }),
+    // Its values stay with the user. The code of a frame can read them
+    ...(data && !only && { data: data.map(({ name, rows, columns }) => ({ name: hide(name), rows, columns: columns.map(one => `${hide(one.name)} (${one.kind})`) })) }),
     frames: (only ? [only] : frames).map(frame => describeOne(frames, frame, facts[frame.id] ?? {}, isShort, hide)),
   })
 }

@@ -1,11 +1,11 @@
 import { BUILDERS, type BuilderName } from '../../core/code/builders'
 import { cancelBuilding, startBuilding, useBuilding } from '../../store/building'
-import { setDrawing, useUi } from '../../store/ui'
+import { openDialog, setDrawing, useUi } from '../../store/ui'
 import type { IconName } from '../../ui/Icon'
 
 /** The tools of the dock. The number of a tool is its place here. */
 
-export type ToolName = 'frame' | BuilderName | 'parameter'
+export type ToolName = 'frame' | BuilderName | 'parameter' | 'data'
 
 export const TOOLS: readonly { name: ToolName; label: string; icon: IconName; help: string }[] = [
   { name: 'frame', label: 'Frame', icon: 'frame', help: 'A window with its own coordinates' },
@@ -15,6 +15,7 @@ export const TOOLS: readonly { name: ToolName; label: string; icon: IconName; he
   { name: 'surface', label: 'Surface', icon: 'surface', help: 'A surface in 3D' },
   { name: 'matrix', label: 'Matrix', icon: 'matrix', help: 'The area that its columns span, or its numbers' },
   { name: 'parameter', label: 'Slider', icon: 'parameter', help: 'A number that you can move' },
+  { name: 'data', label: 'Data', icon: 'data', help: 'A table from a file or a spreadsheet, and its picture' },
 ]
 
 const isBuilder = (name: ToolName): name is BuilderName => (BUILDERS as readonly string[]).includes(name)
@@ -37,6 +38,7 @@ export function pressTool(name: ToolName): void {
   const wasOpen = (useBuilding.getState().building?.form.builder ?? useUi.getState().form) === name
   closeTool()
   if (wasOpen) return
+  if (name === 'data') return openDialog('data')
   if (isBuilder(name)) startBuilding(name)
   else useUi.setState({ form: name, isDrawing: name === 'frame' })
 }

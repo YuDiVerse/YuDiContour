@@ -1,10 +1,11 @@
 import { create } from 'zustand'
-import { ApiProblem, getShown } from '../cloud/api'
+import { ApiProblem, getShown, getShownData } from '../cloud/api'
 import { unpackContent } from '../core/board/content'
 import { newId } from '../core/board/create'
 import { renewBoard } from '../core/board/file'
 import { startHistory } from '../core/board/history'
 import { hasSameInputs } from '../core/board/inputs'
+import { splitParts } from '../core/board/parts'
 import { LINK, type Board, type Frame } from '../core/board/schema'
 import { splitShown } from '../core/board/shareFile'
 import { unpackScenes, type Scenes } from '../core/board/snapshot'
@@ -12,6 +13,7 @@ import { loadPython, onPythonStatus } from '../runtime/python'
 import { runByUser } from './actions'
 import { hasFinished, hasFinishedOnce, requestRun, resumeRuns, stopRun, watchViews } from './runner'
 import { currentBoard, useApp, type AppState } from './state'
+import { readTablesFrom, knownTablesOf, tablesOf } from './tables'
 import { useUi } from './ui'
 
 /**
@@ -41,12 +43,26 @@ async function read(link: string): Promise<{ board: Board; scenes: Scenes } | Vi
   return content?.ok && scenes ? { board: content.content.board, scenes } : 'damaged'
 }
 
+/** The tables of the board come in one file, and only when code uses them. */
+function dataOf({ data = [] }: Board) {
+  let loading: Promise<Uint8Array<ArrayBuffer>[] | null> | null = null
+  return async (hash: string) => {
+    loading ??= getShownData(sharedLink).then(bytes => splitParts(bytes, data.length)).catch((error: unknown) => {
+      // The next run tries again
+      loading = null
+      throw error
+    })
+    return (await loading)?.[data.findIndex(one => one.hash === hash)] ?? null
+  }
+}
+
 /** `isMissing`: the server has said that there is nothing. */
 export async function openShared(isMissing: boolean): Promise<void> {
   useViewer.setState({ step: 'loading' })
   const found = isMissing || !LINK.test(sharedLink) ? 'missing' : await read(sharedLink)
   if (typeof found === 'string') return useViewer.setState({ step: found })
   const { board, scenes } = found
+  readTablesFrom(dataOf(board))
   useUi.setState({ isPanelOpen: false, isViewer: true, fitsNext: true })
   useApp.setState({
     isOpen: true, history: startHistory(board), foreignIds: new Set(board.frames.map(({ id }) => id)),
@@ -108,8 +124,9 @@ export async function copyShared(): Promise<void> {
   const { storeBoard } = await import('./cloud')
   const shown = currentBoard()
   const board = { ...renewBoard(shown, newId), source: { link: sharedLink, title: shown.settings.name } }
+  if ((await tablesOf(board)).size < new Set(board.data?.map(({ hash }) => hash)).size) throw new ApiProblem('offline')
   // What the visitor has not run does not run by itself there either
   const idsOf = (isWanted: (frame: Frame) => boolean) => board.frames.filter((_, index) => isWanted(shown.frames[index])).map(({ id }) => id)
-  await storeBoard({ id: board.id, updatedAt: Date.now(), board, finished: idsOf(hasFinished), foreign: idsOf(frame => !hasFinished(frame)) }, true)
+  await storeBoard({ id: board.id, updatedAt: Date.now(), board, finished: idsOf(hasFinished), foreign: idsOf(frame => !hasFinished(frame)) }, true, knownTablesOf(board))
   location.assign(`/board/${board.id}`)
 }

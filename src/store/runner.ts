@@ -1,11 +1,12 @@
-import { axesOf, slidersOf } from '../core/board/inputs'
+import { axesOf, slidersOf, usesData } from '../core/board/inputs'
 import type { CurveObject, Scene } from '../core/board/scene'
 import type { Frame, Parameter } from '../core/board/schema'
-import type { SeenIn } from '../runtime/protocol'
-import { forgetFrame, onPythonStatus, pythonStatus, renewPython, runPython, samplePython, stopPython, type RunResult } from '../runtime/python'
+import type { RunRequest, SeenIn } from '../runtime/protocol'
+import { forgetFrame, giveTable, hasTable, onPythonStatus, pythonStatus, renewPython, runPython, samplePython, stopPython, type RunResult } from '../runtime/python'
 import { onAreaChange } from './area'
 import { isStillGood, seenIn } from './seen'
-import { findFrame, useApp, type AppState, type Run } from './state'
+import { currentBoard, findFrame, useApp, type AppState, type Run } from './state'
+import { textOf } from './tables'
 
 /**
  * Runs the code of frames, one after the other. While a frame waits, more requests for it are one
@@ -35,6 +36,8 @@ let isWorking = false
 /** For a picture, nothing of the app shows the run. */
 let running: { id: string; isPreview: boolean; isForPicture?: boolean } | null = null
 let lastId = 0
+/** Ends the wait for the data of the run in progress. */
+let stopLoading: (() => void) | null = null
 /** Changes when another board opens. The id is not enough, because a copy of a board gets a new one */
 let session = 0
 
@@ -71,7 +74,41 @@ export function resetRunner(): void {
   session++
   for (const timer of fineTimers.values()) clearTimeout(timer)
   for (const one of [waiting, waitingForView, fineTimers, sampledFor, finished, finishedCodes, previews]) one.clear()
+  stopLoading?.()
   renewPython()
+}
+
+/** Ends the run in progress, also while it still waits for its data. */
+function stopRunning() {
+  if (stopLoading) stopLoading()
+  else stopPython()
+}
+
+/** Runs code, after Python has got the tables of the board that the code can use. */
+async function runWithData(order: Omit<RunRequest, 'type'>, onProgress: (text: string | null) => void): Promise<RunResult> {
+  const { data = [] } = currentBoard()
+  if (data.length === 0 || !usesData(order)) return runPython(order, onProgress)
+  const found = new Map<string, Awaited<ReturnType<typeof textOf>>>()
+  const isStopped = new Promise<'stopped'>(resolve => { stopLoading = () => resolve('stopped') })
+  try {
+    // Python can be a new one after each wait
+    for (let next; (next = data.find(({ hash }) => !hasTable(hash) && !found.has(hash)));) {
+      onProgress(`Loading the data “${next.name}”`)
+      const answer = await Promise.race([textOf(next.hash), isStopped])
+      if (answer === 'stopped') return { type: 'stopped', reason: 'user', message: 'Stopped' }
+      found.set(next.hash, answer)
+    }
+  } finally {
+    stopLoading = null
+  }
+  if (pythonStatus().state !== 'ready') return { type: 'stopped', reason: 'broken', message: 'Python had to restart. Run the code again' }
+  const list = data.map(({ name, hash, columns }) => {
+    const one = found.get(hash)
+    if (one && 'why' in one) return { name, hash, why: one.why }
+    if (one && !hasTable(hash)) giveTable({ hash, columns, text: one.text })
+    return { name, hash }
+  })
+  return runPython({ ...order, data: list }, onProgress)
 }
 
 const setRun = (id: string, run: Run) => useApp.setState(({ runs }) => ({ runs: { ...runs, [id]: run } }))
@@ -152,7 +189,7 @@ export function requestRun(id: string, { isByUser = false, isDraft = false }: Pa
 /** Ends the run of this frame, or takes it out of the queue. */
 export function stopRun(id: string): void {
   waiting.delete(id)
-  if (running?.id === id) stopPython()
+  if (running?.id === id) stopRunning()
   if (running?.id !== id || running.isForPicture) setRun(id, { status: 'stopped', message: 'Stopped' })
 }
 
@@ -220,7 +257,7 @@ async function runFor(id: string, { isByUser, isDraft }: Wanted) {
   const timer = setTimeout(() => { isMentioned = true; mention() }, MENTION_AFTER_MS)
 
   running = { id, isPreview: preview !== undefined }
-  const result = await runPython(orderFor(frame, view, isDraft), text => { if (text !== null || isMentioned) mention(text ?? undefined) }).finally(() => {
+  const result = await runWithData(orderFor(frame, view, isDraft), text => { if (text !== null || isMentioned) mention(text ?? undefined) }).finally(() => {
     running = null
     clearTimeout(timer)
   })
@@ -332,7 +369,7 @@ async function sceneFor(id: string, view: SeenIn): Promise<Scene | undefined> {
   // As in `sampleFrame`, but the screen keeps its scene. Else it would run for the window again, the board would be
   // saved again, and the next picture of it would start all of this once more
   running = { id, isPreview: false, isForPicture: true }
-  const run = await runPython(orderFor(frame, view), () => {}).finally(() => { running = null })
+  const run = await runWithData(orderFor(frame, view), () => {}).finally(() => { running = null })
   return run.type === 'result' && run.error === null ? run.scene : scene
 }
 
@@ -350,7 +387,7 @@ export function runApart(frame: Frame, view: SeenIn, signal: AbortSignal): Promi
       if (session !== startedIn) return stopped('Another board was opened')
       const { code, parameters } = frame
       running = { id: name, isPreview: false, isForPicture: true }
-      const result = await runPython({ id: ++lastId, frame: name, code, sliders: slidersOf({ parameters }), axes: axesOf(frame), view, draft: false }).finally(() => { running = null })
+      const result = await runWithData({ id: ++lastId, frame: name, code, sliders: slidersOf({ parameters }), axes: axesOf(frame), view, draft: false }, () => {}).finally(() => { running = null })
       if (result.type === 'result' && result.error === null && session === startedIn) finishedCodes.add(code)
       forgetFrame(name)
       finish(result)
@@ -358,7 +395,7 @@ export function runApart(frame: Frame, view: SeenIn, signal: AbortSignal): Promi
     const stop = () => {
       const place = tasks.indexOf(task)
       if (place >= 0) tasks.splice(place, 1)
-      if (running?.id === name) stopPython()
+      if (running?.id === name) stopRunning()
       else stopped('Stopped')
     }
     const watch = () => {

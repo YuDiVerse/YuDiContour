@@ -90,6 +90,21 @@ const lessonSchema = z.strictObject({
   at: z.number().check(z.int(), z.minimum(0)),
 }).check(z.refine(({ steps, at }) => at < steps.length, 'must be at a step that it has'))
 
+/** The name of a table, a column or a file. Nobody has to see a sign that does nothing, or that turns the text around. */
+const label = (longest: number) => z.string().check(z.trim(), z.minLength(1), z.maxLength(longest), z.regex(/^[^\p{Cc}\p{Cf}]*$/u))
+/** The SHA-256 of a table as it is stored, see `packTable` in `core/data/packed.ts`. */
+export const HASH = /^[0-9a-f]{64}$/
+
+/** A table of data that the code of the frames can use. Its cells are not in the board, because they can be large. */
+export const tableSchema = z.strictObject({
+  name: label(LIMITS.tableName),
+  hash: z.string().check(z.regex(HASH)),
+  columns: z.array(z.strictObject({ name: z.string().check(z.minLength(1), z.maxLength(LIMITS.columnName)), kind: z.enum(['number', 'text']) })).check(z.minLength(1), z.maxLength(LIMITS.dataColumns)),
+  rows: between(1, LIMITS.dataRows),
+  /** As it is stored. */
+  bytes: between(1, LIMITS.dataBytes),
+})
+
 /** The secret part of the address of a shared board: 144 random bits. */
 export const LINK = /^[A-Za-z0-9_-]{24}$/
 
@@ -103,6 +118,9 @@ export const boardSchema = z.strictObject({
   settings: settingsSchema,
   view: viewSchema(LIMITS.boardZoom),
   frames: z.array(frameSchema).check(z.maxLength(LIMITS.frames)),
+  data: z.optional(z.array(tableSchema).check(
+    z.maxLength(LIMITS.tables),
+    z.refine(list => new Set(list.map(({ name }) => name)).size === list.length, 'must not have the same name twice'))),
   lesson: z.optional(lessonSchema),
   /** The shared board that this one is a copy of. */
   source: z.optional(z.strictObject({ link: z.string().check(z.regex(LINK)), title: settingsSchema.shape.name })),
@@ -115,4 +133,5 @@ export type View = z.infer<ReturnType<typeof viewSchema>>
 export type Camera = z.infer<typeof cameraSchema>
 export type Frame = z.infer<typeof frameSchema>
 export type LessonStep = z.infer<typeof lessonSchema>['steps'][number]
+export type TableAbout = z.infer<typeof tableSchema>
 export type Board = z.infer<typeof boardSchema>

@@ -15,7 +15,7 @@ export interface Table { rows: number; columns: Column[] }
 /** Where something is wrong, counted as in a spreadsheet: the first row is 1, and so is the first column. */
 export interface Problem { row: number; column: number; text: string }
 
-const DELIMITERS = { ',': 'commas', ';': 'semicolons', '\t': 'tabs', '|': 'bars' } as const
+export const DELIMITERS = { ',': 'Commas', ';': 'Semicolons', '\t': 'Tabs', '|': 'Bars' } as const
 export type Delimiter = keyof typeof DELIMITERS
 
 const MISSING = new Set(['', 'na', 'n/a', '#n/a', 'nan', 'null', '?'])

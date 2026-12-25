@@ -233,14 +233,14 @@ it('costs what docs/costs.md says', async () => {
   }
   expect(cost).toEqual({
     make: { rowsRead: 4, rowsWritten: 2 },
-    save: { rowsRead: 6, rowsWritten: 2 },
+    save: { rowsRead: 7, rowsWritten: 2 },
     'first save of a session': { rowsRead: 9, rowsWritten: 2 },
-    'the same with 10 older versions': { rowsRead: 20, rowsWritten: 3 },
+    'the same with 10 older versions': { rowsRead: 21, rowsWritten: 3 },
     open: { rowsRead: 3, rowsWritten: 0 },
     list: { rowsRead: 2, rowsWritten: 0 },
     picture: { rowsRead: 4, rowsWritten: 1 },
     trash: { rowsRead: 3, rowsWritten: 2 },
-    'delete for ever': { rowsRead: 38, rowsWritten: 12 },
+    'delete for ever': { rowsRead: 49, rowsWritten: 12 },
   })
 })
 
@@ -265,5 +265,6 @@ it('finds every row with an index', async () => {
     'SEARCH boards USING PRIMARY KEY (owner=?)',
     'SEARCH reports USING PRIMARY KEY (owner=? AND board=?)',
     'SEARCH shares USING PRIMARY KEY (owner=? AND board=?)',
+    'SEARCH table_uses USING COVERING INDEX uses_of_version (owner=? AND board=? AND version=?)',
   ])
 })

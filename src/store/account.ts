@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { ApiProblem, createAccount, deleteAccount, getAccount, getAccountData, renameAccount, type Account } from '../cloud/api'
 import type { Person, Provider } from '../cloud/firebase'
+import { writeBoardFile } from '../core/data/boardFile'
 import { download } from '../storage/files'
 import { loadSync } from './cloud'
 import { pathOf, replaceRoute } from './route'
@@ -193,8 +194,10 @@ export const disconnect = (person: Person, provider: Provider, name: string) => 
 export const downloadData = (person: Person) => run(async firebase => {
   const data = await getAccountData(await firebase.tokenOf(person))
   const boards = await (await loadSync()).everyBoard((done, all) => say(`Getting board ${done + 1} of ${all}…`))
-  download(new Blob([JSON.stringify({ ...data, boards }, null, 2)], { type: 'application/json' }), 'contour-account.json')
-  say('Saved as contour-account.json. It has your account and all its boards.')
+  // Each board as in a file of its own, so that one can take it out and open it
+  const files = boards.map(({ board, tables, ...about }) => ({ ...about, board: JSON.parse(writeBoardFile(board, tables)) as object }))
+  download(new Blob([JSON.stringify({ ...data, boards: files }, null, 2)], { type: 'application/json' }), 'contour-account.json')
+  say('Saved as contour-account.json. It has your account and all its boards with their data.')
 })
 
 /** Others may use this browser too, so the boards of the account do not stay here. What the server does not have does. */

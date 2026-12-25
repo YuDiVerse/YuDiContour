@@ -27,7 +27,7 @@ describe('the size of a picture', () => {
 })
 
 describe('the file that shares a board', () => {
-  const good = (): ShareFile => ({ content: Uint8Array.of(1), light: webpOf(960, 600), dark: png(960, 600), card: jpeg(CARD_SIZE.width, CARD_SIZE.height), scenes: Uint8Array.of(2, 3) })
+  const good = (): ShareFile => ({ content: Uint8Array.of(1), light: webpOf(960, 600), dark: png(960, 600), card: jpeg(CARD_SIZE.width, CARD_SIZE.height), scenes: Uint8Array.of(2, 3), data: null })
 
   it('comes back as it was', () => {
     expect(splitShare(joinShare(good()))).toEqual(good())

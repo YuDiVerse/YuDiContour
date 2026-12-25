@@ -10,7 +10,7 @@ import { useSignedIn } from '../../store/signedIn'
 import { useApp } from '../../store/state'
 import { openDialog } from '../../store/ui'
 import Copied from '../../ui/Copied'
-import { Choice } from '../../ui/fields'
+import { Checkbox, Choice } from '../../ui/fields'
 import Link from '../../ui/Link'
 import { useTask } from '../../ui/useTask'
 import { timeText } from '../home/timeText'
@@ -41,14 +41,14 @@ function useWarnings(): string[] {
 }
 
 /** The mark of what others would get now, or null while nobody has calculated it. */
-function useMark(): string | null {
+function useMark(hasData: boolean): string | null {
   const { history: { board }, trialId } = useApp()
   const [mark, setMark] = useState<string | null>(null)
   useEffect(() => {
     let isOver = false
-    void markForOthers(board, trialId).then(next => { if (!isOver) setMark(next) })
+    void markForOthers(board, trialId, hasData).then(next => { if (!isOver) setMark(next) })
     return () => { isOver = true }
-  }, [board, trialId])
+  }, [board, trialId, hasData])
   return mark
 }
 
@@ -86,9 +86,13 @@ export default function ShareLink() {
   const [about, setAbout] = useState<string | null>(null)
   const [subject, setSubject] = useState<Subject | null>(null)
   const [isSure, setIsSure] = useState(false)
+  const tables = useApp(state => state.history.board.data)
+  const [withData, setWithData] = useState<boolean | null>(null)
+  // Only when the user says so, and then the next update has it too
+  const hasData = tables !== undefined && (withData ?? share?.hasData === 1)
   const { isBusy, problem, run } = useTask()
   const warnings = useWarnings()
-  const mark = useMark()
+  const mark = useMark(hasData)
 
   const title = <h3 className="mb-2 text-base">As a link</h3>
   if (!isSignedIn) return (
@@ -104,7 +108,7 @@ export default function ShareLink() {
   const present: Wanted = share?.visibility ?? 'private'
   const wanted = chosen ?? present
   const text = { about: about ?? share?.about ?? '', subject: subject ?? (share?.subject as Subject | undefined) ?? 'Other' }
-  const hasOtherText = share !== null && (text.about.trim() !== share.about || text.subject !== share.subject)
+  const hasOtherText = share !== null && (text.about.trim() !== share.about || text.subject !== share.subject || hasData !== (share.hasData === 1))
   const isChanged = hasOtherText || (share !== null && mark !== null && mark !== share.mark)
   /** What others see is made again. A board that only gets a smaller audience stays as it is. */
   const isNewCopy = wanted !== 'private' && (present === 'private' || (present === 'link' && wanted === 'public') || wanted === present || hasOtherText)
@@ -116,13 +120,14 @@ export default function ShareLink() {
   const act = async () => {
     const isDone = await run(async () => {
       if (wanted === 'private') return (await loadSync()).makePrivate(share!.board)
-      if (isNewCopy) return shareOpenBoard({ visibility: wanted, about: text.about.trim(), subject: text.subject })
+      if (isNewCopy) return shareOpenBoard({ visibility: wanted, about: text.about.trim(), subject: text.subject, hasData })
       return (await loadSync()).shareWith(share!.board, wanted)
     })
     if (!isDone) return
     setChosen(null)
     setAbout(null)
     setSubject(null)
+    setWithData(null)
     setIsSure(false)
   }
 
@@ -140,6 +145,12 @@ export default function ShareLink() {
               What it shows, in a sentence or two
               <textarea className="field mt-1 font-normal" rows={2} maxLength={LONGEST_ABOUT} value={text.about} onChange={({ target }) => setAbout(target.value.replace(/\n/g, ' '))} />
             </label>
+            {tables && (
+              <Checkbox
+                label="Share the data too" isOn={hasData} onChange={setWithData}
+                help={`${tables.map(({ name, rows }) => `“${name}” with ${rows.toLocaleString('en')} rows`).join(', ')}. ${wanted === 'public' ? 'Everybody' : 'Everybody with the link'} can then copy all of it. Without it others see what your frames show, but code that uses the data does not run for them.`}
+              />
+            )}
             {wanted === 'public' && (
               <label className="block text-sm font-medium">
                 Subject

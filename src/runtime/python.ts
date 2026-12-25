@@ -1,5 +1,5 @@
 import { LIMITS } from '../core/board/limits'
-import type { PageRequest, Reply, Request, RunRequest, SampleRequest } from './protocol'
+import type { DataRequest, PageRequest, Reply, Request, RunRequest, SampleRequest } from './protocol'
 import { readReply } from './protocol'
 
 /**
@@ -29,6 +29,8 @@ interface PythonWorker {
   status: PythonStatus
   /** It ran code of the open board. */
   isUsed: boolean
+  /** The tables that it has, by their hashes. */
+  tables: Set<string>
 }
 
 interface Pending {
@@ -108,7 +110,7 @@ function close({ number, port }: PythonWorker) {
 
 function addWorker() {
   const { port1: port, port2 } = new MessageChannel()
-  const worker: PythonWorker = { number: ++lastNumber, port, isUsed: false, status: { state: 'loading', step: 0, of: 3, text: 'Loading Python' } }
+  const worker: PythonWorker = { number: ++lastNumber, port, isUsed: false, tables: new Set(), status: { state: 'loading', step: 0, of: 3, text: 'Loading Python' } }
   workers.push(worker)
   port.onmessage = ({ data }: MessageEvent) => receive(worker, data)
   tell({ type: 'start', worker: worker.number }, [port2]).catch((error: Error) => {
@@ -202,6 +204,18 @@ export function loadPython(): void {
 export async function runPython(request: Omit<RunRequest, 'type'>, onProgress?: Pending['onProgress']): Promise<RunResult> {
   const reply = await ask({ ...request, type: 'run' }, onProgress)
   return reply.type === 'result' || reply.type === 'stopped' ? reply : { type: 'stopped', reason: 'broken', message: 'Python gave another answer' }
+}
+
+/** Whether the Python that runs next has this table already. */
+export const hasTable = (hash: string) => workers[0]?.tables.has(hash) === true
+
+/** Gives Python a table before the run that needs it. A new worker does not have it any more. */
+export function giveTable(table: Omit<DataRequest, 'type'>): void {
+  const [worker] = workers
+  if (worker?.status.state !== 'ready') return
+  worker.isUsed = true
+  worker.tables.add(table.hash)
+  worker.port.postMessage({ ...table, type: 'data' } satisfies Request)
 }
 
 /** Samples the curves of a frame for another view. Null means that the code must run again. */

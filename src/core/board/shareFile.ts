@@ -27,29 +27,33 @@ export interface ShareFile {
   dark: Bytes
   /** For messengers and search engines, which cannot show every kind. */
   card: Bytes
+  /** The tables of the board, in its order, see `joinParts`. Null when the owner does not share them, and then the board does not name them. */
+  data: Bytes | null
 }
 
+/** Of all tables of a shared board together, compressed. */
+export const LARGEST_SHARED_DATA = 5 * 1024 * 1024
 export const LARGEST_IMAGE = 700 * 1024
 /** Of each side in pixels. A small file can be a picture that fills the memory of a phone. */
 const LONGEST_SIDE = 2000
 export const CARD_SIZE = { width: 1200, height: 630 } as const
 
-export const LARGEST_SHARE = 16 + LARGEST_CONTENT + SHARED.bytes + 3 * LARGEST_IMAGE
+export const LARGEST_SHARE = 20 + LARGEST_CONTENT + SHARED.bytes + 3 * LARGEST_IMAGE + LARGEST_SHARED_DATA
 
 function isImage(bytes: Bytes): boolean {
   const size = sizeOf(bytes)
   return size !== null && bytes.length <= LARGEST_IMAGE && Math.min(size.width, size.height) > 0 && Math.max(size.width, size.height) <= LONGEST_SIDE
 }
 
-export const joinShare = ({ content, light, dark, card, scenes }: ShareFile): Bytes => joinParts([content, light, dark, card, scenes])
+export const joinShare = ({ content, light, dark, card, scenes, data }: ShareFile): Bytes => joinParts([content, light, dark, card, scenes, data ?? new Uint8Array()])
 
 /** Checks the pictures. The content is checked by `unpackContent`, and the scenes by `unpackScenes` in the browser of the visitor. */
 export function splitShare(bytes: Bytes): ShareFile | null {
-  const parts = splitParts(bytes, 5)
+  const parts = splitParts(bytes, 6)
   if (!parts) return null
-  const [content, light, dark, card, scenes] = parts
-  const isGood = isImage(light) && isImage(dark) && isImage(card) && sizeOf(card)!.type === 'image/jpeg' && content.length <= LARGEST_CONTENT && scenes.length <= SHARED.bytes
-  return isGood ? { content, light, dark, card, scenes } : null
+  const [content, light, dark, card, scenes, data] = parts
+  const isGood = isImage(light) && isImage(dark) && isImage(card) && sizeOf(card)!.type === 'image/jpeg' && content.length <= LARGEST_CONTENT && scenes.length <= SHARED.bytes && data.length <= LARGEST_SHARED_DATA
+  return isGood ? { content, light, dark, card, scenes, data: data.length > 0 ? data : null } : null
 }
 
 /** The file that a visitor gets. */

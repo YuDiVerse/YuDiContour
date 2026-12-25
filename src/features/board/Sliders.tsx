@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useShallow } from 'zustand/react/shallow'
 import { newId } from '../../core/board/create'
-import { onStep } from '../../core/board/inputs'
+import { anotherOnStep, isSeed, onStep } from '../../core/board/inputs'
 import { freeSliders } from '../../core/board/lesson'
 import type { Frame, Parameter } from '../../core/board/schema'
 import { nameOfFrame } from '../../core/code/describe'
@@ -78,9 +78,15 @@ function SliderRow({ frame, slider }: { frame: Frame; slider: Parameter }) {
   usePlaying(frame.id, name, isPlaying)
   return (
     <div role="group" aria-label={`Slider ${name}`} className="flex items-center gap-1 min-w-0">
-      <button className="key key-flat key-icon -ml-2.5" aria-pressed={isPlaying} onClick={() => setIsPlaying(!isPlaying)} aria-label={isPlaying ? `Stop ${name}` : `Play ${name}`} title={isPlaying ? 'Stop' : 'Move it by itself'}>
-        <Icon name={isPlaying ? 'pause' : 'run'} className="w-4 h-4" />
-      </button>
+      {isSeed(slider) ? (
+        <button className="key key-flat key-icon -ml-2.5" onClick={() => change(frame.id, name, anotherOnStep(slider, Math.random()))} aria-label="New sample" title="New sample: other random numbers">
+          <Icon name="dice" className="w-4.5 h-4.5" />
+        </button>
+      ) : (
+        <button className="key key-flat key-icon -ml-2.5" aria-pressed={isPlaying} onClick={() => setIsPlaying(!isPlaying)} aria-label={isPlaying ? `Stop ${name}` : `Play ${name}`} title={isPlaying ? 'Stop' : 'Move it by itself'}>
+          <Icon name={isPlaying ? 'pause' : 'run'} className="w-4 h-4" />
+        </button>
+      )}
       <div className="flex-1 min-w-0">
         <div className="flex items-baseline justify-between gap-3">
           {isViewer ? <span className="min-h-6 truncate font-medium">{name}</span> : (

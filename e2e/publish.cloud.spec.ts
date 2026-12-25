@@ -155,3 +155,44 @@ test('without an account the window says what one is for', async ({ page }) => {
   await expect(window(page).getByRole('link', { name: 'Sign in' })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Seen by/ })).toHaveCount(0)
 })
+
+test('asks before it shares data, and a visitor runs the code with it', async ({ page, browser }) => {
+  test.setTimeout(90_000)
+  await newUser(page, `data-${Date.now()}@example.com`)
+  const board = new Board(page)
+  await board.open()
+  await board.tools.getByRole('button', { name: 'Data' }).click()
+  await page.getByLabel('Data file').setInputFiles({ name: 'salaries.csv', mimeType: 'text/csv', buffer: Buffer.from('age,pay\n30,4100\n40,5200\n50,6300\n') })
+  await button(page, 'Add to the board').click()
+  await expect(page.getByTestId('announcer')).toContainText('salaries: done', SLOW)
+
+  await openWindow(page)
+  await choose(page, 'With the link')
+  const withData = window(page).getByRole('checkbox', { name: 'Share the data too' })
+  await expect(withData).not.toBeChecked()
+  await expect(window(page)).toContainText('“salaries” with 3 rows. Everybody with the link can then copy all of it.')
+  await button(page, 'Share with a link').click()
+  await expect(linkIn(page)).toHaveValue(/\/s\/[\w-]{24}$/, SLOW)
+  const address = await linkIn(page).inputValue()
+  const data = `/api/public/boards/${address.split('/').pop()}/data`
+
+  // The picture is there, and the data is not. The visitor hears why the code cannot run
+  const visitor = await newVisitor(browser, page)
+  await visitor.goto(address)
+  await drawn(visitor)
+  expect((await visitor.request.get(data)).status()).toBe(404)
+  await visitor.getByRole('button', { name: 'Run', exact: true }).click()
+  await expect(visitor.getByTestId('announcer')).toContainText('There is no data with the name "salaries"', SLOW)
+
+  await withData.check()
+  await button(page, 'Update shared version').click()
+  await expect(window(page)).toContainText('it has not changed since then', SLOW)
+  expect((await visitor.request.get(data)).status()).toBe(200)
+  // The old copy can be there for a minute
+  await expect(async () => {
+    await visitor.reload()
+    await drawn(visitor)
+    await visitor.getByRole('button', { name: 'Run', exact: true }).click()
+    await expect(visitor.getByTestId('announcer')).toContainText('salaries: done', { timeout: 20_000 })
+  }).toPass({ timeout: 60_000 })
+})

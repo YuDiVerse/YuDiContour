@@ -9,6 +9,7 @@ export interface Difference {
   hasOtherName: boolean
   /** Or another setting. */
   hasOtherGrid: boolean
+  hasOtherData: boolean
 }
 
 /** Where somebody looks is no difference, see `markOf` in `content.ts`. */
@@ -34,6 +35,6 @@ export function compareBoards(mine: Board, theirs: Board): Difference {
   }
   return {
     onlyMine: onlyMine.map(nameOfFrame), onlyTheirs: [...others.values()].map(nameOfFrame), changed: changed.map(nameOfFrame),
-    hasOtherName: name !== theirName, hasOtherGrid: !isSame(grid, theirGrid),
+    hasOtherName: name !== theirName, hasOtherGrid: !isSame(grid, theirGrid), hasOtherData: !isSame(mine.data ?? [], theirs.data ?? []),
   }
 }

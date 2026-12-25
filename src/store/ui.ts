@@ -5,7 +5,7 @@ import { select } from './actions'
 /** What of the interface is open. It belongs to this visit only. */
 
 export type PanelTab = 'objects' | 'code' | 'properties' | 'assistant'
-export type DialogName = 'settings' | 'shortcuts' | 'share' | 'search' | 'cloud' | 'versions' | 'assistant' | 'compare'
+export type DialogName = 'settings' | 'shortcuts' | 'share' | 'search' | 'cloud' | 'versions' | 'assistant' | 'compare' | 'data'
 
 interface Ui {
   isPanelOpen: boolean

@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { CloudBoard } from '../cloud/api'
-import { loadRecords, store, together, type CloudRecord, type StoredBoard } from '../storage/boards'
+import { loadRecords, together, type CloudRecord, type PackedTables, type StoredBoard } from '../storage/boards'
 import { accountIdNow, followSignedIn, useSignedIn } from './signedIn'
 
 /**
@@ -64,19 +64,21 @@ export const saidBy = ({ title, folder, createdAt, updatedAt, picturedAt, delete
 
 export const newRecord = (id: string, owner: string, title: string, now: number): CloudRecord => ({
   id, owner, title, folder: '', createdAt: now, updatedAt: now, picturedAt: null, deletedAt: null, share: null, version: 0,
-  base: null, sameAt: 0, session: null, sentAt: 0, isUnsure: false, problem: null,
+  base: null, sameAt: 0, session: null, sentAt: 0, isUnsure: false, problem: null, lacking: [],
 })
 
-/** Stores a board. A new one belongs to the account of who is signed in. */
-export async function storeBoard(board: StoredBoard, isNew: boolean): Promise<void> {
-  const owner = accountIdNow()
-  if (!isNew || owner === null) return void await store(board)
+/**
+ * Stores a board together with its data, so that no stored board names data that is not there. A new one belongs to the
+ * account of who is signed in. It is one transaction that starts at once, because the page can be closing.
+ */
+export async function storeBoard(board: StoredBoard, isNew: boolean, tables: PackedTables = []): Promise<void> {
+  const owner = isNew ? accountIdNow() : null
   await together(async stores => {
-    const known = await stores.record(board.id)
     stores.putBoard(board)
-    if (!known) stores.putRecord(newRecord(board.id, owner, board.board.settings.name, board.updatedAt))
+    stores.putTables(tables)
+    if (owner !== null && !await stores.record(board.id)) stores.putRecord(newRecord(board.id, owner, board.board.settings.name, board.updatedAt))
   })
-  await readRecords()
+  if (owner !== null) await readRecords()
 }
 
 /** The work is safe in this browser, and the next change tries again. */

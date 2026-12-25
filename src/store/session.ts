@@ -3,11 +3,11 @@ import { checkBoard, renewBoard } from '../core/board/file'
 import { startHistory, withBoardId } from '../core/board/history'
 import { LIMITS } from '../core/board/limits'
 import type { Board } from '../core/board/schema'
+import type { Tables } from '../core/data/packed'
 import type { BuilderName } from '../core/code/builders'
 import { onPythonStatus } from '../runtime/python'
 import { ApiProblem } from '../cloud/api'
-import { loadAllStored, loadPicture, loadStored, removeStored, storePicture, type StoredBoard } from '../storage/boards'
-import { downloadBoard } from '../storage/files'
+import { cleanTables, loadAllStored, loadPicture, loadStored, removeStored, storePicture, type StoredBoard } from '../storage/boards'
 import { askToKeep } from '../storage/keep'
 import { dismiss, dispatch, markForeign, notify, replaceBoard } from './actions'
 import { cloudChanged, cloudPictured, isBehind, loadSync, readRecords, recordOf, startCloud, storeBoard, useCloud } from './cloud'
@@ -17,6 +17,7 @@ import { hasFinished, rememberFinished, requestRun, resetRunner, resumeRuns, wat
 import { accountIdNow } from './signedIn'
 import { currentBoard, emptyState, useApp } from './state'
 import type { Theirs } from './sync'
+import { addPacked, exportBoard, knownTablesOf } from './tables'
 import { useUi } from './ui'
 
 /**
@@ -74,7 +75,7 @@ async function save(): Promise<void> {
       id: board.id, updatedAt, board,
       finished: idsOf(board.frames.filter(hasFinished)),
       foreign: idsOf(board.frames.filter(({ id }) => foreignIds.has(id))),
-    }, savedAt === 0)
+    }, savedAt === 0, knownTablesOf(board))
     savedAt = updatedAt
     setAddress(board.id)
     setState(({ boards }) => ({
@@ -93,7 +94,7 @@ async function save(): Promise<void> {
     notify({
       key: 'saving', kind: 'error',
       text: 'This browser could not save the board. Export it as a file, so that you do not lose it.',
-      action: { label: 'Export board', run: () => downloadBoard(currentBoard()) },
+      action: { label: 'Export board', run: () => void exportBoard(currentBoard()) },
     })
   }
 }
@@ -369,7 +370,8 @@ const openRouteNow = (route: Route) => inOrder(async () => {
 })
 
 /** Opens a board from a file next to the ones that are there. */
-export const openImported = (imported: Board) => inOrder(() => leaveFor(async () => {
+export const openImported = (imported: Board, tables: Tables) => inOrder(() => leaveFor(async () => {
+  await addPacked(tables)
   const board = renewBoard(imported, newId)
   navigate({ page: 'board', id: board.id })
   openRoute = routeNow()
@@ -423,6 +425,7 @@ export const deleteBoard = (id: string) => inOrder(async () => {
   }
   closeBoard(id)
   setState(({ boards }) => ({ boards: boards.filter(board => board.id !== id) }))
+  await cleanUp()
 })
 
 /** Saves the open board now, also when nobody has changed it yet. Throws when that does not work. */
@@ -599,6 +602,7 @@ async function listAfter<T>(work: () => Promise<T>): Promise<T> {
     return await work()
   } finally {
     await listStored()
+    await cleanUp()
     if (wasListed && !getState().boards.some(board => board.id === id)) closeBoard(id)
   }
 }
@@ -623,6 +627,9 @@ export const deleteForEver = (ids: readonly string[]) => inOrder(async () => {
   })
 })
 
+/** Frees the data of boards that went away. It is only for the room, so nobody waits for it. */
+const cleanUp = () => cleanTables().catch(error => console.error('[session] The data could not be cleaned:', error))
+
 /** Lists the boards, and opens the one of the address. Called once, before React. */
 export function startSession(): Promise<void> {
   onPythonStatus(resumeRuns)
@@ -640,6 +647,7 @@ export function startSession(): Promise<void> {
   window.addEventListener('pagehide', () => void save())
 
   const opened = inOrder(listBoards)
+  void inOrder(cleanUp)
   startCloud(() => void catchUp())
   useRoute.subscribe(({ route }) => {
     // Another page: what was changed a moment ago is saved now

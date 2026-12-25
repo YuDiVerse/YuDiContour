@@ -128,7 +128,7 @@ describe('a board of the account', () => {
   it('keeps on every device that code of a file did not run yet', async () => {
     const { boardOf, frame } = await import('../core/board/helpers')
     const id = await laptop.on(async page => {
-      await page.openImported(boardOf(frame('strange', null, { code: 'x' })))
+      await page.openImported(boardOf(frame('strange', null, { code: 'x' })), new Map())
       await page.save()
       await page.send()
       return page.board().id

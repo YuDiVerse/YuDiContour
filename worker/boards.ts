@@ -1,5 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { LARGEST_CONTENT, unpackContent } from '../src/core/board/content'
+import { LIMITS } from '../src/core/board/limits'
 import { LARGEST_PICTURE, splitPictures } from '../src/core/board/pictureFile'
 import { LARGEST_SHARE } from '../src/core/board/shareFile'
 import type { Env } from './app'
@@ -13,6 +14,7 @@ import {
 import { readPicture, removePictures, storePicture } from './platform/pictures'
 import { removeAllShared } from './platform/sharedFiles'
 import { sharesOf } from './platform/shares'
+import { cleanTables, hashesOf, missingTables, roomOf } from './platform/tables'
 import { addShareRoutes } from './shares'
 
 /**
@@ -27,6 +29,7 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/
 export function limitOf(method: string, path: string): number {
   // A tool can bring the code of many frames
   if (path === '/mcp') return LARGEST_CONTENT
+  if (method === 'PUT' && path.startsWith('/api/data/')) return LIMITS.dataBytes
   if (method !== 'PUT' || !path.startsWith('/api/boards/')) return LARGEST_BODY
   return path.endsWith('/picture') ? LARGEST_PICTURE : path.endsWith('/share') ? LARGEST_SHARE : LARGEST_CONTENT
 }
@@ -74,7 +77,8 @@ export function boardRoutes() {
     return bytesAnswer(context, content, row)
   })
 
-  // Makes a board when it is based on version 0. Asking twice does no harm: the second time is a conflict with the same session
+  // Makes a board when it is based on version 0. Asking twice does no harm: the second time is a conflict with the same session.
+  // `without`: tables that the browser cannot send. Without it, no board gets here before its data
   app.put('/:id', async context => {
     const [db, owner, id] = placeOf(context)
     const base = numberOf(context.req.query('base'))
@@ -82,7 +86,11 @@ export function boardRoutes() {
     const bytes = new Uint8Array(await context.req.arrayBuffer())
     const read = await unpackContent(bytes)
     if (!read.ok || read.content.board.id !== id) throw new Problem('bad-request')
-    const save = { id, session, title: read.content.board.settings.name, content: bytes, now: Date.now() }
+    const data = hashesOf(read.content.board)
+    const without = (context.req.query('without') ?? '').split(',')
+    const hashes = (await missingTables(db, owner, data)).filter(hash => !without.includes(hash))
+    if (hashes.length > 0) throw new Problem('data-missing', { missing: { hashes, room: await roomOf(db, owner) } })
+    const save = { id, session, title: read.content.board.settings.name, content: bytes, data, now: Date.now() }
     if (base === 0) {
       const made = await createBoard(db, owner, context.get('user').maxBoards, save)
       if (made) return context.json(made, 201)
@@ -160,9 +168,10 @@ const placeOf = (context: Context<Env>) => [context.env.DB, context.get('user').
 /** Of one day. More wait for the next one. */
 const MOST_CLEANED = 500
 
-/** Removes what was in the trash for 30 days, and the connections of apps that can never come back. */
+/** Removes what was in the trash for 30 days, data that no board uses, and the connections of apps that can never come back. */
 export async function clean({ DB, PICTURES }: Bindings, now: number): Promise<number> {
   await cleanConnections(DB, now)
+  await cleanTables(DB, PICTURES, now)
   const old = await oldTrash(DB, now, MOST_CLEANED)
   if (old.length === 0) return 0
   await removePictures(PICTURES, old)

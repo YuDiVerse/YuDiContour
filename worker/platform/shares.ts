@@ -16,8 +16,10 @@ export interface ShareRow {
   subject: string
   mark: string
   sharedAt: number
+  /** 1: others get the tables of the board too. */
+  hasData: number
 }
-const COLUMNS = 'board, link, visibility, review, about, subject, mark, shared_at AS sharedAt'
+const COLUMNS = 'board, link, visibility, review, about, subject, mark, shared_at AS sharedAt, has_data AS hasData'
 
 /** Of one account. Each one can have some megabytes in R2. */
 export const MOST_SHARED = 50
@@ -38,19 +40,19 @@ export const sharesOf = async (db: D1Database, owner: string) =>
 export const findShare = (db: D1Database, owner: string, board: string) =>
   db.prepare(`SELECT ${COLUMNS}, files FROM shares WHERE owner = ? AND board = ?`).bind(owner, board).first<ShareRow & { files: string }>()
 
-export interface Share { visibility: Visibility; title: string; about: string; subject: string; mark: string; files: string; now: number }
+export interface Share { visibility: Visibility; title: string; about: string; subject: string; mark: string; files: string; hasData: boolean; now: number }
 
 /**
  * Shares a board, or puts a new copy in place of the one that is shared. Its link stays. An administrator has to look at the
  * new copy. Null when the board is not there or in the trash, when there are too many, or when it is hidden.
  */
-export const putShare = (db: D1Database, owner: string, board: string, { visibility, title, about, subject, mark, files, now }: Share) =>
-  db.prepare(`INSERT INTO shares (owner, board, link, visibility, title, search, about, subject, mark, files, shared_at)
-    SELECT owner, id, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11 FROM boards WHERE owner = ?1 AND id = ?2 AND deleted_at IS NULL
+export const putShare = (db: D1Database, owner: string, board: string, { visibility, title, about, subject, mark, files, hasData, now }: Share) =>
+  db.prepare(`INSERT INTO shares (owner, board, link, visibility, title, search, about, subject, mark, files, shared_at, has_data)
+    SELECT owner, id, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12 FROM boards WHERE owner = ?1 AND id = ?2 AND deleted_at IS NULL
       AND (SELECT COUNT(*) FROM shares WHERE owner = ?1 AND board <> ?2) < ${MOST_SHARED}
-    ON CONFLICT (owner, board) DO UPDATE SET visibility = ?4, review = 'waiting', title = ?5, search = ?6, about = ?7, subject = ?8, mark = ?9, files = ?10, shared_at = ?11
+    ON CONFLICT (owner, board) DO UPDATE SET visibility = ?4, review = 'waiting', title = ?5, search = ?6, about = ?7, subject = ?8, mark = ?9, files = ?10, shared_at = ?11, has_data = ?12
       WHERE review <> 'hidden'
-    RETURNING ${COLUMNS}`).bind(owner, board, newLink(), visibility, title, searchable(title), about, subject, mark, files, now).first<ShareRow>()
+    RETURNING ${COLUMNS}`).bind(owner, board, newLink(), visibility, title, searchable(title), about, subject, mark, files, now, hasData ? 1 : 0).first<ShareRow>()
 
 /** A board that becomes public has to wait for an administrator, also when it was public before. */
 export const showTo = (db: D1Database, owner: string, board: string, visibility: Visibility) =>

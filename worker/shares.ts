@@ -1,5 +1,6 @@
 import type { Context, Hono } from 'hono'
 import { unpackContent } from '../src/core/board/content'
+import { splitParts } from '../src/core/board/parts'
 import { joinShown, LONGEST_ABOUT, splitShare, SUBJECTS } from '../src/core/board/shareFile'
 import type { Env } from './app'
 import { Problem } from './errors'
@@ -36,6 +37,9 @@ export function addShareRoutes(app: Hono<Env>): void {
     const parts = splitShare(new Uint8Array(await context.req.arrayBuffer()))
     const read = parts && await unpackContent(parts.content)
     if (!parts || !read?.ok) throw new Problem('bad-request')
+    // A board that names tables brings them. Otherwise the browser has taken the names out, so that others do not see them
+    const count = read.content.board.data?.length ?? 0
+    if (count > 0 ? !parts.data || !splitParts(parts.data, count) : parts.data) throw new Problem('bad-request')
 
     const present = await findBoard(db, owner, board)
     if (!present) throw new Problem('not-found')
@@ -46,10 +50,10 @@ export function addShareRoutes(app: Hono<Env>): void {
     // The new copy first. Until the row names it, everybody sees the old one
     const files = crypto.randomUUID()
     const place = { owner, board, files }
-    await storeShared(PICTURES, place, { light: parts.light, dark: parts.dark, card: parts.card, board: joinShown(parts.content, parts.scenes) })
+    await storeShared(PICTURES, place, { light: parts.light, dark: parts.dark, card: parts.card, board: joinShown(parts.content, parts.scenes), data: parts.data })
     let row: ShareRow | null
     try {
-      row = await putShare(db, owner, board, { visibility, about, subject, mark, files, title: textOf(read.content.board.settings.name, 100), now: Date.now() })
+      row = await putShare(db, owner, board, { visibility, about, subject, mark, files, hasData: count > 0, title: textOf(read.content.board.settings.name, 100), now: Date.now() })
     } catch (error) {
       // The answer can be lost after the row was written, and then it names the new files. When nobody knows, they stay until the sharing ends
       const isUnused = await findShare(db, owner, board).then(now => now?.files !== files, () => false)

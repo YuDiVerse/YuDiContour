@@ -4,7 +4,7 @@ import { renewFrames, tooLarge, writeBoard } from './file'
 import { byteLength, LIMITS } from './limits'
 import { STEP_SLIDER } from './lesson'
 import { describeIssues, structureProblems } from './problems'
-import { frameSchema, settingsSchema, type Board, type Frame, type Mode, type Parameter, type Settings } from './schema'
+import { frameSchema, settingsSchema, tableSchema, type Board, type Frame, type Mode, type Parameter, type Settings, type TableAbout } from './schema'
 
 /** Every change that can be undone. The interface, an import and later the assistant all use these. */
 export type Command =
@@ -20,6 +20,9 @@ export type Command =
   | { type: 'renameSlider'; id: string; name: string; to: string }
   | { type: 'setMode'; id: string; mode: Mode }
   | { type: 'changeSettings'; changes: Partial<Settings> }
+  /** Adds a table of data, or puts it in the place of the one with this name. */
+  | { type: 'putData'; table: TableAbout }
+  | { type: 'removeData'; name: string }
 
 /** `board` is the same object when the command changes nothing. */
 export type CommandResult = { ok: true; board: Board } | { ok: false; message: string }
@@ -57,6 +60,7 @@ export function applyCommand(board: Board, command: Command): CommandResult {
     if (!settings.success) return failed(describeIssues(settings.error.issues, ['settings'])[0])
     return { ok: true, board: same(settings.data, board.settings) ? board : { ...board, settings: settings.data } }
   }
+  if (command.type === 'putData' || command.type === 'removeData') return withData(board, command)
   if (command.type === 'addFrames') {
     if (command.frames.length === 0) return { ok: true, board }
     if (board.frames.length + command.frames.length > LIMITS.frames) {
@@ -134,6 +138,23 @@ export function applyCommand(board: Board, command: Command): CommandResult {
   return checked(board, board.frames.map(one => changed.get(one.id) ?? one), new Set(changed.values()))
 }
 
+function withData(board: Board, command: Extract<Command, { type: 'putData' | 'removeData' }>): CommandResult {
+  const { data = [], ...rest } = board
+  if (command.type === 'removeData') {
+    const left = data.filter(({ name }) => name !== command.name)
+    return { ok: true, board: left.length === data.length ? board : left.length > 0 ? { ...board, data: left } : rest }
+  }
+  const result = tableSchema.safeParse(command.table)
+  if (!result.success) return failed(`This data is not possible: ${describeIssues(result.error.issues, ['data'])[0]}.`)
+  const table = result.data
+  const at = data.findIndex(({ name }) => name === table.name)
+  if (at < 0 && data.length >= LIMITS.tables) return failed(`A board can have up to ${LIMITS.tables} tables of data.`)
+  if (at >= 0 && same(data[at], table)) return { ok: true, board }
+  const next = { ...board, data: at < 0 ? [...data, table] : data.map((one, index) => (index === at ? table : one)) }
+  const bytes = byteLength(writeBoard(next))
+  return bytes > LIMITS.boardBytes ? failed(tooLarge(bytes)) : { ok: true, board: next }
+}
+
 function checked(board: Board, frames: Frame[], changed: ReadonlySet<Frame>): CommandResult {
   for (const frame of changed) {
     const result = frameSchema.safeParse(frame)
@@ -144,7 +165,7 @@ function checked(board: Board, frames: Frame[], changed: ReadonlySet<Frame>): Co
   const next = { ...board, frames }
   // Counting bytes takes time, so it is only done near the limit. A character has at most three bytes,
   // and six when JSON escapes it. The rest of a frame has less than 6 KB
-  const most = frames.reduce((sum, { code }) => sum + 6 * code.length + 6 * 1024, 0)
+  const most = frames.reduce((sum, { code }) => sum + 6 * code.length + 6 * 1024, 6 * JSON.stringify(board.data ?? []).length)
   if (most > LIMITS.boardBytes) {
     const bytes = byteLength(writeBoard(next))
     if (bytes > LIMITS.boardBytes) return failed(tooLarge(bytes))

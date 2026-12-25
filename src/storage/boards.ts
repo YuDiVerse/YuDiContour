@@ -47,21 +47,24 @@ export interface CloudRecord {
   isUnsure: boolean
   /** Why the board is not sent */
   problem: 'conflict' | 'in-trash' | 'full' | 'too-large' | 'refused' | null
+  /** The hashes of its tables that the account did not take, because it has no room for them */
+  lacking: string[]
 }
 
 const DATABASE = 'yudimath'
 const BOARDS = 'boards'
 const PICTURES = 'pictures'
 const CLOUD = 'cloud'
+const TABLES = 'tables'
 
 let opening: Promise<IDBDatabase> | null = null
 
 function open(): Promise<IDBDatabase> {
   opening ??= new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open(DATABASE, 3)
+    const request = indexedDB.open(DATABASE, 4)
     request.onupgradeneeded = () => {
       const { result: database } = request
-      for (const name of [BOARDS, PICTURES, CLOUD]) if (!database.objectStoreNames.contains(name)) database.createObjectStore(name, { keyPath: 'id' })
+      for (const name of [BOARDS, PICTURES, CLOUD, TABLES]) if (!database.objectStoreNames.contains(name)) database.createObjectStore(name, { keyPath: 'id' })
     }
     request.onsuccess = () => {
       const database = request.result
@@ -89,10 +92,23 @@ async function request<T>(name: string, mode: IDBTransactionMode, start: (store:
   })
 }
 
-/** The three stores within one transaction. Only wait for its own promises in there, or the transaction ends too early. */
+type Bytes = Uint8Array<ArrayBuffer>
+/** Hashes with their bytes. */
+export type PackedTables = readonly (readonly [hash: string, bytes: Bytes])[]
+
+const putTables = (store: IDBObjectStore, tables: PackedTables) => {
+  for (const [id, bytes] of tables) {
+    const count = store.count(id)
+    count.onsuccess = () => { if (count.result === 0) store.put({ id, bytes }) }
+  }
+}
+
+/** All stores within one transaction. Only wait for its own promises in there, or the transaction ends too early. */
 export interface Stores {
   board(id: string): Promise<Partial<StoredBoard> | undefined>
   putBoard(board: StoredBoard): void
+  /** The tables of data by their hashes. What is there already stays. */
+  putTables(tables: PackedTables): void
   record(id: string): Promise<CloudRecord | undefined>
   records(): Promise<CloudRecord[]>
   putRecord(record: CloudRecord): void
@@ -104,8 +120,8 @@ export interface Stores {
 
 /** All of `work` happens or nothing of it, and no other tab comes in between. */
 export async function together<T>(work: (stores: Stores) => Promise<T>): Promise<T> {
-  const transaction = (await open()).transaction([BOARDS, PICTURES, CLOUD], 'readwrite')
-  const [boards, pictures, cloud] = [BOARDS, PICTURES, CLOUD].map(name => transaction.objectStore(name))
+  const transaction = (await open()).transaction([BOARDS, PICTURES, CLOUD, TABLES], 'readwrite')
+  const [boards, pictures, cloud, data] = [BOARDS, PICTURES, CLOUD, TABLES].map(name => transaction.objectStore(name))
   const read = <V>(asked: IDBRequest<V>) => new Promise<V>((resolve, reject) => {
     asked.onsuccess = () => resolve(asked.result)
     asked.onerror = () => reject(asked.error)
@@ -118,7 +134,7 @@ export async function together<T>(work: (stores: Stores) => Promise<T>): Promise
   isOver.catch(() => {})
   try {
     const result = await work({
-      board: id => read(boards.get(id)), putBoard: board => { boards.put(board) },
+      board: id => read(boards.get(id)), putBoard: board => { boards.put(board) }, putTables: tables => putTables(data, tables),
       record: id => read(cloud.get(id)), records: () => read(cloud.getAll()), putRecord: record => { cloud.put(record) },
       removeBoard: id => { boards.delete(id); pictures.delete(id) }, removeRecord: id => { cloud.delete(id) }, removePicture: id => { pictures.delete(id) },
     })
@@ -135,11 +151,43 @@ export const loadRecords = (): Promise<CloudRecord[]> => request(CLOUD, 'readonl
 /** What is stored is as untrusted as a file: an older version of the app or an extension can have written it. */
 export const loadStored = (id: string): Promise<unknown> => request(BOARDS, 'readonly', store => store.get(id))
 export const loadAllStored = (): Promise<unknown[]> => request(BOARDS, 'readonly', store => store.getAll())
-export const store = (record: StoredBoard) => request(BOARDS, 'readwrite', store => store.put(record))
 export const removeStored = (id: string) => together(async stores => {
   stores.removeBoard(id)
   stores.removeRecord(id)
 })
+
+// The tables of data. See `src/store/tables.ts`
+
+export async function loadTable(hash: string): Promise<Bytes | null> {
+  const found = await request(TABLES, 'readonly', store => store.get(hash) as IDBRequest<{ bytes?: unknown } | undefined>)
+  return found?.bytes instanceof Uint8Array ? found.bytes as Bytes : null
+}
+
+export const storeTable = (hash: string, bytes: Bytes) => request(TABLES, 'readwrite', store => store.put({ id: hash, bytes }))
+
+/** Removes the tables that no board in this browser uses any more. A page that still needs one stores it again. */
+export async function cleanTables(): Promise<void> {
+  const transaction = (await open()).transaction([BOARDS, TABLES], 'readwrite')
+  const [boards, tables] = [BOARDS, TABLES].map(name => transaction.objectStore(name))
+  await new Promise<void>((resolve, reject) => {
+    transaction.oncomplete = () => resolve()
+    transaction.onerror = transaction.onabort = () => reject(transaction.error ?? new Error('Nothing was cleaned'))
+    const keys = tables.getAllKeys()
+    keys.onsuccess = () => {
+      const unused = new Set(keys.result)
+      if (unused.size === 0) return
+      const reading = boards.openCursor()
+      reading.onsuccess = () => {
+        const cursor = reading.result
+        if (!cursor) return unused.forEach(key => tables.delete(key))
+        // A damaged board has no list
+        const data = (cursor.value as { board?: { data?: unknown } }).board?.data
+        if (Array.isArray(data)) for (const one of data as { hash?: string }[]) unused.delete(one?.hash ?? '')
+        cursor.continue()
+      }
+    }
+  })
+}
 
 /** How a board looks in the list, in each theme. */
 export interface StoredPicture {

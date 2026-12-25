@@ -54,6 +54,9 @@ export function publicRoutes() {
 
   app.get('/boards/:link', async context => context.body(await partOf(context, 'board'), 200, { 'Content-Type': 'application/octet-stream' }))
 
+  // Only when a visitor runs code that uses it
+  app.get('/boards/:link/data', async context => context.body(await partOf(context, 'data'), 200, { 'Content-Type': 'application/octet-stream' }))
+
   app.get('/boards/:link/:picture{light|dark|card}', async context => {
     const part = context.req.param('picture') as Part
     const bytes = await partOf(context, part)

@@ -1,31 +1,26 @@
 import type { R2Bucket } from '@cloudflare/workers-types'
+import { removeFolder } from './folders'
 
 /**
  * The copies of the shared boards. Each copy has a random name of its own and never changes, so a cache can keep it.
  * Only the database knows which copy belongs to a link, and it is asked every time. So a link that is off is off at once.
  */
 
-/** `card`: for messengers. `board`: the board and what its frames draw. */
-const PARTS = ['light', 'dark', 'card', 'board'] as const
+/** `card`: for messengers. `board`: the board and what its frames draw. `data`: its tables, when the owner shares them too. */
+const PARTS = ['light', 'dark', 'card', 'board', 'data'] as const
 export type Part = typeof PARTS[number]
 export interface Place { owner: string; board: string; files: string }
 
 const nameOf = ({ owner, board, files }: Place, part: Part) => `shared/${owner}/${board}/${files}/${part}`
 
-export const storeShared = (bucket: R2Bucket, place: Place, parts: Record<Part, Uint8Array<ArrayBuffer>>) =>
-  Promise.all(PARTS.map(part => bucket.put(nameOf(place, part), parts[part], { httpMetadata: { contentType: 'application/octet-stream' } })))
+export const storeShared = (bucket: R2Bucket, place: Place, parts: Record<Exclude<Part, 'data'>, Uint8Array<ArrayBuffer>> & { data: Uint8Array<ArrayBuffer> | null }) =>
+  Promise.all(PARTS.map(part => parts[part] && bucket.put(nameOf(place, part), parts[part], { httpMetadata: { contentType: 'application/octet-stream' } })))
 
 export const removeShared = (bucket: R2Bucket, place: Place) => bucket.delete(PARTS.map(part => nameOf(place, part)))
 
 /** All copies of one board, or of a whole account, also those that an interrupted request has left. */
-export async function removeAllShared(bucket: R2Bucket, owner: string, board?: string): Promise<void> {
-  const prefix = `shared/${owner}/${board === undefined ? '' : `${board}/`}`
-  for (let isDone = false; !isDone;) {
-    const { objects, truncated } = await bucket.list({ prefix })
-    if (objects.length > 0) await bucket.delete(objects.map(({ key }) => key))
-    isDone = !truncated
-  }
-}
+export const removeAllShared = (bucket: R2Bucket, owner: string, board?: string): Promise<void> =>
+  removeFolder(bucket, `shared/${owner}/${board === undefined ? '' : `${board}/`}`)
 
 /** How long a data centre keeps a copy that nobody can ask for any more. */
 const CACHE_SECONDS = 24 * 3600

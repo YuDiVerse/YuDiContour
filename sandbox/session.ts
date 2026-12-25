@@ -92,7 +92,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     const names = [...(current?.data ?? []).map(one => one.name), ...DATASETS.map(one => one.name)].map(one => JSON.stringify(one)).join(', ')
     const problem = table ? undefined
       : own ? `The data ${JSON.stringify(name)} of this board is not here. ${own.why ?? 'It could not be read'}`
-        : `There is no data with the name ${JSON.stringify(name.slice(0, 60))}. There are ${names}`
+        : `There is no data with the name ${JSON.stringify(name.slice(0, 60))}. There are ${names}. When somebody shares a board, the data can stay with them`
     const columns = table?.columns ?? []
     return {
       about: JSON.stringify(problem ? { problem } : { columns: columns.map(one => one.name) }),

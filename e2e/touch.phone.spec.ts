@@ -74,3 +74,15 @@ test('reads a lesson with fingers, and sees picture, text and slider together', 
   expect(card!.y - canvas!.y).toBeGreaterThan(250)
   await expectNoProblems(page, 'a lesson')
 })
+
+test('a table from a file fits on the screen', async ({ board, page }) => {
+  await board.open()
+  await board.tools.getByRole('button', { name: 'Data' }).tap()
+  await page.getByLabel('Data file').setInputFiles({ name: 'trees.csv', mimeType: 'text/csv', buffer: Buffer.from('kind,height,age,place,note\noak,2.5,20,park,tall\nfir,3,30,wood,old\n') })
+  const add = page.getByRole('button', { name: 'Add to the board' })
+  await expect(add).toBeInViewport()
+  await expectNoProblems(page, 'the preview of data on a phone')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  await add.tap()
+  await expect(page.getByTestId('announcer')).toContainText('trees: done', SLOW)
+})

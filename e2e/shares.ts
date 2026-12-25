@@ -82,7 +82,7 @@ export class Owner {
     const id = randomUUID()
     await this.must('PUT', `/boards/${id}?base=0&session=${randomUUID()}`, await packContent({ board: { ...board, id }, finished: [], foreign: [] }))
     const content = await packContent({ board, finished: [], foreign: [] })
-    const file = joinShare({ content, scenes: (await packScenes(scenes))!, light: picture('light'), dark: picture('dark'), card: jpeg(1200, 630), ...raw })
+    const file = joinShare({ content, scenes: (await packScenes(scenes))!, light: picture('light'), dark: picture('dark'), card: jpeg(1200, 630), data: null, ...raw })
     const query = new URLSearchParams({ visibility, subject, about, mark: await markOf(board) })
     return this.must('PUT', `/boards/${id}/share?${query}`, file)
   }

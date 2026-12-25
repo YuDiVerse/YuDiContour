@@ -36,6 +36,7 @@ export function statusOf(saving: AppState['saving'], updatedAt: number | null, r
   if (saving === 'pending') return { text: 'Saving…' }
   if (updatedAt === null) return { text: 'New' }
   if (!record) return { text: 'Saved', detail: ' in this browser' }
+  if (!isUnsent(record, updatedAt) && record.lacking.length > 0) return { text: 'Data only here', detail: ', the board is in your account', isProblem: true, hasMore: true }
   if (!isUnsent(record, updatedAt)) return { text: 'Saved', detail: ' in your account', hasMore: true }
   return STATES[state] ?? { text: 'Saving…' }
 }

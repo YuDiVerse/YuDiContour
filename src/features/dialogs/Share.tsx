@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { nameOfFrame } from '../../core/code/describe'
 import { makePicture, type PictureOrder } from '../../export/picture'
-import { download, downloadBoard, fileName } from '../../storage/files'
+import { download, fileName } from '../../storage/files'
 import { isBoardPage, useRoute } from '../../store/route'
 import { currentBoard, useApp } from '../../store/state'
+import { exportBoard } from '../../store/tables'
 import { openDialog } from '../../store/ui'
 import Dialog from '../../ui/Dialog'
 import { Choice } from '../../ui/fields'
@@ -115,7 +116,7 @@ export default function Share() {
         <h3 className="mb-1 text-base">As a file</h3>
         <p className="mb-3 text-sm text-text-secondary">The file has the whole board with its code and sliders. Others can open it in Contour and go on with it.</p>
         <div className="flex flex-wrap gap-2.5">
-          <button className="key" onClick={() => downloadBoard(currentBoard())}><Icon name="share" className="w-4 h-4" />Save as a file</button>
+          <button className="key" onClick={() => void exportBoard(currentBoard())}><Icon name="share" className="w-4 h-4" />Save as a file</button>
           <OpenFile canAdd />
         </div>
       </section>

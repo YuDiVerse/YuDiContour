@@ -36,8 +36,11 @@ export const LIMITS = {
   /** Tables of data, which lie beside the board. The bytes are those of the file, and of the text that is kept */
   tables: 10,
   dataBytes: 10 * 1024 * 1024,
+  /** Of all data in one account */
+  accountData: 50 * 1024 * 1024,
   dataRows: 100_000,
   dataColumns: 100,
+  tableName: 40,
   columnName: 60,
   dataCell: 200,
   /** The code of a frame stops after this time. Loading packages does not count */

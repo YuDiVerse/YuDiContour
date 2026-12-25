@@ -58,13 +58,13 @@ export const listVersions = async (db: D1Database, owner: string, id: string, pr
  */
 const firstVersion = (now: number) => Math.floor((now - Date.UTC(2026, 0)) / 1000)
 
-export interface Save { id: string; title: string; session: string; content: Uint8Array<ArrayBuffer>; now: number }
+export interface Save { id: string; title: string; session: string; content: Uint8Array<ArrayBuffer>; /** The hashes of the tables that the board uses, see `tables.ts`. */ data: readonly string[]; now: number }
 
 /**
  * Makes a board, unless there is no room or the id is taken. The trash counts too, with as much room again,
  * so that making and deleting boards cannot fill the database.
  */
-export async function createBoard(db: D1Database, owner: string, maxBoards: number, { id, title, session, content, now }: Save): Promise<BoardRow | null> {
+export async function createBoard(db: D1Database, owner: string, maxBoards: number, { id, title, session, content, data, now }: Save): Promise<BoardRow | null> {
   const version = firstVersion(now)
   const [made] = await db.batch<BoardRow>([
     db.prepare(`INSERT INTO boards (owner, id, title, version, content_version, session, created_at, updated_at)
@@ -75,6 +75,8 @@ export async function createBoard(db: D1Database, owner: string, maxBoards: numb
     db.prepare(`INSERT INTO board_content (owner, board, version, saved_at, content)
       SELECT owner, id, version, ?3, ?4 FROM boards WHERE owner = ?1 AND id = ?2 AND version = ?5 AND content_version = ?5
       ON CONFLICT DO NOTHING`).bind(owner, id, now, content, version),
+    ...data.map(hash => db.prepare(`INSERT INTO table_uses (owner, hash, board, version)
+      SELECT owner, ?4, board, version FROM board_content WHERE owner = ?1 AND board = ?2 AND version = ?3 ON CONFLICT DO NOTHING`).bind(owner, id, version, hash)),
   ])
   return made.results[0] ?? null
 }
@@ -83,24 +85,32 @@ export async function createBoard(db: D1Database, owner: string, maxBoards: numb
  * Saves on top of the version that `present` has, or does nothing when somebody else was faster. All of it is
  * one transaction. The first save of a session keeps the content from before it as an older version.
  */
-export async function saveBoard(db: D1Database, owner: string, present: Present, { id, title, session, content, now }: Save): Promise<BoardRow | null> {
+export async function saveBoard(db: D1Database, owner: string, present: Present, { id, title, session, content, data, now }: Save): Promise<BoardRow | null> {
   const { version } = present
   const isSameSession = present.session === session
   const IS_PRESENT = 'FROM boards WHERE owner = ?1 AND id = ?2 AND version = ?3 AND deleted_at IS NULL'
-  const statements = [
+  const kept = isSameSession ? present.contentVersion : version + 1
+  const before = [
     isSameSession
       ? db.prepare(`UPDATE board_content SET content = ?4, saved_at = ?5 WHERE owner = ?1 AND board = ?2 AND version = (SELECT content_version ${IS_PRESENT})`).bind(owner, id, version, content, now)
       : db.prepare(`INSERT INTO board_content (owner, board, version, saved_at, content) SELECT owner, id, version + 1, ?4, ?5 ${IS_PRESENT}`).bind(owner, id, version, now, content),
+    // Only what is different, because most saves change nothing here. Without data this reads one row of an index
+    ...isSameSession ? [db.prepare(`DELETE FROM table_uses WHERE owner = ?1 AND board = ?2 AND version = ?4 AND EXISTS (SELECT 1 ${IS_PRESENT})
+      ${data.length > 0 ? `AND hash NOT IN (${data.map((_, index) => `?${index + 5}`).join(', ')})` : ''}`).bind(owner, id, version, kept, ...data)] : [],
+    ...data.map(hash => db.prepare(`INSERT INTO table_uses (owner, hash, board, version) SELECT owner, ?5, id, ?4 ${IS_PRESENT} ON CONFLICT DO NOTHING`).bind(owner, id, version, kept, hash)),
+  ]
+  const statements = [
+    ...before,
     db.prepare(`UPDATE boards SET title = ?4, version = version + 1, content_version = ?5, session = ?6, updated_at = ?7
       WHERE owner = ?1 AND id = ?2 AND version = ?3 AND deleted_at IS NULL RETURNING ${COLUMNS}`)
-      .bind(owner, id, version, title, isSameSession ? present.contentVersion : version + 1, session, now),
+      .bind(owner, id, version, title, kept, session, now),
   ]
   if (!isSameSession) {
     statements.push(db.prepare(`DELETE FROM board_content WHERE owner = ?1 AND board = ?2 AND version <= (
       SELECT version FROM board_content WHERE owner = ?1 AND board = ?2 ORDER BY version DESC LIMIT 1 OFFSET ${OLD_VERSIONS + 1})`).bind(owner, id))
   }
   const results = await db.batch<BoardRow>(statements)
-  return results[1].results[0] ?? null
+  return results[before.length].results[0] ?? null
 }
 
 export const moveBoard = (db: D1Database, owner: string, id: string, folder: string) =>

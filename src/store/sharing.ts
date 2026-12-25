@@ -2,26 +2,43 @@ import type { Visibility } from '../cloud/api'
 import { markOf, packContent } from '../core/board/content'
 import { withoutSource } from '../core/board/file'
 import type { Board } from '../core/board/schema'
-import { CARD_SIZE, joinShare, LARGEST_IMAGE, type Subject } from '../core/board/shareFile'
+import { joinParts } from '../core/board/parts'
+import { CARD_SIZE, joinShare, LARGEST_IMAGE, LARGEST_SHARED_DATA, type Subject } from '../core/board/shareFile'
 import { packScenes } from '../core/board/snapshot'
 import { loadSync, recordOf } from './cloud'
 import { saveNow } from './session'
 import { currentBoard, useApp } from './state'
+import { tablesOf } from './tables'
 
 /** Shares the open board: a copy of it as it is now, with what its code has drawn. Later changes stay private. */
 
-/** What others get. The board of the account has another id, and nobody has to know it. */
-function forOthers(board: Board, trialId: string | null): Board {
+/** What others get. The board of the account has another id, and nobody has to know it. The same goes for the names of its data and of the columns. */
+function forOthers({ data, ...board }: Board, trialId: string | null, hasData: boolean): Board {
   const frames = board.frames.filter(({ id }) => id !== trialId)
-  return withoutSource({ ...board, id: 'shared', frames })
+  return withoutSource({ ...board, ...(hasData && data && { data }), id: 'shared', frames })
 }
 
 /** Changes with everything that others would see. */
-export const markForOthers = (board: Board, trialId: string | null) => markOf(forOthers(board, trialId))
+export const markForOthers = (board: Board, trialId: string | null, hasData: boolean) => markOf(forOthers(board, trialId, hasData))
+
+/** All tables of a board, for `ShareFile`. */
+async function dataFor(board: Board) {
+  if (!board.data) return null
+  const tables = await tablesOf(board)
+  const parts = board.data.map(({ hash, name }) => {
+    const bytes = tables.get(hash)
+    if (!bytes) throw new Error(`The data “${name}” could not be loaded, so nothing was shared. Try again, or share the board without its data.`)
+    return bytes
+  })
+  const joined = joinParts(parts)
+  if (joined.length > LARGEST_SHARED_DATA) throw new Error(`The data of a shared board can have ${LARGEST_SHARED_DATA / 1024 ** 2} MB when it is compressed, and this has ${(joined.length / 1024 ** 2).toFixed(1)}. Share the board without its data, or with fewer rows.`)
+  return joined
+}
 
 const bytesOf = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer())
 
-export async function shareOpenBoard(text: { visibility: Visibility; about: string; subject: Subject }): Promise<void> {
+/** `hasData`: others get the tables of the board too, and can copy them. The user is asked for it. */
+export async function shareOpenBoard({ hasData, ...text }: { visibility: Visibility; about: string; subject: Subject; hasData: boolean }): Promise<void> {
   await saveNow()
   const { id } = currentBoard()
   const sync = await loadSync()
@@ -30,7 +47,8 @@ export async function shareOpenBoard(text: { visibility: Visibility; about: stri
 
   const { makeCards, makePreview, scenesForVisitors } = await import('../export/picture')
   const { history, trialId } = useApp.getState()
-  const board = forOthers(history.board, trialId)
+  const board = forOthers(history.board, trialId, hasData)
+  const data = await dataFor(board)
   const drawn = await scenesForVisitors(board.frames)
   const ofBoard = (scenes: typeof drawn) => Object.fromEntries(board.frames.filter(frame => scenes[frame.id]).map(frame => [frame.id, scenes[frame.id]]))
   // Those of the screen are shorter
@@ -43,6 +61,6 @@ export async function shareOpenBoard(text: { visibility: Visibility; about: stri
   if (!cards || !card) throw new Error('The board is empty. Add a frame first.')
   if (currentBoard().frames !== history.board.frames) throw new Error('The board changed while it was being shared. Stop a slider that plays, and try again.')
 
-  const file = joinShare({ content: await packContent({ board, finished: [], foreign: [] }), scenes, light: await bytesOf(cards.light), dark: await bytesOf(cards.dark), card: await bytesOf(card) })
+  const file = joinShare({ content: await packContent({ board, finished: [], foreign: [] }), scenes, light: await bytesOf(cards.light), dark: await bytesOf(cards.dark), card: await bytesOf(card), data })
   await sync.share(id, { ...text, mark: await markOf(board) }, file)
 }

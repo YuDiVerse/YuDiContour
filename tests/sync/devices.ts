@@ -134,6 +134,7 @@ export function newDevice(who: string | null, accountId: string | null) {
     const { rememberSignedIn } = await import('../../src/store/signedIn')
     const { navigate, routeNow } = await import('../../src/store/route')
     const { useApp } = await import('../../src/store/state')
+    const tables = await import('../../src/store/tables')
     const { setBoardView } = await import('../../src/store/looking')
     const board = () => useApp.getState().history.board
     /** What the session does happens in order, so this ends after everything that was asked before. */
@@ -143,7 +144,7 @@ export function newDevice(who: string | null, accountId: string | null) {
     await sync.syncNow()
     await settled()
     return {
-      ...session, ...actions, useApp, useCloud, recordOf, rememberSignedIn, navigate, routeNow, setBoardView, board, settled, sync, state: useApp.getState,
+      ...session, ...actions, useApp, useCloud, recordOf, rememberSignedIn, navigate, routeNow, setBoardView, board, settled, sync, tables, state: useApp.getState,
       markers: () => board().frames.map(({ id }) => id),
       /** Saves the board in this browser, as looking at another tab does. */
       async save() {

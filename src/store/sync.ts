@@ -1,11 +1,12 @@
 import {
-  ApiProblem, changeBoard, changeShare, deleteBoard, endShare, getBoard, getPicture, getVersion, listBoards, listVersions, putShare, saveBoard, savePicture, type CloudBoard, type ShareRow, type ShareText, type Version, type Visibility,
+  ApiProblem, changeBoard, changeShare, deleteBoard, endShare, getBoard, getPicture, getVersion, listBoards, getTable, listVersions, putShare, saveBoard, savePicture, saveTable, type CloudBoard, type ShareRow, type ShareText, type Version, type Visibility,
 } from '../cloud/api'
 import { markOf, packContent, runsOf, unpackContent, type Content } from '../core/board/content'
 import { newId } from '../core/board/create'
 import { checkBoard, writeBoard } from '../core/board/file'
 import { byteLength, LIMITS } from '../core/board/limits'
 import type { Board } from '../core/board/schema'
+import type { Tables } from '../core/data/packed'
 import { joinPictures, kindOf, LARGEST_PICTURE, splitPictures } from '../core/board/pictureFile'
 import { loadAllStored, loadPicture, loadRecords, storePicture, together, type CloudRecord, type StoredBoard, type StoredPicture } from '../storage/boards'
 import { notify } from './actions'
@@ -14,6 +15,7 @@ import { MOST_SAVES, waitFor } from './pace'
 import { isBoardPage, routeNow } from './route'
 import { accountIdNow, rememberSignedIn } from './signedIn'
 import { currentBoard } from './state'
+import { bytesHere, tablesOf } from './tables'
 
 /**
  * Brings the boards of this browser to the account, and says what is new there.
@@ -23,6 +25,8 @@ import { currentBoard } from './state'
  * - A save names the version it is based on. The server refuses it when it has another one. Then the user decides.
  * - Before a save is sent, its session is stored. When the answer gets lost, the server has our save or not. If it
  *   has a version of our own session, that is an earlier state of what is here, so the next save goes on top of it.
+ * - The server takes no board whose data it does not have, so that comes first. When there is no room for it, the board goes
+ *   there without it, and the user is told.
  * - A board is never removed from this browser because it is missing in an answer. It then is one of this browser only.
  * - One tab at a time talks to the server about changes.
  */
@@ -190,9 +194,31 @@ let savedAt = 0
 /** After so many errors in a row, the server is the problem and not the boards. */
 const MOST_ERRORS = 3
 
+/** Sends the tables that a board needs on the server. Returns those that cannot go there. */
+async function sendTables({ token }: Connection, { hashes, room }: { hashes: readonly string[]; room: number }): Promise<string[]> {
+  const without: string[] = []
+  for (const hash of hashes) {
+    const bytes = await bytesHere(hash)
+    if (!bytes || bytes.length > room) {
+      without.push(hash)
+      continue
+    }
+    try {
+      await saveTable(await token(), hash, bytes)
+      room -= bytes.length
+    } catch (error) {
+      if (!(error instanceof ApiProblem) || (error.code !== 'no-room' && error.code !== 'too-large' && error.code !== 'bad-request')) throw error
+      without.push(hash)
+    }
+  }
+  return without
+}
+
 /** Sends the board if the server does not have its work. Throws when there is no answer. */
 async function push(cloud: Connection, id: string): Promise<void> {
-  for (let turn = 0; turn < 3; turn++) {
+  /** The tables that the server does not get. */
+  let without: string[] = []
+  for (let turn = 0; turn < 4; turn++) {
     const mine = await mineOf(id)
     if (!mine || mine.record.owner !== cloud.owner) return
     const { record, stored } = mine
@@ -224,15 +250,17 @@ async function push(cloud: Connection, id: string): Promise<void> {
     sent = [...sent, now].slice(-MOST_SAVES)
     setState('working')
     try {
-      const row = await saveBoard(token, id, record.base?.version ?? 0, session, packed)
+      const row = await saveBoard(token, id, record.base?.version ?? 0, session, packed, without)
       savedAt = Date.now()
-      await change(id, { ...saidBy(row), base: { version: row.version, mark, runs }, sameAt: stored.updatedAt, isUnsure: false, problem: null })
+      await change(id, { ...saidBy(row), base: { version: row.version, mark, runs }, sameAt: stored.updatedAt, isUnsure: false, problem: null, lacking: without })
       if (id === currentBoard().id) tellAboutSize(bytes)
       return
     } catch (error) {
       if (!(error instanceof ApiProblem)) throw error
-      const { code, present } = error
-      if (code === 'conflict' && present) {
+      const { code, present, missing } = error
+      if (code === 'data-missing' && missing) {
+        without = [...without, ...await sendTables(cloud, missing)]
+      } else if (code === 'conflict' && present) {
         // An earlier save of ours arrived, and only its answer got lost
         if (present.session === session) await change(id, { base: { version: present.version, mark: '', runs: '' }, version: present.version, isUnsure: false })
         else if (isSameWork) return change(id, { version: present.version, sameAt: stored.updatedAt, isUnsure: false, session: null })
@@ -445,6 +473,17 @@ export async function download(id: string): Promise<Theirs> {
   return { ...about, content: await read(content, id) }
 }
 
+/** A table of the account, or null when it is not there. */
+export async function tableOf(hash: string): Promise<Uint8Array<ArrayBuffer> | null> {
+  const cloud = await connected()
+  try {
+    return await getTable(await cloud.token(), hash)
+  } catch (error) {
+    if (error instanceof ApiProblem && error.code === 'not-found') return null
+    throw error
+  }
+}
+
 /** The `updatedAt` of the board in this browser when it has no work that the server lacks, otherwise null. */
 export async function cleanAt(id: string): Promise<number | null> {
   const mine = await mineOf(id)
@@ -473,7 +512,7 @@ export async function takeTheirs(id: string, { version, updatedAt: theirTime, de
     stores.removePicture(id)
     stores.putRecord({
       ...record ?? newRecord(id, owner, content.board.settings.name, theirTime), deletedAt, version: Math.max(version, record?.version ?? 0),
-      base: { version, mark, runs: runsOf(content) }, sameAt: updatedAt, session: null, isUnsure: false, problem: null,
+      base: { version, mark, runs: runsOf(content) }, sameAt: updatedAt, session: null, isUnsure: false, problem: null, lacking: [],
     })
     return next
   })
@@ -580,17 +619,20 @@ export async function giveUp(id: string): Promise<void> {
   await readRecords()
 }
 
+export interface Copied { folder: string; deletedAt: number | null; board: Board; /** The hashes and the bytes of its data. */ tables: Tables }
+
 /** Every board of the account as it is on the server, also those in the trash. `onStep` hears how many are done. */
-export async function everyBoard(onStep: (done: number, all: number) => void): Promise<{ folder: string; deletedAt: number | null; board: Board }[]> {
+export async function everyBoard(onStep: (done: number, all: number) => void): Promise<Copied[]> {
   await refresh(0)
   const { owner, token } = await connected()
   const records = (await loadRecords()).filter(record => record.owner === owner && record.version > 0)
-  const all: { folder: string; deletedAt: number | null; board: Board }[] = []
+  const all: Copied[] = []
   for (const { id, folder, deletedAt } of records) {
     onStep(all.length, records.length)
     for (let turn = 1; ; turn++) {
       try {
-        all.push({ folder, deletedAt, board: (await read((await getBoard(await token(), id)).content, id)).board })
+        const { board } = await read((await getBoard(await token(), id)).content, id)
+        all.push({ folder, deletedAt, board, tables: await tablesOf(board) })
         break
       } catch (error) {
         // The server allows so many requests in a minute, and somebody can have more boards than that
@@ -644,7 +686,7 @@ export async function leaveBrowser(owner: string, whenFree: (id: string, work: (
     const at = await cleanAt(id)
     const wasFree = await whenFree(id, () => together(async stores => {
       const [board, record] = [await stores.board(id), await stores.record(id)]
-      if (board && (board.updatedAt !== at || record?.problem)) return void left++
+      if (board && (board.updatedAt !== at || record?.problem || record?.lacking.length)) return void left++
       stores.removeBoard(id)
       stores.removeRecord(id)
     }))

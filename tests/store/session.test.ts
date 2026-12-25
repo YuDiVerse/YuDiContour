@@ -281,7 +281,7 @@ describe('several boards', () => {
     draw(tab, 'a')
     const before = tab.board()
     const file: Board = { ...newBoard(before.id, 'From a friend'), frames: [frame('a'), frame('inner', 'a')] }
-    await tab.openImported(file)
+    await tab.openImported(file, new Map())
     const imported = tab.board()
     expect(imported.settings.name).toBe('From a friend')
     expect(imported.id).not.toBe(before.id)
@@ -304,9 +304,9 @@ describe('several boards', () => {
     draw(tab, 'a')
     await tab.saved()
     const before = tab.board()
-    const { store } = await import('../../src/storage/boards')
+    const { together } = await import('../../src/storage/boards')
     const damaged = { ...newBoard('damaged'), view: { x: 0, y: 0, zoom: 1e9 } }
-    await store({ id: 'damaged', updatedAt: 1, board: damaged, finished: [], foreign: [] })
+    await together(async stores => stores.putBoard({ id: 'damaged', updatedAt: 1, board: damaged, finished: [], foreign: [] }))
     tab.navigate({ page: 'board', id: 'damaged' })
     await vi.waitFor(() => expect(tab.notice('file')).toMatchObject({ kind: 'error', text: expect.stringMatching(/cannot be opened.*view/) }))
     expect(tab.board()).toBe(before)

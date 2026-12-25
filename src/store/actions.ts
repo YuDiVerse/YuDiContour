@@ -2,7 +2,7 @@ import { applyCommand, copyFrame, withDescendants, type Command } from '../core/
 import { newId, nextFrameName } from '../core/board/create'
 import { renewFrames } from '../core/board/file'
 import { execute, executeAll, redo, startHistory, undo, type ExecuteResult, type History } from '../core/board/history'
-import { hasSameInputs } from '../core/board/inputs'
+import { hasSameInputs, usesData } from '../core/board/inputs'
 import type { Board, Frame } from '../core/board/schema'
 import { hasFinished, hasFinishedOnce, requestRun } from './runner'
 import { currentBoard, useApp, type Notice } from './state'
@@ -27,7 +27,8 @@ export function dismiss(key: Notice['key']): void {
 /** Shows another state of the board, and runs the frames that `mayRun` accepts when their code is new. */
 function show(history: History, mayRun: (frame: Frame, before: Frame | undefined) => boolean, isDraft = false) {
   const before = new Map(currentBoard().frames.map(frame => [frame.id, frame]))
-  const { frames } = history.board
+  const { frames, data } = history.board
+  const isDataNew = data !== currentBoard().data
   const ids = new Set(frames.map(({ id }) => id))
   const keep = <T>(record: Readonly<Record<string, T>>) =>
     Object.keys(record).every(id => ids.has(id)) ? record : Object.fromEntries(Object.entries(record).filter(([id]) => ids.has(id)))
@@ -43,7 +44,7 @@ function show(history: History, mayRun: (frame: Frame, before: Frame | undefined
   const { foreignIds } = getState()
   for (const frame of frames) {
     const old = before.get(frame.id)
-    if (!(old && hasSameInputs(old, frame)) && !foreignIds.has(frame.id) && mayRun(frame, old)) requestRun(frame.id, { isDraft })
+    if (!(old && hasSameInputs(old, frame) && !(isDataNew && usesData(frame))) && !foreignIds.has(frame.id) && mayRun(frame, old)) requestRun(frame.id, { isDraft })
   }
 }
 
@@ -110,17 +111,21 @@ export function replaceBoard(board: Board, finished: readonly string[], foreign:
   if (foreign.length > 0) markForeign(foreign)
 }
 
-/** The user keeps what the assistant proposed: all of it is one step of undo. What is new runs, and so does what uses something of it. */
-export function keepCommands(commands: readonly Command[], changedIds: readonly string[]): boolean {
+/** All of it is one step of undo. What is new runs, and so does what uses something of it. */
+export function addCommands(commands: readonly Command[], changedIds: readonly string[] = [], problem = ''): boolean {
   if (form.isOpen()) form.close()
   const result = executeAll(getState().history, commands)
   if (!result.ok) {
-    notify({ key: 'change', kind: 'error', text: `This proposal does not fit to the board any more. ${result.message}` })
+    notify({ key: 'change', kind: 'error', text: `${problem}${result.message}` })
     return false
   }
   show(result.history, frame => changedIds.includes(frame.id) || hasFinishedOnce(frame))
   return true
 }
+
+/** The user keeps what the assistant proposed. */
+export const keepCommands = (commands: readonly Command[], changedIds: readonly string[]): boolean =>
+  addCommands(commands, changedIds, 'This proposal does not fit to the board any more. ')
 
 const withFrames = (history: History, frames: Frame[]): History => ({ ...history, board: { ...history.board, frames } })
 
@@ -195,10 +200,19 @@ export function duplicateFrame(id: string): void {
   select(copies[originals.findIndex(frame => frame.id === id)].id)
 }
 
-/** Puts the frames of another board into this one. One undo takes them all away. */
+/** Puts the frames of another board into this one, with the data that they use. One undo takes all of it away. */
 export function addFramesOf(board: Board): void {
   const frames = renewFrames(board.frames, newId)
-  if (dispatch({ type: 'addFrames', frames })) markForeign(frames.map(({ id }) => id))
+  const mine = new Map(currentBoard().data?.map(({ name, hash }) => [name, hash]))
+  const needed = frames.some(usesData) ? board.data ?? [] : []
+  const taken = needed.filter(({ name, hash }) => mine.has(name) && mine.get(name) !== hash).map(({ name }) => `“${name}”`)
+  if (taken.length > 0) return notify({ key: 'change', kind: 'error', text: `This board has other data with the name ${taken.join(' and ')}, so the frames would show something else. Open the file as a new board.` })
+  if (form.isOpen()) form.close()
+  const tables = needed.filter(({ name }) => !mine.has(name)).map(table => ({ type: 'putData', table }) as const)
+  const result = executeAll(getState().history, [...tables, { type: 'addFrames', frames }])
+  if (!result.ok) return notify({ key: 'change', kind: 'error', text: result.message })
+  show(result.history, () => false)
+  markForeign(frames.map(({ id }) => id))
 }
 
 /** A frame that fills the board is left when the user selects another one that is not inside of it. */

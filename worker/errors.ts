@@ -2,7 +2,7 @@
 export type ProblemCode =
   | 'not-found' | 'signed-out' | 'no-account' | 'not-adult' | 'blocked' | 'sign-in-again'
   | 'bad-request' | 'too-large' | 'too-many' | 'unavailable' | 'internal'
-  | 'conflict' | 'in-trash' | 'full' | 'too-many-shared' | 'hidden'
+  | 'conflict' | 'in-trash' | 'full' | 'too-many-shared' | 'hidden' | 'data-missing' | 'no-room'
   | 'app-unknown' | 'app-mistake' | 'too-many-connections' | 'foreign-page'
 
 const ANSWERS: Record<ProblemCode, readonly [status: 400 | 401 | 403 | 404 | 409 | 413 | 429 | 500 | 503, message: string]> = {
@@ -22,6 +22,8 @@ const ANSWERS: Record<ProblemCode, readonly [status: 400 | 401 | 403 | 404 | 409
   full: [409, 'There is no room for another board'],
   'too-many-shared': [409, 'There is no room for another shared board'],
   hidden: [403, 'An administrator has hidden this board'],
+  'data-missing': [409, 'The board uses data that is not here yet'],
+  'no-room': [409, 'There is no room for this data'],
   'app-unknown': [400, 'The app does not say who it is'],
   'app-mistake': [400, 'The app did not ask in the right way'],
   'too-many-connections': [429, 'Too many connections today'],
@@ -33,15 +35,18 @@ export class Problem extends Error {
   readonly code: ProblemCode
   /** What the browser needs to go on. It goes into the answer. */
   readonly present?: { version: number; session: string }
+  /** The hashes of the tables that have to come first, and how many bytes there is room for. */
+  readonly missing?: { hashes: string[]; room: number }
   /** Where the user can go back to the app that asked for a connection. */
   readonly back?: string
-  constructor(code: ProblemCode, options?: ErrorOptions & Pick<Problem, 'present' | 'back'>) {
+  constructor(code: ProblemCode, options?: ErrorOptions & Pick<Problem, 'present' | 'missing' | 'back'>) {
     super(ANSWERS[code][1], options)
     this.code = code
     this.present = options?.present
+    this.missing = options?.missing
     this.back = options?.back
   }
 }
 
-export const answerOf = (code: ProblemCode, { present, back }: Pick<Problem, 'present' | 'back'> = {}) =>
-  ({ status: ANSWERS[code][0], body: { error: { code, message: ANSWERS[code][1], ...present && { present }, ...back !== undefined && { back } } } })
+export const answerOf = (code: ProblemCode, { present, missing, back }: Pick<Problem, 'present' | 'missing' | 'back'> = {}) =>
+  ({ status: ANSWERS[code][0], body: { error: { code, message: ANSWERS[code][1], ...present && { present }, ...missing && { missing }, ...back !== undefined && { back } } } })

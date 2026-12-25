@@ -1,5 +1,5 @@
 import { checkBoard, tooLarge } from './file'
-import { pack, unpack } from './gzip'
+import { hashOf, pack, unpack } from './gzip'
 import { byteLength, LIMITS } from './limits'
 import type { Board } from './schema'
 
@@ -58,9 +58,7 @@ function workOf({ id: _, view: __, frames, ...rest }: Board): string {
 /** Two boards with the same mark have the same work in them. */
 export async function markOf(board: Board): Promise<string> {
   // Order of the keys: an object that was checked or changed can have another one
-  const text = JSON.stringify(sorted(JSON.parse(workOf(board))))
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))
-  return Array.from(digest, byte => byte.toString(16).padStart(2, '0')).join('')
+  return hashOf(new TextEncoder().encode(JSON.stringify(sorted(JSON.parse(workOf(board))))))
 }
 
 /** What a board has beside its work. It differs without a change by the user, so it is apart from the mark. */
