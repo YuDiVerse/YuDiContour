@@ -2,7 +2,9 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { Session } from '../../sandbox/session'
 import { axesOf, slidersOf } from '../../src/core/board/inputs'
 import { atStep, freeSliders, STEP_SLIDER } from '../../src/core/board/lesson'
+import { readBoard, writeBoard } from '../../src/core/board/file'
 import { boardSchema, type Frame } from '../../src/core/board/schema'
+import { exampleBoard } from '../../src/examples/examples'
 import { lessonBoard } from '../../src/examples/lessonBoards'
 import { LESSONS } from '../../src/examples/lessons'
 import { startPython, VIEW_2D, VIEW_3D } from './python'
@@ -22,7 +24,7 @@ function run(frame: Frame, sliders: Record<string, number>, code = frame.code) {
 
 describe('every lesson', () => {
   it('has a list with four lessons in each field', () => {
-    expect(LESSONS).toHaveLength(12)
+    expect(LESSONS).toHaveLength(20)
     for (const field of new Set(LESSONS.map(one => one.field))) expect(LESSONS.filter(one => one.field === field)).toHaveLength(4)
   })
 
@@ -55,6 +57,26 @@ describe('every lesson', () => {
       }
     }
   }, 60_000)
+})
+
+describe('two people', () => {
+  it('see the same samples in the lessons and examples with chance', async () => {
+    const other = (await startPython()).session
+    const boards = [...['means', 'confidence', 'coin', 'components', 'clusters', 'overfitting'].map(name => lessonBoard(name)!), ...['regression', 'neurons'].map(name => exampleBoard(name)!)]
+    for (const board of boards) {
+      // The other one gets the board as a file, after another use of Python
+      other.run({ id: 1, frame: 'a', code: 'np.random.rand(3)\nnp.random.default_rng().normal(size=5)', sliders: {}, axes: axesOf(board.frames[0]), view: VIEW_2D, draft: false })
+      const sent = readBoard(writeBoard(board))
+      if (!sent.ok) throw new Error(sent.problems.join())
+      const last = (board.lesson?.steps.length ?? 1) - 1
+      const [mine, theirs] = [board, sent.board].map((one, index) => (one.lesson ? atStep(one, last) : one).frames.map(frame => {
+        const { error, scene } = [session, other][index].run({ id: 1, frame: frame.id, code: frame.code, sliders: slidersOf(frame), axes: axesOf(frame), view: VIEW_2D, draft: false })
+        expect(error).toBeNull()
+        return scene
+      }))
+      expect(theirs, board.settings.name).toEqual(mine)
+    }
+  }, 90_000)
 })
 
 /** What the texts say, calculated by the code of the lesson. The steps count from 1, as on the screen. */
@@ -92,6 +114,43 @@ const STATEMENTS: readonly [lesson: string, step: number, frame: number, code: s
   ['lines', 4, 0, 'n', [0, -4, 3]],
   ['lines', 5, 0, '[size, q @ n]', [3, 15]],
   ['lines', 6, 0, '[size]', [Math.sqrt(10)]],
+  // With the numbers of SciPy and scikit-learn. Those that come from a sample are rounded as in the text
+  ['means', 3, 1, '[round(means.std(), 2)]', [0.18]],
+  ['means', 4, 1, '[round(means.std(), 1)]', [0.1]],
+  ['confidence', 3, 0, '[hits]', [98]],
+  ['confidence', 3, 1, '[hits[:100].sum(), hits[:20].sum()]', [98, 19]],
+  ['confidence', 4, 1, '[round(share[-1], 2)]', [0.94]],
+  ['coin', 3, 1, '[p]', [0.05688793364098]],
+  ['coin', 4, 1, '[p]', [0.0352002002177]],
+  // How many of the coins have at most 39 or at least 61 heads
+  ['coin', 4, 1, "[round(990 * p), round(10 * (distribution('binomial', 100, 0.6).sf(60) + distribution('binomial', 100, 0.6).cdf(39)))]", [35, 5]],
+  ['coin', 5, 1, '[p]', [0.02844396682049]],
+  ['coin', 6, 1, '[p]', [0.36820161732670]],
+  ['coin', 7, 1, "[round(2 * distribution('binomial', 1000, 0.5).sf(549), 5)]", [0.00173]],
+  ...[1, 2, 3, 4].map(which => ['anscombe', [1, 4, 5, 6][which - 1], 0, '[round(correlation(x, y), 2), x.mean(), round(y.mean(), 2), x.var(ddof=1)]', [0.82, 9, 7.5, 11]] as [string, number, number, string, number[]]),
+  ['anscombe', 2, 0, '[round(line.slope, 2), round(line.intercept, 2)]', [0.5, 3]],
+  ['anscombe', 3, 0, '[round(line.reach(9), 2), round(line.reach(9, True), 2)]', [0.84, 2.92]],
+  ['anscombe', 4, 0, 'np.sign(line.residuals[np.argsort(x)])', [-1, -1, 1, 1, 1, 1, 1, 1, 1, -1, -1]],
+  ['anscombe', 5, 0, '[round(slope, 3), round(height, 3), rest.sum()]', [0.345, 4.006, 10]],
+  ['anscombe', 6, 0, '[line.residuals[x.argmax()], (x == 8).sum()]', [0, 10]],
+  ['components', 1, 1, '[round(100*share, 1)]', [32.3]],
+  ['components', 1, 1, '[round(100*shares[0], 1)]', [67.7]],
+  ['components', 2, 1, '[round(100*shares[0])]', [13]],
+  ['components', 3, 1, '[round(100*shares[0], 1), round(100*pca(points).shares[0], 1), round(np.degrees(np.arctan2(*pca(points).directions[0][::-1])))]', [87, 87, 31]],
+  ['components', 5, 1, '[round(100*shares[0], 1)]', [99]],
+  ['components', 6, 1, '[round(100*one, 1) for one in shares[:2]]', [36.2, 19.2]],
+  ['components', 6, 1, "[round(100*pca(dataset('wine').matrix()).shares[0], 1), np.abs(pca(dataset('wine').matrix()).directions[0]).argmax()]", [99.8, 12]],
+  ['descent', 2, 0, 'way.ravel()', [4, 1.5, 3.6, 0.9]],
+  ['descent', 2, 1, 'heights', [12.5, 8.1]],
+  ['descent', 3, 1, '[round(heights[-1], 2)]', [0.12]],
+  ['descent', 4, 1, '[round(heights[-1], 2)]', [4.77]],
+  ['descent', 7, 1, '[round(heights[-1], 2)]', [0.97]],
+  ['overfitting', 1, 1, '[round(seen[int(degree)], 2)]', [0.74]],
+  ['overfitting', 2, 1, '[round(seen[int(degree)], 2)]', [0.23]],
+  ['overfitting', 3, 1, '[round(seen[int(degree)], 2)]', [0.05]],
+  ['overfitting', 4, 1, '[round(unseen[int(degree)])]', [8]],
+  ['overfitting', 5, 1, '[unseen.argmin(), (np.diff(seen) <= 1e-9).all()]', [5, 1]],
+  ['overfitting', 6, 1, '[abs(seen[12] - 0.35) < 0.04, abs(unseen[12] - 0.35) < 0.04, abs(unseen[12] - unseen[5]) < 0.01]', [1, 1, 1]],
 ]
 
 describe('the numbers in the texts', () => {
@@ -112,6 +171,26 @@ describe('the numbers in the texts', () => {
   })
   it('gives the quadrics their names', () => {
     expect(names('quadrics', 0, 'surface')).toEqual(['Sphere', 'Ellipsoid', 'Hyperboloid of one sheet', 'Cone', 'Hyperboloid of two sheets', 'Circular cylinder', 'Hyperbolic paraboloid', 'Hyperbolic cylinder'])
+  })
+  it('has the spread of the groups', () => {
+    const spread = (step: number, sliders: Record<string, number> = {}) => {
+      const [frame] = atStep(lessonBoard('clusters')!, step - 1).frames
+      const code = frame.code.replace(/draw_k_means\(.*\)/g, call => `print(${call}.spread)`)
+      return Number(run(frame, { ...slidersOf(frame), ...sliders }, code).output)
+    }
+    const way = Array.from({ length: 13 }, (_, move) => spread(3, { move }))
+    way.slice(1).forEach((one, move) => expect(one).toBeLessThanOrEqual(way[move] + 1e-9))
+    expect(way.at(-1)).toBeCloseTo(237.52, 1)
+    expect(Math.round(spread(4))).toBe(987)
+    expect(Math.round(spread(5))).toBe(238)
+    // It bends at three groups
+    const [one, two, three, four, five, six] = [1, 2, 3, 4, 5, 6].map(k => spread(6, { k }))
+    expect(one - two).toBeGreaterThan(700)
+    expect(two - three).toBeGreaterThan(700)
+    for (const fall of [three - four, four - five, five - six]) {
+      expect(fall).toBeGreaterThan(0)
+      expect(fall).toBeLessThan(40)
+    }
   })
   it('has the sums of the rectangles', () => {
     const sum = (n: number, kind: number) => {
@@ -180,6 +259,28 @@ describe('what the last steps ask for', () => {
   it('planes: the point runs away, or it stays', () => {
     expect(numbers('planes', { w: 0.9, d: 2 }, 'point')[0]).toBeCloseTo(-3.5, 6)
     for (const w of [-1, 0, 0.9, 2]) numbers('planes', { w, d: 3 }, 'point').forEach((one, index) => expect(one).toBeCloseTo([1.5, 1.5, 0][index], 6))
+  })
+  it('anscombe: a perfect parabola has no correlation', () => {
+    const { error, output } = attempt('anscombe', {}, code => `${code.replace("rows['y']\n", "rows['y']\ny = (x - 9)**2 / 4\n")}\nprint(correlation(x, y))`)
+    expect(error).toBeNull()
+    expect(Number(output)).toBeCloseTo(0, 9)
+  })
+  it('confidence: five values that are not normal give too few hits', () => {
+    const { error, output } = attempt('confidence', {}, code => `${code}\nprint(*[draw_intervals(one, 5, 1000, seed=2) for one in (given, distribution('exponential', 5))])`)
+    expect(error).toBeNull()
+    const [normal, skewed] = output.trim().split(' ').map(Number)
+    expect(normal).toBeGreaterThan(930)
+    expect(skewed).toBeLessThan(910)
+  })
+  it('clusters: a column with large numbers decides alone', () => {
+    const { error, output } = attempt('clusters', {}, code => code.replace('if step == 1:', 'points = points * [1, 20]\nif step == 1:').replace('draw_k_means(points, k)', 'print(np.ptp(draw_k_means(points, k).centers[:, 0]) < 1)'))
+    expect(error).toBeNull()
+    expect(output.trim()).toBe('True')
+  })
+  it('descent: both directions shrink equally fast at the rate 0.4', () => {
+    const { error, output } = attempt('descent', { rate: 0.4, n: 1 }, code => `${code}\nprint([round(float(v), 9) for v in way[1] / way[0]])`)
+    expect(error).toBeNull()
+    expect(JSON.parse(output)).toEqual([0.6, -0.6])
   })
   it('lines: they meet at −5', () => {
     expect(numbers('lines', { up: -5 }, '[size]')[0]).toBeCloseTo(0, 9)

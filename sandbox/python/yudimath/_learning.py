@@ -274,7 +274,7 @@ def draw_descent(formula, start, rate=0.1, steps=20, color=None):
         drawing.dots(shown[0], GREY, 10.0)
         drawing.dots(shown[-1], colour, 11.0)
     ended = "it goes away" if problem and "too large" in problem else f"ends at height {text(heights[-1])}"
-    show_legend(drawing, f"Rate {text(size)}", [("start", GREY), (f"after {len(path) - 1} steps: {ended}", colour)])
+    show_legend(drawing, f"Rate {text(size)}", [("start", GREY), (f"after {len(path) - 1} {'step' if len(path) == 2 else 'steps'}: {ended}", colour)])
     return path
 
 
@@ -370,8 +370,10 @@ def fit_polynomial(x, y, degree):
 class Network:
     """What `train_network` made."""
 
-    def __init__(self, groups, center, scale, layers):
+    def __init__(self, groups, given, center, scale, layers):
         self.groups, self._center, self._scale = groups, center, scale
+        #: The groups as they were given, so that a number stays a number
+        self._given = given
         #: For each layer: a table of weights with a row for each input, and a number that is added for each output
         self.layers = layers
         #: The mean cross-entropy before each step
@@ -399,8 +401,8 @@ class Network:
         return self._forward((np.asarray(points, dtype=float) - self._center) / self._scale)[-1]
 
     def predict(self, points):
-        """The most likely group of each point."""
-        return np.array(self.groups)[self.chances(points).argmax(axis=1)]
+        """The most likely group of each point, in the form in which the groups were given."""
+        return self._given[self.chances(points).argmax(axis=1)]
 
     def loss(self, points, groups):
         """The mean cross-entropy for these points: 0 when it is sure and right."""
@@ -431,7 +433,8 @@ def train_network(points, groups, hidden=8, steps=500, rate=0.05, seed=0):
     values, is_there = table(points, name, least=2)
     if len(groups) != len(is_there):
         raise ValueError(f"{name}() needs a group for each point, not {len(groups)} groups for {len(is_there)} points")
-    found, codes = groups_of(np.asarray(groups)[is_there], f"{name}() groups")
+    given = np.asarray(groups)[is_there]
+    found, codes = groups_of(given, f"{name}() groups")
     if len(found) < 2:
         raise ValueError(f"{name}() needs at least two different groups")
     sizes = [whole(size, f"{name}() hidden", 1, 200) for size in np.atleast_1d(np.asarray(hidden)).tolist()]
@@ -446,7 +449,7 @@ def train_network(points, groups, hidden=8, steps=500, rate=0.05, seed=0):
         reach = math.sqrt(6 / (inputs + outputs))
         layers.append([random.uniform(-reach, reach, (inputs, outputs)), np.zeros(outputs)])
     scale = values.std(axis=0)
-    network = Network(found, values.mean(axis=0), np.where(scale == 0, 1, scale), layers)
+    network = Network(found, given[[int(np.argmax(codes == index)) for index in range(len(found))]], values.mean(axis=0), np.where(scale == 0, 1, scale), layers)
     _learn(network, (values - network._center) / network._scale, codes, count, speed)
     return network
 

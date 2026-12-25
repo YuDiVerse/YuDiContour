@@ -167,6 +167,25 @@ test('asks no other server for anything, also when it loads packages', async ({ 
   expect([...hosts].sort()).toEqual([baseURL, baseURL!.replace(/\d+$/, port => String(Number(port) + 1))])
 })
 
+test('loads pandas and scikit-learn only when the code imports them', async ({ board, profile, page }) => {
+  const packages = new Set<string>()
+  profile.on('request', request => { if (request.url().endsWith('.whl')) packages.add(new URL(request.url()).pathname.split('/').at(-1)!.split('-')[0]) })
+  await board.open()
+  await board.drawFrame()
+  // Our own functions for data and models do without them
+  await board.run("wine = dataset('wine')\nscores = pca(wine.matrix(), standardize=True).scores[:, :2]\nmodel = train_network(scores, wine['cultivar'], steps=20)\nprint(len(model.predict(scores)))")
+  await expect(board.printed).toContainText('178', { timeout: 30_000 })
+  expect([...packages]).toEqual(['numpy'])
+  await board.run("import pandas\nprint(pandas.DataFrame(dataset('wine')).shape)")
+  await expect(board.printed).toContainText('(178, 14)', { timeout: 60_000 })
+  expect([...packages]).toContain('pandas')
+  expect([...packages].filter(name => /scikit|sklearn|scipy/.test(name))).toEqual([])
+  await board.run("from sklearn.linear_model import LinearRegression\nprint(LinearRegression().fit([[0], [1], [2]], [1, 3, 5]).coef_.round(6))")
+  await expect(board.printed).toContainText('[2.]', { timeout: 60_000 })
+  expect([...packages]).toContain('scikit_learn')
+  await expect(page.getByTestId('announcer')).toContainText('done')
+})
+
 test('stops code that never ends, by hand and after ten seconds', async ({ board, page }) => {
   test.setTimeout(90_000)
   const opened = Date.now()

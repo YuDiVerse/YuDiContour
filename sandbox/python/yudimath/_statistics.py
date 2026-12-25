@@ -68,7 +68,7 @@ def _curve(drawing, given, colour, name):
 
 
 def _shade(drawing, given, low, high, colour):
-    """Fills the area of the chance between two values, or paints their lines."""
+    """Fills the area of the chance between two values, or paints a bar around their lines."""
     start, end = _seen(given)
     # A density can be endless at its ends, and the area is not
     first, last = max(low, given.ppf(1e-7)), min(high, given.isf(1e-7))
@@ -76,7 +76,7 @@ def _shade(drawing, given, low, high, colour):
         at = np.arange(math.ceil(max(low, math.floor(start))), math.floor(min(high, math.ceil(end))) + 1.0)
         if len(at):
             heights = given.pdf(at)
-            corners = [[[x - 0.18, 0], [x + 0.18, 0], [x + 0.18, y], [x - 0.18, y]] for x, y in zip(at, heights)]
+            corners = [[[x - 0.4, 0], [x + 0.4, 0], [x + 0.4, y], [x - 0.4, y]] for x, y in zip(at, heights)]
             drawing.areas(corners, colour)
         return
     if first < last:

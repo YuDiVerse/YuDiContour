@@ -3,6 +3,7 @@ import { apply, type Affine } from '../core/math/affine'
 import type { Box } from '../core/math/curve'
 import type { Vec2 } from '../core/math/vec'
 import type { Colours } from './colours'
+import type { Label } from './grid'
 import { traceSign } from './objects'
 
 /** What the colours and signs of a frame mean, in one of its upper corners. The texts can come from a stranger, and a canvas only draws them. */
@@ -60,10 +61,7 @@ export function drawLegends(ctx: CanvasRenderingContext2D, scene: Scene, { min, 
   const tops = { left: min[1] + GAP + (hasUpward ? ROW + 4 : 0), right: min[1] + GAP }
   for (const legend of scene) {
     if (legend.type !== 'legend') continue
-    if (legend.axes) {
-      writeAxes(ctx, legend.axes, { min, max }, colours, widthOf)
-      continue
-    }
+    if (legend.axes) continue
     const { width, height } = sizeOf(legend, widthOf)
     if (width > MOST_WIDTH * (max[0] - min[0])) continue
     let isLeft = sides.get(legend)
@@ -78,21 +76,43 @@ export function drawLegends(ctx: CanvasRenderingContext2D, scene: Scene, { min, 
     drawLegend(ctx, legend, Math.round(isLeft ? min[0] + GAP : max[0] - GAP - width), Math.round(tops[side]), width, height, colours, widthOf)
     tops[side] += height + 6
   }
+  writeAxes(ctx, axisNamesOf(scene, { min, max }, widthOf), colours)
+}
+
+/** The name of an axis. `x` is its left end and `y` its middle. */
+export interface AxisName {
+  text: string
+  x: number
+  y: number
+  width: number
 }
 
 /** In 2D the first one is at the right end of its axis and the second one at the top. In space the axes turn, so all stand in a corner. */
-function writeAxes(ctx: CanvasRenderingContext2D, axes: readonly string[], { min, max }: Box<Vec2>, colours: Colours, widthOf: WidthOf) {
-  if (max[0] - min[0] < 160 || max[1] - min[1] < 100) return
-  const places: [text: string, x: number, y: number][] = axes.length < 3
-    ? [[`${axes[0]} →`, max[0] - GAP - widthOf(`${axes[0]} →`), max[1] - GAP - 4], [`↑ ${axes[1]}`, min[0] + GAP, min[1] + GAP + 6]]
-    : axes.map((text, axis) => [`${'xyz'[axis]}: ${text}`, min[0] + GAP, max[1] - GAP - 4 - ROW * (2 - axis)])
+export function axisNamesOf(scene: Scene, { min, max }: Box<Vec2>, widthOf: WidthOf): AxisName[] {
+  if (max[0] - min[0] < 160 || max[1] - min[1] < 100) return []
+  return scene.flatMap(object => {
+    const axes = (object.type === 'legend' && object.axes) || []
+    return axes.map((name, axis): AxisName => {
+      const text = axes.length === 3 ? `${'xyz'[axis]}: ${name}` : axis === 0 ? `${name} →` : `↑ ${name}`
+      const width = widthOf(text)
+      if (axes.length === 3) return { text, width, x: min[0] + GAP, y: max[1] - GAP - 4 - ROW * (2 - axis) }
+      return axis === 0 ? { text, width, x: max[0] - GAP - width, y: max[1] - GAP - 4 } : { text, width, x: min[0] + GAP, y: min[1] + GAP + 6 }
+    })
+  })
+}
+
+/** The numbers of the axes that no name covers. Half a number would look like another one. */
+export const besideNames = (labels: readonly Label[], names: readonly AxisName[]): Label[] => labels.filter(label => !names.some(({ x, y, width }) =>
+  label.x + label.width / 2 > x - 4 && label.x - label.width / 2 < x + width + 4 && Math.abs(label.y - y) < 9 + label.height / 2))
+
+function writeAxes(ctx: CanvasRenderingContext2D, names: readonly AxisName[], colours: Colours) {
   ctx.save()
   ctx.textAlign = 'left'
   ctx.lineWidth = 1
-  for (const [text, x, y] of places) {
+  for (const { text, x, y, width } of names) {
     ctx.globalAlpha = 0.85
     ctx.fillStyle = colours.panel
-    ctx.fillRect(x - 4, y - 9, widthOf(text) + 8, 18)
+    ctx.fillRect(x - 4, y - 9, width + 8, 18)
     ctx.globalAlpha = 1
     ctx.fillStyle = colours.text
     ctx.fillText(text, x, y)

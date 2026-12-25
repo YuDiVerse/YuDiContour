@@ -1,4 +1,5 @@
 import { newBoard, newFrame, newId } from '../core/board/create'
+import { withRanges, type Range } from '../core/board/place'
 import type { Board, Camera, Mode, Parameter } from '../core/board/schema'
 import { slider } from './slider'
 
@@ -16,6 +17,8 @@ export interface Example {
   size: readonly [number, number]
   /** The middle of what the frame shows, and pixels for one unit in comparison with the board. */
   look?: readonly [x: number, y: number, zoom: number]
+  /** What fills the frame, with another scale on each axis. In place of `look`. */
+  ranges?: { x: Range; y: Range }
   camera?: Camera
   sliders: readonly Parameter[]
   code: string
@@ -272,6 +275,59 @@ draw_points(np.column_stack([x, y]), size=7, color='#3b82f6b0')
 plot(lambda x: m*x + b, -5.5, 5.5, color='#ef5222')
 show_formula(rf'y = {m:.2f}x {b:+.2f}', [-5, 3.8], size=22, color='#ef5222')`,
   },
+  {
+    name: 'chance', title: 'Chance is an area', subject: 'Data', mode: '2d', size: [13, 9], ranges: { x: [-4.6, 4.6], y: [-0.06, 0.52] },
+    text: 'The area between low and high is the chance of a value there. With few degrees of freedom, values far away are more common.',
+    sliders: [slider('low', -1, -4, 0, 0.1), slider('high', 2, 0, 4, 0.1), slider('freedom', 3, 1, 30, 1)],
+    code: `# The t distribution, with its chance between two values
+chance = draw_distribution(distribution('t', freedom), low, high)
+
+# The normal distribution, for comparison
+plot(distribution('normal').pdf, -5, 5, color='#f59e0b')
+show_formula(rf'\\text{{normal: }} {distribution("normal").cdf(high) - distribution("normal").cdf(low):.4f}', [-4.3, 0.3], size=18, color='#f59e0b')`,
+  },
+  {
+    name: 'belief', title: 'Learn from every try', subject: 'Data', mode: '2d', size: [13, 9], ranges: { x: [-0.06, 1.06], y: [-0.7, 9] },
+    text: 'How often does it work? The grey curve is the belief before the tries, and the blue one the belief after them. Change both.',
+    sliders: [slider('successes', 14, 0, 50, 1), slider('failures', 6, 0, 50, 1), slider('a', 2, 1, 20, 1), slider('b', 2, 1, 20, 1)],
+    code: `# The belief before the tries is Beta(a, b). It is a choice, and with few tries it matters
+after = draw_bayes(successes, failures, first=a, second=b)
+name_axes('chance that it works', 'density')`,
+  },
+  {
+    name: 'neurons', title: 'A small network draws borders', subject: 'AI', mode: '2d', size: [13, 9], look: [0, 0.4, 1.25],
+    text: 'It learns to tell two half moons apart. Points with a white middle are the test: it has not seen them. Try it with one neuron.',
+    sliders: [slider('neurons', 8, 1, 12, 1), slider('steps', 300, 0, 400, 1), slider('seed', 2, 1, 100, 1)],
+    code: `# Two half moons with noise
+random = np.random.default_rng(int(seed))
+angle = random.uniform(0, np.pi, 240)
+kind = np.arange(240) % 2
+x = np.where(kind == 0, np.cos(angle) - 0.5, 0.5 - np.cos(angle)) * 2
+y = np.where(kind == 0, np.sin(angle) - 0.25, 0.25 - np.sin(angle)) * 2
+points = np.column_stack([x, y]) + 0.4*random.normal(size=(240, 2))
+
+# It learns from 160 of the points, and the other 80 are the test
+seen, new, seen_kind, new_kind = split_data(points, kind, test=1/3, seed=int(seed))
+network = train_network(seen, seen_kind, hidden=neurons, steps=steps, seed=seed)
+
+draw_regions(network.predict, -5.2, 5.2, -3.2, 4, groups=[0, 1])
+scatter(*points.T, group=np.where(kind == 0, 'upper moon', 'lower moon'), color=['#e69f00', '#3b82f6'], size=10)
+draw_points(new, size=4, color='#ffffff')
+right = [(network.predict(one) == truth).mean() for one, truth in [(seen, seen_kind), (new, new_kind)]]
+show_formula(rf'\\text{{right: }} {100*right[0]:.0f}\\% \\text{{ of the training, }} {100*right[1]:.0f}\\% \\text{{ of the test}}', [-4.9, 3.7], size=18)`,
+  },
+  {
+    name: 'together', title: 'What belongs together', subject: 'Data', mode: '2d', size: [13, 10], ranges: { x: [-2.4, 6.7], y: [0, 7.8] },
+    text: 'Each cell has the correlation of two measured values of 178 wines, from −1 to 1. The diagonal is always 1.',
+    sliders: [],
+    code: `wine = dataset('wine')
+names = ['alcohol', 'ash', 'magnesium', 'flavanoids', 'color intensity', 'proline']
+
+table = [[correlation(wine[a], wine[b]) for b in names] for a in names]
+heat_map(table, middle=0, title='Correlation', write=True)
+for place, name in enumerate(names):
+    show_formula(rf'\\text{{{place + 1} {name}}}', [-2.2, place + 1.15], size=13)`,
+  },
 ]
 
 export const pictureOf = (name: string, theme: 'light' | 'dark') => `${import.meta.env.BASE_URL}pictures/examples/${name}-${theme}.webp`
@@ -279,15 +335,13 @@ export const pictureOf = (name: string, theme: 'light' | 'dark') => `${import.me
 export function exampleBoard(name: string): Board | null {
   const example = EXAMPLES.find(one => one.name === name)
   if (!example) return null
-  const { title, mode, size: [width, height], look = [0, 0, 1], camera, sliders, code } = example
-  return {
-    ...newBoard(newId(), title),
-    frames: [newFrame({
-      id: newId(), name: title, parentId: null, mode, origin: [0, 0, 0],
-      bounds: { x: -width / 2, y: -height / 2, width, height },
-      view: { x: look[0], y: look[1], zoom: look[2] },
-      ...(camera && { camera }),
-      parameters: sliders.map(one => ({ ...one })), code,
-    })],
-  }
+  const { title, mode, size: [width, height], look = [0, 0, 1], ranges, camera, sliders, code } = example
+  const frame = newFrame({
+    id: newId(), name: title, parentId: null, mode, origin: [0, 0, 0],
+    bounds: { x: -width / 2, y: -height / 2, width, height },
+    view: { x: look[0], y: look[1], zoom: look[2] },
+    ...(camera && { camera }),
+    parameters: sliders.map(one => ({ ...one })), code,
+  })
+  return { ...newBoard(newId(), title), frames: [ranges ? withRanges(frame, ranges.x, ranges.y) : frame] }
 }

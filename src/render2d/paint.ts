@@ -12,7 +12,7 @@ import type { Preferences } from '../store/preferences'
 import type { Colours } from './colours'
 import { axisLine, gridLinesOf, labelsOf, TakenPlaces, type GridPlace, type Label } from './grid'
 import { lineLayer, type Cell } from './lines'
-import { drawLegends } from './legend'
+import { axisNamesOf, besideNames, drawLegends } from './legend'
 import { ARROW_WIDTH, drawArrow, drawDots, drawObjects, drawParallelogram, LINE_WIDTH, traceArrows, traceCurve, tracePoints, tracePolygon, type Dots } from './objects'
 
 export interface Picture {
@@ -240,7 +240,7 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
         if (frame.showsBasis) drawParentGrid(ctx, placed, colours, pixel)
         drawAxes(ctx, place, colours.axis, pixel)
       } else drawFlat(ctx, toScreen, visible, colours.warning)
-      drawLabels(ctx, labels.get(placed) ?? [], colourOfAxis, pixel)
+      drawLabels(ctx, besideNames(labels.get(placed) ?? [], axisNamesOf(scene, visible, measureIn(ctx))), colourOfAxis, pixel)
       if (frame.showsBasis) {
         ctx.globalAlpha = 0.3
         drawParallelogram(ctx, [[1, 0], [0, 1]], colours.primary, { toScreen, visible, pixel })

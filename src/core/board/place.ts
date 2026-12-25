@@ -57,6 +57,18 @@ export function placedNewFrame(frames: readonly Frame[], view: View, area: Size,
   })
 }
 
+export type Range = readonly [least: number, most: number]
+
+/** The frame with a scale of its own for each axis, so that exactly these ranges fill it. Years and grams never fit on the same scale. */
+export function withRanges(frame: Frame, x: Range, y: Range): Frame {
+  const { width, height } = frame.bounds
+  return {
+    ...frame,
+    basis: [[width / (x[1] - x[0]), 0, 0], [0, height / (y[1] - y[0]), 0], [0, 0, 1]],
+    view: { x: (x[0] + x[1]) / 2, y: (y[0] + y[1]) / 2, zoom: 1 },
+  }
+}
+
 /** The view that shows all of the boxes, at most this much larger than now. */
 export function viewOfBoxes(boxes: readonly Box<Vec2>[], { width, height }: Size, mostZoom: number): View | null {
   if (boxes.length === 0 || !(width > 0 && height > 0)) return null

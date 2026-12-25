@@ -13,7 +13,10 @@ const SMALL = { width: 320, height: 225 }
 const SMALL_STAGE = { words: '230px' }
 const AT_ONCE = 4
 /** The step of each lesson that shows best what it is about. */
-const COVERS = { determinant: 2, eigenvectors: 4, basis: 3, squares: 5, derivative: 6, rectangles: 4, taylor: 5, gradient: 5, cone: 3, planes: 3, lines: 4, quadrics: 3 }
+const COVERS = {
+  determinant: 2, eigenvectors: 4, basis: 3, squares: 5, derivative: 6, rectangles: 4, taylor: 5, gradient: 5, cone: 3, planes: 3, lines: 4, quadrics: 3,
+  means: 3, confidence: 3, coin: 3, anscombe: 3, components: 3, clusters: 5, descent: 3, overfitting: 5,
+}
 
 const namesIn = (file, pattern) => [...readFileSync(new URL(file, import.meta.url), 'utf8').matchAll(pattern)].map(([, name]) => name)
 const wanted = process.argv.slice(2)

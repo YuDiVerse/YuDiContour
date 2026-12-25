@@ -6,7 +6,7 @@ export interface Lesson {
   /** A question, which is also the first thing in the lesson. */
   title: string
   text: string
-  field: 'Linear algebra' | 'Calculus' | 'Analytic geometry'
+  field: 'Linear algebra' | 'Calculus' | 'Analytic geometry' | 'Statistics' | 'Data science'
 }
 
 export const LESSONS: readonly Lesson[] = [
@@ -22,6 +22,14 @@ export const LESSONS: readonly Lesson[] = [
   { name: 'planes', title: 'Where do three planes meet?', field: 'Analytic geometry', text: 'In one point, in a line, or nowhere. The equations know it before you draw.' },
   { name: 'lines', title: 'How far apart are two lines?', field: 'Analytic geometry', text: 'Two lines in space can miss each other. The shortest way between them has a special direction.' },
   { name: 'quadrics', title: 'What is the name of this surface?', field: 'Analytic geometry', text: 'Change the numbers in one equation, and get a sphere, a cone, a saddle and many others.' },
+  { name: 'means', title: 'Why do averages look normal?', field: 'Statistics', text: 'The central limit theorem with waiting times, and a distribution for which it fails.' },
+  { name: 'confidence', title: 'What does 95% confident mean?', field: 'Statistics', text: 'Build a hundred confidence intervals, and count how many contain the truth.' },
+  { name: 'coin', title: 'When is a result too strange for chance?', field: 'Statistics', text: 'Sixty heads in a hundred tosses. What a p-value says about it, and what it does not say.' },
+  { name: 'anscombe', title: 'Can you trust a straight line?', field: 'Statistics', text: 'Four sets of points with the same line and the same correlation, and very different pictures.' },
+  { name: 'components', title: 'Which direction says the most?', field: 'Data science', text: 'Principal components: turn a line until it keeps as much of the data as possible.' },
+  { name: 'clusters', title: 'How does a computer find groups?', field: 'Data science', text: 'k-means in single steps, a bad start, and a picture that it does not understand.' },
+  { name: 'descent', title: 'How do you walk downhill in fog?', field: 'Data science', text: 'Gradient descent on a map with level curves. Small steps, large ones, and steps that are too large.' },
+  { name: 'overfitting', title: 'Why is a perfect fit bad?', field: 'Data science', text: 'A curve that hits every point can be wrong everywhere else. Points that it has not seen tell you.' },
 ]
 
 export const lessonPicture = (name: string, theme: 'light' | 'dark') => `${import.meta.env.BASE_URL}pictures/lessons/${name}-${theme}.webp`

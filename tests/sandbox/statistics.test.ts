@@ -143,6 +143,12 @@ float((train_network(p, g, hidden=${hidden}, steps=400).predict(p) == g).mean())
     expect(right('[8]')).toBeGreaterThan(0.95)
     expect(right('[]')).toBeLessThan(0.7)
   })
+  it.each(['[0, 1]', '[1.5, 2]', "['a', 'b']", '[False, True]'])('a network gives the groups %s back as they were', groups => {
+    expect(run(`
+p, g = [[-1, 0], [-2, 0], [1, 0], [2, 0]], np.repeat(${groups}, 2)
+found = train_network(p, g, steps=100).predict(p)
+bool((found == g).all() and found.dtype == g.dtype)`).value).toBe(true)
+  })
   it('colors the plane like the points of the same group', () => {
     const { scene } = run("draw_regions(lambda p: np.where(p[:, 0] > 0, 'right', 'left'), -1, 1, -1, 1, count=4)\nscatter([1, -1], [0, 0], group=['right', 'left'])\n0")
     const [cells] = only(scene, 'cells')
