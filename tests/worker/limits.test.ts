@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LARGEST_CONTENT, packContent } from '../../src/core/board/content'
-import { MOST_WORK } from '../../worker/budget'
+import { MOST_WORK, WORK_TO_TAKE_BACK } from '../../worker/budget'
 import { ACCOUNT_BYTES, OLD_VERSIONS } from '../../worker/platform/boards'
 import { storeTable } from '../../worker/platform/tables'
 import { askFor, call, codeOf, contentOf, list, patch, picture, put, server, share, shareOf } from './boardCalls'
@@ -95,6 +95,22 @@ describe('what an account can write on one day', () => {
     const answer = await server.fetch(new Request('https://contour.test/api/boards/one', { method: 'PATCH', headers: { Authorization: `Bearer ${token2}` }, body: '{"folder":"x"}' }))
     expect(answer.status).toBe(200)
     expect(await workOf()).toBeLessThan(10)
+  })
+
+  it('never keeps a board open that its owner wants to close', async () => {
+    await share('ada', 'one', 'public')
+    await share('ada', 'two')
+    await setWork(MOST_WORK)
+    expect((await call('ada', 'PATCH', '/api/boards/one/share', '{"visibility":"link"}')).status).toBe(200)
+    expect((await call('ada', 'PATCH', '/api/boards/one/share', '{"isNewLink":true}')).status).toBe(200)
+    expect((await call('ada', 'DELETE', '/api/boards/one/share')).status).toBe(200)
+    await patch('ada', 'two', { isDeleted: true })
+    expect((await call('ada', 'DELETE', '/api/boards/two/share')).status).toBe(200)
+    expect(await files()).toEqual([])
+    // Each of them counts, so this has an end too
+    expect(await workOf()).toBe(MOST_WORK + 20)
+    await setWork(MOST_WORK + WORK_TO_TAKE_BACK)
+    expect((await call('ada', 'DELETE', '/api/boards/one/share')).data.error?.code).toBe('resting')
   })
 
   it('counts every tenth save for ten, and everything else each time', async () => {

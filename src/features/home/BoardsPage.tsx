@@ -47,6 +47,7 @@ function AccountNews({ boards, hidden }: { boards: readonly ListedBoard[]; hidde
   return (
     <div className="space-y-2.5 mb-5 empty:hidden">
       {state === 'offline' && <p role="status" className="message tone-warning">The server cannot be reached. You see what this browser knows. What you change is sent later.</p>}
+      {state === 'resting' && <p role="status" className="message tone-warning">The server does no more today, and goes on after midnight UTC. You see what this browser knows. What you change is sent then.</p>}
       {state === 'locked' && (
         <div role="alert" className="message tone-error flex flex-wrap items-center gap-3">
           <p className="flex-1 min-w-48">The login in front of this page has ended. Your changes are safe in this browser. Reload the page and log in again to send them.</p>

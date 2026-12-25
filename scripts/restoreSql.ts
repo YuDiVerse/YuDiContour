@@ -36,6 +36,15 @@ export function statementsOf(table: string, lines: string): string[] {
   })
 }
 
+/**
+ * The rules that refuse a row belong to the work of the app. A copy is taken as it is, or one account with too much would
+ * keep all others from getting their data back.
+ */
+export function rulesOf(migrations: readonly string[]): { off: string[]; on: string[] } {
+  const rules = migrations.flatMap(text => [...text.matchAll(/CREATE TRIGGER (\w+)[\s\S]*?END;/g)])
+  return { off: rules.map(([, name]) => `DROP TRIGGER ${name};`), on: rules.map(([text]) => text) }
+}
+
 /** Those that others refer to come first. */
 export const ORDER = Object.keys(COPIED).reverse()
 

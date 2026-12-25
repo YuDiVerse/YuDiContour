@@ -58,6 +58,9 @@ describe('chances with many degrees of freedom', () => {
     ["draw_p_value(4, distribution('f', 3, 20))", 0.0220769996623625, 1e-10],
     ["draw_p_value(5.991, distribution('chi2', 2))", Math.exp(-5.991 / 2), 1e-10],
     ["draw_p_value(60, distribution('poisson', 10))", 6.5219033278e-27, 1e-8],
+    // So far away that a list of all counts up to it has no room
+    ["draw_p_value(1e9, distribution('poisson', 5))", 0, 0],
+    ["draw_p_value(0, distribution('poisson', 5))", 0.0121910389120948, 1e-12],
     ["[distribution('chi2', 1).cdf(np.nan), distribution('t', 3).sf(np.nan), distribution('chi2', 3).pdf(np.inf)]", ['nan', 'nan', 0], 0],
   ])
 

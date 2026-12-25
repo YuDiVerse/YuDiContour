@@ -79,3 +79,14 @@ it('writes a legend into the corner of its frame as text, whatever the text is',
   // In a small frame it would hide what it explains
   expect(draw(200).querySelectorAll('text')).toHaveLength(0)
 })
+
+it('draws a heat map in a frame that is nearly a line without an error', () => {
+  const cells: Scene = [{ type: 'cells', corner: [0, 0], size: [2, 2], columns: 2, rows: 2, colors: new Uint8Array(16) }]
+  const calls: string[] = []
+  const ctx = new Proxy({}, { get: (_, name) => () => { calls.push(String(name)) }, set: () => true }) as CanvasRenderingContext2D
+  // One of them is the double of the other, up to the last digit of the computer
+  const basis: Place['toScreen']['basis'] = [[0.1, 0.1 * 3], [0.2, 0.6]]
+  expect(basis[0][0] * basis[1][1]).not.toBe(basis[0][1] * basis[1][0])
+  drawObjects(ctx, cells, 'areas', { ...PLACE, toScreen: { origin: [100, 100], basis } })
+  expect(calls).not.toContain('drawImage')
+})

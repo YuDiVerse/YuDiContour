@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { unstable_readConfig as readConfig } from 'wrangler'
 import { COPIED, folderOf, NEWEST, type Copy, type Newest } from '../worker/backup.ts'
-import { ORDER, REPAIRS, statementsOf } from './restoreSql.ts'
+import { ORDER, REPAIRS, rulesOf, statementsOf } from './restoreSql.ts'
 
 // The login of wrangler belongs to the exact name of the folder, see deploy.ts
 const root = fileURLToPath(new URL('..', import.meta.url)).replace(/^[a-z]:/, drive => drive.toUpperCase())
@@ -48,11 +48,12 @@ if (copy.next !== null) stop(`the copy of ${date} is not complete`)
 if (copy.files.some(file => !(file.table in COPIED) || !/^[a-z_]+-\d{5}\.jsonl$/.test(file.name))) stop('the copy names files that no copy has')
 console.log(`The copy of ${date} has ${copy.files.length} files.`)
 
-const statements: string[] = readdirSync(join(root, 'worker/migrations')).sort().map(file => readFileSync(join(root, 'worker/migrations', file), 'utf8'))
+const migrations = readdirSync(join(root, 'worker/migrations')).sort().map(file => readFileSync(join(root, 'worker/migrations', file), 'utf8'))
+const rules = rulesOf(migrations)
 // The checks of what belongs together run at the end of the file
-statements.push('PRAGMA defer_foreign_keys = on;')
+const statements = [...migrations, ...rules.off, 'PRAGMA defer_foreign_keys = on;']
 for (const table of ORDER) for (const file of copy.files.filter(one => one.table === table)) statements.push(...statementsOf(table, fetchText(`${folderOf(date)}/${file.name}`)))
-statements.push(...REPAIRS)
+statements.push(...REPAIRS, ...rules.on)
 // So the next deploy knows that these are done
 statements.push('CREATE TABLE d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL);',
   ...readdirSync(join(root, 'worker/migrations')).sort().map(file => `INSERT INTO d1_migrations (name) VALUES ('${file}');`))

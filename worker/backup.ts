@@ -102,12 +102,11 @@ export async function backUp(db: D1Database, bucket: R2Bucket, now: number): Pro
   await bucket.put(about, JSON.stringify(copy))
   if (copy.next) return false
   await bucket.put(NEWEST, JSON.stringify({ date, finishedAt: now, rows: copy.files.reduce((sum, file) => sum + file.rows, 0) }))
-  await removeOld(bucket, now)
   return true
 }
 
-/** Only the names say how old a copy is, so nothing else can keep one. */
-async function removeOld(bucket: R2Bucket, now: number): Promise<void> {
+/** Every day, also when no new copy gets complete. Only the names say how old a copy is, so nothing else can keep one. */
+export async function removeOldCopies(bucket: R2Bucket, now: number): Promise<void> {
   const oldest = folderOf(dateOf(now - KEPT_DAYS * DAY_MS))
   const { objects } = await bucket.list({ prefix: 'd1/2', limit: 1000 })
   const old = objects.map(({ key }) => key).filter(key => key < oldest)

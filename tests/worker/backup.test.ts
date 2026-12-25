@@ -2,9 +2,9 @@ import { randomBytes } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { readdirSync, readFileSync } from 'node:fs'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { ORDER, REPAIRS, statementsOf } from '../../scripts/restoreSql'
+import { ORDER, REPAIRS, rulesOf, statementsOf } from '../../scripts/restoreSql'
 import { BACKUP_TIMES } from '../../worker/app'
-import { backUp, columnsOf, COPIED, folderOf, KEPT_DAYS, NEWEST, newestCopy, NOT_COPIED, type Copy } from '../../worker/backup'
+import { backUp, columnsOf, COPIED, folderOf, KEPT_DAYS, NEWEST, newestCopy, NOT_COPIED, removeOldCopies, type Copy } from '../../worker/backup'
 import { call, codeIn, put, server, share } from './boardCalls'
 
 /** The weekly copy of the database, and a new database made of it. */
@@ -25,16 +25,12 @@ async function copy(now = SUNDAY): Promise<number> {
 const textOf = async (key: string) => (await server.backups.get(key))!.text()
 const aboutOf = async (date: string) => JSON.parse(await textOf(`${folderOf(date)}/about.json`)) as Copy
 
-/** An empty database with the present tables. */
-function empty(): DatabaseSync {
-  const db = new DatabaseSync(':memory:')
-  for (const file of readdirSync('worker/migrations').sort()) db.exec(readFileSync(`worker/migrations/${file}`, 'utf8'))
-  return db
-}
+const migrations = readdirSync('worker/migrations').sort().map(file => readFileSync(`worker/migrations/${file}`, 'utf8'))
+const rules = rulesOf(migrations)
 
 async function restore(date: string): Promise<DatabaseSync> {
-  const db = empty()
-  db.exec('PRAGMA foreign_keys = OFF')
+  const db = new DatabaseSync(':memory:')
+  for (const statement of [...migrations, ...rules.off, 'PRAGMA foreign_keys = OFF']) db.exec(statement)
   const { files } = await aboutOf(date)
   for (const table of ORDER) {
     for (const { name } of files.filter(file => file.table === table)) {
@@ -45,7 +41,7 @@ async function restore(date: string): Promise<DatabaseSync> {
       }
     }
   }
-  for (const repair of REPAIRS) db.exec(repair)
+  for (const statement of [...REPAIRS, ...rules.on]) db.exec(statement)
   expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([])
   return db
 }
@@ -108,6 +104,19 @@ describe('a copy of the database', () => {
     await expectSame(await restore('2027-01-03'))
   }, 30_000)
 
+  it('brings an account back that has more than its room, and keeps the rule for later', async () => {
+    await put('ada', 'one', 0, 's', 'x')
+    await put('ada', 'two', 0, 's', 'x')
+    for (const rule of rules.off) await server.db.exec(rule)
+    await server.db.exec('UPDATE boards SET bytes = 15000000')
+    for (const rule of rules.on) await server.db.prepare(rule).run()
+    await copy()
+    const db = await restore('2027-01-03')
+    await expectSame(db)
+    expect(() => db.exec("UPDATE boards SET bytes = bytes + 1 WHERE id = 'one'")).toThrow('no room for boards')
+    expect(() => db.exec("INSERT INTO boards SELECT owner, 'three', title, folder, version, content_version, session, created_at, updated_at, pictured_at, deleted_at, bytes FROM boards WHERE id = 'one'")).toThrow('no room for boards')
+  })
+
   it('is still good when people work while it is made', async () => {
     await put('ada', 'one', 0, 's', 'first')
     await put('ada', 'two', 0, 's', 'first')
@@ -138,6 +147,7 @@ describe('a copy of the database', () => {
   it('is made once on a Sunday, by the schedule, and goes away after five weeks', async () => {
     await server.backups.put('d1/2026-11-29/about.json', 'old')
     await server.backups.put('d1/2026-11-30/about.json', 'just young enough')
+    await removeOldCopies(server.backups, SUNDAY)
     await copy()
     const names = async () => (await server.backups.list()).objects.map(({ key }) => key)
     expect(KEPT_DAYS).toBe(34)
@@ -150,7 +160,10 @@ describe('a copy of the database', () => {
     expect(await names()).toContain('d1/2027-01-03/about.json')
 
     const today = new Date().toISOString().slice(0, 10)
+    // The daily cleaning takes the old ones, also when no new one was ever complete
+    await server.backups.put('d1/2025-06-01/about.json', 'old')
     await server.app.scheduled({ cron: '17 3 * * *' }, server.env)
+    expect(await names()).not.toContain('d1/2025-06-01/about.json')
     expect(await names()).not.toContain(`d1/${today}/about.json`)
     await server.app.scheduled({ cron: BACKUP_TIMES }, server.env)
     expect(await names()).toContain(`d1/${today}/about.json`)

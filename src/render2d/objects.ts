@@ -189,10 +189,11 @@ function drawCells(ctx: Context | (Context & PixelContext), object: CellsObject,
   const { corner, size, columns, rows } = object
   const [x, y] = apply(toScreen, [corner[0], corner[1]])
   const [across, up] = [toScreen.basis[0].map(value => (value * size[0]) / columns), toScreen.basis[1].map(value => (value * size[1]) / rows)]
-  if (across[0] * up[1] === across[1] * up[0]) return
+  // Null when the cells are so thin that nothing of them is to be seen
+  const back = reverse<Vec2>({ origin: [x, y], basis: [[across[0], across[1]], [up[0], up[1]]] })
+  if (!back) return
   if ('drawPixels' in ctx) return ctx.drawPixels(pictureOfCells(object), [across[0], across[1], up[0], up[1], x, y])
   // Only the visible cells: the graphics card has too few digits for a picture that is a million pixels wide
-  const back = reverse<Vec2>({ origin: [x, y], basis: [[across[0], across[1]], [up[0], up[1]]] })!
   const { min, max } = boxAround(cornersOf(visible).map(back.point))
   const [left, low] = [Math.max(0, Math.floor(min[0])), Math.max(0, Math.floor(min[1]))]
   const [width, height] = [Math.min(columns, Math.ceil(max[0])) - left, Math.min(rows, Math.ceil(max[1])) - low]

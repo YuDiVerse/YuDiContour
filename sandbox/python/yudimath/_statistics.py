@@ -297,14 +297,13 @@ def _p_value(given, at, side):
 
 def _rare(given, at):
     """All counts that are at most as likely as this one, as in an exact test."""
-    low, high = 0.0, given.high if given.high < INFINITY else max(given.isf(1e-15), at) + 1
-    counts = np.arange(low, high + 1)
-    chances = given.pdf(counts)
-    is_rare = chances <= given.pdf(at) * (1 + 1e-7)
-    common = counts[~is_rare]
+    end = given.high if given.high < INFINITY else given.isf(1e-15) + 1
+    counts = np.arange(0.0, end + 1)
+    common = counts[given.pdf(counts) > given.pdf(at) * (1 + 1e-7)]
     if len(common) == 0:
         return 1.0, [(-INFINITY, INFINITY)]
-    first, last = common[0], common[-1]
+    # Behind the end the chances only become smaller, so every count before this one is more likely
+    first, last = common[0], at - 1 if at > end else common[-1]
     return min(1.0, given.cdf(first - 1) + given.sf(last)), [(-INFINITY, first - 1), (last + 1, INFINITY)]
 
 

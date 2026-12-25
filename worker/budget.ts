@@ -8,14 +8,16 @@ import { Problem } from './errors'
  * limits for a minute do not protect them. Eight hours of work without a break are about 4,000.
  */
 export const MOST_WORK = 5000
+/** So much more is there for taking something back, or a board with something private in it would stay open until the next day. Enough to do it with every shared board. */
+export const WORK_TO_TAKE_BACK = 1000
 
 const DAY_MS = 24 * 3600_000
 const dayOf = (now: number) => Math.floor(now / DAY_MS)
 
 /** Ends the request when the account had enough for today. */
-export async function checkWork(db: D1Database, owner: string, now: number): Promise<void> {
+export async function checkWork(db: D1Database, owner: string, now: number, most = MOST_WORK): Promise<void> {
   const work = await db.prepare('SELECT work FROM day_counts WHERE owner = ? AND day = ?').bind(owner, dayOf(now)).first<number>('work')
-  if (work !== null && work >= MOST_WORK) throw new Problem('resting')
+  if (work !== null && work >= most) throw new Problem('resting')
 }
 
 export async function addWork(db: D1Database, owner: string, now: number, work: number): Promise<void> {
@@ -42,7 +44,9 @@ export const withBudget: MiddlewareHandler<Env> = async (context, next) => {
   const { env: { DB } } = context
   const { id } = context.get('user')
   const now = Date.now()
-  await checkWork(DB, id, now)
+  const { method, path } = context.req
+  const isTakingBack = method === 'DELETE' || (method === 'PATCH' && path.endsWith('/share'))
+  await checkWork(DB, id, now, isTakingBack ? MOST_WORK + WORK_TO_TAKE_BACK : MOST_WORK)
   await next()
   if (context.res.ok) await addWork(DB, id, now, context.get('work') ?? WORK)
 }

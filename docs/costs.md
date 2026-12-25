@@ -171,7 +171,7 @@ Cost: **$0** up to about 3,000 active users, as before.
 
 ## Backup and status (phase 15)
 
-- **The weekly copy** runs on Sundays between 4 and 10 o'clock UTC, one step for each minute. So it needs at most 360 of the 100,000 requests of that day for each place, and after the last step they only read one small file. Each step reads at most 500 rows, and writes nothing into D1. A copy has as many bytes as the database, and boards as text twice as many. Five of them are kept.
+- **The weekly copy** runs on Sundays between 4 and 24 o'clock UTC, one step for each minute. So it needs at most 1,200 of the 100,000 requests of that day for each place, and after the last step they only read one small file. Each step reads at most 500 rows, and writes nothing into D1. A copy has as many bytes as the database, and boards as text twice as many. Five of them are kept.
 - **R2**: with 1,000 users one copy is about 200 MB, so 1 GB for five, a tenth of the free amount. With 100 users it is 100 MB. Uploads are below 1,000 a month.
 - **The status page** counts the accounts, boards and files at each visit of an administrator. That reads one row for each of them, so about 7,000 for 1,000 users. Nobody else can open it.
 

@@ -180,8 +180,8 @@ export function createApp({ readToken, firebase }: Outside) {
   }
 }
 
-/** The minutes on Sunday in which the database is copied. */
-export const BACKUP_TIMES = '* 4-9 * * SUN'
+/** The minutes on Sunday in which the database is copied. They are enough for the 500 MB that it can have, and nearly always the first few do it. */
+export const BACKUP_TIMES = '* 4-23 * * SUN'
 
 /** An answer of the API is data for our own page, and never a page itself. */
 const HEADERS = {

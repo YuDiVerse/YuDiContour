@@ -4,6 +4,7 @@ import { LIMITS } from '../src/core/board/limits'
 import { LARGEST_PICTURE, splitPictures } from '../src/core/board/pictureFile'
 import { LARGEST_SHARE } from '../src/core/board/shareFile'
 import type { Env } from './app'
+import { removeOldCopies } from './backup'
 import { workOfSave } from './budget'
 import { bodyOf, nameOf } from './request'
 import { Problem } from './errors'
@@ -180,7 +181,8 @@ const placeOf = (context: Context<Env>) => [context.env.DB, context.get('user').
 const MOST_CLEANED = 500
 
 /** Removes what was in the trash for 30 days, data that no board uses, and the connections of apps that can never come back. */
-export async function clean({ DB, PICTURES }: Bindings, now: number): Promise<number> {
+export async function clean({ DB, PICTURES, BACKUPS }: Bindings, now: number): Promise<number> {
+  await removeOldCopies(BACKUPS, now)
   await cleanConnections(DB, now)
   await cleanTables(DB, PICTURES, now)
   const old = await oldTrash(DB, now, MOST_CLEANED)
