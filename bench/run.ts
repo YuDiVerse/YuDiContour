@@ -4,6 +4,8 @@
 // else may use the computer meanwhile.
 import { chromium, type Page } from '@playwright/test'
 import { spawn } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Reply, RunRequest } from '../src/runtime/protocol.ts'
 import { CASES, DRAFT_TARGET, MOST_ROUNDS, problemsOf, axesOf, type Case } from './cases.ts'
@@ -63,7 +65,7 @@ async function measure(page: Page, one: Case, draft: boolean, count: number): Pr
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1]
 
 const root = fileURLToPath(new URL('..', import.meta.url))
-const vite = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url))
+const vite = join(dirname(createRequire(import.meta.url).resolve('vite/package.json')), 'bin', 'vite.js')
 const server = spawn(process.execPath, [vite, 'preview', '--host', 'localhost', '--port', String(PORT), '--strictPort'], { cwd: root })
 process.on('exit', () => server.kill())
 await new Promise<void>((resolve, reject) => {

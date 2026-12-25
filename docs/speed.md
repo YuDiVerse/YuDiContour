@@ -107,6 +107,18 @@ For the other functions that teach, the benchmark checks the maths: every arrow 
 
 Nearest to its target is orbiting four 3D frames (71% of the time allowed, and 81% for the slow ones). After it come panning 20 frames (69% and 92%), orbiting 100,000 points (67% and 74%) and the slider of `z = tan(x + t*y)` (32 pictures a second, 10 are needed). Measure again before changing code.
 
+## Pages
+
+Lighthouse 13 on 25 December 2026, with the build as the local Cloudflare serves it. At least 90 is wanted for speed, accessibility and best practice. The phone is a simulated one with a slow processor and connection. Its speed is the middle of five measurements in a browser that was already warm, because the first one in a new browser says too little: the start page got 69 there.
+
+| Page | Speed, phone | Speed, desktop | Accessibility | Best practice |
+|---|---|---|---|---|
+| Start page | 94 | 100 | 100 | 100 |
+| Shared board | 100 (one measurement) | 100 | 100 | 100 |
+| Board | 90 | 99 | 100 | 100 |
+
+The board has nothing to spare: the first thing that one sees waits for 340 KB of code. Look here first when more code loads with it.
+
 ## History
 
 One row for each phase from phase 4 on: date, commit, the slowest case compared with its target, and what changed.

@@ -233,8 +233,9 @@ test('code in the sandbox cannot read a stored key', async ({ board, page }) => 
       }
     }
   })
+  // The answer can be there before the key is
+  await expect.poll(async () => (await page.evaluate(read))[0]).toContain('"provider":"claude"')
   const [entries, secret] = await page.evaluate(read)
-  expect(entries).toContain('"provider":"claude"')
   expect(entries).not.toContain(KEY)
   expect(secret).toBe('closed')
   // After a reload the app itself can still use it

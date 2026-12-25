@@ -84,4 +84,6 @@ The unit tests hid real defects because many of them only check that something e
 
 ## Not checked
 
-Real phones and tablets, and 3D on another graphics card than the Intel Arc of the development computer. Touch and small screens were only checked in Chromium, with simulated fingers and seven window sizes. No screen reader was used: axe and the tests check names, roles and announcements. In Firefox and WebKit, the engine of Safari, only starting, stopping and isolating Python was checked, by hand.
+Real phones and tablets, and 3D on another graphics card than the Intel Arc of the development computer. Touch and small screens were only checked in Chromium, with simulated fingers and seven window sizes. No screen reader was used: axe and the tests check names, roles and announcements. 
+
+Firefox and WebKit, the engine of Safari, ran 81 browser tests of the board, 3D, the lessons, data, export, the sandbox and the assistant on 25 December 2026. Firefox passed all of them. WebKit passed 80, and the last one, pinching with two fingers, needs a tool that only Chromium has. The tests of the cloud and of the phone ran in Chromium only. Safari itself, on a Mac or an iPhone, was not tried.
