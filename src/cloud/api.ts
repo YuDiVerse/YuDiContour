@@ -1,6 +1,8 @@
 import type { ConnectionRequest } from '../../worker/connections'
 import type { ProblemCode } from '../../worker/errors'
 import type { BoardRow } from '../../worker/platform/boards'
+import type { Status } from '../../worker/admin'
+import type { UsedName } from '../../worker/platform/usage'
 import type { ReviewRow } from '../../worker/platform/admin'
 import type { Connection } from '../../worker/platform/connections'
 import type { GalleryRow, Review, ShareRow, Visibility } from '../../worker/platform/shares'
@@ -153,10 +155,11 @@ export const shownPicture = (link: string, part: 'light' | 'dark' | 'card') => `
 
 // For the administrators. What the parts mean is in worker/admin.ts
 
-export type { ReviewRow }
+export type { ReviewRow, Status, UsedName }
 export interface ToReview { isPublicOff: boolean; boards: ReviewRow[]; blocked: { id: string; name: string; blockedAt: number }[] }
 
 export const getToReview = (token: string) => ask<ToReview>('GET', '/admin', token)
+export const getStatus = (token: string) => ask<Status>('GET', '/admin/status', token)
 export const reviewBoard = (token: string, link: string, review: Review, files: string) => ask<object>('PATCH', `/admin/boards/${link}`, token, { review, files })
 export const dropReports = (token: string, link: string) => ask<object>('DELETE', `/admin/boards/${link}/reports`, token)
 export const blockAccount = (token: string, id: string, isBlocked: boolean) => ask<object>('PATCH', `/admin/accounts/${id}`, token, { isBlocked })

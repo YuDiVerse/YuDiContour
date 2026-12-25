@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { ApiProblem, getToReview, type ToReview } from '../cloud/api'
+import { ApiProblem, getStatus, getToReview, type Status, type ToReview } from '../cloud/api'
 
 /** What only administrators see. Everybody can open the page, and only the server decides who gets something on it. */
 
@@ -25,6 +25,13 @@ export async function openAdmin(): Promise<void> {
     if (!(error instanceof ApiProblem)) console.error('[administration]', error)
     show(error instanceof ApiProblem && NOTHING.has(error.code) ? { name: 'nothing' } : { name: 'failed', text: error instanceof Error ? error.message : 'Something went wrong.' })
   }
+}
+
+/** How full everything is. It reads much, so it only comes when somebody asks. */
+export async function readStatus(): Promise<Status> {
+  const token = await tokenNow()
+  if (token === null) throw new ApiProblem('signed-out')
+  return getStatus(token)
 }
 
 /** Does it, and shows how things are after that, also when it did not work. */

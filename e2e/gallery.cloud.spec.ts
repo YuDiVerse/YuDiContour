@@ -87,6 +87,8 @@ test('an administrator approves, hides and blocks', async ({ page, request }) =>
   const row = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Okapi' }) })
   const press = (name: string) => row.getByRole('button', { name }).click()
   await expect(row.getByRole('list', { name: 'Reports' })).toContainText(`It is offensive or hateful, just now: Look ${SCRIPT}`)
+  await page.getByRole('button', { name: 'Show the numbers' }).click()
+  await expect(page.getByRole('list', { name: 'Free amounts' })).toContainText('Database, in total')
   await expectNoProblems(page, 'the administration')
   expect(await page.evaluate(() => 'hacked' in window)).toBe(false)
 

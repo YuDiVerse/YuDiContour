@@ -68,7 +68,7 @@ export async function startServer() {
   const count: Written = { rowsRead: 0, rowsWritten: 0 }
   const inTokens = { reads: 0, writes: 0, deletes: 0, lists: 0 }
   const env: Bindings = {
-    DB: watched(db, statements, count), PICTURES: pictures, BACKUPS: backups, OAUTH_KV: counted(tokens, inTokens), APP: 'https://contour.test', FIREBASE_PROJECT: PROJECT, FIREBASE_KEY: 'public',
+    DB: watched(db, statements, count), PICTURES: pictures, BACKUPS: backups, OAUTH_KV: counted(tokens, inTokens), APP: 'https://contour.test', ACCOUNT: 'our-account', FIREBASE_PROJECT: PROJECT, FIREBASE_KEY: 'public',
     VISITOR_LIMIT: { limit: async () => ({ success: limits.visitor }) }, USER_LIMIT: { limit: async () => ({ success: limits.user }) },
     VIEW_LIMIT: { limit: async () => ({ success: limits.view }) }, LIST_LIMIT: { limit: async () => ({ success: limits.list }) }, GALLERY_LIMIT: { limit: async () => ({ success: limits.gallery }) }, REPORT_LIMIT: { limit: async () => ({ success: limits.report }) }, SANDBOX: 'https://sandbox.test', ADMINS: 'root, somebody-else',
     // The build is not there, so this is the page as it is in the source

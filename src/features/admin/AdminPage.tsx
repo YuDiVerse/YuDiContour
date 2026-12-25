@@ -6,6 +6,7 @@ import { decide, openAdmin, useAdmin } from '../../store/admin'
 import Link from '../../ui/Link'
 import { useTask } from '../../ui/useTask'
 import { timeText } from '../home/timeText'
+import StatusPart from './StatusPart'
 
 type Act = (work: (token: string) => Promise<unknown>) => void
 
@@ -69,7 +70,9 @@ function Review({ review: { isPublicOff, boards, blocked } }: { review: ToReview
       <Part title="Boards to look at">
         {boards.length === 0 ? <p className="text-text-secondary">Nothing waits for you.</p>
           : <ul className="space-y-4">{boards.map(row => <Row key={row.link} row={row} now={now} isBusy={isBusy} act={act} />)}</ul>}
+        {boards.length >= 50 && <p className="mt-4 text-text-secondary">There are more. They come when you have decided about some of these.</p>}
       </Part>
+      <Part title="How full it is"><StatusPart /></Part>
       <Part title="Blocked accounts">
         <p className="mb-4 max-w-xl text-text-secondary">Somebody who is blocked can look at the own boards and delete the account, and nothing else. Nobody can open what they shared.</p>
         <ul className="space-y-2.5">

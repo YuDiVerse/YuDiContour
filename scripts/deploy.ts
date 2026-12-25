@@ -207,7 +207,7 @@ prepareTokens()
 for (const bucket of missing) run(`npx wrangler r2 bucket create ${bucket} --jurisdiction eu --update-config=false`)
 run(`npx wrangler d1 migrations apply DB --remote --env ${name}`)
 run(`npx wrangler deploy --config sandbox/wrangler.jsonc --env ${name}`)
-run(`npx wrangler deploy --env ${name} --var FIREBASE_PROJECT:${firebase.project} --var FIREBASE_KEY:${firebase.key} --var APP:${app} --var SANDBOX:${sandbox}`)
+run(`npx wrangler deploy --env ${name} --var FIREBASE_PROJECT:${firebase.project} --var FIREBASE_KEY:${firebase.key} --var APP:${app} --var SANDBOX:${sandbox} --var ACCOUNT:${config.account_id}`)
 
 console.log('\nChecking the addresses…')
 if (name === 'preview') await checkLogin()

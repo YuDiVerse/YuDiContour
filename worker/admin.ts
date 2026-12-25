@@ -1,8 +1,11 @@
 import { Hono, type Context } from 'hono'
 import type { Env } from './app'
+import { newestCopy, type Newest } from './backup'
+import { MOST_WORK } from './budget'
 import { Problem } from './errors'
 import { block, decide, dropReports, isPublicOff, listBlocked, listForReview, turnPublicOff } from './platform/admin'
 import { isLink } from './platform/shares'
+import { countAll, usedToday, type Counts, type Used } from './platform/usage'
 import { bodyOf } from './request'
 
 /**
@@ -18,6 +21,13 @@ function linkOf(context: Context<Env>): string {
   return link
 }
 
+export interface Status {
+  counts: Counts
+  /** Null without the secret `STATS_TOKEN`. */
+  used: Used[] | null
+  copy: Newest | null
+}
+
 export function adminRoutes() {
   const app = new Hono<Env>()
 
@@ -30,6 +40,14 @@ export function adminRoutes() {
     const { DB } = context.env
     const [isOff, boards, blocked] = [await isPublicOff(DB), await listForReview(DB), await listBlocked(DB)]
     return context.json({ isPublicOff: isOff, boards, blocked })
+  })
+
+  /** How full everything is. A page of its own, because it reads much more than the list above. */
+  app.get('/status', async context => {
+    const { DB, BACKUPS, ACCOUNT, STATS_TOKEN } = context.env
+    const now = Date.now()
+    const [counts, used, copy] = await Promise.all([countAll(DB, now, MOST_WORK), STATS_TOKEN ? usedToday(ACCOUNT, STATS_TOKEN, now) : null, newestCopy(BACKUPS)])
+    return context.json({ counts, used, copy } satisfies Status)
   })
 
   /** `files` names the copy that was looked at, so nobody approves one that the owner has changed meanwhile. */

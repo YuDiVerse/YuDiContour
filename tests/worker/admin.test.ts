@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { adminRoutes } from '../../worker/admin'
 import { askFor, call, list, put, server, share, shareOf } from './boardCalls'
 
@@ -6,7 +6,7 @@ import { askFor, call, list, put, server, share, shareOf } from './boardCalls'
 
 const LINK = 'L'.repeat(24)
 const ROUTES = [
-  ['GET', '/api/admin', undefined], ['PATCH', '/api/admin', '{"isPublicOff":true}'],
+  ['GET', '/api/admin', undefined], ['GET', '/api/admin/status', undefined], ['PATCH', '/api/admin', '{"isPublicOff":true}'],
   ['PATCH', `/api/admin/boards/${LINK}`, '{"review":"hidden","files":""}'], ['DELETE', `/api/admin/boards/${LINK}/reports`, undefined],
   ['PATCH', '/api/admin/accounts/ACCOUNT', '{"isBlocked":true}'],
 ] as const
@@ -41,6 +41,45 @@ describe('who is an administrator', () => {
     server.env.ADMINS = ADMINS
     expect((await call('root', 'GET', '/api/account')).data.isAdmin).toBe(true)
     expect((await call('ada', 'GET', '/api/account')).data.isAdmin).toBeUndefined()
+  })
+})
+
+describe('the numbers for an administrator', () => {
+  type Answer = { counts: Record<string, number>; used: { name: string; used: number }[] | null; copy: object | null }
+  const numbers = async () => (await call('root', 'GET', '/api/admin/status')).data as unknown as Answer
+
+  it('are those of the database, and those of Cloudflare only with the token for them', async () => {
+    await share('ada', 'one')
+    await put('eve', 'two', 0, 's', 'x')
+    vi.mocked(fetch).mockClear()
+    const { counts, used, copy } = await numbers()
+    expect(counts).toMatchObject({ users: 3, newUsers: 3, activeUsers: 2, boards: 2, shared: 1, connections: 0, tables: 0, atTheirLimit: 0, databaseBytes: expect.any(Number) })
+    expect(counts.databaseBytes).toBeGreaterThan(10_000)
+    expect([used, copy]).toEqual([null, null])
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('are still there when Cloudflare refuses one of them', async () => {
+    const asked: { query: string; account: string; token: string | null }[] = []
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    vi.mocked(fetch).mockImplementation(async (address, init) => {
+      expect(address).toBe('https://api.cloudflare.com/client/v4/graphql')
+      const { query, variables } = JSON.parse(init!.body as string) as { query: string; variables: { account: string } }
+      asked.push({ query, account: variables.account, token: new Headers(init!.headers).get('Authorization') })
+      const rows = query.includes('workersInvocations') ? [{ sum: { requests: 40 } }, { sum: { requests: 2 } }]
+        : query.includes('r2Storage') ? [{ max: { payloadSize: 1000, metadataSize: 10 } }, { max: { payloadSize: 500, metadataSize: 5 } }]
+          : query.includes('rowsRead') ? [] : null
+      return Response.json(rows ? { data: { viewer: { accounts: [{ rows }] } }, errors: null } : { data: null, errors: [{ message: 'not allowed' }] })
+    })
+    server.env.STATS_TOKEN = 'only-reads'
+    try {
+      expect((await numbers()).used).toEqual([{ name: 'requests', used: 42 }, { name: 'rowsRead', used: 0 }, { name: 'fileBytes', used: 1515 }])
+    } finally {
+      delete server.env.STATS_TOKEN
+      vi.restoreAllMocks()
+    }
+    expect(asked).toHaveLength(6)
+    expect(new Set(asked.map(({ account, token }) => `${account} ${token}`))).toEqual(new Set(['our-account Bearer only-reads']))
   })
 })
 

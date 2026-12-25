@@ -29,6 +29,10 @@ export interface Bindings {
   SANDBOX: string
   /** The Firebase users who are administrators, with a comma or a space between them. A secret, and missing when there are none. */
   ADMINS?: string
+  /** The id of our account at Cloudflare. No secret. */
+  ACCOUNT: string
+  /** Reads what Cloudflare counts, and nothing else. A secret. Without it the page of the administrators has our own numbers only. */
+  STATS_TOKEN?: string
   FIREBASE_PROJECT: string
   /** Public, as every browser gets it too. */
   FIREBASE_KEY: string
