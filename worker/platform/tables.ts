@@ -1,7 +1,6 @@
 import type { D1Database, R2Bucket } from '@cloudflare/workers-types'
 import { LIMITS } from '../../src/core/board/limits'
 import type { Board } from '../../src/core/board/schema'
-import { removeFolder } from './folders'
 
 /**
  * The tables of data of the accounts: the bytes in R2, and in the database how large they are. Which versions of the boards use
@@ -61,8 +60,17 @@ export async function storeTable(db: D1Database, bucket: R2Bucket, owner: string
     throw error
   }
   // It asks for the room again, because another device can have stored something meanwhile, perhaps the same table
-  const { meta } = await db.prepare(`INSERT INTO tables (owner, hash, file, size, stored_at) SELECT ?1, ?2, ?3, ?4, ?5
-    WHERE (SELECT COALESCE(SUM(size), 0) FROM tables WHERE owner = ?1) + ?4 <= ${MOST_DATA} ON CONFLICT DO NOTHING`).bind(owner, hash, file, bytes.byteLength, now).run()
+  const adding = db.prepare(`INSERT INTO tables (owner, hash, file, size, stored_at) SELECT ?1, ?2, ?3, ?4, ?5
+    WHERE (SELECT COALESCE(SUM(size), 0) FROM tables WHERE owner = ?1) + ?4 <= ${MOST_DATA} ON CONFLICT DO NOTHING`).bind(owner, hash, file, bytes.byteLength, now)
+  let meta
+  try {
+    ;({ meta } = await adding.run())
+  } catch (error) {
+    // The account can be gone meanwhile. When the row was written and only its answer got lost, it has to keep its file
+    const isUsed = await db.prepare('SELECT 1 AS one FROM tables WHERE owner = ? AND hash = ? AND file = ?').bind(owner, hash, file).first('one').then(one => one !== null, () => true)
+    if (!isUsed) await bucket.delete(file)
+    throw error
+  }
   if (meta.changes > 0) return 'stored'
   await bucket.delete(file)
   return await isThere() ? 'stored' : 'no-room'
@@ -80,10 +88,4 @@ export async function cleanTables(db: D1Database, bucket: R2Bucket, now: number,
   const { results } = await db.prepare(`DELETE FROM tables WHERE (owner, hash) IN (SELECT owner, hash FROM tables WHERE ${unused} LIMIT ${MOST_CLEANED}) RETURNING file`)
     .bind(now - WAITS_MS, ...owner === null ? [] : [owner]).all<{ file: string }>()
   if (results.length > 0) await bucket.delete(results.map(({ file }) => file))
-}
-
-/** All data of an account. */
-export async function removeAllTables(db: D1Database, bucket: R2Bucket, owner: string): Promise<void> {
-  await removeFolder(bucket, folderOf(owner))
-  await db.prepare('DELETE FROM tables WHERE owner = ?').bind(owner).run()
 }

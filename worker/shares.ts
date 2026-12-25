@@ -3,11 +3,15 @@ import { unpackContent } from '../src/core/board/content'
 import { splitParts } from '../src/core/board/parts'
 import { joinShown, LONGEST_ABOUT, splitShare, SUBJECTS } from '../src/core/board/shareFile'
 import type { Env } from './app'
+import { WORK_OF_SHARE } from './budget'
 import { Problem } from './errors'
 import { findBoard } from './platform/boards'
 import { removeAllShared, removeShared, storeShared } from './platform/sharedFiles'
 import { endShare, findShare, MOST_SHARED, putShare, replaceLink, sharesOf, showTo, type ShareRow, type Visibility } from './platform/shares'
 import { bodyOf, textOf } from './request'
+
+/** So many times others can share the same board in the moment in which this one does. */
+const TRIES = 10
 
 /** Sharing a board, below `/api/boards/:id/share`. As with all boards, the owner is the user of the token. */
 
@@ -44,20 +48,29 @@ export function addShareRoutes(app: Hono<Env>): void {
     const present = await findBoard(db, owner, board)
     if (!present) throw new Problem('not-found')
     if (present.deletedAt !== null) throw new Problem('in-trash')
-    const before = await findShare(db, owner, board)
+    let before = await findShare(db, owner, board)
     if (before?.review === 'hidden') throw new Problem('hidden')
 
     // The new copy first. Until the row names it, everybody sees the old one
     const files = crypto.randomUUID()
     const place = { owner, board, files }
     await storeShared(PICTURES, place, { light: parts.light, dark: parts.dark, card: parts.card, board: joinShown(parts.content, parts.scenes), data: parts.data })
-    let row: ShareRow | null
+    context.set('work', WORK_OF_SHARE)
+    const share = { visibility, about, subject, mark, files, hasData: count > 0, title: textOf(read.content.board.settings.name, 100), now: Date.now() }
+    let row: ShareRow | null = null
     try {
-      row = await putShare(db, owner, board, { visibility, about, subject, mark, files, hasData: count > 0, title: textOf(read.content.board.settings.name, 100), now: Date.now() })
+      // Only on top of the copy that we know, or two at the same moment would leave files that nobody ever finds
+      for (let turn = 0; turn < TRIES; turn++) {
+        row = await putShare(db, owner, board, share, before?.files ?? null)
+        if (row) break
+        const now = await findShare(db, owner, board)
+        if (!now || now.files === before?.files) break
+        before = now
+      }
     } catch (error) {
       // The answer can be lost after the row was written, and then it names the new files. When nobody knows, they stay until the sharing ends
-      const isUnused = await findShare(db, owner, board).then(now => now?.files !== files, () => false)
-      if (isUnused) await removeShared(PICTURES, place)
+      const now = await findShare(db, owner, board).catch(() => undefined)
+      if (now !== undefined) await removeShared(PICTURES, now?.files !== files ? place : { ...place, files: before?.files ?? 'none' })
       throw error
     }
     if (!row) await removeShared(PICTURES, place)

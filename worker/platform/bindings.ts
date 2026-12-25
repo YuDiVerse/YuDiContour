@@ -17,6 +17,10 @@ export interface Bindings {
   VIEW_LIMIT: RateLimit
   /** By account, for everybody who is signed in. */
   USER_LIMIT: RateLimit
+  /** By account, for the list of the boards, which reads a row for each. */
+  LIST_LIMIT: RateLimit
+  /** By address, for the gallery and its search. */
+  GALLERY_LIMIT: RateLimit
   /** By address, for what visitors report. */
   REPORT_LIMIT: RateLimit
   /** The origin of the app, for the addresses that others get. */

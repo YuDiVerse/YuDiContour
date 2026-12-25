@@ -44,15 +44,16 @@ export interface Share { visibility: Visibility; title: string; about: string; s
 
 /**
  * Shares a board, or puts a new copy in place of the one that is shared. Its link stays. An administrator has to look at the
- * new copy. Null when the board is not there or in the trash, when there are too many, or when it is hidden.
+ * new copy. Null when the board is not there or in the trash, when there are too many, when it is hidden, or when another copy
+ * is there than `before`. That one belongs to somebody who was faster.
  */
-export const putShare = (db: D1Database, owner: string, board: string, { visibility, title, about, subject, mark, files, hasData, now }: Share) =>
+export const putShare = (db: D1Database, owner: string, board: string, { visibility, title, about, subject, mark, files, hasData, now }: Share, before: string | null) =>
   db.prepare(`INSERT INTO shares (owner, board, link, visibility, title, search, about, subject, mark, files, shared_at, has_data)
     SELECT owner, id, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12 FROM boards WHERE owner = ?1 AND id = ?2 AND deleted_at IS NULL
       AND (SELECT COUNT(*) FROM shares WHERE owner = ?1 AND board <> ?2) < ${MOST_SHARED}
     ON CONFLICT (owner, board) DO UPDATE SET visibility = ?4, review = 'waiting', title = ?5, search = ?6, about = ?7, subject = ?8, mark = ?9, files = ?10, shared_at = ?11, has_data = ?12
-      WHERE review <> 'hidden'
-    RETURNING ${COLUMNS}`).bind(owner, board, newLink(), visibility, title, searchable(title), about, subject, mark, files, now, hasData ? 1 : 0).first<ShareRow>()
+      WHERE review <> 'hidden' AND files = ?13
+    RETURNING ${COLUMNS}`).bind(owner, board, newLink(), visibility, title, searchable(title), about, subject, mark, files, now, hasData ? 1 : 0, before).first<ShareRow>()
 
 /** A board that becomes public has to wait for an administrator, also when it was public before. */
 export const showTo = (db: D1Database, owner: string, board: string, visibility: Visibility) =>

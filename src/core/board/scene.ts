@@ -144,8 +144,13 @@ export function buffersOf(scene: Scene): ArrayBuffer[] {
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const isAmount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+/** `every` steps over the holes of an array, and a message can have some. Whatever comes after this check does not. */
+export function areAll(values: readonly unknown[], isOne: (one: unknown) => boolean): boolean {
+  for (let index = 0; index < values.length; index++) if (!isOne(values[index])) return false
+  return true
+}
 const isPoint = (value: unknown, sizes = [2, 3]): value is number[] =>
-  Array.isArray(value) && sizes.includes(value.length) && value.every(isAmount)
+  Array.isArray(value) && sizes.includes(value.length) && areAll(value, isAmount)
 
 /** A loop, because `every` is ten times slower on a million numbers. */
 function areFinite(values: Float64Array): boolean {
@@ -189,7 +194,7 @@ const isCells = ({ corner, size, columns, rows, colors }: Record<string, unknown
 
 /** Python counts characters. Some, such as an emoji, are two units of a text here. */
 const isShortText = (value: unknown) => typeof value === 'string' && value.length <= 2 * LIMITS.legendText && [...value].length <= LIMITS.legendText
-const areOf = (value: unknown, most: number, isOne: (one: unknown) => boolean) => Array.isArray(value) && value.length <= most && value.every(isOne)
+const areOf = (value: unknown, most: number, isOne: (one: unknown) => boolean) => Array.isArray(value) && value.length <= most && areAll(value, isOne)
 const isColour = (value: unknown) => typeof value === 'string' && parseColour(value) === value
 
 const isLegend = ({ title, entries, scale, axes }: Record<string, unknown>) =>
@@ -221,7 +226,7 @@ function isSceneObject(value: unknown): value is SceneObject {
     case 'determinant': {
       const { dimension, vectors, determinant } = value
       return (dimension === 2 || dimension === 3) && isAmount(determinant) &&
-        Array.isArray(vectors) && vectors.length === dimension && vectors.every(vector => isPoint(vector, [dimension]))
+        Array.isArray(vectors) && vectors.length === dimension && areAll(vectors, vector => isPoint(vector, [dimension]))
     }
     case 'formula':
       return typeof value.formula === 'string' && value.formula.length <= LIMITS.formulaLength && isPoint(value.position) &&
@@ -240,8 +245,8 @@ function isSceneObject(value: unknown): value is SceneObject {
 
 /** True when the value is a scene within the limits, whatever the sandbox sent. */
 export function isScene(value: unknown): value is Scene {
-  if (!Array.isArray(value) || value.length > LIMITS.objectsPerRun || !value.every(isSceneObject)) return false
-  const scene: Scene = value
+  if (!Array.isArray(value) || value.length > LIMITS.objectsPerRun || !areAll(value, isSceneObject)) return false
+  const scene = value as Scene
   return scene.reduce((sum, object) => sum + pointCount(object), 0) <= LIMITS.pointsPerRun &&
     scene.reduce((sum, object) => sum + formulaLength(object), 0) <= LIMITS.formulaCharacters
 }

@@ -1,4 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types'
+import { Problem } from '../errors'
 
 /** The tables of the boards. Every query names the owner, and `cleanTrash` is the only one that does not. */
 
@@ -58,6 +59,15 @@ export const listVersions = async (db: D1Database, owner: string, id: string, pr
  */
 const firstVersion = (now: number) => Math.floor((now - Date.UTC(2026, 0)) / 1000)
 
+/** Of all boards of an account with their older versions and those in the trash. The triggers in 0006_limits.sql refuse more. */
+export const ACCOUNT_BYTES = 20 * 1024 * 1024
+
+/** A trigger has ended the save, and nothing of it was kept. */
+function noRoom(error: unknown): never {
+  if (error instanceof Error && error.message.includes('no room for boards')) throw new Problem('full')
+  throw error
+}
+
 export interface Save { id: string; title: string; session: string; content: Uint8Array<ArrayBuffer>; /** The hashes of the tables that the board uses, see `tables.ts`. */ data: readonly string[]; now: number }
 
 /**
@@ -67,17 +77,17 @@ export interface Save { id: string; title: string; session: string; content: Uin
 export async function createBoard(db: D1Database, owner: string, maxBoards: number, { id, title, session, content, data, now }: Save): Promise<BoardRow | null> {
   const version = firstVersion(now)
   const [made] = await db.batch<BoardRow>([
-    db.prepare(`INSERT INTO boards (owner, id, title, version, content_version, session, created_at, updated_at)
-      SELECT ?1, ?2, ?3, ?7, ?7, ?4, ?5, ?5
+    db.prepare(`INSERT INTO boards (owner, id, title, version, content_version, session, created_at, updated_at, bytes)
+      SELECT ?1, ?2, ?3, ?7, ?7, ?4, ?5, ?5, ?8
       WHERE (SELECT COUNT(*) FROM boards WHERE owner = ?1 AND deleted_at IS NULL) < ?6 AND (SELECT COUNT(*) FROM boards WHERE owner = ?1) < 2 * ?6
-      ON CONFLICT DO NOTHING RETURNING ${COLUMNS}`).bind(owner, id, title, session, now, maxBoards, version),
+      ON CONFLICT DO NOTHING RETURNING ${COLUMNS}`).bind(owner, id, title, session, now, maxBoards, version, content.length),
     // Only when the row above is new. An id that is taken keeps its content
     db.prepare(`INSERT INTO board_content (owner, board, version, saved_at, content)
       SELECT owner, id, version, ?3, ?4 FROM boards WHERE owner = ?1 AND id = ?2 AND version = ?5 AND content_version = ?5
       ON CONFLICT DO NOTHING`).bind(owner, id, now, content, version),
     ...data.map(hash => db.prepare(`INSERT INTO table_uses (owner, hash, board, version)
       SELECT owner, ?4, board, version FROM board_content WHERE owner = ?1 AND board = ?2 AND version = ?3 ON CONFLICT DO NOTHING`).bind(owner, id, version, hash)),
-  ])
+  ]).catch(noRoom)
   return made.results[0] ?? null
 }
 
@@ -99,17 +109,18 @@ export async function saveBoard(db: D1Database, owner: string, present: Present,
       ${data.length > 0 ? `AND hash NOT IN (${data.map((_, index) => `?${index + 5}`).join(', ')})` : ''}`).bind(owner, id, version, kept, ...data)] : [],
     ...data.map(hash => db.prepare(`INSERT INTO table_uses (owner, hash, board, version) SELECT owner, ?5, id, ?4 ${IS_PRESENT} ON CONFLICT DO NOTHING`).bind(owner, id, version, kept, hash)),
   ]
-  const statements = [
-    ...before,
-    db.prepare(`UPDATE boards SET title = ?4, version = version + 1, content_version = ?5, session = ?6, updated_at = ?7
-      WHERE owner = ?1 AND id = ?2 AND version = ?3 AND deleted_at IS NULL RETURNING ${COLUMNS}`)
-      .bind(owner, id, version, title, kept, session, now),
-  ]
+  // Without a new version there are never too many
   if (!isSameSession) {
-    statements.push(db.prepare(`DELETE FROM board_content WHERE owner = ?1 AND board = ?2 AND version <= (
+    before.push(db.prepare(`DELETE FROM board_content WHERE owner = ?1 AND board = ?2 AND version <= (
       SELECT version FROM board_content WHERE owner = ?1 AND board = ?2 ORDER BY version DESC LIMIT 1 OFFSET ${OLD_VERSIONS + 1})`).bind(owner, id))
   }
-  const results = await db.batch<BoardRow>(statements)
+  const results = await db.batch<BoardRow>([
+    ...before,
+    db.prepare(`UPDATE boards SET title = ?4, version = version + 1, content_version = ?5, session = ?6, updated_at = ?7,
+        bytes = (SELECT SUM(length(content)) FROM board_content WHERE owner = ?1 AND board = ?2)
+      WHERE owner = ?1 AND id = ?2 AND version = ?3 AND deleted_at IS NULL RETURNING ${COLUMNS}`)
+      .bind(owner, id, version, title, kept, session, now),
+  ]).catch(noRoom)
   return results[before.length].results[0] ?? null
 }
 
@@ -131,9 +142,6 @@ export const removeBoard = async (db: D1Database, owner: string, id: string) =>
 
 export const markPicture = (db: D1Database, owner: string, id: string, now: number) =>
   db.prepare(`UPDATE boards SET pictured_at = ?3 WHERE owner = ?1 AND id = ?2 RETURNING ${COLUMNS}`).bind(owner, id, now).first<BoardRow>()
-
-export const idsOf = async (db: D1Database, owner: string) =>
-  (await db.prepare('SELECT id FROM boards WHERE owner = ?').bind(owner).all<{ id: string }>()).results.map(({ id }) => id)
 
 /** Boards that were in the trash for 30 days, of all accounts. */
 export const oldTrash = async (db: D1Database, now: number, most: number) =>

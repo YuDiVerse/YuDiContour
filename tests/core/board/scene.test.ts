@@ -40,6 +40,16 @@ it('accepts points with own colours, cells and legends, and nothing that only lo
   expect(buffersOf([points, cells, legend])).toHaveLength(3)
 })
 
+it('has no holes in its arrays, which would end the page', () => {
+  const holes = (...rest: unknown[]) => Object.assign(new Array(rest.length + 1), Object.fromEntries(rest.map((one, index) => [index + 1, one]))) as unknown[]
+  expect(isScene(new Array(3))).toBe(false)
+  expect(isScene(holes(points))).toBe(false)
+  for (const one of [
+    { ...legend, entries: holes(legend.entries[0]) }, { ...legend, axes: holes('x', 'y') }, { ...legend, scale: { colors: holes('#ff0000'), texts: ['1'] } },
+    { type: 'vector', color: '#ff0000', start: holes(1), end: [0, 1] }, { type: 'determinant', color: '#ff0000', dimension: 2, determinant: 1, vectors: holes([0, 1]) },
+  ]) expect(isScene([one]), one.type).toBe(false)
+})
+
 it('keeps colours, cells and legends in a shared copy', async () => {
   const scenes = { one: [points, { ...points, colors: undefined }, cells, legend] }
   const bytes = await packScenes(scenes)

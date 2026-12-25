@@ -230,10 +230,10 @@ it('costs what docs/costs.md says', async () => {
     clean: await server.costOf(() => clean(server.env, Date.now() + HOUR)),
   }
   expect(cost).toEqual({
-    send: { rowsRead: 2, rowsWritten: 1 },
-    make: { rowsRead: 6, rowsWritten: 4 },
-    // Nothing more is written than without data
-    save: { rowsRead: 11, rowsWritten: 2 },
+    send: { rowsRead: 3, rowsWritten: 2 },
+    make: { rowsRead: 9, rowsWritten: 5 },
+    // One more than without data, because it always counts for the day
+    save: { rowsRead: 14, rowsWritten: 3 },
     read: { rowsRead: 2, rowsWritten: 0 },
     clean: { rowsRead: 8, rowsWritten: 0 },
   })

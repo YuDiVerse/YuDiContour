@@ -58,18 +58,19 @@ export async function startServer() {
   const { DB: db, PICTURES: pictures, BACKUPS: backups, OAUTH_KV: tokens } = platform.env
   for (const file of readdirSync('worker/migrations').sort()) {
     const sql = readFileSync(`worker/migrations/${file}`, 'utf8').replace(/--.*$/gm, '')
-    for (const statement of sql.split(';').map(one => one.replace(/\s+/g, ' ').trim()).filter(Boolean)) await db.prepare(statement).run()
+    // A trigger has a semicolon inside
+    for (const statement of sql.split(/;\s*(?:\n|$)/).map(one => one.replace(/\s+/g, ' ').trim()).filter(Boolean)) await db.prepare(statement).run()
   }
   const keys = await newKeys()
   const app = createApp({ firebase: 'https://firebase.test', readToken: (token, project) => checkToken(token, project, only(keys)) })
-  const limits = { visitor: true, user: true, view: true, report: true }
+  const limits = { visitor: true, user: true, view: true, list: true, gallery: true, report: true }
   const statements = new Set<string>()
   const count: Written = { rowsRead: 0, rowsWritten: 0 }
   const inTokens = { reads: 0, writes: 0, deletes: 0, lists: 0 }
   const env: Bindings = {
     DB: watched(db, statements, count), PICTURES: pictures, BACKUPS: backups, OAUTH_KV: counted(tokens, inTokens), APP: 'https://contour.test', FIREBASE_PROJECT: PROJECT, FIREBASE_KEY: 'public',
     VISITOR_LIMIT: { limit: async () => ({ success: limits.visitor }) }, USER_LIMIT: { limit: async () => ({ success: limits.user }) },
-    VIEW_LIMIT: { limit: async () => ({ success: limits.view }) }, REPORT_LIMIT: { limit: async () => ({ success: limits.report }) }, SANDBOX: 'https://sandbox.test', ADMINS: 'root, somebody-else',
+    VIEW_LIMIT: { limit: async () => ({ success: limits.view }) }, LIST_LIMIT: { limit: async () => ({ success: limits.list }) }, GALLERY_LIMIT: { limit: async () => ({ success: limits.gallery }) }, REPORT_LIMIT: { limit: async () => ({ success: limits.report }) }, SANDBOX: 'https://sandbox.test', ADMINS: 'root, somebody-else',
     // The build is not there, so this is the page as it is in the source
     ASSETS: { fetch: async (address: string) => new Response(address === 'https://contour.test/share' ? readFileSync('share.html') : null, { status: address === 'https://contour.test/share' ? 200 : 404 }) } as unknown as Fetcher,
   }

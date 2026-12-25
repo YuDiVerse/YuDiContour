@@ -91,6 +91,7 @@ self.onmessage = ({ ports }: MessageEvent) => {
 }
 
 async function answer(request: Request, { session, loadImports }: Awaited<ReturnType<typeof load>>) {
+  if (request.type === 'ping') return send({ type: 'pong' })
   if (request.type === 'forget') return session.forget(request.frame)
   if (request.type === 'data') return session.keepData(request.hash, request.text, request.columns)
   if (request.type === 'sample') {

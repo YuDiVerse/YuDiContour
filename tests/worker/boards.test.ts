@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { packContent } from '../../src/core/board/content'
 import { joinPictures } from '../../src/core/board/pictureFile'
 import { OLD_VERSIONS, TRASH_MS } from '../../worker/platform/boards'
-import { call, codeIn, codeOf, contentOf, list, patch, picture, put, server, versionsOf } from './boardCalls'
+import { beginAt, call, codeIn, codeOf, contentOf, list, patch, picture, put, server, versionsOf } from './boardCalls'
 import { webp } from './webp'
 
 /** The boards of an account. No save is ever lost or written over. */
@@ -217,6 +217,7 @@ it('deletes everything of an account with it, and nothing of others', async () =
 })
 
 it('costs what docs/costs.md says', async () => {
+  beginAt(1)
   const cost = {
     make: await server.costOf(() => put('ada', 'one', 0, 's1', 'a')),
     save: await server.costOf(() => put('ada', 'one', 1, 's1', 'b')),
@@ -232,15 +233,15 @@ it('costs what docs/costs.md says', async () => {
     'delete for ever': await server.costOf(() => call('ada', 'DELETE', '/api/boards/one')),
   }
   expect(cost).toEqual({
-    make: { rowsRead: 4, rowsWritten: 2 },
-    save: { rowsRead: 7, rowsWritten: 2 },
-    'first save of a session': { rowsRead: 9, rowsWritten: 2 },
-    'the same with 10 older versions': { rowsRead: 21, rowsWritten: 3 },
+    make: { rowsRead: 5, rowsWritten: 2 },
+    save: { rowsRead: 9, rowsWritten: 2 },
+    'first save of a session': { rowsRead: 12, rowsWritten: 2 },
+    'the same with 10 older versions': { rowsRead: 33, rowsWritten: 3 },
     open: { rowsRead: 3, rowsWritten: 0 },
     list: { rowsRead: 2, rowsWritten: 0 },
-    picture: { rowsRead: 4, rowsWritten: 1 },
-    trash: { rowsRead: 3, rowsWritten: 2 },
-    'delete for ever': { rowsRead: 49, rowsWritten: 12 },
+    picture: { rowsRead: 6, rowsWritten: 2 },
+    trash: { rowsRead: 5, rowsWritten: 3 },
+    'delete for ever': { rowsRead: 51, rowsWritten: 13 },
   })
 })
 

@@ -138,7 +138,7 @@ const Export = () => <button className="key" onClick={() => void saveAsFile()}>S
 const PROBLEMS: Record<'full' | 'too-large' | 'refused', Told> = {
   full: {
     title: 'There is no room in your account', action: <Link to={{ page: 'boards' }} onClick={close} className="key key-main">My boards</Link>,
-    text: 'This board is saved in this browser only. Put a board that you do not need into the trash, and this one is sent by itself.',
+    text: 'This board is saved in this browser only. Put a board that you do not need into the trash, and this one is sent by itself. If that does not help, your boards together are too large: delete some of them for ever, from the trash.',
   },
   'too-large': {
     title: 'This board is too large for your account', action: <Export />,
@@ -166,7 +166,7 @@ const STATES: Partial<Record<State, Told>> = {
   },
   resting: {
     title: 'The server is done for today',
-    text: 'So many people used Contour today that the server has reached its limit. Go on working. Everything is saved in this browser and goes to your account by itself after midnight UTC. Until then, do not delete the data of this browser.',
+    text: 'So many people used Contour today that the server has reached its limit, or your account has saved more than one account can in a day. Go on working. Everything is saved in this browser and goes to your account by itself after midnight UTC. Until then, do not delete the data of this browser.',
   },
   'signed-out': {
     title: 'You are signed out', action: <Link to={{ page: 'account' }} onClick={close} className="key key-main">Sign in</Link>,

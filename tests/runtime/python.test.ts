@@ -195,6 +195,55 @@ describe('a run', () => {
     await vi.waitFor(() => expect(ended).toEqual([started[0].number]))
   })
 
+  it.each([['says twice that it runs', 'running'], ['loads something after that', 'loading']])('ends a worker that %s, because each gives it more time', async (_, type) => {
+    await ready()
+    const running = app.runPython(request)
+    answer(0, { type: 'running', id: 7 })
+    answer(0, { type, id: 7, text: 'x' })
+    expect(await running).toMatchObject({ type: 'stopped', reason: 'broken' })
+  })
+
+  it('ends a worker that a run has left busy, and not one that answers', async () => {
+    await ready()
+    answer(1, { type: 'ready' })
+    await pause()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const settle = async () => { for (let turn = 0; turn < 20; turn++) await new Promise(resolve => setImmediate(resolve)) }
+    const pings = () => started[0].got.filter(one => (one as { type: string }).type === 'ping').length
+    const running = app.runPython(request)
+    answer(0, result)
+    await running
+    for (let turn = 1; turn <= 5; turn++) {
+      await settle()
+      expect(pings()).toBe(turn)
+      answer(0, { type: 'pong' })
+      await settle()
+      await vi.advanceTimersByTimeAsync(1000 * LIMITS.runSeconds + 100)
+    }
+    expect(ended).toEqual([])
+    // Nothing more comes back
+    await vi.advanceTimersByTimeAsync(1000 * LIMITS.runSeconds + 100)
+    await settle()
+    expect(ended).toEqual([started[0].number])
+    expect(status()).toBe('ready')
+  })
+
+  it('does not ask a worker that did nothing, or in the middle of a run', async () => {
+    await ready()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(started[0].got).toEqual([])
+    const first = app.runPython(request)
+    answer(0, result)
+    await first
+    answer(0, { type: 'pong' })
+    const second = app.runPython(request)
+    await vi.advanceTimersByTimeAsync(1000 * (LIMITS.runSeconds - 1))
+    expect(ended).toEqual([])
+    answer(0, result)
+    expect(await second).toEqual(result)
+  })
+
   it('takes another worker for another board, but only when the first one was used', async () => {
     await ready()
     app.renewPython()

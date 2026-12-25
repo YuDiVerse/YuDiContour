@@ -42,6 +42,8 @@ export const deleteUser = (db: D1Database, uid: string) => db.prepare('DELETE FR
 export const emptyUser = (db: D1Database, uid: string) => db.batch([
   db.prepare('DELETE FROM boards WHERE owner = (SELECT id FROM users WHERE firebase_uid = ?)').bind(uid),
   db.prepare('DELETE FROM connections WHERE owner = (SELECT id FROM users WHERE firebase_uid = ?)').bind(uid),
+  db.prepare('DELETE FROM tables WHERE owner = (SELECT id FROM users WHERE firebase_uid = ?)').bind(uid),
+  db.prepare('DELETE FROM token_counts WHERE owner = (SELECT id FROM users WHERE firebase_uid = ?)').bind(uid),
   db.prepare("UPDATE users SET email = NULL, name = '', picture = NULL WHERE firebase_uid = ?").bind(uid),
 ])
 

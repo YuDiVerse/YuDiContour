@@ -90,8 +90,23 @@ export function connectionRoutes() {
   return app
 }
 
+/** All of them, also those of apps that are not in our list any more, because too many others came after them. */
+export async function dropAllGrants(env: Bindings, owner: string): Promise<void> {
+  let cursor: string | undefined
+  try {
+    do {
+      const page = await oauthApi(env).listUserGrants(owner, { cursor })
+      await dropGrants(env, owner, page.items.map(({ id }) => id))
+      ;({ cursor } = page)
+    } while (cursor)
+  } catch (error) {
+    // Without an account they open nothing, and they expire
+    console.error('oauth', 'The grants of an account stay until they expire', error instanceof Error ? error.message : '')
+  }
+}
+
 /** Takes the tokens out of KV. When it fails, they stay there without any use until they expire. */
-export async function dropGrants(env: Bindings, owner: string, ids: readonly string[]): Promise<void> {
+async function dropGrants(env: Bindings, owner: string, ids: readonly string[]): Promise<void> {
   for (const id of ids) {
     await oauthApi(env).revokeGrant(id, owner).catch((error: unknown) => console.error('oauth', 'A grant stays until it expires', error instanceof Error ? error.message : ''))
   }

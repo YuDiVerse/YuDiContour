@@ -47,6 +47,8 @@ export function publicRoutes() {
   app.get('/boards', async context => {
     const { subject = null, q = '', after } = context.req.query()
     if ((subject !== null && !(SUBJECTS as readonly string[]).includes(subject)) || q.length > 100) throw new Problem('bad-request')
+    // Everybody can ask, and a search reads every board that is there
+    if (!(await context.env.GALLERY_LIMIT.limit({ key: context.get('visitor') })).success) throw new Problem('too-many')
     const { boards, hasMore } = await listGallery(context.env.DB, { subject, words: q, after: afterOf(after) })
     const last = boards.at(-1)
     return context.json({ boards, next: hasMore && last ? `${last.sharedAt}.${last.link}` : null })

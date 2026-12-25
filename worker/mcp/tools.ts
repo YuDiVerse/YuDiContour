@@ -8,6 +8,8 @@ import { CODE_RULES, drawingText } from '../../src/core/tools/drawingText'
 import { EXAMPLES, exampleBoard } from '../../src/examples/examples'
 import { lessonBoard } from '../../src/examples/lessonBoards'
 import { LESSONS } from '../../src/examples/lessons'
+import { addWork, checkWork, workOfSave } from '../budget'
+import { Problem } from '../errors'
 import type { Bindings } from '../platform/bindings'
 import { createBoard, listBoards, openBoard, saveBoard, type BoardRow, type Present } from '../platform/boards'
 import { hashesOf } from '../platform/tables'
@@ -23,6 +25,22 @@ export interface Answer { text: string; data: Record<string, unknown> }
 type Tools = { [N in keyof ClientInputs]: (input: ClientInputs[N], work: Work) => Promise<Answer> }
 
 const MOST_LISTED = 50
+
+/** Saves within what the account may write in one day, and says it when there is no room. */
+async function writing({ env, caller, now }: Work, data: readonly string[], save: () => Promise<BoardRow | null>): Promise<BoardRow | null> {
+  const owner = caller.user.id
+  try {
+    await checkWork(env.DB, owner, now)
+    const row = await save()
+    if (row) await addWork(env.DB, owner, now, workOfSave(row.version, data.length))
+    return row
+  } catch (error) {
+    if (error instanceof Problem && error.code === 'full') throw new Refused('There is no room in the account for so much. The user can delete some boards for ever, also from the trash.')
+    if (error instanceof Problem && error.code === 'resting') throw new Refused('This account has saved as much as it may in one day. It goes on after midnight UTC. Tell the user, and do not try it again before that.')
+    throw error
+  }
+}
+
 /** Work that goes on within this time is one version of the board, so that the versions of the user are not pushed out. */
 const SESSION_MS = 30 * 60 * 1000
 
@@ -121,7 +139,8 @@ export const TOOLS: Tools = {
     const { env, caller, now } = work
     const { content, frames } = accepted(makeContent(input, newId))
     const { id, settings: { name } } = content.board
-    const row = await createBoard(env.DB, caller.user.id, caller.user.maxBoards, { id, title: name, session: `mcp-${caller.connection}-${now}`, content: await packed(content), data: hashesOf(content.board), now })
+    const save = { id, title: name, session: `mcp-${caller.connection}-${now}`, content: await packed(content), data: hashesOf(content.board), now }
+    const row = await writing(work, save.data, () => createBoard(env.DB, caller.user.id, caller.user.maxBoards, save))
     if (!row) throw new Refused('There is no room for another board in the account. The user can delete some boards and empty the trash.')
     return saved(row, content, frames, 'The board is in the account of the user.', work)
   },
@@ -134,7 +153,7 @@ export const TOOLS: Tools = {
     const { content: next, frames } = accepted(changeContent(content, changes satisfies ChangeInput, newId))
     if (next.board === content.board) return saved(row, content, [], 'Nothing is different: the board was like this already.', work)
     const save = { id: row.id, title: next.board.settings.name, session: sessionFor(row, work), content: await packed(next), data: hashesOf(next.board), now }
-    const done = await saveBoard(env.DB, caller.user.id, row, save)
+    const done = await writing(work, save.data, () => saveBoard(env.DB, caller.user.id, row, save))
     if (!done) throw tooLate()
     // What went on in the same session was replaced
     const wayBack = save.session === row.session ? 'It is one version together with what you did in the last half hour, so the user cannot go back to a state in between.' : 'The user can go back to the version from before in the app.'

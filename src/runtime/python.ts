@@ -22,6 +22,10 @@ const TOO_LONG = `The code was stopped after ${LIMITS.runSeconds} seconds`
 const PAGE_TIMEOUT_MS = 20_000
 /** A worker that sends more messages than this for one request wants to keep the page busy. */
 const MOST_MESSAGES = 300
+/** Each package that begins to load gets time of its own, and all of them together get this. */
+const MOST_LOADING_MS = 5 * 60_000
+/** So often a worker that ran code has to say that it still answers. */
+const PING_MS = 1000 * LIMITS.runSeconds
 
 interface PythonWorker {
   number: number
@@ -33,12 +37,19 @@ interface PythonWorker {
   tables: Set<string>
   /** It got a table after its last answer, so it reads that before it does anything else. */
   isReading: boolean
+  /** The next question whether it still answers, or the end of the time for that. */
+  watch?: ReturnType<typeof setTimeout>
+  isAsked: boolean
 }
 
 interface Pending {
   worker: PythonWorker
   id: number
   messages: number
+  /** When the first package began to load. */
+  loadingSince: number | null
+  /** The code runs. It cannot say so twice, or load again, to get more time. */
+  isRunning: boolean
   timer: ReturnType<typeof setTimeout>
   onProgress(text: string | null): void
   finish(reply: Reply | Extract<RunResult, { type: 'stopped' }>): void
@@ -105,14 +116,15 @@ async function tell(request: PageRequest, transfer: MessagePort[] = []) {
 }
 
 /** Ends a worker for good. Nothing is left to end when the page is gone. */
-function close({ number, port }: PythonWorker) {
+function close({ number, port, watch }: PythonWorker) {
+  clearTimeout(watch)
   port.close()
   if (page) tell({ type: 'end', worker: number }).catch(() => {})
 }
 
 function addWorker() {
   const { port1: port, port2 } = new MessageChannel()
-  const worker: PythonWorker = { number: ++lastNumber, port, isUsed: false, tables: new Set(), isReading: false, status: { state: 'loading', step: 0, of: 3, text: 'Loading Python' } }
+  const worker: PythonWorker = { number: ++lastNumber, port, isUsed: false, tables: new Set(), isReading: false, isAsked: false, status: { state: 'loading', step: 0, of: 3, text: 'Loading Python' } }
   workers.push(worker)
   port.onmessage = ({ data }: MessageEvent) => receive(worker, data)
   tell({ type: 'start', worker: worker.number }, [port2]).catch((error: Error) => {
@@ -147,6 +159,22 @@ function finish(reply: Parameters<Pending['finish']>[0]) {
   pending = null
   clearTimeout(done.timer)
   done.finish(reply)
+  if (workers.includes(done.worker)) keepAsking(done.worker)
+}
+
+/** The code of a run can leave something behind that never ends. Without a run nobody else would notice, and it would use the processor for ever. */
+function keepAsking(worker: PythonWorker) {
+  clearTimeout(worker.watch)
+  if (!worker.isAsked) {
+    worker.isAsked = true
+    worker.port.postMessage({ type: 'ping' } satisfies Request)
+  }
+  worker.watch = setTimeout(() => {
+    // A run has a limit of its own
+    if (pending?.worker === worker) return
+    if (worker.isAsked && !worker.isReading) return end(worker, { type: 'stopped', reason: 'time', message: TOO_LONG })
+    keepAsking(worker)
+  }, PING_MS)
 }
 
 function receive(worker: PythonWorker, data: unknown) {
@@ -162,15 +190,24 @@ function receive(worker: PythonWorker, data: unknown) {
     return
   }
   if (reply.type === 'failed') return broken(`Python had to restart: ${reply.message}`)
+  if (reply.type === 'pong') {
+    if (!worker.isAsked) return broken('The code sent messages that nobody asked for')
+    worker.isAsked = false
+    return
+  }
   if (pending?.worker !== worker || !('id' in reply) || reply.id !== pending.id || ++pending.messages > MOST_MESSAGES) {
     return broken('The code sent messages that nobody asked for')
   }
   worker.isReading = false
+  if ((reply.type === 'loading' || reply.type === 'running') && pending.isRunning) return broken('The code sent messages that nobody asked for')
   if (reply.type === 'loading') {
+    pending.loadingSince ??= Date.now()
+    if (Date.now() - pending.loadingSince > MOST_LOADING_MS) return end(worker, { type: 'stopped', reason: 'time', message: 'Loading the packages took too long. Check the connection and run the code again' })
     pending.onProgress(reply.text)
     return limitTime(LIMITS.loadSeconds, 'Loading the packages took too long. Check the connection and run the code again')
   }
   if (reply.type === 'running') {
+    pending.isRunning = true
     pending.onProgress(null)
     return limitTime(LIMITS.runSeconds, TOO_LONG)
   }
@@ -188,7 +225,7 @@ function ask(request: RunRequest | SampleRequest, onProgress: Pending['onProgres
     const [worker] = workers
     if (pending || worker?.status.state !== 'ready') throw new Error('Python is not ready')
     worker.isUsed = true
-    pending = { worker, id: request.id, messages: 0, timer: setTimeout(() => {}, 0), onProgress, finish: resolve }
+    pending = { worker, id: request.id, messages: 0, loadingSince: null, isRunning: false, timer: setTimeout(() => {}, 0), onProgress, finish: resolve }
     // A task that an earlier run left behind can keep Python busy, so the limit is there from the start
     if (worker.isReading) limitTime(LIMITS.loadSeconds, 'Reading the data took too long. Use a smaller table')
     else limitTime(LIMITS.runSeconds, TOO_LONG)

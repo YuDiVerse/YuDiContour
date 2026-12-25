@@ -6,7 +6,7 @@ import { clean } from '../../worker/boards'
 import { TRASH_MS } from '../../worker/platform/boards'
 import { MOST_SHARED } from '../../worker/platform/shares'
 import { jpeg, png, webpOf } from '../core/board/images'
-import { askFor, call, contentOf, list, patch, picture, put, server, share, shareOf } from './boardCalls'
+import { beginAt, askFor, call, contentOf, list, patch, picture, put, server, share, shareOf } from './boardCalls'
 import { MARK } from './shareFile'
 
 /** Shared boards. What an attacker could want: a board that is not open, one that stays open, and a page with a script. */
@@ -368,6 +368,7 @@ it('asks the database for few rows, so that many visitors cost nothing', async (
 })
 
 it('costs what docs/costs.md says', async () => {
+  beginAt(1)
   const { link } = await share('ada', 'one')
   await fillGallery('eve', 100, 1)
   const cost = {
@@ -382,8 +383,8 @@ it('costs what docs/costs.md says', async () => {
     'make it private': await server.costOf(() => call('ada', 'DELETE', '/api/boards/one/share')),
   }
   const most = {
-    share: [16, 4], update: [11, 2], page: [3, 0], report: [5, 1], approve: [113, 2], 'new link': [3, 2],
-    'gallery of 100': [103, 0], 'search in 100': [102, 0], 'make it private': [6, 1],
+    share: [19, 5], update: [13, 3], page: [3, 0], report: [5, 1], approve: [113, 2], 'new link': [5, 3],
+    'gallery of 100': [103, 0], 'search in 100': [102, 0], 'make it private': [8, 2],
   }
   // The ids are random, and a search in an index can look at the row beside it. So it can be some rows less
   for (const [name, { rowsRead, rowsWritten }] of Object.entries(cost)) {

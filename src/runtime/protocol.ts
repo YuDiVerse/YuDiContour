@@ -1,4 +1,4 @@
-import { isScene, type CurveObject, type Scene } from '../core/board/scene'
+import { areAll, isScene, type CurveObject, type Scene } from '../core/board/scene'
 import type { Mode } from '../core/board/schema'
 import type { ColumnAbout } from '../core/data/table'
 import type { Affine } from '../core/math/affine'
@@ -42,10 +42,13 @@ export interface DataRequest { type: 'data'; hash: string; text: string; columns
  */
 export interface SampleRequest { type: 'sample'; id: number; frame: string; view: SeenIn; isExport?: boolean }
 
+/** Asks whether Python still answers, because a task that a run has left behind can keep it busy. */
+export interface PingRequest { type: 'ping' }
+
 /** Frees what was kept for a deleted frame. */
 export interface ForgetRequest { type: 'forget'; frame: string }
 
-export type Request = RunRequest | SampleRequest | ForgetRequest | DataRequest
+export type Request = RunRequest | SampleRequest | ForgetRequest | DataRequest | PingRequest
 
 /** What the app asks the page around the workers. A new worker comes with a port. */
 export interface PageRequest { type: 'start' | 'end'; worker: number }
@@ -62,6 +65,7 @@ export type Reply =
   /** Python is loading: step `step` of `of`. */
   | { type: 'progress'; step: number; of: number; text: string }
   | { type: 'ready' }
+  | { type: 'pong' }
   /** Loading failed. This worker is of no use. */
   | { type: 'failed'; message: string }
   /** The packages are there and the code starts. The time limit counts from here. */
@@ -80,7 +84,7 @@ type Fields = Record<string, unknown>
 const isObject = (value: unknown): value is Fields => typeof value === 'object' && value !== null
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length <= MOST_TEXT
 const isWhole = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
-const isWarnings = (value: unknown) => Array.isArray(value) && value.length <= MOST_WARNINGS && value.every(isText)
+const isWarnings = (value: unknown) => Array.isArray(value) && value.length <= MOST_WARNINGS && areAll(value, isText)
 
 const isCodeError = (value: unknown): value is CodeError =>
   isObject(value) && isText(value.message) && isText(value.details) && (value.line === null || isWhole(value.line))
@@ -93,7 +97,7 @@ export function readReply(value: unknown): Reply | null {
 function isReply(reply: Fields): boolean {
   switch (reply.type) {
     case 'progress': return isWhole(reply.step) && isWhole(reply.of) && isText(reply.text)
-    case 'ready': return true
+    case 'ready': case 'pong': return true
     case 'failed': return isText(reply.message)
     case 'running': case 'changed': return isWhole(reply.id)
     case 'loading': return isWhole(reply.id) && isText(reply.text)
@@ -103,7 +107,7 @@ function isReply(reply: Fields): boolean {
     case 'sampled': {
       const { id, curves, warnings } = reply
       return isWhole(id) && isWarnings(warnings) && Array.isArray(curves) &&
-        curves.every(one => isObject(one) && isWhole(one.index)) && isScene(curves.map(one => one.curve)) &&
+        areAll(curves, one => isObject(one) && isWhole(one.index)) && isScene(curves.map(one => one.curve)) &&
         curves.every(one => one.curve.type === 'curve')
     }
     default: return false
@@ -135,6 +139,7 @@ const isData = ({ hash, text, columns }: Fields) => isText(hash) && typeof text 
 /** What the app asks for, or null when it is not a message of the protocol. */
 export function readRequest(value: unknown): Request | null {
   if (!isObject(value)) return null
+  if (value.type === 'ping') return { type: 'ping' }
   if (value.type === 'data') return isData(value) ? value as unknown as Request : null
   if (typeof value.frame !== 'string') return null
   const { type, id, code, sliders, axes, view, draft, isExport, data } = value

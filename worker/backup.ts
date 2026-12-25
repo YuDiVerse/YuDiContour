@@ -25,13 +25,13 @@ export const COPIED: Record<string, Table> = {
   reports: { columns: 'owner board id reported_at reason text', key: 3, size: 'length(text)' },
   shares: { columns: 'owner board link visibility review title search about subject mark files shared_at has_data', key: 2, size: 'length(about)' },
   board_content: { columns: 'owner board version saved_at content*', key: 3, size: '2 * length(content)' },
-  boards: { columns: 'owner id title folder version content_version session created_at updated_at pictured_at deleted_at', key: 2, size: '0' },
+  boards: { columns: 'owner id title folder version content_version session created_at updated_at pictured_at deleted_at bytes', key: 2, size: '0' },
   connections: { columns: 'owner id client name can_write created_at used_at', key: 2, size: '0' },
   users: { columns: 'id firebase_uid email name picture adult_confirmed_at max_boards created_at blocked_at', key: 1, size: '0' },
   switches: { columns: 'name since', key: 1, size: '0' },
 }
-/** `token_counts` only counts for one day. */
-export const NOT_COPIED = ['token_counts']
+/** They only count for one day. */
+export const NOT_COPIED = ['token_counts', 'day_counts']
 
 export const columnsOf = (table: string) => COPIED[table]!.columns.split(' ').map(name => ({ name: name.replace('*', ''), isBytes: name.endsWith('*') }))
 

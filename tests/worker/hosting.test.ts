@@ -33,7 +33,7 @@ describe.each(NAMES)('the %s environment', name => {
 
   it('has every binding that the Worker uses', () => {
     const { d1_databases: databases, r2_buckets: buckets, kv_namespaces: stores, ratelimits, triggers, compatibility_flags: flags } = app(name)
-    expect([...databases, ...buckets, ...stores, ...ratelimits].map(one => 'binding' in one ? one.binding : one.name)).toEqual(['DB', 'PICTURES', 'BACKUPS', 'OAUTH_KV', 'VISITOR_LIMIT', 'USER_LIMIT', 'VIEW_LIMIT', 'REPORT_LIMIT'])
+    expect([...databases, ...buckets, ...stores, ...ratelimits].map(one => 'binding' in one ? one.binding : one.name)).toEqual(['DB', 'PICTURES', 'BACKUPS', 'OAUTH_KV', 'VISITOR_LIMIT', 'USER_LIMIT', 'VIEW_LIMIT', 'LIST_LIMIT', 'GALLERY_LIMIT', 'REPORT_LIMIT'])
     // Personal data stays in the EU. Without the trigger the trash would never get empty
     expect(buckets.map(({ jurisdiction }) => jurisdiction)).toEqual(['eu', 'eu'])
     expect(triggers.crons).toEqual([expect.any(String), BACKUP_TIMES])

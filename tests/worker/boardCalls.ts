@@ -21,11 +21,11 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', vi.fn(async () => Response.json({})))
   await server.db.exec('DELETE FROM users')
   await server.db.exec('DELETE FROM switches')
-  Object.assign(server.limits, { visitor: true, user: true, view: true, report: true })
+  Object.assign(server.limits, { visitor: true, user: true, view: true, list: true, gallery: true, report: true })
   const { objects } = await server.pictures.list()
   if (objects.length > 0) await server.pictures.delete(objects.map(({ key }) => key))
   for (const name of tokens.keys()) await call(name, 'POST', '/api/account', JSON.stringify({ isAdult: true, name }))
-  return () => { vi.unstubAllGlobals() }
+  return () => { vi.unstubAllGlobals(); vi.useRealTimers() }
 })
 
 export async function call(who: string | null, method: string, path: string, body?: string | Uint8Array<ArrayBuffer>, headers: Record<string, string> = {}) {
@@ -48,6 +48,15 @@ export async function put(who: string | null, id: string, base: number, session:
   const present = answer.data.error?.present as { version: number } | undefined
   return { ...answer, count: (version ?? present?.version ?? 0) - firsts.get(`${who}/${id}`)! + 1 }
 }
+/**
+ * Puts the clock to a second in which the versions of a new board begin with a number that ends with this digit. Every tenth
+ * save writes a row more, see worker/budget.ts. `vi.useRealTimers` ends it.
+ */
+export function beginAt(digit: number): void {
+  const second = Math.floor(Date.now() / 10_000) * 10 + digit
+  vi.useFakeTimers({ toFake: ['Date'], now: (second - 10 + (Date.UTC(2026, 0) / 1000) % 10) * 1000 })
+}
+
 export const patch = (who: string | null, id: string, change: object) => call(who, 'PATCH', `/api/boards/${id}`, JSON.stringify(change))
 export const list = async (who = 'ada') => (await call(who, 'GET', '/api/boards')).data as unknown as { account: { maxBoards: number }; boards: { id: string; title: string; folder: string; version: number; deletedAt: number | null }[]; next: string | null }
 export async function codeIn(bytes: Uint8Array<ArrayBuffer>) {

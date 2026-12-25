@@ -4,6 +4,7 @@ import { LIMITS } from '../src/core/board/limits'
 import { LARGEST_PICTURE, splitPictures } from '../src/core/board/pictureFile'
 import { LARGEST_SHARE } from '../src/core/board/shareFile'
 import type { Env } from './app'
+import { workOfSave } from './budget'
 import { bodyOf, nameOf } from './request'
 import { Problem } from './errors'
 import type { Bindings } from './platform/bindings'
@@ -59,7 +60,9 @@ export function boardRoutes() {
 
   app.get('/', async context => {
     const { id, maxBoards } = context.get('user')
-    const { DB } = context.env
+    const { DB, LIST_LIMIT } = context.env
+    // Each page reads up to 150 rows
+    if (!(await LIST_LIMIT.limit({ key: id })).success) throw new Problem('too-many')
     const after = context.req.query('after')
     const page = await listBoards(DB, id, after === undefined ? '' : idOf(after))
     // All of them with the first page, because there are few
@@ -84,6 +87,8 @@ export function boardRoutes() {
     const base = numberOf(context.req.query('base'))
     const session = idOf(context.req.query('session'))
     const bytes = new Uint8Array(await context.req.arrayBuffer())
+    // A board can have the id `share`, and then the limit for all requests is that of a shared one
+    if (bytes.length > LARGEST_CONTENT) throw new Problem('too-large')
     const read = await unpackContent(bytes)
     if (!read.ok || read.content.board.id !== id) throw new Problem('bad-request')
     const data = hashesOf(read.content.board)
@@ -93,13 +98,19 @@ export function boardRoutes() {
     const save = { id, session, title: read.content.board.settings.name, content: bytes, data, now: Date.now() }
     if (base === 0) {
       const made = await createBoard(db, owner, context.get('user').maxBoards, save)
-      if (made) return context.json(made, 201)
+      if (made) {
+        context.set('work', workOfSave(made.version, data.length))
+        return context.json(made, 201)
+      }
     }
     const present = await findBoard(db, owner, id)
     if (!present) throw new Problem(base === 0 ? 'full' : 'not-found')
     if (present.deletedAt !== null) throw new Problem('in-trash')
     const saved = present.version === base ? await saveBoard(db, owner, present, save) : null
-    if (saved) return context.json(saved)
+    if (saved) {
+      context.set('work', workOfSave(saved.version, data.length))
+      return context.json(saved)
+    }
     // Somebody else was faster, also when that was a moment ago
     const { version, session: last } = present.version === base ? orMissing(await findBoard(db, owner, id)) : present
     throw new Problem('conflict', { present: { version, session: last } })

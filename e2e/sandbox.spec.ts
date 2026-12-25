@@ -99,6 +99,19 @@ test('hostile Python reaches nothing outside', async ({ board, page, forbidden }
   await board.done()
 })
 
+test('a task that a run leaves behind does not keep the processor busy for ever', async ({ board, page }) => {
+  await board.open()
+  await board.drawFrame()
+  const [worker] = page.workers()
+  const isOver = worker.waitForEvent('close', { timeout: 40_000 })
+  await board.run('import asyncio\nasync def spin():\n    while True: pass\nasyncio.ensure_future(spin())\ndraw([1, 1])')
+  await board.done()
+  await isOver
+  // Another worker goes on
+  await board.run('draw([2, 1])')
+  await board.done()
+})
+
 test('not even any JavaScript in the worker can reach something outside', async ({ board, page, forbidden }) => {
   // Python has other objects of the browser in its hands, so assume that somebody finds the way to all of them.
   // `evaluate` puts code straight into the worker, past the rule against code in texts

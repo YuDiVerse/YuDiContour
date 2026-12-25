@@ -4,18 +4,16 @@ import { bodyLimit } from 'hono/body-limit'
 import { adminRoutes, isAdmin } from './admin'
 import { backUp } from './backup'
 import { boardRoutes, clean, limitOf } from './boards'
-import { connectionRoutes, dropGrants } from './connections'
+import { withBudget } from './budget'
+import { connectionRoutes, dropAllGrants } from './connections'
 import { answerOf, isUsedUp, Problem } from './errors'
 import { checkUserExists, deleteFirebaseUser } from './firebase'
 import { oauthRoutes } from './oauth'
 import { pageRoutes, troublePage } from './pages'
-import { idsOf } from './platform/boards'
 import type { Bindings } from './platform/bindings'
 import { listConnections } from './platform/connections'
-import { removePictures } from './platform/pictures'
-import { removeAllShared } from './platform/sharedFiles'
+import { removeAllFiles } from './platform/folders'
 import { sharesOf } from './platform/shares'
-import { removeAllTables } from './platform/tables'
 import { answers, createUser, deleteUser, emptyUser, findUser, refreshUser, renameUser, type User } from './platform/users'
 import { publicRoutes } from './public'
 import { bodyOf, nameOf, withAccount } from './request'
@@ -31,7 +29,7 @@ export interface Outside {
   firebase: string
 }
 
-export interface Env { Bindings: Bindings; Variables: { /** Where the request comes from, for the limits. */ visitor: string; identity: Identity; token: string; /** Only below `/api/boards`, `/api/data` and `/api/connections`. */ user: User } }
+export interface Env { Bindings: Bindings; Variables: { /** Where the request comes from, for the limits. */ visitor: string; identity: Identity; token: string; /** Only below `/api/boards`, `/api/data` and `/api/connections`. */ user: User; /** See worker/budget.ts */ work?: number } }
 
 /** Deleting an account needs somebody who has just signed in, not an open window on a shared computer. */
 const FRESH_SECONDS = 5 * 60
@@ -85,6 +83,8 @@ export function createApp({ readToken, firebase }: Outside) {
   app.use('/api/boards/*', withAccount)
   app.use('/api/data/*', withAccount)
   app.use('/api/connections/*', withAccount)
+  app.use('/api/boards/*', withBudget)
+  app.use('/api/data/*', withBudget)
   app.route('/api/boards', boardRoutes())
   app.route('/api/data', tableRoutes())
   app.route('/api/connections', connectionRoutes())
@@ -134,20 +134,21 @@ export function createApp({ readToken, firebase }: Outside) {
     const { uid, signedInAt } = context.get('identity')
     if (Date.now() / 1000 - signedInAt > FRESH_SECONDS) throw new Problem('sign-in-again')
     const user = await findUser(context.env.DB, uid)
-    // The files first, because their names come from the rows
+    // The files first. When this breaks off, the account is still there and the user can try again
     if (user) {
-      await removePictures(context.env.PICTURES, (await idsOf(context.env.DB, user.id)).map(id => ({ owner: user.id, id })))
-      await removeAllShared(context.env.PICTURES, user.id)
-      await removeAllTables(context.env.DB, context.env.PICTURES, user.id)
-      await dropGrants(context.env, user.id, (await listConnections(context.env.DB, user.id)).map(({ id }) => id))
+      await removeAllFiles(context.env.PICTURES, user.id)
+      await dropAllGrants(context.env, user.id)
     }
     // The way to sign in stays too then, or the same person would come back as somebody new
     if (user && user.blockedAt !== null) {
       await emptyUser(context.env.DB, uid)
+      await removeAllFiles(context.env.PICTURES, user.id)
       return context.json({ id: user.id })
     }
     // Our data first. If Firebase does not answer, the user can still sign in and try again
     await deleteUser(context.env.DB, uid)
+    // Another device can have sent something meanwhile. From here on nothing new comes, because there is no account
+    if (user) await removeAllFiles(context.env.PICTURES, user.id)
     await deleteFirebaseUser(firebase, context.env.FIREBASE_KEY, context.get('token'))
     return context.json({ id: user?.id ?? null })
   })
