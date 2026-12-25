@@ -31,6 +31,8 @@ const CURVES = [
   "plot_implicit('x**2 + y**2 - 1.5', -2, 2, -2, 2, color='#06b6d4', resolution=100)",
 ]
 
+const CLOUD = 'x, y, z = np.random.default_rng(1).normal(size=(3, 100_000))'
+
 export const DRAW_CASES: DrawCase[] = [
   {
     name: 'pan 20 frames with 100 curves', target: 16, move: 'pan', points: 20_000,
@@ -71,6 +73,18 @@ export const DRAW_CASES: DrawCase[] = [
   {
     name: 'turn 3,600 columns', target: 16, move: 'turn', points: 4 * 3600,
     frames: [{ x: -8, y: -8, size: 16, mode: '3d', code: "plot_columns('9 - x**2 - y**2', -2, 2, -2, 2, count=60)" }],
+  },
+  {
+    name: 'pan 100,000 points', target: 16, move: 'pan', points: 100_000,
+    frames: [{ x: -13, y: -8.5, size: 17, code: `${CLOUD}\nscatter(3*x, 3*y, value=x*y)` }],
+  },
+  {
+    name: 'zoom on 100,000 points with signs', target: 16, move: 'zoom', points: 100_000,
+    frames: [{ x: -13, y: -8.5, size: 17, code: `${CLOUD}\nscatter(3*x, 3*y, group=np.arange(100_000) % 6)` }],
+  },
+  {
+    name: 'turn 100,000 points in 3D', target: 16, move: 'turn', points: 100_000,
+    frames: [{ x: -8, y: -8, size: 16, mode: '3d', code: `${CLOUD}\nscatter(2*x, 2*y, 2*z, group=np.arange(100_000) % 6)` }],
   },
 ]
 

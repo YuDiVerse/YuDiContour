@@ -18,15 +18,16 @@ const context: ToolContext = { newId: () => `${String(count++).padStart(8, '0')}
 function use(board: Board, name: string, input: unknown) {
   const read = readRequest(name, input)
   if (!read.ok) return { ok: false, text: read.message, board, commands: [] }
-  if (read.request.name === 'run_frame' || read.request.name === 'calculate') throw new Error('These need Python')
-  return applyTool(freeze(board), read.request, context)
+  const { request } = read
+  if (request.name === 'run_frame' || request.name === 'calculate' || request.name === 'read_functions') throw new Error('These do not change the board')
+  return applyTool(freeze(board), request, context)
 }
 
 const parsed = (text: string) => JSON.parse(text.replace(/^<board>\n|\n<\/board>$/g, ''))
 
 describe('the tools for models', () => {
   it('has none that shares, publishes or deletes', () => {
-    expect(TOOLS.map(({ name }) => name)).toEqual(['read_board', 'add_frame', 'change_frame', 'set_code', 'set_sliders', 'run_frame', 'calculate'])
+    expect(TOOLS.map(({ name }) => name)).toEqual(['read_board', 'add_frame', 'change_frame', 'set_code', 'set_sliders', 'run_frame', 'calculate', 'read_functions'])
   })
 
   it('describes the input with what every provider understands', () => {

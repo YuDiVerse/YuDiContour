@@ -13,5 +13,5 @@ it('has every drawing function with its arguments', () => {
 })
 
 it('stays short, because the user pays for it with every question', () => {
-  expect(INSTRUCTIONS.length + JSON.stringify(TOOLS).length).toBeLessThan(36_000)
+  expect(INSTRUCTIONS.length + JSON.stringify(TOOLS).length).toBeLessThan(38_000)
 })

@@ -10,6 +10,8 @@ declare const __PYTHON_PATH__: string
 
 const sources = import.meta.glob<string>('./python/yudimath/*.py', { query: '?raw', import: 'default', eager: true })
 const files = Object.fromEntries(Object.entries(sources).map(([path, source]) => [path.split('/').pop()!, source]))
+const tables = import.meta.glob<string>('./datasets/*.csv', { query: '?raw', import: 'default', eager: true })
+const datasets = Object.fromEntries(Object.entries(tables).map(([path, text]) => [path.split('/').pop()!.replace('.csv', ''), text]))
 
 /** Draws one of each kind, so that the first run of the user does not wait for the compilers. */
 const WARM_UP: Pick<RunRequest, 'code' | 'view' | 'axes'>[] = [{
@@ -44,8 +46,8 @@ async function load(): Promise<{ session: Session; loadImports(id: number, code:
   await python.loadPackage('numpy', { messageCallback: () => {} })
   step(2, 'Preparing the drawing functions')
   const whileFetching = closeDoors(globalThis)
-  const session = createSession(python, files)
-  for (const one of WARM_UP) session.run({ id: 0, frame: '', sliders: {}, draft: false, ...one })
+  const session = createSession(python, files, datasets)
+  for (const one of WARM_UP) session.run({ id: 0, frame: '', sliders: {}, draft: false, data: [], ...one })
   session.forget('')
 
   return {
@@ -90,6 +92,7 @@ self.onmessage = ({ ports }: MessageEvent) => {
 
 async function answer(request: Request, { session, loadImports }: Awaited<ReturnType<typeof load>>) {
   if (request.type === 'forget') return session.forget(request.frame)
+  if (request.type === 'data') return session.keepData(request.hash, request.text, request.columns)
   if (request.type === 'sample') {
     const reply = session.sample(request)
     return send(reply, reply.type === 'sampled' ? buffersOf(reply.curves.map(({ curve }) => curve)) : [])

@@ -1,6 +1,7 @@
 import * as z from 'zod/mini'
 import { LIMITS } from '../board/limits'
 import { describeIssues } from '../board/problems'
+import { SHORT_GROUPS } from './drawingText'
 
 /**
  * What an AI model can do with a board. The assistant and the MCP server share these tools. All of them end in the same
@@ -48,6 +49,7 @@ export const SCHEMAS = {
   set_sliders: z.strictObject({ frame: frameRef(), sliders: sliders('All sliders of the frame. One that is missing here is gone') }),
   run_frame: z.strictObject({ frame: frameRef() }),
   calculate: z.strictObject({ code: code('Python that prints the results. It draws nothing on the board') }),
+  read_functions: z.strictObject({ group: z.enum(SHORT_GROUPS).check(say('The group of functions')) }),
 }
 
 export type ToolName = keyof typeof SCHEMAS
@@ -63,6 +65,7 @@ const DESCRIPTIONS: Record<ToolName, string> = {
   set_sliders: 'Replaces the sliders of a frame, also to change a value. The code runs again.',
   run_frame: 'Runs the code of a frame that you did not change, and tells what it drew, what it printed, its warnings and its errors.',
   calculate: 'Runs Python with numpy as np and math, away from the board, and gives back what it printed. Use it for every number that you tell the user.',
+  read_functions: 'Gives the arguments and examples of the drawing functions of one group.',
 }
 
 export interface ToolInfo {

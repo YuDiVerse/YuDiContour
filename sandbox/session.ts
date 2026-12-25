@@ -2,6 +2,8 @@ import type { PyodideAPI } from 'pyodide'
 import type { PyBufferView, PyCallable, PyProxy } from 'pyodide/ffi'
 import { LIMITS } from '../src/core/board/limits'
 import { formulaLength, pointCount, type SceneObject } from '../src/core/board/scene'
+import { DATASETS } from '../src/core/data/datasets'
+import { readKept, type ColumnAbout, type Table } from '../src/core/data/table'
 import { gridLines } from '../src/core/math/evaluate'
 import type { CodeError, Reply, RunRequest, SampleRequest, SeenIn } from '../src/runtime/protocol'
 import { calculate, isEmpty, nameOf, tracedRanges, type Evaluate, type PlotOrder, type Plotted } from './plots'
@@ -61,11 +63,13 @@ export interface Session {
   run(request: Omit<RunRequest, 'type'>): Result
   sample(request: Omit<SampleRequest, 'type'>): Sampled
   forget(frame: string): void
+  /** Keeps a table of the board for all runs. The hash says which one it is. */
+  keepData(hash: string, text: string, columns: readonly ColumnAbout[]): void
 }
 
-/** Python must be loaded with NumPy. `files` are the sources of the package `yudimath`. */
-export function createSession(python: PyodideAPI, files: Record<string, string>): Session {
-  python.registerJsModule('_yudimath_host', { add, plot, note })
+/** Python must be loaded with NumPy. `files` are the sources of the package `yudimath`, and `datasets` the tables that everybody has, as CSV. */
+export function createSession(python: PyodideAPI, files: Record<string, string>, datasets: Readonly<Record<string, string>>): Session {
+  python.registerJsModule('_yudimath_host', { add, plot, note, data })
   install(python, files)
   const runModule = python.pyimport('yudimath._run')
   const evaluateModule = python.pyimport('yudimath._evaluate')
@@ -74,7 +78,30 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
   const frames = new Map<string, FrameState>()
   let rounds = 0
   /** The run in progress. A task that the code left behind can call us later and finds nothing. */
-  let current: { view: SeenIn; draft: boolean; scene: SceneObject[]; points: number; characters: number; state: FrameState } | null = null
+  let current: { view: SeenIn; draft: boolean; data: NonNullable<RunRequest['data']>; scene: SceneObject[]; points: number; characters: number; state: FrameState } | null = null
+
+  /** By hash, and those that everybody has by their name. */
+  const tables = new Map<string, Table | null>()
+
+  /** The table with this name for Python: one of the board, or one that everybody has. */
+  function data(name: string) {
+    const own = current?.data.find(one => one.name === name)
+    const known = own ? undefined : DATASETS.find(one => one.name === name)
+    if (known && !tables.has(name)) tables.set(name, readKept(datasets[name], known.columns))
+    const table = tables.get(own ? own.hash : known ? name : '')
+    const names = [...(current?.data ?? []).map(one => one.name), ...DATASETS.map(one => one.name)].map(one => JSON.stringify(one)).join(', ')
+    const problem = table ? undefined
+      : own ? `The data ${JSON.stringify(name)} of this board is not here. ${own.why ?? 'It could not be read'}`
+        : `There is no data with the name ${JSON.stringify(name.slice(0, 60))}. There are ${names}`
+    const columns = table?.columns ?? []
+    return {
+      about: JSON.stringify(problem ? { problem } : { columns: columns.map(one => one.name) }),
+      // Python has another word for `null`, but `undefined` is its None
+      numbers: columns.map(one => (one.kind === 'number' ? one.values : undefined)),
+      words: columns.map(one => (one.kind === 'text' ? one.names : undefined)),
+      codes: columns.map(one => (one.kind === 'text' ? one.codes : undefined)),
+    }
+  }
 
   const buffers: Partial<Record<'INPUTS' | 'OUTPUTS', PyBufferView>> = {}
   /** The memory of a NumPy array. It moves when the memory of Python grows, and the old view gets empty. */
@@ -233,11 +260,13 @@ export function createSession(python: PyodideAPI, files: Record<string, string>)
     importPackages: code => { runModule.import_packages(code) },
     isReadable: code => runModule.is_readable(code) as boolean,
 
-    run({ id, frame, code, sliders, axes, view, draft }) {
+    keepData(hash, text, columns) { tables.set(hash, readKept(text, columns)) },
+
+    run({ id, frame, code, sliders, axes, view, draft, data = [] }) {
       forget(frame)
       rounds = 0
       const state: FrameState = { kept: [], warnings: [], seen: new Map() }
-      current = { view, draft, scene: [], points: 0, characters: 0, state }
+      current = { view, draft, data, scene: [], points: 0, characters: 0, state }
       frames.set(frame, state)
       try {
         const { output, error } = JSON.parse(runModule.run(code, JSON.stringify({ sliders, ...axes }))) as { output: string; error: CodeError | null }

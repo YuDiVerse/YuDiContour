@@ -14,6 +14,7 @@ import { listObjects, nameOfFrame, type Description } from '../core/code/describ
 import { applyTool, type ToolContext } from '../core/tools/apply'
 import { asData, describeBoard, findByRef, refOf, type FrameFacts } from '../core/tools/boardText'
 import { readRequest, TOOLS, type ToolRequest } from '../core/tools/definitions'
+import { drawingText } from '../core/tools/drawingText'
 import type { Size } from '../core/math/camera'
 import type { RunResult } from '../runtime/python'
 import { keepCommands, select } from './actions'
@@ -206,6 +207,11 @@ async function carryOut(calls: readonly ToolCall[], signal: AbortSignal): Promis
       const { facts } = await run([], calculation(request.input.code), signal)
       result.isError = facts.error !== undefined
       result.text = asData('result', { ...(facts.error && { error: facts.error }), printed: facts.printed ?? 'Nothing. Use print() for what you want to know' })
+      continue
+    }
+    if (request.name === 'read_functions') {
+      add({ type: 'step', text: `Read about the functions for ${request.input.group.toLowerCase()}` })
+      result.text = drawingText(request.input.group)
       continue
     }
     const proposal = getState().proposal ?? freshProposal()

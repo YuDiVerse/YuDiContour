@@ -16,6 +16,18 @@ export const drawingText = (group?: string): string =>
   DRAWING_GROUPS.filter(({ title }) => group === undefined || title === group)
     .map(({ title, functions }) => `## ${title}\n\n${functions.map(describe).join('\n\n')}`).join('\n\n')
 
+/** The groups that most questions need, or that were there first. The assistant asks for the details of the others. */
+const ALWAYS = new Set(['Basics', 'Linear algebra', 'Calculus', 'Analytic geometry'])
+
+/** What goes into each question of the assistant. Every function is in it, and the rarer ones have one line. */
+export const shortDrawingText = (): string =>
+  DRAWING_GROUPS.map(({ title, functions }) => (ALWAYS.has(title)
+    ? drawingText(title)
+    : `## ${title}\n\n${functions.map(one => `${signatureOf(one)}: ${one.summary}`).join('\n')}`)).join('\n\n')
+
+/** The groups that have only their first lines there. */
+export const SHORT_GROUPS = GROUP_TITLES.filter(title => !ALWAYS.has(title))
+
 export const CODE_RULES = `- The code of a frame knows the functions below, np (NumPy) and math without an import, and the sliders of the frame by their names. scipy, sympy, pandas and sklearn can be imported. There is no matplotlib, no network and no file.
 - Every run starts with new variables and ends after ${LIMITS.runSeconds} seconds. A frame cannot use the variables of another one.
 - A flat frame shows about 12 units across when you give no range, and one unit is as long on both axes. Say with x_range and y_range what has to be visible. In 3D the axis z points up.

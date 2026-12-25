@@ -9,6 +9,7 @@ import io
 import json
 import linecache
 import math
+import random
 import sys
 import traceback
 import warnings
@@ -67,6 +68,21 @@ def _restore_modules():
                 now[name] = value
 
 
+_default_rng = np.random.default_rng
+
+
+def _seed_all():
+    """Random numbers without a seed are the same in every run, so that two people see the same picture."""
+    np.random.seed(0)
+    random.seed(0)
+    unseeded = iter(range(2**32))
+
+    def default_rng(seed=None):
+        return _default_rng(next(unseeded) if seed is None else seed)
+
+    np.random.default_rng = default_rng
+
+
 def is_readable(code):
     try:
         ast.parse(code)
@@ -106,7 +122,7 @@ def run(code, frame):
     names = {name: getattr(yudimath, name) for name in yudimath.__all__}
     variables = {"__name__": "__main__", "np": np, "math": math, **names, **_axes(frame["origin"], frame["basis"]), **sliders}
     _host.start(tuple(sliders), variables, len(frame["basis"]))
-    np.random.seed(0)
+    _seed_all()
     before = sys.stdout, sys.stderr, np.geterr(), sys.getrecursionlimit()
     output = _Output()
     sys.stdout = sys.stderr = output

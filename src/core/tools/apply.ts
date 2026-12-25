@@ -30,7 +30,7 @@ export interface Applied {
   changedId?: string
 }
 
-type BoardRequest = Exclude<ToolRequest, { name: 'run_frame' | 'calculate' }>
+type BoardRequest = Exclude<ToolRequest, { name: 'run_frame' | 'calculate' | 'read_functions' }>
 type AddInput = Extract<ToolRequest, { name: 'add_frame' }>['input']
 
 class Refused extends Error {}

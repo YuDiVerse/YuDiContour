@@ -24,11 +24,15 @@ export interface DocumentedFunction {
 
 const DEFINITION = /^def ([a-z]\w*)\(([^)]*)\):\n {4}(r?)"""([^]*?)"""/gm
 
+/** The part of a source that `readReference` reads. The build puts only this into the app, because the code runs in the sandbox. */
+export const onlyDocs = (source: string): string => (source.replace(/\r\n/g, '\n').match(DEFINITION) ?? []).join('\n')
+
 export function readReference(source: string): DocumentedFunction[] {
   return [...source.replace(/\r\n/g, '\n').matchAll(DEFINITION)].map(([, name, list, raw, inside]) => {
     const text = raw ? inside : inside.replace(/\\\\/g, '\\')
     const [summary, ...lines] = text.split('\n').map(line => line.trim())
-    const names = list.split(',').map(one => one.trim()).filter(Boolean).map(one => one.split('=') as [string, string?])
+    // `*lists` takes as many as the user gives
+    const names = list.split(',').map(one => one.trim().replace(/^\*/, '')).filter(Boolean).map(one => one.split('=') as [string, string?])
     const described = new Map<string, string>()
     const examples: string[] = []
     const details: string[] = []

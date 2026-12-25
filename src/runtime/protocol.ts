@@ -1,5 +1,6 @@
 import { isScene, type CurveObject, type Scene } from '../core/board/scene'
 import type { Mode } from '../core/board/schema'
+import type { ColumnAbout } from '../core/data/table'
 import type { Affine } from '../core/math/affine'
 import type { Box } from '../core/math/curve'
 import { isFiniteVec, type Vec, type Vec2, type Vec3 } from '../core/math/vec'
@@ -28,7 +29,12 @@ export interface RunRequest {
   view: SeenIn
   /** Coarser and faster, while a slider moves. */
   draft: boolean
+  /** The tables of the board. `why` says why one is not here. */
+  data?: readonly { name: string; hash: string; why?: string }[]
 }
+
+/** Brings a table of the board, before the first run that needs it. The worker keeps it. */
+export interface DataRequest { type: 'data'; hash: string; text: string; columns: readonly ColumnAbout[] }
 
 /**
  * Samples the curves of a frame again, after the user moved or zoomed the view. `isExport`: they are for a picture that is
@@ -39,7 +45,7 @@ export interface SampleRequest { type: 'sample'; id: number; frame: string; view
 /** Frees what was kept for a deleted frame. */
 export interface ForgetRequest { type: 'forget'; frame: string }
 
-export type Request = RunRequest | SampleRequest | ForgetRequest
+export type Request = RunRequest | SampleRequest | ForgetRequest | DataRequest
 
 /** What the app asks the page around the workers. A new worker comes with a port. */
 export interface PageRequest { type: 'start' | 'end'; worker: number }
@@ -120,12 +126,20 @@ const isAxes = (value: unknown): boolean =>
   isObject(value) && [2, 3].some(size => isVec(value.origin, size) && Array.isArray(value.basis) &&
     value.basis.length === size && value.basis.every(one => isVec(one, size)))
 
+const isDataList = (value: unknown) => Array.isArray(value) && value.every(one =>
+  isObject(one) && isText(one.name) && isText(one.hash) && (one.why === undefined || isText(one.why)))
+
+const isData = ({ hash, text, columns }: Fields) => isText(hash) && typeof text === 'string' && Array.isArray(columns) &&
+  columns.every(one => isObject(one) && isText(one.name) && (one.kind === 'number' || one.kind === 'text'))
+
 /** What the app asks for, or null when it is not a message of the protocol. */
 export function readRequest(value: unknown): Request | null {
-  if (!isObject(value) || typeof value.frame !== 'string') return null
-  const { type, id, code, sliders, axes, view, draft, isExport } = value
+  if (!isObject(value)) return null
+  if (value.type === 'data') return isData(value) ? value as unknown as Request : null
+  if (typeof value.frame !== 'string') return null
+  const { type, id, code, sliders, axes, view, draft, isExport, data } = value
   const isGood = type === 'forget' || (type === 'sample' && isWhole(id) && isView(view) && ['undefined', 'boolean'].includes(typeof isExport)) ||
     (type === 'run' && isWhole(id) && isView(view) && typeof code === 'string' && typeof draft === 'boolean' &&
-      isAxes(axes) && isObject(sliders) && Object.values(sliders).every(Number.isFinite))
+      isAxes(axes) && isObject(sliders) && Object.values(sliders).every(Number.isFinite) && (data === undefined || isDataList(data)))
   return isGood ? value as unknown as Request : null
 }

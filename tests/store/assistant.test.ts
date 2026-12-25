@@ -84,6 +84,15 @@ describe('a question', () => {
     expect(JSON.stringify(questions.map(({ turns, instructions, tools }) => ({ turns, instructions, tools })))).not.toContain(KEY)
   })
 
+  it('gets the arguments of the functions that the instructions only name', async () => {
+    const questions = answers(use(['read_functions', { group: 'Statistics' }], ['read_functions', { group: 'Cooking' }]), say('Yes'))
+    await ask('Show me a p-value')
+    expect(questions[0].instructions).not.toContain('draw_p_value(2.1')
+    expect(lastTurn(questions[1])).toContain('draw_p_value(2.1')
+    expect(lastTurn(questions[1])).toContain('The input is not right')
+    expect(python.runPython).not.toHaveBeenCalled()
+  })
+
   it('never has a part of a key either, where a printed text ends', async () => {
     python.runPython.mockResolvedValue(done([], { output: `${'.'.repeat(3990)}${KEY}` }))
     const questions = answers(use(['calculate', { code: 'print(1)' }], ['run_frame', { frame: 'One' }]), say('Yes'))

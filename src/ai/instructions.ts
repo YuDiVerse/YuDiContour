@@ -1,4 +1,4 @@
-import { CODE_RULES, drawingText } from '../core/tools/drawingText'
+import { CODE_RULES, SHORT_GROUPS, shortDrawingText } from '../core/tools/drawingText'
 
 /** What a model is told before the conversation. It is the same for every question, so that the provider can keep it. */
 
@@ -31,5 +31,7 @@ ${CODE_RULES}
 
 # Drawing functions
 
-${drawingText()}
+For ${SHORT_GROUPS.join(', ')} you see only what each function is for. Before you use one of them, read its arguments with the tool read_functions. You can do that in the same round as other tools that do not depend on it.
+
+${shortDrawingText()}
 `

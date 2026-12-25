@@ -180,12 +180,15 @@ class Drawing:
         self.patch(corner, first, second, faint(colour))
         self.lines([[corner, corner + first, corner + first + second, corner + second, corner]], colour)
 
-    def label(self, formula, position, colour=None, size=None):
+    def label(self, formula, position, colour=None, size=None, align=None):
+        """`align` is "center" or "below". Without it the text starts at the position."""
         thing = {"type": "formula", "formula": formula, "position": np.asarray(position, dtype=float).tolist()}
         if colour is not None:
             thing["color"] = colour
         if size is not None:
             thing["size"] = size
+        if align is not None:
+            thing["align"] = align
         self.add(thing)
 
     def plot(self, thing, values, call):

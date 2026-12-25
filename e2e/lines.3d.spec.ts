@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures'
 
-const CODE = `
+const LINES = `
 plot('tan(x)', -5, 5, color='#ff0000')
 plot('floor(2*x)/2', -5, 5, color='#ffff00')
 plot('abs(sin(6*x))+1', -5, 5, color='#00ff00')
@@ -8,7 +8,16 @@ plot_parametric('2*cos(3*t)', '2*sin(2*t)', 0, 2*np.pi, color='#ff00ff')
 plot_implicit('x**2 + y**2 - 2', -3, 3, -3, 3, color='#00ffff80')
 `
 
-test('draws the same curves with WebGL as with strokes', async ({ board, page }) => {
+/** Every sign, big points, and small ones with a colour each. */
+const POINTS = `
+import numpy as np
+scatter([-4, -3, -2, -1, 0, 1]*3, [3]*6 + [2]*6 + [1]*6, group=['a', 'b', 'c', 'd', 'e', 'f']*3, size=24)
+t = np.linspace(0, 1, 60)
+scatter(np.tile(6*t - 5, 8), np.repeat(np.linspace(-2.5, 0, 8), 60), value=np.tile(t, 8), size=9)
+scatter([1.5, 1.5], [0, 1], color='#ff0000', size=20)
+`
+
+for (const [what, code, least] of [['curves', LINES, 3000], ['points', POINTS, 3000]] as const) test(`draws the same ${what} with WebGL as with strokes`, async ({ board, page }) => {
   // WebGL works with the processor here, which the app refuses because strokes are faster then
   await page.addInitScript(() => {
     const { getContext } = HTMLCanvasElement.prototype
@@ -24,7 +33,7 @@ test('draws the same curves with WebGL as with strokes', async ({ board, page })
 
   await board.open()
   await board.drawFrame()
-  await board.run(CODE)
+  await board.run(code)
   await expect.poll(async () => (await board.drawnIn('red')).count).toBeGreaterThan(200)
   await board.saved()
   await page.mouse.click(...await board.at(-8, -5))
@@ -58,7 +67,7 @@ test('draws the same curves with WebGL as with strokes', async ({ board, page })
     }
     return { coloured, different, light: light[0] / light[1] }
   }, [withWebgl, await picture()])
-  expect(result.coloured).toBeGreaterThan(3000)
+  expect(result.coloured).toBeGreaterThan(least)
   expect(result.different / result.coloured).toBeLessThan(0.02)
   expect(Math.abs(result.light - 1)).toBeLessThan(0.002)
 })
