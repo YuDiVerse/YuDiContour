@@ -226,6 +226,31 @@ describe('a bad connection', () => {
     expect((await onServer(id))[0]).toEqual(['first', 'kept'])
   })
 
+  it('goes on in this browser when the server has reached its limit for the day, and sends everything after it', async () => {
+    const id = await shared()
+    // The server still had this one, and nobody knows
+    phone.net('lost')
+    await draw(phone, 'arrived')
+    await send(phone)
+    phone.net('resting')
+    await draw(phone, 'waits')
+    await send(phone)
+    expect(await phone.on(page => page.useCloud.getState().state)).toBe('resting')
+    phone.close()
+    await phone.on(page => page.openBoard(id))
+    await draw(phone, 'waits-too')
+    await send(phone)
+    expect(await phone.on(page => page.markers())).toEqual(['first', 'arrived', 'waits', 'waits-too'])
+    expect(await phone.on(page => page.useCloud.getState().state)).toBe('resting')
+    phone.close()
+    phone.net('good')
+    await phone.on(page => page.openBoard(id))
+    await send(phone)
+    expect(await problem(phone, id)).toBeNull()
+    expect((await onServer(id))[0]).toEqual(['first', 'arrived', 'waits', 'waits-too'])
+    expect(await phone.on(page => page.useCloud.getState().state)).toBe('idle')
+  })
+
   it('tries again when there were too many requests, or the server has a problem', async () => {
     const id = await shared()
     server.limits.user = false

@@ -19,6 +19,7 @@ export type ApiProblemCode = ProblemCode | 'offline' | 'locked'
 const TEXTS: Partial<Record<ApiProblemCode, string>> = {
   offline: 'The server cannot be reached. Your boards work without it. Check your connection, or try again later.',
   'too-many': 'That were too many requests. Wait a minute and try again.',
+  resting: 'The server has reached what it may do in one day. It goes on after midnight UTC. Your boards work without it.',
   'bad-request': 'The server did not accept this. A name has 1 to 60 characters.',
   'signed-out': 'You are not signed in any more. Sign in again.',
   'not-adult': 'An account is only for people who are 18 or older.',
@@ -71,13 +72,14 @@ async function send<T>(method: string, path: string, token: string | null, body:
     })
     if (answer.ok) return await read(answer)
     // Cloudflare ends a request that takes too much with a page of its own
-    data = answer.type === 'opaqueredirect' ? null : await answer.json().catch((error: unknown) => { if (answer.status < 500) throw error })
+    data = answer.type === 'opaqueredirect' ? null : await answer.json().catch((error: unknown) => { if (answer.status < 500 && answer.status !== 429) throw error })
   } catch {
     throw new ApiProblem('offline')
   }
   if (answer.type === 'opaqueredirect') throw new ApiProblem('locked')
   const { code, ...more } = (data as { error?: { code?: ProblemCode } & Pick<ApiProblem, 'present' | 'missing' | 'back'> } | null)?.error ?? {}
-  throw new ApiProblem(code ?? (answer.status < 500 ? 'offline' : 'internal'), more)
+  // With so many requests in one day Cloudflare does not ask our API any more, and answers itself
+  throw new ApiProblem(code ?? (answer.status === 429 ? 'resting' : answer.status < 500 ? 'offline' : 'internal'), more)
 }
 
 type Bytes = Uint8Array<ArrayBuffer>

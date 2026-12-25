@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { waitFor } from '../../src/store/pace'
+import { untilNextDay, waitFor } from '../../src/store/pace'
 
 const MINUTE = 60_000
 
@@ -51,5 +51,19 @@ describe('the pace of the saves', () => {
     const saves = work(next, hides, 35)
     expect(saves.length).toBeGreaterThan(60)
     expect(busiest(saves)).toBeLessThanOrEqual(40)
+  })
+})
+
+describe('after the limit of a day', () => {
+  const at = (time: string) => Date.parse(`2027-03-04T${time}Z`)
+
+  it('waits until midnight UTC, and not everybody asks in the same second', () => {
+    expect(untilNextDay(at('23:30:00'), 0)).toBe(31 * MINUTE)
+    expect(untilNextDay(at('23:30:00'), 1)).toBe(41 * MINUTE)
+  })
+
+  it('tries at least about every hour, because the clock here can be wrong', () => {
+    expect(untilNextDay(at('00:00:00'), 0)).toBe(61 * MINUTE)
+    expect(untilNextDay(at('12:00:00'), 1)).toBe(71 * MINUTE)
   })
 })

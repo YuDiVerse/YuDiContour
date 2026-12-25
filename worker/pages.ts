@@ -2,6 +2,7 @@ import { Hono, type Context } from 'hono'
 import { viewerHeaders } from '../sandbox/headers'
 import { CARD_SIZE } from '../src/core/board/shareFile'
 import type { Env } from './app'
+import type { ProblemCode } from './errors'
 import { openShare, type Shown } from './platform/shares'
 
 /**
@@ -67,10 +68,15 @@ async function show(context: Context<Env>, isEmbedded: boolean): Promise<Respons
 
 const isPage = (path: string) => /^\/(s|embed)\//.test(path)
 
+const TROUBLES: Partial<Record<ProblemCode, readonly [title: string, text: string]>> = {
+  'too-many': ['Too many people at once', 'Many people open boards from your network at the moment. Wait a minute.'],
+  resting: ['Enough for today', 'So many people were here today that the server has reached its limit. Shared boards open again after midnight UTC.'],
+}
+
 /** People see this one, so an error is a page too. Null for the addresses of the API. */
-export function troublePage(path: string, status: number, sandbox: string): Response | null {
+export function troublePage(path: string, code: ProblemCode, status: number, sandbox: string): Response | null {
   if (!isPage(path)) return null
-  const [title, text] = status === 429 ? ['Too many people at once', 'Many people open boards from your network at the moment. Wait a minute.'] : ['This did not work', 'Something went wrong on our side. Try it again in a minute.']
+  const [title, text] = TROUBLES[code] ?? ['This did not work', 'Something went wrong on our side. Try it again in a minute.']
   return new Response(`<!doctype html>
 <html lang="en">
   <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light"><meta name="robots" content="noindex"><title>${title} · Contour</title></head>

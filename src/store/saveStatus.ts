@@ -24,6 +24,7 @@ const PROBLEMS: Record<Exclude<CloudRecord['problem'], null>, SaveStatus> = {
 const STATES: Partial<Record<CloudState, SaveStatus>> = {
   offline: { text: 'Offline', detail: ', saved in this browser', hasMore: true },
   locked: { text: 'Login ended', detail: ', saved in this browser', isProblem: true, hasMore: true },
+  resting: { text: 'Server at its limit', detail: ', saved in this browser', hasMore: true },
   'signed-out': { text: 'Signed out', detail: ', saved in this browser', isProblem: true, hasMore: true },
   blocked: { text: 'Account blocked', detail: ', saved in this browser', isProblem: true, hasMore: true },
 }

@@ -17,6 +17,8 @@ export type CloudState =
   | 'offline'
   /** A login in front of the whole page has ended, see `ApiProblem` */
   | 'locked'
+  /** The server has reached what it may do in one day */
+  | 'resting'
   /** Firebase or the server does not know this person any more */
   | 'signed-out'
   | 'blocked'

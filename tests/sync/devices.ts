@@ -12,8 +12,8 @@ import { startServer, type Server } from '../worker/server'
  * a storage, locks and a connection of its own. A device can be closed and opened again, which keeps the first two.
  */
 
-/** `lost`: the server does what it is asked, and its answer never arrives. `broken`: Cloudflare ends the request with a page of its own. */
-export type Net = 'good' | 'offline' | 'lost' | 'locked' | 'broken'
+/** `lost`: the server does what it is asked, and its answer never arrives. `broken`: Cloudflare ends the request with a page of its own. `resting`: Cloudflare does so because of the limit for one day. */
+export type Net = 'good' | 'offline' | 'lost' | 'locked' | 'broken' | 'resting'
 
 interface Machine {
   idb: IDBFactory
@@ -92,6 +92,7 @@ beforeEach(async () => {
     machine.asked.push(`${init.method} ${path}`)
     if (net === 'locked') return Object.defineProperties(new Response(null), { type: { value: 'opaqueredirect' }, status: { value: 0 }, ok: { value: false } })
     if (net === 'broken') return new Response('<title>Worker exceeded resource limits</title>', { status: 503, headers: { 'Content-Type': 'text/html' } })
+    if (net === 'resting') return new Response('<title>Error 1027</title>', { status: 429, headers: { 'Content-Type': 'text/html' } })
     if (net === 'offline') throw new TypeError('Failed to fetch')
     const answer = await server.fetch(new Request(`https://contour.test${path}`, { method: init.method, headers: init.headers, body: init.body }))
     await new Promise(resolve => setTimeout(resolve, machine.delay()))

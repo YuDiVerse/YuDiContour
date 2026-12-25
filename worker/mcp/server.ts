@@ -4,6 +4,7 @@ import * as z from 'zod/mini'
 import { LARGEST_CONTENT } from '../../src/core/board/content'
 import { describeIssues } from '../../src/core/board/problems'
 import { CLIENT_INPUTS, type ClientInputs } from '../../src/core/tools/clientTools'
+import { isUsedUp } from '../errors'
 import type { Bindings } from '../platform/bindings'
 import { SCOPES, type Caller } from './caller'
 import { Refused, TOOLS, type Work } from './tools'
@@ -103,6 +104,7 @@ function serverFor(work: Work): McpServer {
       } catch (error) {
         if (error instanceof Refused) return failed(error.message)
         console.error('mcp', name, error instanceof Error ? error.stack : error)
+        if (isUsedUp(error)) return failed('Contour has reached what its server may do in one day. It goes on after midnight UTC. Tell the user, and do not try it again before that.')
         return failed('Something went wrong on the side of Contour. Try it once more, and tell the user if it happens again.')
       }
     })

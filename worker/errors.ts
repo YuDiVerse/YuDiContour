@@ -1,7 +1,7 @@
 /** Everything that can go wrong for the browser. The app has a text for each, see `src/cloud/api.ts`. */
 export type ProblemCode =
   | 'not-found' | 'signed-out' | 'no-account' | 'not-adult' | 'blocked' | 'sign-in-again'
-  | 'bad-request' | 'too-large' | 'too-many' | 'unavailable' | 'internal'
+  | 'bad-request' | 'too-large' | 'too-many' | 'resting' | 'unavailable' | 'internal'
   | 'conflict' | 'in-trash' | 'full' | 'too-many-shared' | 'hidden' | 'data-missing' | 'no-room'
   | 'app-unknown' | 'app-mistake' | 'too-many-connections' | 'foreign-page'
 
@@ -15,6 +15,7 @@ const ANSWERS: Record<ProblemCode, readonly [status: 400 | 401 | 403 | 404 | 409
   'bad-request': [400, 'The request is not valid'],
   'too-large': [413, 'The request is too large'],
   'too-many': [429, 'Too many requests. Wait a minute'],
+  resting: [503, 'What the server may do in one day is used up. It goes on after midnight UTC'],
   unavailable: [503, 'A service that we need does not answer'],
   internal: [500, 'Something went wrong on our side'],
   conflict: [409, 'Another version was saved meanwhile'],
@@ -46,6 +47,16 @@ export class Problem extends Error {
     this.missing = options?.missing
     this.back = options?.back
   }
+}
+
+/**
+ * The free plans of Cloudflare end at midnight UTC, and until then every question to the database or the tokens is an
+ * error. See docs/costs.md. The words are those of D1 and of KV.
+ */
+const USED_UP = /exceeded D1's free tier daily|limit exceeded for the day/i
+export function isUsedUp(error: unknown): boolean {
+  for (let one = error, deep = 0; one instanceof Error && deep < 5; one = one.cause, deep++) if (USED_UP.test(one.message)) return true
+  return false
 }
 
 export const answerOf = (code: ProblemCode, { present, missing, back }: Pick<Problem, 'present' | 'missing' | 'back'> = {}) =>

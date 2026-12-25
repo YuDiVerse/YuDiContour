@@ -164,6 +164,10 @@ const STATES: Partial<Record<State, Told>> = {
     title: 'The login in front of this page has ended', action: <button className="key key-main" onClick={() => location.reload()}>Reload the page</button>,
     text: 'Your changes are saved in this browser. Reload the page and log in again, and they are sent to your account.',
   },
+  resting: {
+    title: 'The server is done for today',
+    text: 'So many people used Contour today that the server has reached its limit. Go on working. Everything is saved in this browser and goes to your account by itself after midnight UTC. Until then, do not delete the data of this browser.',
+  },
   'signed-out': {
     title: 'You are signed out', action: <Link to={{ page: 'account' }} onClick={close} className="key key-main">Sign in</Link>,
     text: 'Your changes are saved in this browser. They are sent to your account when you sign in again.',
@@ -188,7 +192,7 @@ export default function CloudState() {
   return (
     <Dialog
       title={title} onClose={close}
-      actions={<>{action}{state === 'offline' && hasMore && !record?.problem && <button className="key key-main" disabled={isBusy} onClick={() => void run(async () => (await loadSync()).syncNow())}>Try now</button>}</>}
+      actions={<>{action}{(state === 'offline' || state === 'resting') && hasMore && !record?.problem && <button className="key key-main" disabled={isBusy} onClick={() => void run(async () => (await loadSync()).syncNow())}>Try now</button>}</>}
     >
       <p>{text}</p>
     </Dialog>

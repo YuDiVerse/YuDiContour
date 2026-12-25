@@ -4,7 +4,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { adminRoutes, isAdmin } from './admin'
 import { boardRoutes, clean, limitOf } from './boards'
 import { connectionRoutes, dropGrants } from './connections'
-import { answerOf, Problem } from './errors'
+import { answerOf, isUsedUp, Problem } from './errors'
 import { checkUserExists, deleteFirebaseUser } from './firebase'
 import { oauthRoutes } from './oauth'
 import { pageRoutes, troublePage } from './pages'
@@ -154,11 +154,11 @@ export function createApp({ readToken, firebase }: Outside) {
   app.notFound(() => { throw new Problem('not-found') })
 
   app.onError((error, context) => {
-    const code = error instanceof Problem ? error.code : 'internal'
+    const code = isUsedUp(error) ? 'resting' : error instanceof Problem ? error.code : 'internal'
     // The log has the cause, and the answer does not
-    if (code === 'internal' || code === 'unavailable') console.error(code, error.message, error.cause ?? error.stack)
+    if (code === 'internal' || code === 'unavailable' || code === 'resting') console.error(code, error.message, error.cause ?? error.stack)
     const { status, body } = answerOf(code, error instanceof Problem ? error : undefined)
-    return troublePage(context.req.path, status, context.env.SANDBOX) ?? context.json(body, status)
+    return troublePage(context.req.path, code, status, context.env.SANDBOX) ?? context.json(body, status)
   })
 
   // Around everything, also around the errors

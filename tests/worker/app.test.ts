@@ -187,6 +187,21 @@ describe('every address of the API', () => {
     expect(await answer.text()).toBe('{"error":{"code":"internal","message":"Something went wrong on our side"}}')
   })
 
+  it.each([
+    "D1_ERROR: Your account has exceeded D1's free tier daily row write limit. Upgrade to a paid plan or wait until tomorrow (midnight UTC) to continue using D1",
+    'KV put() limit exceeded for the day.',
+  ])('says that the day is used up after "%s"', async message => {
+    const DB = { prepare: () => { throw new Error('D1 did not work', { cause: new Error(message) }) } } as unknown as Server['env']['DB']
+    const ask = async (path: string) => server.app.fetch(new Request(`https://contour.test${path}`, { headers: { Authorization: `Bearer ${await tokenOf('ada')}` } }), { ...server.env, DB })
+    const answer = await ask('/api/account')
+    expect(answer.status).toBe(503)
+    expect(await answer.json()).toMatchObject({ error: { code: 'resting' } })
+    // People see this one
+    const page = await ask(`/s/${'L'.repeat(24)}`)
+    expect(page.status).toBe(503)
+    expect(await page.text()).toContain('open again after midnight UTC')
+  })
+
   it('is never kept in a cache, opens to no other site and sets no cookie', async () => {
     for (const [path, status] of [['/api/health', 200], ['/api/nothing', 404], ['/api/account', 401]] as const) {
       const { headers, ...answer } = await call('GET', path, null, undefined, { Origin: 'https://evil.example' })

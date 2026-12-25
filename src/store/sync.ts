@@ -11,7 +11,7 @@ import { joinPictures, kindOf, LARGEST_PICTURE, splitPictures } from '../core/bo
 import { loadAllStored, loadPicture, loadRecords, storePicture, together, type CloudRecord, type StoredBoard, type StoredPicture } from '../storage/boards'
 import { notify } from './actions'
 import { isBehind, isUnsent, newRecord, readRecords, recordOf, saidBy, useCloud, type CloudState } from './cloud'
-import { MOST_SAVES, waitFor } from './pace'
+import { MOST_SAVES, untilNextDay, waitFor } from './pace'
 import { isBoardPage, routeNow } from './route'
 import { accountIdNow, rememberSignedIn } from './signedIn'
 import { currentBoard } from './state'
@@ -121,8 +121,9 @@ function failed(error: unknown) {
   }
   // The server has answered, and the user hears about it from who asked
   if (code !== null && REFUSALS.has(code)) return setState('idle')
-  setState(code === 'locked' ? 'locked' : 'offline')
+  setState(code === 'locked' || code === 'resting' ? code : 'offline')
   clearTimeout(retry)
+  if (code === 'resting') return void (retry = setTimeout(() => void syncNow(), untilNextDay(Date.now(), Math.random())))
   const wait = RETRY_MS[Math.min(failures++, RETRY_MS.length - 1)]
   retry = setTimeout(() => void syncNow(), code === 'too-many' ? Math.max(wait, 60_000) : wait)
 }
@@ -393,7 +394,7 @@ async function unsentIds(owner: string): Promise<string[]> {
 function plan() {
   clearTimeout(timer)
   // The next try comes by itself
-  if (firstAt === null || ['offline', 'locked', 'signed-out', 'blocked'].includes(useCloud.getState().state)) return
+  if (firstAt === null || ['offline', 'locked', 'resting', 'signed-out', 'blocked'].includes(useCloud.getState().state)) return
   timer = setTimeout(() => void syncNow(), waitFor({ now: Date.now(), firstAt, lastAt, sent, isHidden: document.visibilityState === 'hidden' }))
 }
 
