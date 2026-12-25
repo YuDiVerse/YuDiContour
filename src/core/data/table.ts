@@ -163,6 +163,8 @@ export interface ReadTable {
   reports: ColumnReport[]
   /** How many rows of the file did not fit. */
   cut: number
+  /** How many texts were too long and lost their end. */
+  shortened: number
 }
 
 /** Most cells of a column are numbers, so the rest can be a mistake. */
@@ -204,6 +206,7 @@ export function readTable(text: string, options: ReadOptions = {}): ReadTable | 
   const rows = Math.min(all.length - first, LIMITS.dataRows)
   const guess = guessDecimals(all)
   const decimals = options.decimals ?? guess.decimals
+  let shortened = 0
   const reports: ColumnReport[] = []
   const columns = names.map((name, column): Column => {
     const cells = Array.from({ length: rows }, (_, row) => all[row + first][column])
@@ -223,11 +226,14 @@ export function readTable(text: string, options: ReadOptions = {}): ReadTable | 
     const isMostlyNumbers = there > 0 && (there - report.wrong) / there >= MOSTLY
     // In a column of names nothing is wrong
     if (!isMostlyNumbers && kind === 'text') Object.assign(report, { wrong: 0, first: null })
-    if (kind === 'text') report.missing = cells.filter(isMissing).length
+    if (kind === 'text') {
+      report.missing = cells.filter(isMissing).length
+      shortened += cells.filter(cell => cell.length > LIMITS.dataCell).length
+    }
     reports.push(report)
     return kind === 'number' ? { name, kind, values } : { name, kind, ...codesOf(cells) }
   })
-  return { table: { rows, columns }, delimiter, hasNames, decimals, isDecimalsUnsure: guess.isUnsure, reports, cut: all.length - first - rows }
+  return { table: { rows, columns }, delimiter, hasNames, decimals, isDecimalsUnsure: guess.isUnsure, reports, cut: all.length - first - rows, shortened }
 }
 
 function codesOf(cells: readonly string[]): { names: string[]; codes: Uint32Array } {

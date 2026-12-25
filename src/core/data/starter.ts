@@ -1,10 +1,10 @@
+import { withRanges, type Range } from '../board/place'
 import type { Frame } from '../board/schema'
 import { pythonText } from '../code/call'
 import type { Column, Table } from './table'
 
 /** The first picture of a table: code that fits its columns, and a frame that shows all of it. The user goes on from there. */
 
-export type Range = readonly [least: number, most: number]
 export interface Start { code: string; x: Range; y: Range }
 
 /** As many as `scatter` has signs for. */
@@ -77,13 +77,8 @@ export function starterFor(name: string, { rows, columns }: Table): Start {
   }
 }
 
-/** The frame with this code. Each axis gets its own scale, because years and grams never fit on the same one. */
+/** The frame with this code, which shows all of its picture. */
 export function frameWithStart(frame: Frame, name: string, { code, x, y }: Start): Frame {
-  const { width, height } = frame.bounds
-  const scale = (length: number, [least, most]: Range) => length / ((1 + 2 * MARGIN) * (most - least))
-  return {
-    ...frame, name, code,
-    basis: [[scale(width, x), 0, 0], [0, scale(height, y), 0], [0, 0, 1]],
-    view: { x: (x[0] + x[1]) / 2, y: (y[0] + y[1]) / 2, zoom: 1 },
-  }
+  const wider = ([least, most]: Range): Range => [least - MARGIN * (most - least), most + MARGIN * (most - least)]
+  return withRanges({ ...frame, name, code }, wider(x), wider(y))
 }

@@ -113,6 +113,12 @@ describe('a bad file', () => {
 })
 
 describe('big files', () => {
+  it('with a long text lose its end, and it says how many', () => {
+    const fits = 'x'.repeat(LIMITS.dataCell)
+    const { table: { columns: [column] }, shortened } = read(`a,b\n${fits},1\n${fits}x,2\n${fits}yz,3\n`)
+    expect(shortened).toBe(2)
+    expect([0, 1, 2].map(row => cellText(column, row))).toEqual([fits, ...Array(2).fill(`${'x'.repeat(LIMITS.dataCell - 1)}…`)])
+  })
   it('are cut after the last row that fits, and it says how many are missing', () => {
     const { table, cut } = read(`a,b\n${'1,2\n'.repeat(LIMITS.dataRows + 7)}`)
     expect([table.rows, cut]).toEqual([LIMITS.dataRows, 7])
