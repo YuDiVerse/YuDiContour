@@ -44,12 +44,12 @@ export const DATASETS: readonly Dataset[] = [
     columns: numbers('year', 'ppm'),
   },
   {
-    name: 'wine', title: 'Wines from three growers', rows: 178,
+    name: 'wine', title: 'Wines from three kinds of grape', rows: 178,
     text: 'Thirteen measured values in very different units. Good for principal components.',
     source: 'S. Aeberhard and M. Forina: Wine, UCI Machine Learning Repository, 1992', address: 'https://archive.ics.uci.edu/dataset/109/wine', licence: 'CC BY 4.0',
     start: { x: [11.03, 14.83], y: [0.34, 5.08], code: [
       "data = dataset('wine')",
-      "scatter(data['alcohol'], data['flavanoids'], group=data['cultivar'], title='Grower')",
+      "scatter(data['alcohol'], data['flavanoids'], group=data['cultivar'], title='Grape')",
       "name_axes('alcohol in %', 'flavanoids')",
     ].join('\n') },
     columns: [text('cultivar'), ...numbers(

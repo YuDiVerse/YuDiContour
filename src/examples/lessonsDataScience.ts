@@ -31,7 +31,7 @@ export const DATA_SCIENCE: Record<string, LessonContent> = {
     # 13 measured values of 178 wines, each with the mean 0 and the standard deviation 1
     wine = dataset('wine')
     found = pca(wine.matrix(), standardize=True)
-    scatter(*found.scores[:, :2].T, group=wine['cultivar'], title='Grower')
+    scatter(*found.scores[:, :2].T, group=wine['cultivar'], title='Grape')
     name_axes('direction 1', 'direction 2')
 else:
 ${CLOUD.replace(/^/gm, '    ')}
@@ -92,7 +92,7 @@ for place, share in enumerate(shares):
       },
       {
         title: 'Thirteen numbers in a flat picture', sliders: { unit: 1, standard: 1 }, hidden: ['angle', 'unit'],
-        text: 'Here are 178 wines with 13 measured values each. The first two directions have 36.2% and 19.2% of the variance, so the picture shows a bit more than half of it. The three growers lie apart, although the method did not know them.\nSet standard to 0. Without the division, the first direction has 99.8%. It is almost only proline, the column with the largest numbers.',
+        text: 'Here are 178 wines with 13 measured values each. The first two directions have 36.2% and 19.2% of the variance, so the picture shows a bit more than half of it. The three kinds of grape lie mostly apart, although the method did not know them.\nOn the right, set standard to 0. Without the division, the first direction has 99.8%. It is almost only proline, the column whose numbers are spread most.',
       },
       {
         title: 'Your turn', sliders: { unit: 1, standard: 1 }, hidden: ['angle', 'standard'],
@@ -139,7 +139,7 @@ else:
       },
       {
         title: 'In turn', sliders: { move: 1, k: 3 }, hidden: ['k'],
-        text: 'Move 1 gives each point to its nearest center, and move 2 moves the centers. Go on with the slider. The lines show the ways of the centers.\nThe spread is the sum of the squared distances to the own center. No move makes it larger, so the method always ends.',
+        text: 'Move 1 gives each point to its nearest center, and move 2 moves the centers. Go on with the slider. The lines show the ways of the centers.\nThe spread is the sum of the squared distances to the own center. No move makes it larger, and there are only so many ways to divide the points. So the method always ends.',
       },
       {
         title: 'A bad start', sliders: { move: 0, k: 3 }, hidden: ['move', 'k'],
@@ -151,7 +151,7 @@ else:
       },
       {
         title: 'You choose the count', sliders: { move: 0, k: 5 }, hidden: ['move'],
-        text: 'Ask for 5 groups and you get 5, although there are only 3. The spread is smaller now, and with more groups it always gets smaller, so it cannot choose k alone.\nMove k from 1 to 6 and write down the spread. Up to 3 it falls a lot, and after that only a little. This bend is a good hint.',
+        text: 'Ask for 5 groups and you get 5, although there are only 3. The spread is smaller now. The best one always gets smaller with more groups, so it cannot choose k alone.\nMove k from 1 to 6 and write down the spread. Up to 3 it falls a lot, and after that only a little. This bend is a good hint.',
       },
       {
         title: 'What it does not understand', sliders: { move: 0, k: 2 }, hidden: ['move'],
@@ -159,7 +159,7 @@ else:
       },
       {
         title: 'Your turn', sliders: { move: 0, k: 3 }, hidden: ['move'],
-        text: 'In Python, multiply the points with [1, 20] in a new line before the first if step: points = points * [1, 20]. Then choose “Show everything” under Properties and look at the groups. This is what a column in a smaller unit does.\nWhat should you do with such data before k-means?',
+        text: 'In Python, write points = points * [0.1, 1] in a new line above if step == 1: and run it. Now x is measured in a unit that is ten times as large, so its numbers are smaller. Only the height decides, and the two lower groups are mixed.\nWhat should you do with such data before k-means?',
       },
     ],
   },
@@ -222,19 +222,19 @@ name_axes('step', 'height')`,
       },
       {
         title: 'Too bold', sliders: { rate: 0.45, n: 20, x0: 4 }, hidden: ['x0'],
-        text: 'With 0.45 every step jumps over the valley to the other side: y changes its sign each time and only gets 0.8 times as large. It arrives in a zigzag.\nAlong x the same rate works well. One rate has to do for all directions, and the steepest one sets the limit.',
+        text: 'With 0.45 every step jumps over the valley to the other side: y changes its sign each time and only gets 0.8 times as large. It arrives in a zigzag.\nAlong x the same rate works well. One rate has to do for all directions, and the most curved one sets the limit.',
       },
       {
         title: 'It runs away', sliders: { rate: 0.55, n: 8, x0: 4 }, hidden: ['x0'],
-        text: 'With 0.55 every step jumps further than the one before. Now y gets 1.2 times as large each time. The height falls once, because x gets smaller, and then it grows without an end.\nFor this valley the limit is 0.5. In general it is 2 divided by the largest curvature, which is 4 here.',
+        text: 'With 0.55 every step jumps further than the one before. Now y gets 1.2 times as large each time. The height falls once, because x gets smaller, and then it grows without an end.\nFor this valley the limit is 0.5. For every valley of this form, a quadratic function, it is 2 divided by the largest curvature, which is 4 here.',
       },
       {
         title: 'Two valleys', sliders: { rate: 0.1, n: 30, x0: 3 }, hidden: ['rate', 'n'],
         text: 'From here you come to a low point with the height 0.97. But there is a deeper one on the left, with −1.03. In fog you cannot know.\nMove x0. The start decides where you end. Computers try several starts, or add some chance to the steps.',
       },
       {
-        title: 'Your turn', sliders: { rate: 0.3, n: 10, x0: 4 }, hidden: ['x0'],
-        text: 'The first valley again. Which rate brings you to the lowest height in 10 steps?\nCheck it: after each step x is (1 − rate) times as large, and y is (1 − 4·rate) times as large. For which rate do both get small equally fast?',
+        title: 'Your turn', sliders: { rate: 0.3, n: 20, x0: 4 }, hidden: ['x0'],
+        text: 'The first valley again. Which rate brings you to the lowest height in 20 steps?\nCheck it: after each step x is (1 − rate) times as large, and y is (1 − 4·rate) times as large. For which rate do both get small equally fast?',
       },
     ],
   },
@@ -287,11 +287,11 @@ name_axes('degree', 'error')`,
       },
       {
         title: 'Points that it has not seen', sliders: { degree: 12, n: 15, seed: 16 }, hidden: ['n', 'seed'],
-        text: 'The 200 amber points come from the same source, and the curve has never seen them. The amber error measures the distance to them. For degree 12 it is 8, far above the picture.\nThe curve has learned the noise of the blue points by heart. This is called overfitting.',
+        text: 'The 200 amber points come from the same source, and the curve has never seen them. The amber error measures the distance to them. For degree 12 it is 8, far above the picture. Most of it comes from the two ends, beyond the last blue points. But between them it is 1.0 too, and only 0.4 for degree 5.\nThe curve has learned the noise of the blue points by heart. This is called overfitting.',
       },
       {
         title: 'Between too simple and too free', sliders: { degree: 5, n: 15, seed: 16 }, hidden: ['n'],
-        text: 'The training error never rises. The test error falls at first, and later it rises again. On the left of its lowest point the curve is too simple, and on the right it follows the noise.\nThe green curve is the truth, sin(1.5x). Take new samples. The best degree is mostly between 3 and 6, and degree 12 is always much worse for new points.',
+        text: 'The training error never rises. The test error is large on the left, lowest somewhere in the middle, and rises again on the right. To the left of its lowest point the curve is too simple, and to the right it follows the noise.\nThe green curve is the truth, sin(1.5x). Take new samples. The best degree is mostly between 3 and 6, and degree 12 is always much worse for new points.',
       },
       {
         title: 'More points help', sliders: { degree: 12, n: 200, seed: 16 }, hidden: ['seed'],

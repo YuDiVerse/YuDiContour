@@ -28,7 +28,8 @@ show_formula(rf'\\text{{mean of these values: }} {values.mean():.2f}', [0.4, 3.9
 if step in (5, 6):
     given = distribution('cauchy', 1, 0.25)
 
-means = draw_means(given, size=n, count=2000, seed=seed)`,
+# With 36 bars, one of them begins at 0 when n is 1
+means = draw_means(given, size=n, count=2000, seed=seed, bins=36)`,
     }],
     steps: [
       {
@@ -41,7 +42,7 @@ means = draw_means(given, size=n, count=2000, seed=seed)`,
       },
       {
         title: 'The mean of 30', sliders: { n: 30, seed: 1 },
-        text: 'With 30 values for each mean the bars follow the normal curve closely. Its middle is the mean 1, and its standard deviation is 1/√30 ≈ 0.18: the one of a single value, divided by √n.\nThis is the central limit theorem. Move n between 1 and 30 and watch the shape change.',
+        text: 'With 30 values for each mean the bars follow the normal curve closely. Its middle is the mean 1, and its standard deviation is 1/√30 ≈ 0.18: the one of a single value, divided by √n.\nThis is the central limit theorem. It needs values that do not depend on each other. Move n between 1 and 30 and watch the shape change.',
       },
       {
         title: 'What does not change', sliders: { n: 100, seed: 1 },
@@ -52,7 +53,7 @@ means = draw_means(given, size=n, count=2000, seed=seed)`,
         text: 'This is a Cauchy distribution. It looks harmless, but values very far away are so common that it has no mean and no finite variance. The theorem needs both.\nThe red and the blue point are the same here, because there is only one value.',
       },
       {
-        title: 'It never gets narrower', sliders: { n: 100, seed: 1 },
+        title: 'It never gets narrower', sliders: { n: 100, seed: 2 },
         text: 'These are the means of 100 values each, and they are spread as widely as single values. For the Cauchy distribution the mean of n values has exactly the same distribution as one value, for every n.\nTake new samples. On the left, a few values far away are enough to pull the mean with them. Some of them are outside of the picture.',
       },
       {
@@ -115,12 +116,12 @@ name_axes('samples', 'share that contains the true mean')`,
         text: 'Choose one interval. It contains the green line, or it does not. So “the true mean is in this interval with a chance of 95%” is not what the method says. The 95% belong to the method and not to one result.\nIt also does not say that 95% of the values lie in the interval. It is about the mean.',
       },
       {
-        title: 'More sure, or more exact', sliders: { count: 50, n: 40, level: 0.99, seed: 3 },
-        text: 'With 99% fewer intervals miss, because all of them are longer. With more values they get shorter: four times as many values make them about half as long.\nSet level back to 0.95 and compare n = 10 with n = 40.',
+        title: 'More sure, or more exact', sliders: { count: 50, n: 10, level: 0.99, seed: 3 },
+        text: 'With 99% fewer intervals miss, because all of them are longer.\nNow move n from 10 to 40. With four times as many values they are a little less than half as long. To be more sure and more exact at the same time, you need more values.',
       },
       {
         title: 'Your turn', sliders: { count: 100, n: 5, level: 0.95, seed: 3 },
-        text: 'The method expects values from a normal distribution, or many values. Replace the line with given in both frames by given = distribution(\'exponential\', 5).\nWith n = 5, how many intervals contain the true mean now? Then move n up. Which theorem helps you here?',
+        text: 'The method expects values that do not depend on each other, and that come from a normal distribution or are many. Replace the line with given in both frames by given = distribution(\'exponential\', 5).\nWith n = 5, how many intervals contain the true mean now? Then move n up. Which theorem helps you here?',
       },
     ],
   },
@@ -135,7 +136,7 @@ histogram(counts, bins=41, low=29.5, high=70.5, color='#3b82f690')
 
 # Who is at least as far from 50 as we are?
 if step >= 2:
-    far = counts[np.abs(counts - 50) >= heads - 50]
+    far = counts[counts >= heads] if step == 5 else counts[np.abs(counts - 50) >= heads - 50]
     if len(far) > 0:
         histogram(far, bins=41, low=29.5, high=70.5, color='#d6457f')
     show_formula(rf'{len(far)} \\text{{ of }} 1000', [55, 98], size=20, color='#d6457f')
@@ -162,7 +163,7 @@ else:
       },
       {
         title: 'The p-value', sliders: { heads: 60 }, hidden: ['seed'],
-        text: 'The same can be calculated. The red bars add up to 0.057. This is the p-value: the chance of a result at least as extreme as ours, if the null hypothesis is true.\nSo about 57 of 1,000 people with a fair coin are as far away from 50 as we are, or further.',
+        text: 'The same can be calculated. The red bars add up to 0.057. This is the p-value: the chance of a result at least as extreme as ours, if the null hypothesis is true.\nSo on average 57 of 1,000 people with a fair coin are as far away from 50 as we are, or further. The 49 on the left are one sample.',
       },
       {
         title: 'What it does not say', sliders: { heads: 61 }, hidden: ['seed'],
@@ -170,11 +171,11 @@ else:
       },
       {
         title: 'One side only', sliders: { heads: 60 }, hidden: ['seed'],
-        text: 'Perhaps you only want to know if there are too many heads. Then only the right side counts, and p is 0.028, half of what it was.\nYou have to decide this before you look at the result. Choosing the side that fits afterwards makes p smaller than it should be.',
+        text: 'Perhaps you only want to know if there are too many heads. Then only the right side counts, and p is 0.028, half of the 0.057 for both sides.\nYou have to decide this before you look at the result. Choosing the side that fits afterwards makes p smaller than it should be.',
       },
       {
         title: 'A border is an agreement', sliders: { heads: 55 }, hidden: ['seed'],
-        text: 'Many people call a result significant when p is below 0.05. Then 61 heads are significant and 60 are not, but the evidence is almost the same.\nWith 55 heads p is 0.37. This does not prove that the coin is fair. It fits to a fair coin, and just as well to one that gives heads in 55% of the tosses.',
+        text: 'Many people call a result significant when p is below 0.05. Then 61 heads are significant and 60 are not, but the evidence is almost the same.\nWith 55 heads p is 0.37. This does not prove that the coin is fair. It fits a fair coin, and even a little better one that gives heads in 55% of the tosses.',
       },
       {
         title: 'Your turn', sliders: { heads: 55, seed: 1 },
@@ -219,7 +220,7 @@ name_axes('x', 'y minus the line')`,
     steps: [
       {
         title: 'Can you trust a straight line?', sliders: { which: 1 }, hidden: ['which'],
-        text: 'Eleven points that go up, with some noise. Their correlation is r = 0.82. It is between −1 and 1, and it says how near the points are to a straight line.\nThere are three more sets of points in this lesson. All four have the same means and almost the same variances and correlation.',
+        text: 'Eleven points that go up, with some noise. Their correlation is r = 0.82. It is 1 when all points lie on a line that goes up, and −1 on one that goes down. At 0 no straight line is better than a flat one.\nThere are three more sets of points in this lesson. All four have the same means and almost the same variances and correlation.',
       },
       {
         title: 'The best line', sliders: { which: 1 }, hidden: ['which'],
@@ -227,7 +228,7 @@ name_axes('x', 'y minus the line')`,
       },
       {
         title: 'Two bands', sliders: { which: 1 }, hidden: ['which'],
-        text: 'The narrow band is for the mean of y at each x. In the middle, at x = 9, it reaches 0.84 up and down. The wide one is for a single new point, and reaches 2.92 there.\nThe wide band is always wider, because a new point also has its own noise. Both get wider towards the ends.',
+        text: 'The narrow band is for the mean of y at each x. In the middle, at x = 9, it reaches 0.84 up and down. The wide one is for a single new point, and reaches 2.92 there.\nThe wide band is always wider, because a new point also has its own noise. Both expect points around a straight line, with normal noise that is equally large everywhere.',
       },
       {
         title: 'The same numbers, and a curve', sliders: { which: 2 }, hidden: ['which'],
@@ -235,7 +236,7 @@ name_axes('x', 'y minus the line')`,
       },
       {
         title: 'One point far away', sliders: { which: 3 }, hidden: ['which'],
-        text: 'Ten points lie almost exactly on a line, and one does not. It pulls the amber line up. Without it, the green line has the slope 0.35 in place of 0.5.\nDo not simply delete such a point. Find out first if it is a mistake or the most interesting value that you have.',
+        text: 'Ten points lie almost exactly on a line, and one does not. It pulls the right end of the amber line up. Without it, the green line has the slope 0.35 in place of 0.5.\nDo not simply delete such a point. Find out first if it is a mistake or the most interesting value that you have.',
       },
       {
         title: 'One point decides', sliders: { which: 4 }, hidden: ['which'],
@@ -243,7 +244,7 @@ name_axes('x', 'y minus the line')`,
       },
       {
         title: 'Your turn', sliders: { which: 2 },
-        text: 'Go through all four sets. Which ones would you describe with this line?\nThen replace y in both frames: write y = (x - 9)**2 / 4 in a new line under the one with x, y. What is r now, although y follows from x exactly? And does a large r say that x is the cause of y?',
+        text: 'Go through all four sets. Which ones would you describe with this line?\nThen set which back to 1, and replace y in both frames: write y = (x - 9)**2 / 4 in a new line under the one with x, y. What is r now, although y follows from x exactly? And does a large r say that x is the cause of y?',
       },
     ],
   },

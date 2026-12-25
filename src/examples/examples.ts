@@ -318,7 +318,7 @@ show_formula(rf'\\text{{right: }} {100*right[0]:.0f}\\% \\text{{ of the training
   },
   {
     name: 'together', title: 'What belongs together', subject: 'Data', mode: '2d', size: [13, 10], ranges: { x: [-2.4, 6.7], y: [0, 7.8] },
-    text: 'Each cell has the correlation of two measured values of 178 wines, from −1 to 1. The diagonal is always 1.',
+    text: 'Each cell has the correlation of two measured values of 178 wines, from −1 to 1. Inside one kind of grape it can be very different.',
     sliders: [],
     code: `wine = dataset('wine')
 names = ['alcohol', 'ash', 'magnesium', 'flavanoids', 'color intensity', 'proline']

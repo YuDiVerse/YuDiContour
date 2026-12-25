@@ -86,7 +86,7 @@ def pca(points, standardize=False):
     picture of the data. A large variance is not always what matters: the groups in the data can lie along another direction.
 
     points: Rows of numbers, one for each point. Rows with a missing value are left out.
-    standardize: True divides every column by its standard deviation. Do that when the columns have different units, or the one with the largest numbers decides alone.
+    standardize: True divides every column by its standard deviation. Do that when the columns have different units, or the one whose numbers are spread most decides alone.
 
     >>> scatter(*pca([[1, 2, 0], [2, 4, 1], [3, 5, 1], [4, 9, 0]]).scores[:, :2].T)
     """

@@ -126,6 +126,7 @@ const STATEMENTS: readonly [lesson: string, step: number, frame: number, code: s
   ['coin', 4, 1, "[round(990 * p), round(10 * (distribution('binomial', 100, 0.6).sf(60) + distribution('binomial', 100, 0.6).cdf(39)))]", [35, 5]],
   ['coin', 5, 1, '[p]', [0.02844396682049]],
   ['coin', 6, 1, '[p]', [0.36820161732670]],
+  ['coin', 6, 1, "[distribution('binomial', 100, 0.55).pdf(55) > distribution('binomial', 100, 0.5).pdf(55)]", [1]],
   ['coin', 7, 1, "[round(2 * distribution('binomial', 1000, 0.5).sf(549), 5)]", [0.00173]],
   ...[1, 2, 3, 4].map(which => ['anscombe', [1, 4, 5, 6][which - 1], 0, '[round(correlation(x, y), 2), x.mean(), round(y.mean(), 2), x.var(ddof=1)]', [0.82, 9, 7.5, 11]] as [string, number, number, string, number[]]),
   ['anscombe', 2, 0, '[round(line.slope, 2), round(line.intercept, 2)]', [0.5, 3]],
@@ -149,6 +150,8 @@ const STATEMENTS: readonly [lesson: string, step: number, frame: number, code: s
   ['overfitting', 2, 1, '[round(seen[int(degree)], 2)]', [0.23]],
   ['overfitting', 3, 1, '[round(seen[int(degree)], 2)]', [0.05]],
   ['overfitting', 4, 1, '[round(unseen[int(degree)])]', [8]],
+  // Between the first and the last of the points that it has learned from
+  ['overfitting', 4, 1, '[round(models[one].error(*np.array([new_x, new_y])[:, (new_x > x.min()) & (new_x < x.max())]), 1) for one in (12, 5)]', [1, 0.4]],
   ['overfitting', 5, 1, '[unseen.argmin(), (np.diff(seen) <= 1e-9).all()]', [5, 1]],
   ['overfitting', 6, 1, '[abs(seen[12] - 0.35) < 0.04, abs(unseen[12] - 0.35) < 0.04, abs(unseen[12] - unseen[5]) < 0.01]', [1, 1, 1]],
 ]
@@ -261,7 +264,7 @@ describe('what the last steps ask for', () => {
     for (const w of [-1, 0, 0.9, 2]) numbers('planes', { w, d: 3 }, 'point').forEach((one, index) => expect(one).toBeCloseTo([1.5, 1.5, 0][index], 6))
   })
   it('anscombe: a perfect parabola has no correlation', () => {
-    const { error, output } = attempt('anscombe', {}, code => `${code.replace("rows['y']\n", "rows['y']\ny = (x - 9)**2 / 4\n")}\nprint(correlation(x, y))`)
+    const { error, output } = attempt('anscombe', { which: 1 }, code => `${code.replace("rows['y']\n", "rows['y']\ny = (x - 9)**2 / 4\n")}\nprint(correlation(x, y))`)
     expect(error).toBeNull()
     expect(Number(output)).toBeCloseTo(0, 9)
   })
@@ -273,9 +276,43 @@ describe('what the last steps ask for', () => {
     expect(skewed).toBeLessThan(910)
   })
   it('clusters: a column with large numbers decides alone', () => {
-    const { error, output } = attempt('clusters', {}, code => code.replace('if step == 1:', 'points = points * [1, 20]\nif step == 1:').replace('draw_k_means(points, k)', 'print(np.ptp(draw_k_means(points, k).centers[:, 0]) < 1)'))
+    const { error, output } = attempt('clusters', {}, code => code.replace('if step == 1:', 'points = points * [0.1, 1]\nif step == 1:')
+      .replace('draw_k_means(points, k)', 'labels = draw_k_means(points, k).labels\n    print([int(max(np.bincount(labels[at:at + 60]))) for at in (0, 60, 120)])'))
     expect(error).toBeNull()
-    expect(output.trim()).toBe('True')
+    // Each lower group is in two parts now, and only the upper one is nearly whole
+    const [left, up, right] = JSON.parse(output) as number[]
+    expect(up).toBeGreaterThan(50)
+    expect(Math.max(left, right)).toBeLessThan(45)
+  })
+  it('means: the first bar is the highest for single values, as the curve says', () => {
+    for (const seed of [1, 2, 50, 100]) {
+      const [, frame] = atStep(lessonBoard('means')!, 0).frames
+      const { scene } = run(frame, { ...slidersOf(frame), seed })
+      const areas = scene.flatMap(one => (one.type === 'area' ? [[...one.points]] : []))
+      const heights = areas.flatMap(points => Array.from({ length: points.length / 8 }, (_, at) => points.slice(8 * at, 8 * at + 8)))
+        .map(corners => [corners[0], Math.max(corners[1], corners[5])])
+        .sort(([a], [b]) => a - b)
+      expect(heights[0][0]).toBeCloseTo(0, 9)
+      expect(heights[0][1]).toBeGreaterThan(heights[1][1])
+    }
+  })
+  it('confidence: 99% needs longer intervals, and four times the values make them a little less than half as long', () => {
+    const length = (step: number, sliders = {}) => {
+      const [frame] = atStep(lessonBoard('confidence')!, step - 1).frames
+      const { output } = run(frame, { ...slidersOf(frame), ...sliders }, 'values = distribution("normal", 5, 2).sample((2000, int(n)), seed)\nprint((distribution("t", n - 1).ppf((1 + level) / 2) * values.std(axis=1, ddof=1) / n**0.5).mean())\ndraw_points([[0, 0]])')
+      return Number(output)
+    }
+    expect(length(6)).toBeGreaterThan(1.3 * length(5))
+    const part = length(6, { n: 40 }) / length(6)
+    expect(part).toBeGreaterThan(0.38)
+    expect(part).toBeLessThan(0.5)
+  })
+  it('descent: 0.4 gives the lowest height in 20 steps', () => {
+    const [, frame] = atStep(lessonBoard('descent')!, 7).frames
+    const height = (rate: number) => Number(run(frame, { ...slidersOf(frame), rate }, `${frame.code}\nprint(heights[-1])`).output)
+    const rates = Array.from({ length: 60 }, (_, at) => (at + 1) / 100)
+    const heights = rates.map(height)
+    expect(rates[heights.indexOf(Math.min(...heights))]).toBe(0.4)
   })
   it('descent: both directions shrink equally fast at the rate 0.4', () => {
     const { error, output } = attempt('descent', { rate: 0.4, n: 1 }, code => `${code}\nprint([round(float(v), 9) for v in way[1] / way[0]])`)

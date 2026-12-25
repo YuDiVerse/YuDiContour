@@ -266,7 +266,7 @@ def bar_chart(heights, labels=None, errors=None, meaning=None, color=None):
 
     heights: The numbers, or a dictionary with a name for each.
     labels: The names below the bars.
-    errors: How far each number can be wrong, as a line up and down.
+    errors: The length of the line up and down, for the spread of the data (SD) or for how unsure the number is (SE, CI).
     meaning: What the errors are, such as 'SD', 'SE' or '95% CI'. They need it, because these are very different.
     color: One color, or a list with a color for each bar.
 
@@ -298,7 +298,7 @@ def bar_chart(heights, labels=None, errors=None, meaning=None, color=None):
 
 
 def error_bars(x, y, errors, meaning=None, color=None):
-    """Draw points with a line up and down that shows how far each can be wrong.
+    """Draw points with a line up and down for their spread or their uncertainty.
 
     x: The first number of each point.
     y: The second number of each point.

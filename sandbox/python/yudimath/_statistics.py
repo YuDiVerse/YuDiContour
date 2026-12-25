@@ -26,8 +26,8 @@ def distribution(name, first=None, second=None):
     None when there is none, such as for 'cauchy'.
 
     name: Which distribution it is.
-    first: The mean of 'normal', 'exponential' and 'poisson', the degrees of freedom of 't', 'chi2' and 'f', the lower end of 'uniform', the shape of 'gamma' and 'beta', the middle of 'cauchy', or the count of tries of 'binomial'.
-    second: The standard deviation of 'normal', the second degrees of freedom of 'f', the upper end of 'uniform', the scale of 'gamma' and 'cauchy', the second shape of 'beta', or the chance of 'binomial'.
+    first: The mean of 'normal', 'exponential' and 'poisson', and of the logarithm for 'lognormal', the degrees of freedom of 't', 'chi2' and 'f', the lower end of 'uniform', the shape of 'gamma' and 'beta', the middle of 'cauchy', or the count of tries of 'binomial'.
+    second: The standard deviation of 'normal' and of the logarithm for 'lognormal', the second degrees of freedom of 'f', the upper end of 'uniform', the scale of 'gamma' and 'cauchy', the second shape of 'beta', or the chance of 'binomial'.
 
     >>> draw_distribution(distribution('normal', 1, 2), low=0, high=3)
     """
@@ -320,7 +320,8 @@ def t_test(a, b=None, mean=0):
     """Test whether the means of two groups differ, or the mean of one group from a number. Gives t, the degrees of freedom and p.
 
     The result has a statistic, a df, a p for both sides and the difference of the means. The groups may have different
-    variances (the test of Welch). Every value must come from another measurement that does not depend on the others.
+    variances (the test of Welch). Every value must come from another measurement that does not depend on the others,
+    and the values must be normal or many.
 
     a: The numbers of the first group.
     b: The numbers of the second group. Without it, the mean of the first one is compared with a number.
@@ -343,7 +344,7 @@ def t_test(a, b=None, mean=0):
 
 
 def correlation(x, y):
-    """Give the correlation of two lists of numbers, from -1 to 1. It says how near the points are to a straight line.
+    """Give the correlation of two lists of numbers, from -1 to 1. It says how well a straight line that goes up or down describes the points.
 
     A correlation of 0 can still have a clear curve, and one point far away can change it completely. So look at the
     points too. It says nothing about a cause.
@@ -401,8 +402,8 @@ def draw_regression(x, y, level=0.95, bands=True, residuals=True, color=None):
     """Draw the line that fits the points best, how far each point is from it, and how sure the line is. Gives the line.
 
     The narrow band is for the mean of y at each x. The wide one is for a single new point, which also has its own
-    chance. Both are right only when the points lie around a straight line, equally far everywhere, and do not depend on
-    each other. So look at the residuals, which is what the result has under this name: a pattern in them says that the line is wrong.
+    chance. Both are right only when the points lie around a straight line, with normal noise that is equally large
+    everywhere, and do not depend on each other. So look at the residuals, which is what the result has under this name: a pattern in them says that the line is wrong.
     The result also has a slope, an intercept, an r2, an sd, a slope_error, a slope_interval and predict(x).
 
     x: The first number of each point.
@@ -462,7 +463,7 @@ def draw_bayes(successes, failures, first=1, second=1, level=0.95):
     low, high = after.ppf((1 - sure) / 2), after.isf((1 - sure) / 2)
     _shade(drawing, after, low, high, faint(BLUE, "40"))
     entries = []
-    for given, colour, words in ((before, GREY, f"before: {before}"), (likely, AMBER, "likelihood of the tries"), (after, BLUE, f"after: {after}")):
+    for given, colour, words in ((before, GREY, f"before: {before}"), (likely, AMBER, "likelihood of the tries, scaled"), (after, BLUE, f"after: {after}")):
         drawing.plot({"type": "graph", "x": [0.0, 1.0], "color": colour}, Values(given.pdf, 1, 1, name), name)
         entries.append((words, colour))
     entries.append((f"{_percent(sure)}: {low:.3f} to {high:.3f}", BLUE, "square"))
@@ -474,7 +475,7 @@ def summary(values):
     """Give the count, the mean, the median, the standard deviation, the standard error of the mean, and the ends of a list of numbers.
 
     The standard deviation divides by n - 1, because the mean comes from the same data. It says how far the values are
-    spread. The standard error says how far the mean can be wrong, and it gets smaller with more values.
+    spread. The standard error says how far the mean usually is from the true one, and it gets smaller with more values.
 
     values: The measured numbers.
 
