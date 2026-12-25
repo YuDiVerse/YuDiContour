@@ -4,6 +4,7 @@ import type { Person, Provider } from '../cloud/firebase'
 import { writeBoardFile } from '../core/data/boardFile'
 import { download } from '../storage/files'
 import { loadSync } from './cloud'
+import { dropKeysOf } from './providers'
 import { pathOf, replaceRoute } from './route'
 import { forgetAccount, leaveAccount } from './session'
 import { rememberSignedIn } from './signedIn'
@@ -224,7 +225,10 @@ const remove = (person: Person, text: string) => run(async firebase => {
   const { id } = await deleteAccount(await firebase.tokenOf(person))
   await goOut(firebase)
   // The boards of it that are here belong to nobody now, and everybody on this browser sees them
-  if (id !== null) await forgetAccount(id)
+  if (id !== null) {
+    await dropKeysOf(id)
+    await forgetAccount(id)
+  }
   say(text)
 })
 export const removeAccount = (person: Person, isBlocked = false) =>

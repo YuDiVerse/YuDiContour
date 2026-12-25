@@ -60,13 +60,15 @@ A LaTeX formula can come from a stranger too. KaTeX builds page elements from it
 
 ## API keys
 
-- Kept in IndexedDB on the app origin, for this device only. "Forget key" removes it. An option keeps it only until the tab closes, in the storage of the tab.
-- Encrypted in both places with AES-GCM (`src/storage/keys.ts`). The secret for it is made once in each browser as a `CryptoKey` that cannot be exported, so scripts can use it and not read it. The provider and the address are part of the check, so a stored key does not open for another address.
-- This protects against somebody who looks at the storage, and against tools and copies that take only its content. It does not stop a script on the page, because the page must be able to decrypt. It also does not stop somebody who copies the whole profile of the browser, because the secret lies in its files. A password would help there. The user decided against one on 24 December 2026, because everybody would have to type it.
+- Only somebody who is signed in can enter a key. It is kept in IndexedDB on the app origin, for this device and this account only, and the page says so. "Forget key" removes it, and so does deleting the account in this browser. An option keeps it only until the tab closes, in the storage of the tab.
+- Encrypted in both places with AES-GCM (`src/storage/keys.ts`). Two secrets together make what opens a key. One is made once in each browser as a `CryptoKey` that cannot be exported, so scripts can use it and not read it. The other one is random, belongs to the account, and comes from `GET /api/account/secret` to who is signed in. The page never stores it. The provider and the address are part of the check, so a stored key does not open for another address.
+- After signing out the key stays, and nobody can open it: not another account in the same browser, and not somebody who copies all files of the browser. The user decided this on 25 December 2026. A profile that is copied while somebody is signed in has the sign-in too, so it opens the key.
+- Our server has only the secret of the account, and never a key or an encrypted one. Its database alone opens nothing.
+- This does not stop a script on the page while the user is signed in, because the page must be able to decrypt.
 - Users are advised to create a separate key with a spending limit.
 - A key goes in one header, to the address of its own provider. Requests carry no cookies and no address of our page, and a redirect is an error, because it could take the key along. Another address needs https, except for this computer, and cannot be that of a provider with an entry of its own. It is checked again before each request.
 - A key that the user wrote into the board or into a question is replaced before anything is sent, and before a long text is cut, because half of a key looks like no key. Code that a model writes with this replacement in it is refused, because it would delete the key from the board. The same is done with the messages of providers, because some repeat the key in them.
-- `e2e/assistant.spec.ts` records every request of the browser with all four providers, and looks for the keys in the page, the log, the addresses and the stored boards. It also tries to read a key from Python and from the worker.
+- `e2e/assistant.cloud.spec.ts` records every request of the browser with all four providers, and looks for the keys in the page, the log, the addresses and the stored boards. It also tries to read a key from Python and from the worker.
 
 ## The assistant
 

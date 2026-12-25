@@ -11,6 +11,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { claudeSays, modelsOf } from '../tests/ai/recorded.ts'
+import { newUser } from '../e2e/account.ts'
 import { Board, boardFile } from '../e2e/fixtures.ts'
 import { QUESTIONS, type Outcome, type TestQuestion } from './questions.ts'
 
@@ -35,8 +36,14 @@ if (!(provider in CHOICES) || !(most > 0)) throw new Error('AI_PROVIDER or AI_MO
 const wanted = process.argv.slice(2).filter(word => word !== '--real')
 const list = QUESTIONS.filter(({ name }) => wanted.length === 0 || wanted.some(word => name.includes(word)))
 
+let users = 0
+
+/** The assistant needs an account, which is one of the emulator on this computer. */
 async function setUp(page: Page): Promise<string> {
   const board = new Board(page)
+  await newUser(page, `questions-${++users}@example.com`)
+  // Until here nothing may leave this computer, and now a real model has to be reached
+  await page.context().unrouteAll()
   await page.goto(`${ORIGIN}/board/new`)
   await board.tab('Assistant')
   await page.getByRole('button', { name: 'Set up the assistant' }).click()
@@ -102,12 +109,12 @@ async function answer(page: Page, question: TestQuestion): Promise<Outcome> {
 const problemsOf = (question: TestQuestion, outcome: Outcome) =>
   [...outcome.errors, outcome.said === '' && 'There is no answer', ...question.check(outcome)].filter(one => one !== false)
 
-const vite = fileURLToPath(new URL('../node_modules/vite/bin/vite.js', import.meta.url))
-const server = spawn(process.execPath, [vite, 'preview', '--host', 'localhost', '--port', String(PORT), '--strictPort'], { cwd: root })
+// The app with its API, as for the browser tests
+const server = spawn(process.execPath, [`${root}/scripts/cloud.ts`, String(PORT)], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] })
 process.on('exit', () => server.kill())
 await new Promise<void>((resolve, reject) => {
-  server.stdout.on('data', data => { if (String(data).includes(String(PORT))) resolve() })
-  server.on('exit', () => reject(new Error('The preview server ended')))
+  server.stdout.on('data', data => { if (String(data).includes('The app runs at')) resolve() })
+  server.on('exit', () => reject(new Error('The app did not start')))
 })
 const browser = await chromium.launch()
 
@@ -160,7 +167,7 @@ async function work(context: BrowserContext, waiting: TestQuestion[], isFirst: b
 
 try {
   const waiting = [...list]
-  await Promise.all(Array.from({ length: Math.min(AT_ONCE, list.length) }, async (_, index) => work(await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' }), waiting, index === 0)))
+  await Promise.all(Array.from({ length: Math.min(AT_ONCE, list.length) }, async (_, index) => work(await browser.newContext({ baseURL: ORIGIN, viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' }), waiting, index === 0)))
 } catch (error) {
   // The log of a step that failed can have what was typed
   console.log(String(error).replaceAll(key || '\n\n', '<key>'))

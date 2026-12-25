@@ -6,6 +6,7 @@ import { useBoardList } from '../../store/boardList'
 import { askCloud, useCloud } from '../../store/cloud'
 import Dialog from '../../ui/Dialog'
 import Link from '../../ui/Link'
+import AssistantKeys from './AssistantKeys'
 import Connected from './Connected'
 import { PROVIDERS } from './SignIn'
 
@@ -81,6 +82,7 @@ export default function Details({ account, person }: { account: Account; person:
         <button className="key" disabled={isBusy} onClick={goAway}>Sign out</button>
         <p className="text-sm text-text-secondary">Signing out takes the boards of your account out of this browser. They stay in your account.</p>
       </Part>
+      <Part title="AI assistant"><AssistantKeys /></Part>
       <Part title="Connected apps"><Connected person={person} /></Part>
       {account.isAdmin && (
         <Part title="Administration">

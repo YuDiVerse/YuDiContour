@@ -24,6 +24,7 @@ const TEXTS: Partial<Record<ApiProblemCode, string>> = {
   resting: 'The server does no more of this today. It goes on after midnight UTC. Your boards work without it.',
   'bad-request': 'The server did not accept this. A name has 1 to 60 characters.',
   'signed-out': 'You are not signed in any more. Sign in again.',
+  blocked: 'This account is blocked.',
   'not-adult': 'An account is only for people who are 18 or older.',
   locked: 'The login in front of this page has ended. Reload the page to log in again. What you changed stays in this browser and is sent after that.',
   full: 'There is no room for another board in your account. Delete some boards for ever, also from the trash.',
@@ -92,6 +93,8 @@ export const getAccount = (token: string) => ask<Account>('GET', '/account', tok
 export const createAccount = (token: string, name: string, isAdult: boolean) => ask<Account>('POST', '/account', token, { name, isAdult })
 export const renameAccount = (token: string, name: string) => ask<Account>('PATCH', '/account', token, { name })
 export const getAccountData = (token: string) => ask<object>('GET', '/account/data', token)
+/** What opens the keys for AI providers in this browser, together with a secret of the browser itself. `id`: of the account. */
+export const getKeySecret = (token: string) => ask<{ id: string; secret: string }>('GET', '/account/secret', token)
 /** `id`: of the account that is gone, or null when there was none. */
 export const deleteAccount = (token: string) => ask<{ id: string | null }>('DELETE', '/account', token)
 

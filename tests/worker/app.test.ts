@@ -40,7 +40,7 @@ async function call(method: string, path: string, token: string | null, body?: u
 const make = async (sub: string) => call('POST', '/api/account', await tokenOf(sub), { isAdult: true, name: sub })
 const rows = async () => (await db.prepare('SELECT firebase_uid AS uid, name, email FROM users ORDER BY uid').all()).results
 
-const ROUTES = [['GET', '/api/account'], ['POST', '/api/account'], ['PATCH', '/api/account'], ['GET', '/api/account/data'], ['DELETE', '/api/account']] as const
+const ROUTES = [['GET', '/api/account'], ['POST', '/api/account'], ['PATCH', '/api/account'], ['GET', '/api/account/secret'], ['GET', '/api/account/data'], ['DELETE', '/api/account']] as const
 
 describe('an account', () => {
   it('is made with the confirmation of age, and not without it', async () => {
@@ -104,7 +104,25 @@ describe('an account', () => {
     const { body } = await call('GET', '/api/account/data', await tokenOf('ada'))
     const columns = (await db.prepare('SELECT * FROM users').first())!
     expect(body.account).toMatchObject({ id, firebaseId: 'ada', name: 'ada', email: 'ada@example.com', picture: 'https://example.com/ada.png' })
-    expect(Object.keys(body.account as object)).toHaveLength(Object.keys(columns).length)
+    // The secret is not about the user, and would open the keys in a browser together with it
+    expect(Object.keys(body.account as object)).toHaveLength(Object.keys(columns).length - 1)
+  })
+
+  it('has one secret for the keys in its browsers, which nobody else gets', async () => {
+    const { body: { id } } = await make('ada')
+    await make('eve')
+    const secretOf = async (name: string) => (await call('GET', '/api/account/secret', await tokenOf(name))).body
+    // Two devices at the same moment
+    const [first, second] = await Promise.all([secretOf('ada'), secretOf('ada')])
+    expect(first).toEqual({ id, secret: expect.stringMatching(/^[0-9a-f]{64}$/) })
+    expect(second).toEqual(first)
+    expect(await secretOf('ada')).toEqual(first)
+    expect((await secretOf('eve')).secret).not.toBe(first.secret)
+    for (const path of ['/api/account', '/api/account/data']) expect(JSON.stringify((await call('GET', path, await tokenOf('ada'))).body)).not.toContain(first.secret)
+    // A new account of the same person cannot open the old keys
+    await call('DELETE', '/api/account', await tokenOf('ada'))
+    await make('ada')
+    expect((await secretOf('ada')).secret).not.toBe(first.secret)
   })
 })
 
@@ -156,7 +174,7 @@ describe('every address of the API', () => {
     expect(await rows()).toEqual([])
   })
 
-  it.each(ROUTES.slice(0, 3))('%s %s refuses a blocked user', async (method, path) => {
+  it.each(ROUTES.slice(0, 4))('%s %s refuses a blocked user', async (method, path) => {
     await make('ada')
     await db.exec('UPDATE users SET blocked_at = 1')
     expect((await call(method, path, await tokenOf('ada'), method === 'GET' ? undefined : { isAdult: true, name: 'Ada' })).body.error?.code).toBe('blocked')

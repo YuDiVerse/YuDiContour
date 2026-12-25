@@ -71,9 +71,10 @@ Rows as the database engine of Cloudflare counts them on this computer, for each
 | Make an account | 2 | 2 | 2, one is the index | 1 |
 | Open the account page | 1 | 1 | 0 | 0 |
 | Change the name | 1 | 3 | 1 | 0 |
+| Open the AI key of this browser, once for each page that shows the assistant or the account | 1 | 2 | 0, and 1 the first time | 0 |
 | Delete the account | 1 | 1 | 1 | 1 |
 
-With one new account and 8 visits of the account page in a month for each active user, 10,000 users need about 100,000 requests a month, which is 3% of the free amount, and 20,000 written rows, below 1%. A row has about 300 bytes. The database keeps an account for as long as the user wants it.
+With one new account and 8 visits of the account page in a month for each active user, 10,000 users need about 100,000 requests a month, which is 3% of the free amount, and 20,000 written rows, below 1%. A row has about 300 bytes, and 64 more with the secret for AI keys. If every active user opens the assistant on ten pages a day, 1,000 users need 10,000 more requests a day, a tenth of the free amount, and 20,000 read rows, below 1%. The database keeps an account for as long as the user wants it.
 
 **The first limit is the email.** Spark sends 5 links a day for all users together. The app then says so and offers Google and GitHub. Cost: **$0**, because Spark has no payment card.
 

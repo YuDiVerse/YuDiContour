@@ -8,7 +8,7 @@ const TITLES: Record<AccountStep['name'], string> = {
   loading: 'Account', failed: 'Account', blocked: 'Account', 'signed-in': 'Account', 'signed-out': 'Sign in', 'link-sent': 'Look into your mail', 'whose-link': 'Is this link yours?', new: 'Create your account',
 }
 
-const INTRO = 'You do not need an account: every part of Contour works without one, and your boards stay in this browser. With an account you have them on all your devices. It is for people who are 18 or older.'
+const INTRO = 'You do not need an account to make boards, and they stay in this browser then. With an account you have them on all your devices, you can share them, and you can use the AI assistant with your own key. It is for people who are 18 or older.'
 
 function Step({ step }: { step: AccountStep }) {
   switch (step.name) {

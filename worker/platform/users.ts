@@ -35,6 +35,14 @@ export const renameUser = (db: D1Database, uid: string, name: string) =>
 export const refreshUser = (db: D1Database, { uid, email, picture }: Identity) =>
   db.prepare(`UPDATE users SET email = ?, picture = ? WHERE firebase_uid = ? RETURNING ${USER_COLUMNS}`).bind(email, picture, uid).first<User>()
 
+/** See the column in `migrations`. It is made once, also when two devices ask at the same moment. */
+export async function keySecretOf(db: D1Database, uid: string): Promise<string> {
+  const known = await db.prepare('SELECT key_secret FROM users WHERE firebase_uid = ?').bind(uid).first<string>('key_secret')
+  if (known !== null) return known
+  const made = [...crypto.getRandomValues(new Uint8Array(32))].map(byte => byte.toString(16).padStart(2, '0')).join('')
+  return (await db.prepare('UPDATE users SET key_secret = COALESCE(key_secret, ?) WHERE firebase_uid = ? RETURNING key_secret').bind(made, uid).first<string>('key_secret'))!
+}
+
 /** Removes everything that we have about a user. The boards, their versions and their copies for others name the user, so they go too. */
 export const deleteUser = (db: D1Database, uid: string) => db.prepare('DELETE FROM users WHERE firebase_uid = ?').bind(uid).run()
 
@@ -44,7 +52,7 @@ export const emptyUser = (db: D1Database, uid: string) => db.batch([
   db.prepare('DELETE FROM connections WHERE owner = (SELECT id FROM users WHERE firebase_uid = ?)').bind(uid),
   db.prepare('DELETE FROM tables WHERE owner = (SELECT id FROM users WHERE firebase_uid = ?)').bind(uid),
   db.prepare('DELETE FROM token_counts WHERE owner = (SELECT id FROM users WHERE firebase_uid = ?)').bind(uid),
-  db.prepare("UPDATE users SET email = NULL, name = '', picture = NULL WHERE firebase_uid = ?").bind(uid),
+  db.prepare("UPDATE users SET email = NULL, name = '', picture = NULL, key_secret = NULL WHERE firebase_uid = ?").bind(uid),
 ])
 
 export const answers = async (db: D1Database) => (await db.prepare('SELECT 1 AS one').first<number>('one')) === 1

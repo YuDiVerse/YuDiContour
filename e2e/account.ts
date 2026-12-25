@@ -1,5 +1,5 @@
 import { expect, type Browser, type Page } from '@playwright/test'
-import { signInAs, stayHere } from './googleScript'
+import { signInAs, stayHere } from './googleScript.ts'
 
 /** Signing in on the account page, for the tests with the whole cloud. */
 

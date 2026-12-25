@@ -148,7 +148,7 @@ export class Board {
   }
 
   async saved() {
-    await expect(this.page.getByText('Saved in this browser')).toBeVisible()
+    await expect(this.page.getByText(/^Saved in (this browser|your account)$/)).toBeVisible()
   }
 
   /** The smallest rectangle around all pixels of the 2D board that are nearly pure red, green or blue. */
@@ -208,7 +208,7 @@ export const test = base.extend<{ board: Board }, { profile: BrowserContext }>({
     await page.goto(`${baseURL}/favicon.svg`)
     await page.evaluate(() => {
       localStorage.clear()
-      return Promise.all(['yudimath', 'yudimath-keys'].map(name => new Promise<void>((resolve, reject) => {
+      return Promise.all(['yudimath', 'yudimath-keys', 'firebaseLocalStorageDb'].map(name => new Promise<void>((resolve, reject) => {
         const deleting = indexedDB.deleteDatabase(name)
         deleting.onsuccess = () => resolve()
         deleting.onerror = deleting.onblocked = () => reject(new Error(`The old ${name} is still there`))

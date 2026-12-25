@@ -70,7 +70,7 @@ function About() {
   return (
     <section aria-labelledby="about-title" className="page-width pt-14">
       <h2 id="about-title" className="text-4xl max-sm:text-3xl">Maths that you can move</h2>
-      <p className="mt-3 max-w-2xl text-text-secondary">Contour is a board without an end for functions, vectors, surfaces and data in 2D and 3D. Fill in a short form or write Python, then drag a slider. It is free, it works without an account, and it is made for adults.</p>
+      <p className="mt-3 max-w-2xl text-text-secondary">Contour is a board without an end for functions, vectors, surfaces and data in 2D and 3D. Fill in a short form or write Python, then drag a slider. It is free, you can make boards without an account, and it is made for adults.</p>
       <ul className="mt-6 grid gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-5">
         {PEOPLE.map(({ who, text, link, to, hash }) => (
           <li key={who} className="flex flex-col">

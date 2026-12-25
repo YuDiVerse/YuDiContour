@@ -74,10 +74,14 @@ export default function HelpPage() {
         <div>
           <Question question="Why does the assistant need a key?">
             <p>It uses an AI model of a provider that you choose, such as Claude, OpenAI or Gemini. You pay that provider directly, and Contour earns nothing with it. Everything else works without a key.</p>
+            <p>You enter it in <Link to={{ page: 'account' }} className="link">your account</Link>, or on a board in the panel under <Name>Assistant</Name>. You have to be signed in for that.</p>
           </Question>
           <Question question="Who sees my key?">
-            <p>Only the provider that it belongs to. It stays in this browser, encrypted, and never goes to our server. <Name>Forget the key</Name> in the settings of the assistant removes it.</p>
+            <p>Only the provider that it belongs to. It stays in this browser, encrypted, and never goes to our server. It opens only while you are signed in to the account that saved it, so nobody else who uses this browser can take it. <Name>Forget the key</Name> in the settings of the assistant removes it.</p>
             <p>Make a key only for Contour, and give it a limit for spending on the page of your provider. Then a mistake costs little.</p>
+          </Question>
+          <Question question="Why is my key not on my other device?">
+            <p>Because it never leaves the device where you entered it, also with the same account. Enter a key there too. The best is one of its own for each device, so that you can turn them off alone.</p>
           </Question>
           <Question question="What does the provider see?">
             <p>Your question, the open board with its code, and what the code prints. Of your tables it sees the names of the columns and the number of rows. Values only go there when code prints them, and you can read that code.</p>

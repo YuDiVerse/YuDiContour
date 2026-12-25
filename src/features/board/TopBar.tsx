@@ -89,7 +89,7 @@ export default function TopBar({ isCovered }: { isCovered: boolean }) {
       <button className="key key-solid max-md:key-icon max-md:bg-transparent! max-md:text-text-primary! md:mx-1.5" onClick={() => openDialog('share')} aria-label="Share" title="Share it with a link, a picture or a file">
         <Icon name="share" className="w-5 h-5 md:w-4.5 md:h-4.5" /><span className="max-md:hidden">Share</span>
       </button>
-      <button className="key key-flat key-icon" onClick={() => { if (hasForm) closeTool(); else togglePanel() }} aria-expanded={isPanelOpen || hasForm} aria-controls="panel" aria-label="Panel" title="Objects, code and properties (\)">
+      <button className="key key-flat key-icon" onClick={() => { if (hasForm) closeTool(); else togglePanel() }} aria-expanded={isPanelOpen || hasForm} aria-controls="panel" aria-label="Panel" title="Objects, code, properties and the AI assistant (\)">
         <Icon name="panel" className="w-5 h-5 max-lg:hidden" /><Icon name="sheet" className="w-5 h-5 lg:hidden" />
       </button>
     </header>

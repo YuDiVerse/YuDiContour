@@ -23,6 +23,7 @@ import { showFrame } from './looking'
 import { currentAccess, knownKeys } from './providers'
 import { runApart } from './runner'
 import { seenInPicture } from './seen'
+import { useSignedIn } from './signedIn'
 import { useApp, type AppState } from './state'
 import { isAnotherBoard } from './wishes'
 
@@ -433,3 +434,6 @@ export function newConversation(): void {
 useApp.subscribe(({ history: { board } }, { history: { board: before } }) => {
   if (isAnotherBoard(board, before)) newConversation()
 })
+
+/** Somebody else can sign in on the same page, and must not see it. */
+useSignedIn.subscribe(({ accountId }, before) => { if (accountId !== before.accountId) newConversation() })

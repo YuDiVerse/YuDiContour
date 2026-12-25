@@ -6,11 +6,14 @@ import { nameOfFrame } from '../../../core/code/describe'
 import { ask, newConversation, retry, stopAsking, useAssistant, type Entry } from '../../../store/assistant'
 import { usePreferences } from '../../../store/preferences'
 import { accessNow, loadProviders, useProviders } from '../../../store/providers'
+import { useSignedIn } from '../../../store/signedIn'
 import { useApp } from '../../../store/state'
 import { openDialog } from '../../../store/ui'
 import { useWish, WISHES, type WishName } from '../../../store/wishes'
 import type { StoredAccess } from '../../../storage/keys'
 import Icon from '../../../ui/Icon'
+import Link from '../../../ui/Link'
+import KeyProblem from '../../account/KeyProblem'
 import { frameInHand } from '../running'
 import AnswerText from './AnswerText'
 import ProposalCard from './ProposalCard'
@@ -18,15 +21,22 @@ import ProposalCard from './ProposalCard'
 const openSettings = () => openDialog('assistant')
 
 /** Nobody has given a key yet. A question from a button waits in the field, so that nothing is sent before the user has read where it goes. */
-function Start() {
+function Start({ isSignedIn }: { isSignedIn: boolean }) {
   const question = useWish(state => state.question)
   useEffect(() => { if (question !== null) useWish.setState({ question: null, draft: question }) }, [question])
   return (
     <div className="px-5 pt-1 pb-5 space-y-3 text-sm">
       <h2 className="text-lg">Ask an AI model</h2>
       <p>It explains what is on this board and changes it for you: “Show me why this matrix has no inverse.” You see every change first, and decide whether you keep it.</p>
-      <p className="text-text-secondary">You need a key from Claude, OpenAI, Gemini or another provider. You pay them directly, often a few cents for a question. The key stays in this browser and never comes to us.</p>
-      <button className="key key-main" onClick={openSettings}><Icon name="spark" className="w-4 h-4" />Set up the assistant</button>
+      <p className="text-text-secondary">You need a key from Claude, OpenAI, Gemini or another provider. You pay them directly, often a few cents for a question. The key stays on this device and never comes to us. On another device you enter it again.</p>
+      {isSignedIn
+        ? <button className="key key-main" onClick={openSettings}><Icon name="spark" className="w-4 h-4" />Set up the assistant</button>
+        : (
+          <>
+            <p className="text-text-secondary">You also need an account, because only you can open your key then. It is free.</p>
+            <Link to={{ page: 'account' }} className="key key-main"><Icon name="user" className="w-4 h-4" />Sign in to use the assistant</Link>
+          </>
+        )}
     </div>
   )
 }
@@ -147,9 +157,12 @@ function Conversation({ access }: { access: StoredAccess }) {
 
 export default function AssistantTab() {
   const chosen = usePreferences(state => state.assistant)
+  const isSignedIn = useSignedIn(state => state.accountId !== null)
   const isKnown = useProviders(state => state.isKnown)
+  const problem = useProviders(state => state.problem)
   const access = useProviders(state => accessNow(state, chosen))
-  useEffect(() => { if (!isKnown) void loadProviders() }, [isKnown])
-  if (!isKnown) return null
-  return access ? <Conversation access={access} /> : <Start />
+  useEffect(() => { if (isSignedIn && !isKnown) void loadProviders() }, [isSignedIn, isKnown])
+  if (!isSignedIn) return <Start isSignedIn={false} />
+  if (!isKnown) return <div className="px-5 pt-1 pb-5">{problem ? <KeyProblem text={problem} /> : <p role="status" className="text-sm text-text-secondary">Opening your key…</p>}</div>
+  return access ? <Conversation access={access} /> : <Start isSignedIn />
 }

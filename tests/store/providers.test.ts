@@ -2,13 +2,25 @@ import 'fake-indexeddb/auto'
 import { IDBFactory } from 'fake-indexeddb'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Access, Model } from '../../src/ai/provider'
+import { ApiProblem } from '../../src/cloud/api'
 import { loadKeys } from '../../src/storage/keys'
 import { prefer, usePreferences } from '../../src/store/preferences'
-import { accessNow, chooseModel, currentAccess, forgetAccess, knownKeys, loadProviders, saveAccess, useProviders } from '../../src/store/providers'
+import { accessNow, chooseModel, currentAccess, dropKeysOf, forgetAccess, knownKeys, loadProviders, saveAccess, useProviders } from '../../src/store/providers'
+import { rememberSignedIn } from '../../src/store/signedIn'
 
 const { models } = vi.hoisted(() => ({ models: vi.fn<(access: Access, signal: AbortSignal) => Promise<Model[]>>() }))
 vi.mock('../../src/ai/provider', async original => ({ ...await original<object>(), adapterFor: async () => ({ models }) }))
 const { ProviderProblem } = await import('../../src/ai/provider')
+
+/** Who is signed in, and what our server says about the secret of an account. */
+const cloud = vi.hoisted(() => ({ uid: 'ada' as string | null, getKeySecret: vi.fn<(token: string) => Promise<{ id: string; secret: string }>>() }))
+vi.mock('../../src/cloud/firebase', () => ({ whoIsThere: async () => cloud.uid && { uid: cloud.uid }, tokenOf: async ({ uid }: { uid: string }) => uid, isOffline: () => false }))
+vi.mock('../../src/cloud/api', async original => ({ ...await original<object>(), getKeySecret: cloud.getKeySecret }))
+const lockOf = (owner: string) => ({ owner, secret: `secret of ${owner}` })
+function signIn(owner: string | null) {
+  cloud.uid = owner
+  rememberSignedIn(owner)
+}
 
 const KEY = 'a-key-that-no-pattern-knows'
 const LIST: Model[] = [{ id: 'small', label: 'Small' }, { id: 'claude-opus-5-6', label: 'Claude Opus 5.6', price: { input: 4, output: 20 } }]
@@ -51,11 +63,14 @@ async function reload(isTabClosed = false) {
   return useProviders.getState().entries
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   globalThis.indexedDB = new IDBFactory()
   localStorage.clear()
   sessionStorage.clear()
-  useProviders.setState({ entries: {}, isKnown: false })
+  cloud.getKeySecret.mockReset().mockImplementation(async token => ({ id: token, secret: lockOf(token).secret }))
+  signIn(null)
+  signIn('ada')
+  await loadProviders()
   prefer({ assistant: 'claude' })
   models.mockReset().mockResolvedValue(LIST)
 })
@@ -100,9 +115,10 @@ describe('a key', () => {
     expect(Object.keys(await reload())).toEqual(['claude'])
   })
 
-  it('that an older version stored for everybody to read is deleted', async () => {
+  it('that an older version stored without an account is deleted', async () => {
     await new Promise<void>(resolve => {
-      const opening = indexedDB.open('yudimath-keys', 1)
+      globalThis.indexedDB = new IDBFactory()
+      const opening = indexedDB.open('yudimath-keys', 2)
       opening.onupgradeneeded = () => { opening.result.createObjectStore('keys', { keyPath: 'provider' }).put({ provider: 'claude', key: KEY, model: 'small' }) }
       opening.onsuccess = () => { opening.result.close(); resolve() }
     })
@@ -134,7 +150,7 @@ describe('a key', () => {
     await save({}, isForTab)
     await forgetAccess('claude')
     expect(currentAccess()).toBeNull()
-    expect(await loadKeys()).toEqual({})
+    expect(await loadKeys(lockOf('ada'))).toEqual({})
     expect({ ...sessionStorage }).toEqual({})
   })
 
@@ -144,7 +160,7 @@ describe('a key', () => {
     models.mockResolvedValueOnce([])
     await expect(save()).rejects.toMatchObject({ kind: 'no-model' })
     expect(useProviders.getState().entries).toEqual({})
-    expect(await loadKeys()).toEqual({})
+    expect(await loadKeys(lockOf('ada'))).toEqual({})
   })
 
   it('goes to a checked address only', async () => {
@@ -157,7 +173,7 @@ describe('a key', () => {
 
   it('stays usable until the page closes when the browser stores nothing', async () => {
     vi.spyOn(indexedDB, 'open').mockImplementation(() => { throw new DOMException('', 'SecurityError') })
-    await loadProviders()
+    await reload()
     expect(useProviders.getState().isKnown).toBe(true)
     await save()
     // The interface says that it is not kept
@@ -170,10 +186,97 @@ describe('a key', () => {
     // With a secret, so that the entries are really read
     await save({ provider: 'gemini' })
     await forgetAccess('gemini')
-    sessionStorage.setItem('yudimath-keys', JSON.stringify({ claude: { provider: 'claude', sealed: 5, model: 'a' }, openai: { provider: 'openai', sealed: '%', model: 'a' }, other: { provider: 'other', sealed: 'a', model: 'b' } }))
+    sessionStorage.setItem('yudimath-keys', JSON.stringify({ a: { owner: 'ada', provider: 'claude', sealed: 5, model: 'a' }, b: { owner: 'ada', provider: 'openai', sealed: '%', model: 'a' }, c: { owner: 'ada', provider: 'other', sealed: 'a', model: 'b' }, d: null }))
     expect(await reload()).toEqual({})
     sessionStorage.setItem('yudimath-keys', '{')
     expect(await reload()).toEqual({})
+  })
+})
+
+describe('the account of a key', () => {
+  it.each([false, true])('is the only one that opens it, and it survives signing out, for the tab only: %s', async isForTab => {
+    await save({}, isForTab)
+    signIn(null)
+    expect(currentAccess()).toBeNull()
+    expect(knownKeys()).toEqual([])
+    await loadProviders()
+    expect(useProviders.getState().isKnown).toBe(false)
+
+    signIn('eve')
+    await loadProviders()
+    expect(useProviders.getState()).toMatchObject({ entries: {}, isKnown: true })
+    // Two people can have a key for the same provider here
+    await save({ key: 'key-of-eve' }, isForTab)
+    await forgetAccess('claude')
+    await save({ key: 'key-of-eve' }, isForTab)
+
+    signIn('ada')
+    await loadProviders()
+    expect(currentAccess()).toMatchObject({ key: KEY, isForTab })
+    signIn('eve')
+    await loadProviders()
+    expect(currentAccess()?.key).toBe('key-of-eve')
+  })
+
+  it('cannot be changed in the storage, and its secret is never stored', async () => {
+    await save()
+    const { keys: [entry], text } = await stored()
+    expect(text).not.toContain(lockOf('ada').secret)
+    await change({ ...entry, owner: 'eve' })
+    signIn('eve')
+    await loadProviders()
+    expect(useProviders.getState()).toMatchObject({ entries: {}, isKnown: true })
+    // Whoever has the whole browser and only guesses the secret
+    expect(await loadKeys({ owner: 'ada', secret: 'another one' })).toEqual({})
+    expect((await loadKeys(lockOf('ada'))).claude?.key).toBe(KEY)
+  })
+
+  it('says why a key cannot be opened, and tries again', async () => {
+    await save()
+    for (const [code, text] of [['offline', 'cannot be reached'], ['resting', 'midnight'], ['signed-out', 'Sign in again'], ['blocked', 'blocked']] as const) {
+      cloud.getKeySecret.mockRejectedValueOnce(new ApiProblem(code))
+      expect(await reload()).toEqual({})
+      expect(useProviders.getState()).toMatchObject({ isKnown: false, problem: expect.stringContaining(text) })
+    }
+    await loadProviders()
+    expect(useProviders.getState()).toMatchObject({ isKnown: true, problem: null })
+    expect(currentAccess()?.key).toBe(KEY)
+  })
+
+  it('is asked for once, also by two parts of the page', async () => {
+    useProviders.setState({ entries: {}, isKnown: false })
+    cloud.getKeySecret.mockClear()
+    await Promise.all([loadProviders(), loadProviders()])
+    await loadProviders()
+    expect(cloud.getKeySecret).toHaveBeenCalledTimes(1)
+  })
+
+  it('can change while the server or a provider answers, and then nothing is shown or kept', async () => {
+    await save()
+    useProviders.setState({ entries: {}, isKnown: false })
+    const opening = loadProviders()
+    signIn(null)
+    await opening
+    expect(useProviders.getState()).toMatchObject({ entries: {}, isKnown: false })
+
+    signIn('ada')
+    await loadProviders()
+    models.mockImplementationOnce(async () => { signIn('eve'); return LIST })
+    await expect(save({ provider: 'openai' })).rejects.toThrow('not signed in any more')
+    await loadProviders()
+    expect(useProviders.getState().entries).toEqual({})
+    expect(Object.keys(await loadKeys(lockOf('ada')))).toEqual(['claude'])
+  })
+
+  it('takes its keys along when it is deleted, and leaves those of others', async () => {
+    await save()
+    await save({ provider: 'openai' }, true)
+    signIn('eve')
+    await loadProviders()
+    await save()
+    await dropKeysOf('ada')
+    expect(await loadKeys(lockOf('ada'))).toEqual({})
+    expect(Object.keys(await loadKeys(lockOf('eve')))).toEqual(['claude'])
   })
 })
 
@@ -192,5 +295,5 @@ it('asks the provider that was set up last, and another one when that is forgott
   expect(currentAccess()?.provider).toBe('openai')
   await forgetAccess('openai')
   expect(currentAccess()?.provider).toBe('claude')
-  expect(accessNow({ entries: {}, isKnown: true }, 'claude')).toBeNull()
+  expect(accessNow({ entries: {} }, 'claude')).toBeNull()
 })

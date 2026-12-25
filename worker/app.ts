@@ -14,7 +14,7 @@ import type { Bindings } from './platform/bindings'
 import { listConnections } from './platform/connections'
 import { removeAllFiles } from './platform/folders'
 import { sharesOf } from './platform/shares'
-import { answers, createUser, deleteUser, emptyUser, findUser, refreshUser, renameUser, type User } from './platform/users'
+import { answers, createUser, deleteUser, emptyUser, findUser, keySecretOf, refreshUser, renameUser, type User } from './platform/users'
 import { publicRoutes } from './public'
 import { bodyOf, nameOf, withAccount } from './request'
 import { tableRoutes } from './tables'
@@ -121,6 +121,15 @@ export function createApp({ readToken, firebase }: Outside) {
     if (!user) throw new Problem('no-account')
     if (user.blockedAt !== null) throw new Problem('blocked')
     return context.json(shown(await renameUser(context.env.DB, uid, name) ?? user, context))
+  })
+
+  // Without it nobody can open the keys for AI providers that the browsers of this account keep. The keys themselves never come here
+  app.get('/api/account/secret', async context => {
+    const { uid } = context.get('identity')
+    const user = await findUser(context.env.DB, uid)
+    if (!user) throw new Problem('no-account')
+    if (user.blockedAt !== null) throw new Problem('blocked')
+    return context.json({ id: user.id, secret: await keySecretOf(context.env.DB, uid) })
   })
 
   // Also for somebody who is blocked: the data belongs to the user
