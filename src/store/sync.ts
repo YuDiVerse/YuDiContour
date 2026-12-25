@@ -194,13 +194,15 @@ let savedAt = 0
 /** After so many errors in a row, the server is the problem and not the boards. */
 const MOST_ERRORS = 3
 
-/** Sends the tables that a board needs on the server. Returns those that cannot go there. */
-async function sendTables({ token }: Connection, { hashes, room }: { hashes: readonly string[]; room: number }): Promise<string[]> {
+/** Sends the tables that a board needs on the server. Returns those that cannot go there, and which of them are here. */
+async function sendTables({ token }: Connection, { hashes, room }: { hashes: readonly string[]; room: number }): Promise<{ without: string[]; lacking: string[] }> {
   const without: string[] = []
+  const nowhere = new Set<string>()
   for (const hash of hashes) {
     const bytes = await bytesHere(hash)
     if (!bytes || bytes.length > room) {
       without.push(hash)
+      if (!bytes) nowhere.add(hash)
       continue
     }
     try {
@@ -211,13 +213,15 @@ async function sendTables({ token }: Connection, { hashes, room }: { hashes: rea
       without.push(hash)
     }
   }
-  return without
+  return { without, lacking: without.filter(hash => !nowhere.has(hash)) }
 }
 
 /** Sends the board if the server does not have its work. Throws when there is no answer. */
 async function push(cloud: Connection, id: string): Promise<void> {
   /** The tables that the server does not get. */
   let without: string[] = []
+  /** Those of them that are in this browser. */
+  let lacking: string[] = []
   for (let turn = 0; turn < 4; turn++) {
     const mine = await mineOf(id)
     if (!mine || mine.record.owner !== cloud.owner) return
@@ -252,14 +256,16 @@ async function push(cloud: Connection, id: string): Promise<void> {
     try {
       const row = await saveBoard(token, id, record.base?.version ?? 0, session, packed, without)
       savedAt = Date.now()
-      await change(id, { ...saidBy(row), base: { version: row.version, mark, runs }, sameAt: stored.updatedAt, isUnsure: false, problem: null, lacking: without })
+      await change(id, { ...saidBy(row), base: { version: row.version, mark, runs }, sameAt: stored.updatedAt, isUnsure: false, problem: null, lacking })
       if (id === currentBoard().id) tellAboutSize(bytes)
       return
     } catch (error) {
       if (!(error instanceof ApiProblem)) throw error
       const { code, present, missing } = error
       if (code === 'data-missing' && missing) {
-        without = [...without, ...await sendTables(cloud, missing)]
+        const left = await sendTables(cloud, missing)
+        without = [...without, ...left.without]
+        lacking = [...lacking, ...left.lacking]
       } else if (code === 'conflict' && present) {
         // An earlier save of ours arrived, and only its answer got lost
         if (present.session === session) await change(id, { base: { version: present.version, mark: '', runs: '' }, version: present.version, isUnsure: false })
@@ -512,7 +518,9 @@ export async function takeTheirs(id: string, { version, updatedAt: theirTime, de
     stores.removePicture(id)
     stores.putRecord({
       ...record ?? newRecord(id, owner, content.board.settings.name, theirTime), deletedAt, version: Math.max(version, record?.version ?? 0),
-      base: { version, mark, runs: runsOf(content) }, sameAt: updatedAt, session: null, isUnsure: false, problem: null, lacking: [],
+      base: { version, mark, runs: runsOf(content) }, sameAt: updatedAt, session: null, isUnsure: false, problem: null,
+      // The account still does not have it, so this browser can have the only copy
+      lacking: (record?.lacking ?? []).filter(hash => content.board.data?.some(table => table.hash === hash)),
     })
     return next
   })
@@ -632,7 +640,7 @@ export async function everyBoard(onStep: (done: number, all: number) => void): P
     for (let turn = 1; ; turn++) {
       try {
         const { board } = await read((await getBoard(await token(), id)).content, id)
-        all.push({ folder, deletedAt, board, tables: await tablesOf(board) })
+        all.push({ folder, deletedAt, board, tables: await tablesOf(board, true) })
         break
       } catch (error) {
         // The server allows so many requests in a minute, and somebody can have more boards than that

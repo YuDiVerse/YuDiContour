@@ -17,7 +17,7 @@ import { hasFinished, rememberFinished, requestRun, resetRunner, resumeRuns, wat
 import { accountIdNow } from './signedIn'
 import { currentBoard, emptyState, useApp } from './state'
 import type { Theirs } from './sync'
-import { addPacked, exportBoard, knownTablesOf } from './tables'
+import { addPacked, exportBoard, knownTablesOf, tablesOf } from './tables'
 import { useUi } from './ui'
 
 /**
@@ -94,9 +94,16 @@ async function save(): Promise<void> {
     notify({
       key: 'saving', kind: 'error',
       text: 'This browser could not save the board. Export it as a file, so that you do not lose it.',
-      action: { label: 'Export board', run: () => void exportBoard(currentBoard()) },
+      action: { label: 'Export board', run: () => void saveAsFile() },
     })
   }
+}
+
+/** Saves the open board as a file. */
+export async function saveAsFile(): Promise<void> {
+  const missing = await exportBoard(currentBoard())
+  if (missing.length === 0) return dismiss('file')
+  notify({ key: 'file', kind: 'error', text: `The file does not have this data, because it could not be loaded: ${missing.map(name => `“${name}”`).join(', ')}.` })
 }
 
 /** From the first time that it is saved, a board has its own address. */
@@ -546,6 +553,8 @@ export const settleConflict = (id: string, theirs: Theirs, choice: Choice) => in
     await listStored()
     return
   }
+  // Undo can bring mine back, and it needs its data
+  await tablesOf(currentBoard())
   const taken = await sync.takeTheirs(id, theirs)
   if (!taken) throw new Error('This browser could not store the other version, so nothing was changed.')
   // Mine is one step of undo away, as long as this page is open
@@ -570,6 +579,7 @@ export const goBackTo = (id: string, version: number) => inOrder(async () => {
   const sync = await loadSync()
   const { board, finished, foreign } = await sync.contentOf(id, version)
   if (!await sync.closeSession(id)) throw new Error('What you see now is not in your account yet, so it could get lost. Try again in a moment.')
+  await tablesOf(currentBoard())
   replaceBoard(board, finished, foreign)
 })
 

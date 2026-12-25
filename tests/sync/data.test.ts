@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readTable } from '../../src/core/data/table'
 import { MOST_DATA } from '../../worker/platform/tables'
 import { makeAccount, newDevice, server, type Device, type Net } from './devices'
@@ -22,11 +22,13 @@ function tableOf(text: string) {
 
 /** Adds a table to the open board, as the window for data does. Returns its hash. */
 const addData = (device: Device, name: string, text: string) => device.on(async page => {
-  const about = (await page.tables.addTable(name, tableOf(text)))!
-  expect(page.dispatch({ type: 'putData', table: about })).toBe(true)
+  expect(await page.adding.addData(name, tableOf(text), false)).toBe(true)
   await page.save()
-  return about.hash
+  return page.board().data!.find(one => one.name === name)!.hash
 })
+/** The account is full, or it has room again. */
+const fill = () => server.db.prepare("INSERT INTO tables (owner, hash, file, size, stored_at) VALUES (?, 'full', 'none', ?, ?)").bind(account, MOST_DATA, Date.now()).run()
+const makeRoom = () => server.db.exec("DELETE FROM tables WHERE hash = 'full'")
 const boardWithData = async (text = 'a,b\n1,2\n') => {
   const id = await laptop.on(async page => {
     await page.openBoard(null)
@@ -98,7 +100,8 @@ describe('the data of a board', () => {
     expect(await textOn(phone, hash)).toEqual({ why: expect.stringContaining('The server cannot be reached') })
     phone.net('good')
     // Damaged on the way or in the storage
-    await server.pictures.put(`data/${account}/${hash}`, new Uint8Array([1, 2, 3]))
+    const { file } = (await server.db.prepare('SELECT file FROM tables').first<{ file: string }>())!
+    await server.pictures.put(file, new Uint8Array([1, 2, 3]))
     expect(await textOn(phone, hash)).toEqual({ why: expect.stringContaining('neither in this browser nor in your account') })
   })
 
@@ -129,10 +132,79 @@ describe('the data of a board', () => {
   })
 })
 
+describe('data that nobody has any more', () => {
+  /** The phone has the board, and its table is neither there nor in the account. */
+  async function lost() {
+    const { id, hash } = await boardWithData()
+    await fill()
+    await send(laptop)
+    await phone.on(page => page.openBoard(id))
+    return { id, hash }
+  }
+
+  it('does not keep a board in a browser that does not have it either', async () => {
+    const { id } = await lost()
+    await phone.on(async page => { page.draw('second'); await page.save(); await page.send() })
+    expect(await phone.on(page => page.recordOf(id))).toMatchObject({ problem: null, lacking: [] })
+    expect(await phone.on(page => page.leaveAccount())).toBe(0)
+  })
+
+  it.each(['good', 'lost'] as const)('is stored and sent when somebody adds it again, with a %s connection and a closed page', async net => {
+    const { id, hash } = await lost()
+    await makeRoom()
+    phone.net(net)
+    expect(await addData(phone, 'mine', 'a,b\n1,2\n')).toBe(hash)
+    phone.close()
+    phone.net('good')
+    await phone.on(page => page.openBoard(id))
+    expect(await textOn(phone, hash)).toHaveProperty('text')
+    await send(phone)
+    expect(await inAccount()).toEqual([hash])
+    expect(await phone.on(page => page.recordOf(id))).toMatchObject({ problem: null, lacking: [], isUnsure: false })
+  })
+
+  it('is named when it is missing in a file, and in the copy of the account', async () => {
+    await lost()
+    vi.stubGlobal('document', { ...document, createElement: () => ({ click: () => {} }) })
+    const { all, missing } = await phone.on(async page => {
+      await page.saveAsFile()
+      expect(page.state().notices.map(({ text }) => text)).toEqual([expect.stringContaining('“mine”')])
+      const all = await page.sync.everyBoard(() => {})
+      return { all, missing: page.tables.namesWithout(all[0].board, all[0].tables) }
+    })
+    expect([all.length, missing]).toEqual([1, ['mine']])
+  })
+})
+
+it('the copy of the account does not leave out data because the server did not answer', async () => {
+  const { id } = await boardWithData()
+  await send(laptop)
+  await phone.on(page => page.openBoard(id))
+  phone.net((_, path): Net => (path.startsWith('/api/data/') ? 'offline' : 'good'))
+  await expect(phone.on(page => page.sync.everyBoard(() => {}))).rejects.toMatchObject({ code: 'offline' })
+})
+
 describe('without room in the account', () => {
+  it('the only copy stays when the user takes the version of another device', async () => {
+    const { id, hash } = await boardWithData()
+    await fill()
+    await send(laptop)
+    await phone.on(async page => { await page.openBoard(id); page.draw('phone'); await page.save(); await page.send() })
+    await laptop.on(async page => {
+      page.draw('laptop')
+      await page.save()
+      await page.send()
+      expect(page.recordOf(id)?.problem).toBe('conflict')
+      await page.settleConflict(id, await page.sync.download(id), 'theirs')
+    })
+    expect(await laptop.on(page => page.recordOf(id))).toMatchObject({ problem: null, lacking: [hash] })
+    expect(await laptop.on(page => page.leaveAccount())).toBe(1)
+    expect(await textOn(laptop, hash)).toHaveProperty('text')
+  })
+
   it('the board is saved without its data, the user is told, and the data stays here', async () => {
     const { id, hash } = await boardWithData()
-    await server.db.prepare("INSERT INTO tables (owner, hash, size, stored_at) VALUES (?, 'full', ?, ?)").bind(account, MOST_DATA, Date.now()).run()
+    await fill()
     await send(laptop)
     expect(await laptop.on(page => page.recordOf(id))).toMatchObject({ problem: null, lacking: [hash], version: expect.any(Number) as number })
     expect(await inAccount()).toEqual(['full'])
@@ -148,9 +220,9 @@ describe('without room in the account', () => {
 
   it('it goes there with the next change after there is room again', async () => {
     const { id, hash } = await boardWithData()
-    await server.db.prepare("INSERT INTO tables (owner, hash, size, stored_at) VALUES (?, 'full', ?, ?)").bind(account, MOST_DATA, Date.now()).run()
+    await fill()
     await send(laptop)
-    await server.db.exec("DELETE FROM tables WHERE hash = 'full'")
+    await makeRoom()
     await laptop.on(async page => { page.draw('second'); await page.save(); await page.send() })
     expect(await laptop.on(page => page.recordOf(id)?.lacking)).toEqual([])
     expect(await inAccount()).toEqual([hash])
@@ -186,6 +258,47 @@ describe('the data in this browser', () => {
       await page.save()
     })
     laptop.close()
+    await laptop.on(page => page.openBoard(id))
+    expect(await textOn(laptop, hash)).toHaveProperty('text')
+  })
+
+  it.each(['removes it', 'puts another one in its place'])('comes back with undo after somebody %s in a later visit, without a run before', async what => {
+    laptop.net('offline')
+    const { id, hash } = await boardWithData()
+    laptop.close()
+    await laptop.on(async page => {
+      await page.openBoard(id)
+      if (what === 'removes it') await page.adding.removeData('mine')
+      else await page.adding.addData('mine', tableOf('a\n9\n'), false)
+      await page.save()
+      await page.deleteBoard('another')
+      page.undoChange()
+      await page.save()
+    })
+    laptop.close()
+    await laptop.on(page => page.openBoard(id))
+    expect(await textOn(laptop, hash)).toHaveProperty('text')
+  })
+
+  it('comes back with undo after the version of another device took its place', async () => {
+    const { id, hash } = await boardWithData()
+    await send(laptop)
+    laptop.close()
+    await phone.on(async page => { await page.openBoard(id); await page.adding.removeData('mine'); await page.save(); await page.send() })
+    laptop.net('offline')
+    await laptop.on(async page => { await page.openBoard(id); page.draw('laptop'); await page.save() })
+    laptop.net('good')
+    await laptop.on(async page => {
+      await page.send()
+      expect(page.recordOf(id)?.problem).toBe('conflict')
+      await page.settleConflict(id, await page.sync.download(id), 'theirs')
+      expect(page.board().data).toBeUndefined()
+      await page.deleteBoard('another')
+      page.undoChange()
+      await page.save()
+    })
+    laptop.close()
+    laptop.net('offline')
     await laptop.on(page => page.openBoard(id))
     expect(await textOn(laptop, hash)).toHaveProperty('text')
   })

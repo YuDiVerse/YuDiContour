@@ -41,7 +41,7 @@ function OnBoard({ tables, onDraw }: { tables: readonly TableAbout[]; onDraw: (t
             buttons={(
               <>
                 <button className="key" aria-label={`Draw it: ${table.name}`} onClick={() => onDraw(table)}>Draw it</button>
-                <button className="key key-flat key-icon" aria-label={`Remove ${table.name}`} title="Remove" onClick={() => removeData(table.name)}><Icon name="trash" /></button>
+                <button className="key key-flat key-icon" aria-label={`Remove ${table.name}`} title="Remove" onClick={() => void removeData(table.name)}><Icon name="trash" /></button>
               </>
             )}
           >

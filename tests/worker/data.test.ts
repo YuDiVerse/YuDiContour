@@ -6,7 +6,7 @@ import { joinShare, splitShown } from '../../src/core/board/shareFile'
 import { packTable, unpackTable, type Bytes } from '../../src/core/data/packed'
 import { readTable } from '../../src/core/data/table'
 import { clean } from '../../worker/boards'
-import { MOST_DATA, WAITS_MS } from '../../worker/platform/tables'
+import { cleanTables, MOST_DATA, WAITS_MS } from '../../worker/platform/tables'
 import { jpeg, webpOf } from '../core/board/images'
 import { askFor, call, contentOf, patch, put, server, share } from './boardCalls'
 import { shareFileOf } from './shareFile'
@@ -32,7 +32,7 @@ const versionOf = (answer: { data: object }) => (answer.data as { version: numbe
 const versionNow = () => server.db.prepare("SELECT version FROM boards WHERE id = 'one'").first<number>('version').then(version => version!)
 const stored = async () => (await server.pictures.list({ prefix: 'data/' })).objects.length
 const rows = async () => (await server.db.prepare('SELECT COUNT(*) AS n FROM tables').first<number>('n'))!
-const fill = async (size: number) => server.db.prepare("INSERT INTO tables (owner, hash, size, stored_at) SELECT id, 'full', ?, ? FROM users WHERE firebase_uid = 'ada'").bind(size, Date.now()).run()
+const fill = async (size: number) => server.db.prepare("INSERT INTO tables (owner, hash, file, size, stored_at) SELECT id, 'full', 'none', ?, ? FROM users WHERE firebase_uid = 'ada'").bind(size, Date.now()).run()
 
 describe('the data of an account', () => {
   it('is only for its owner', async () => {
@@ -93,6 +93,38 @@ describe('the data of an account', () => {
     await send('ada', old)
     await server.db.prepare('UPDATE tables SET size = ?, stored_at = ?').bind(MOST_DATA, Date.now() - HOUR).run()
     expect((await send('ada', next)).status).toBe(200)
+    expect([await stored(), await rows()]).toEqual([1, 1])
+  })
+
+  it('says that there is room when only data that no board uses takes it', async () => {
+    const [old, next, large] = [await tableOf('old', 'a\n1\n'), await tableOf('next', 'a\n2\n'), await tableOf('large', 'a\n3\n')]
+    await send('ada', old)
+    await send('eve', large)
+    await server.db.prepare('UPDATE tables SET size = ?, stored_at = ?').bind(MOST_DATA, Date.now() - HOUR).run()
+    expect((await save('one', 0, 's', [next])).data.error).toMatchObject({ code: 'data-missing', missing: { hashes: [next.about.hash], room: MOST_DATA } })
+    // Only ada's
+    expect(await rows()).toBe(1)
+  })
+
+  it('keeps the bytes of a table that comes again while the old one is removed', async () => {
+    const table = await tableOf('mine')
+    await send('ada', table)
+    const { env } = server
+    let again: Promise<unknown> | null = null
+    // The row is gone and its bytes are not, and in that moment a device sends the same table
+    const late = new Proxy(env.PICTURES, {
+      get: (bucket, name) => name === 'delete' ? async (names: string[]) => { await (again = send('ada', table)); return bucket.delete(names) } : (bucket[name as keyof typeof bucket] as () => void).bind(bucket),
+    })
+    await cleanTables(env.DB, late, Date.now() + HOUR)
+    expect(await again).toMatchObject({ status: 200 })
+    const { status, bytes } = await call('ada', 'GET', `/api/data/${table.about.hash}`)
+    expect([status, await unpackTable(bytes, table.about.hash)]).toEqual([200, '"secret name","b"\n1,2\n'])
+    expect([await stored(), await rows()]).toEqual([1, 1])
+  })
+
+  it('is stored once when two devices send it at the same time', async () => {
+    const table = await tableOf('mine')
+    expect((await Promise.all([send('ada', table), send('ada', table)])).map(({ status }) => status)).toEqual([200, 200])
     expect([await stored(), await rows()]).toEqual([1, 1])
   })
 
@@ -198,7 +230,7 @@ it('costs what docs/costs.md says', async () => {
     clean: await server.costOf(() => clean(server.env, Date.now() + HOUR)),
   }
   expect(cost).toEqual({
-    send: { rowsRead: 3, rowsWritten: 1 },
+    send: { rowsRead: 2, rowsWritten: 1 },
     make: { rowsRead: 6, rowsWritten: 4 },
     // Nothing more is written than without data
     save: { rowsRead: 11, rowsWritten: 2 },

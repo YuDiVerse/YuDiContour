@@ -7,6 +7,7 @@ import { loadSync } from './cloud'
 import { pathOf, replaceRoute } from './route'
 import { forgetAccount, leaveAccount } from './session'
 import { rememberSignedIn } from './signedIn'
+import { namesWithout } from './tables'
 
 /** Signing in and the account. Everything else in the app works without it. */
 
@@ -197,7 +198,9 @@ export const downloadData = (person: Person) => run(async firebase => {
   // Each board as in a file of its own, so that one can take it out and open it
   const files = boards.map(({ board, tables, ...about }) => ({ ...about, board: JSON.parse(writeBoardFile(board, tables)) as object }))
   download(new Blob([JSON.stringify({ ...data, boards: files }, null, 2)], { type: 'application/json' }), 'contour-account.json')
-  say('Saved as contour-account.json. It has your account and all its boards with their data.')
+  const missing = [...new Set(boards.flatMap(({ board, tables }) => namesWithout(board, tables)))]
+  say(missing.length === 0 ? 'Saved as contour-account.json. It has your account and all its boards with their data.'
+    : `Saved as contour-account.json. It has your account and all its boards. This data is missing, because your account does not have it: ${missing.map(name => `“${name}”`).join(', ')}.`, missing.length > 0)
 })
 
 /** Others may use this browser too, so the boards of the account do not stay here. What the server does not have does. */

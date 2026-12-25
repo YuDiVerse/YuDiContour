@@ -81,6 +81,17 @@ export async function storeBoard(board: StoredBoard, isNew: boolean, tables: Pac
   if (owner !== null) await readRecords()
 }
 
+/** Stores data that a stored board names already, but that was missing. The account is asked again whether it has it. */
+export async function storeAgain(id: string, tables: PackedTables): Promise<void> {
+  await together(async stores => {
+    stores.putTables(tables)
+    const record = await stores.record(id)
+    if (record?.base) stores.putRecord({ ...record, base: { ...record.base, mark: '' }, sameAt: 0 })
+  })
+  await readRecords()
+  cloudChanged(id)
+}
+
 /** The work is safe in this browser, and the next change tries again. */
 const tell = (problem: unknown) => console.error('[cloud]', problem)
 

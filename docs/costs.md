@@ -153,7 +153,7 @@ Counted in the same way. `tests/worker/data.test.ts` fails when one of these num
 
 | Action | Worker requests | D1 rows read | D1 rows written | R2 |
 |---|---|---|---|---|
-| Send a table to the account, once | 1 | 3 | 1 | 1 write |
+| Send a table to the account, once | 1 | 2 | 1 | 1 write |
 | Make a board with it | 1 | 6 | 4 | – |
 | Save a board that has it | 1 | 11 | 2, as without data | – |
 | Get it on another device, once | 1 | 2 | 0 | 1 read |
@@ -162,7 +162,7 @@ Counted in the same way. `tests/worker/data.test.ts` fails when one of these num
 
 - **The amount is an estimate**: one active user of five brings two tables, each of 250 KB when it is compressed. That is 100 KB for each user, so 10 MB for 100 users, 100 MB for 1,000 and 1 GB for 10,000. The free 10 GB hold it together with the pictures.
 - **An account has room for 50 MB** of compressed data with all boards and older versions, and the code refuses more. A table has at most 10 MB and 100,000 rows, and a shared board 5 MB of data. 50 MB cost less than a tenth of a cent a month.
-- **The same table is stored once** for an account, because its name is the hash of its bytes. It goes away one hour after the last version of a board that uses it, with the next daily cleaning.
+- **The same table is stored once** for an account, because its name is the hash of its bytes. It goes away one hour after the last version of a board that uses it, with the next daily cleaning. In a full account it goes at once when a new table needs the room, and that only reads the rows of this account.
 - **The daily cleaning reads every table.** With 10,000 users these are about 4,000 tables and their uses, below 1% of the free rows.
 - **The data that everybody has** is in the static files, so it costs nothing.
 

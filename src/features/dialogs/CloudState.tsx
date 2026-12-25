@@ -4,10 +4,9 @@ import { LIMITS } from '../../core/board/limits'
 import type { CloudRecord } from '../../storage/boards'
 import { loadSync, useCloud, type CloudState as State } from '../../store/cloud'
 import { useOpenRecord, useSaveStatus } from '../../store/saveStatus'
-import { keepOutOfTrash, settleConflict, type Choice } from '../../store/session'
-import { currentBoard, useApp } from '../../store/state'
+import { keepOutOfTrash, saveAsFile, settleConflict, type Choice } from '../../store/session'
+import { useApp } from '../../store/state'
 import type { Theirs } from '../../store/sync'
-import { exportBoard } from '../../store/tables'
 import { openDialog } from '../../store/ui'
 import Dialog from '../../ui/Dialog'
 import Icon from '../../ui/Icon'
@@ -134,7 +133,7 @@ function InTrash({ id }: { id: string }) {
 
 type Told = { title: string; text: ReactNode; action?: ReactNode }
 
-const Export = () => <button className="key" onClick={() => void exportBoard(currentBoard())}>Save as a file</button>
+const Export = () => <button className="key" onClick={() => void saveAsFile()}>Save as a file</button>
 
 const PROBLEMS: Record<'full' | 'too-large' | 'refused', Told> = {
   full: {

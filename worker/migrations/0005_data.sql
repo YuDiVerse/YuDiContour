@@ -1,7 +1,9 @@
--- The tables of data that the boards of an account use. Their bytes are in R2, and their name is the hash of these bytes.
+-- The tables of data that the boards of an account use. Their name is the hash of their bytes, which are in R2.
 CREATE TABLE tables (
   owner TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
   hash TEXT NOT NULL,
+  -- Its name in R2. Each upload has another one, so removing an old table never takes the bytes of a new one with the same hash
+  file TEXT NOT NULL,
   -- In bytes, for the room of the account
   size INTEGER NOT NULL,
   stored_at INTEGER NOT NULL,

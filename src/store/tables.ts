@@ -1,4 +1,5 @@
 import { ApiProblem } from '../cloud/api'
+import { storeAgain } from './cloud'
 import type { Board, TableAbout } from '../core/board/schema'
 import { packTable, unpackTable, type Bytes, type Tables } from '../core/data/packed'
 import type { Table } from '../core/data/table'
@@ -74,22 +75,37 @@ export async function textOf(hash: string): Promise<{ text: string } | { why: st
   return { why: isOwnBoard ? 'It is neither in this browser nor in your account. Add it again under the same name.' : 'It could not be loaded.' }
 }
 
+/** Somebody adds a table that the open board names already, perhaps because it was nowhere any more. Then it is stored again. */
+export async function bringBack(board: Board, hash: string): Promise<void> {
+  if (!await loadTable(hash)) await storeAgain(board.id, [[hash, known.get(hash)!]])
+}
+
 /** Saves a board as a file, with its data. Tables that cannot be had now are missing in it, and then this returns their names. */
 export async function exportBoard(board: Board): Promise<string[]> {
   const tables = await tablesOf(board)
   downloadBoard(board, tables)
-  return (board.data ?? []).filter(({ hash }) => !tables.has(hash)).map(({ name }) => name)
+  return namesWithout(board, tables)
 }
+
+/** The names of the data of a board that is not in `tables`. */
+export const namesWithout = ({ data = [] }: Board, tables: Tables): string[] =>
+  data.filter(({ hash }) => !tables.has(hash)).map(({ name }) => name)
 
 /** What this page knows of the data of a board, to store it with the board. */
 export const knownTablesOf = ({ data = [] }: Board): PackedTables =>
   data.flatMap(({ hash }) => (known.has(hash) ? [[hash, known.get(hash)!] as const] : []))
 
-/** The tables of a board that can be had, for a file or for others. */
-export async function tablesOf({ data = [] }: Board): Promise<Map<string, Bytes>> {
+/**
+ * The tables of a board that can be had, for a file or for others. This page keeps them, so it is also for the moment before a
+ * board loses them: undo can bring them back when they are nowhere else any more. `isSure`: throws when the account does not answer.
+ */
+export async function tablesOf({ data = [] }: Board, isSure = false): Promise<Map<string, Bytes>> {
   const found = new Map<string, Bytes>()
   for (const { hash } of data) {
-    const bytes = await bytesOf(hash).catch(() => null)
+    const bytes = await bytesOf(hash).catch((error: unknown) => {
+      if (isSure && error instanceof ApiProblem) throw error
+      return null
+    })
     if (bytes) found.set(hash, bytes)
   }
   return found

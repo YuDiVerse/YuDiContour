@@ -1,5 +1,6 @@
 import type { Command } from '../core/board/commands'
 import { newId } from '../core/board/create'
+import { usesData } from '../core/board/inputs'
 import { placedNewFrame } from '../core/board/place'
 import type { TableAbout } from '../core/board/schema'
 import { DATASETS } from '../core/data/datasets'
@@ -8,8 +9,9 @@ import { readKept, type Table } from '../core/data/table'
 import { addCommands, notify, runByUser, select } from './actions'
 import { freeSize, toFree } from './area'
 import { showFrame } from './looking'
-import { currentBoard } from './state'
-import { addTable, textOf } from './tables'
+import { currentBoard, useApp } from './state'
+import { requestRun } from './runner'
+import { addTable, bringBack, tablesOf, textOf } from './tables'
 
 /** Adds data to the open board, and draws the first picture of it. */
 
@@ -34,6 +36,13 @@ export const problemOfName = (name: string): string | null =>
 export async function addData(name: string, table: Table, isDrawn: boolean): Promise<boolean> {
   const about = await addTable(name.trim(), table)
   if (!about) throw new Error('This table is too large for a board. Leave out columns that you do not need.')
+  const board = currentBoard()
+  await tablesOf(board)
+  if (board.data?.some(({ hash }) => hash === about.hash)) {
+    await bringBack(board, about.hash)
+    const { runs } = useApp.getState()
+    for (const frame of board.frames) if (usesData(frame) && runs[frame.id]?.status === 'failed') requestRun(frame.id)
+  }
   return add(about.name, isDrawn ? starterFor(about.name, table) : null, [{ type: 'putData', table: about }])
 }
 
@@ -52,7 +61,8 @@ export const drawDataset = (name: string): boolean => {
   return add(title, start, [])
 }
 
-export const removeData = (name: string): void => {
+export async function removeData(name: string): Promise<void> {
+  await tablesOf(currentBoard())
   if (!addCommands([{ type: 'removeData', name }])) return
   notify({ key: 'change', kind: 'info', text: `The data “${name}” is not on the board any more. Undo brings it back.` })
 }

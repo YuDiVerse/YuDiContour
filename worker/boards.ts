@@ -14,7 +14,7 @@ import {
 import { readPicture, removePictures, storePicture } from './platform/pictures'
 import { removeAllShared } from './platform/sharedFiles'
 import { sharesOf } from './platform/shares'
-import { cleanTables, hashesOf, missingTables, roomOf } from './platform/tables'
+import { cleanTables, hashesOf, missingTables, roomFor } from './platform/tables'
 import { addShareRoutes } from './shares'
 
 /**
@@ -89,7 +89,7 @@ export function boardRoutes() {
     const data = hashesOf(read.content.board)
     const without = (context.req.query('without') ?? '').split(',')
     const hashes = (await missingTables(db, owner, data)).filter(hash => !without.includes(hash))
-    if (hashes.length > 0) throw new Problem('data-missing', { missing: { hashes, room: await roomOf(db, owner) } })
+    if (hashes.length > 0) throw new Problem('data-missing', { missing: { hashes, room: await roomFor(db, context.env.PICTURES, owner, read.content.board, hashes, Date.now()) } })
     const save = { id, session, title: read.content.board.settings.name, content: bytes, data, now: Date.now() }
     if (base === 0) {
       const made = await createBoard(db, owner, context.get('user').maxBoards, save)
