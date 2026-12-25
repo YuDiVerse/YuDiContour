@@ -5,7 +5,7 @@ import math
 import numpy as np
 
 from . import _check, _host
-from ._columns import PALETTE, SIGNS, bytes_of, complete, groups_of, left_out, names, palette, short, show_legend, table
+from ._columns import PALETTE, SIGNS, bytes_of, complete, groups_of, is_constant, left_out, names, palette, short, show_legend, table
 from ._distributions import generator
 from ._evaluate import Values, function_of, values_at
 from ._numbers import slopes
@@ -49,25 +49,25 @@ class Components:
     """What `pca` found."""
 
     def __init__(self, values, standardize):
+        same = np.array([is_constant(column) for column in values.T])
+        if same.all():
+            raise ValueError("pca() needs points that differ from each other")
         self.center = values.mean(axis=0)
         #: What each number is divided by
         self.scale = np.ones(values.shape[1])
         if standardize:
+            if same.any():
+                raise ValueError(f"pca() cannot standardize column {int(np.argmax(same)) + 1}, because all its values are the same")
             self.scale = values.std(axis=0, ddof=1)
-            if (self.scale == 0).any():
-                raise ValueError(f"pca() cannot standardize column {int(np.argmin(self.scale)) + 1}, because all its values are the same")
-        centered = (values - self.center) / self.scale
+        centered = np.where(same, 0, values - self.center) / self.scale
         _, sizes, rows = np.linalg.svd(centered, full_matrices=False)
         # A direction and its opposite are equally right. The largest number of each is positive, so that pictures do not jump
         signs = np.sign(rows[np.arange(len(rows)), np.abs(rows).argmax(axis=1)])
         #: One row for each direction, each with the length 1
         self.directions = rows * np.where(signs == 0, 1, signs)[:, None]
         self.variances = sizes**2 / (len(values) - 1)
-        total = self.variances.sum()
-        if total == 0:
-            raise ValueError("pca() needs points that differ from each other")
         #: The part of the variance along each direction. Together they are 1
-        self.shares = self.variances / total
+        self.shares = self.variances / self.variances.sum()
         self.scores = centered @ self.directions.T
 
     def __repr__(self):
@@ -255,10 +255,14 @@ def draw_descent(formula, start, rate=0.1, steps=20, color=None):
         if not np.isfinite(gradient).all():
             problem = f"stops at {tuple(map(text, place))}, because the function has no gradient there".replace("'", "")
             break
-        place = place - size * gradient
-        if not (np.abs(place) < 1e6).all():
+        after = place - size * gradient
+        if not (np.abs(after) < 1e6).all():
             problem = f"left the picture after {len(way)} steps. The rate {text(size)} is too large"
             break
+        if not np.isfinite(values_at(values, *after[:, None])).all():
+            problem = f"stops at {tuple(map(text, place))}, because the next step leads to a place where the function has no value".replace("'", "")
+            break
+        place = after
         way.append(place)
     if problem:
         _host.note(name, problem)
@@ -273,7 +277,7 @@ def draw_descent(formula, start, rate=0.1, steps=20, color=None):
         drawing.dots(shown, colour, 6.0)
         drawing.dots(shown[0], GREY, 10.0)
         drawing.dots(shown[-1], colour, 11.0)
-    ended = "it goes away" if problem and "too large" in problem else f"ends at height {text(heights[-1])}"
+    ended = "it goes away" if problem and "too large" in problem else f"ends at height {text(heights[-1])}" if np.isfinite(heights[-1]) else "the function has no value there"
     show_legend(drawing, f"Rate {text(size)}", [("start", GREY), (f"after {len(path) - 1} {'step' if len(path) == 2 else 'steps'}: {ended}", colour)])
     return path
 
@@ -463,8 +467,9 @@ def train_network(points, groups, hidden=8, steps=500, rate=0.05, seed=0):
     for inputs, outputs in zip(widths, widths[1:]):
         reach = math.sqrt(6 / (inputs + outputs))
         layers.append([random.uniform(-reach, reach, (inputs, outputs)), np.zeros(outputs)])
-    scale = values.std(axis=0)
-    network = Network(found, given[[int(np.argmax(codes == index)) for index in range(len(found))]], values.mean(axis=0), np.where(scale == 0, 1, scale), layers)
+    # A column with one value says nothing, and rounding must not make a spread of it
+    same = np.array([is_constant(column) for column in values.T])
+    network = Network(found, given[[int(np.argmax(codes == index)) for index in range(len(found))]], np.where(same, values[0], values.mean(axis=0)), np.where(same, 1, values.std(axis=0)), layers)
     _learn(network, (values - network._center) / network._scale, codes, count, speed)
     return network
 

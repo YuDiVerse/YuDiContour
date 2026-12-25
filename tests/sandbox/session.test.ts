@@ -273,7 +273,7 @@ describe('warnings', () => {
     ["plot('log(x)', -5, -1)", /no value in this range/],
     ['plot(lambda x: math.log(x), -5, -1)', /no value in this range \(.+\)/],
     ["plot('x + 100', -5, 5)", /outside the visible part/],
-    ["plot_implicit('x**2 + y**2 + 1', -5, 5, -5, 5)", /never zero/],
+    ["plot_implicit('x**2 + y**2 + 1', -5, 5, -5, 5)", /found no place .* where the function is zero/],
     ["plot_implicit('(x - y)**2 - 0', -5, 5, -5, 5)", /without a change of sign/],
     ["plot_surface('x', -5, 5, -5, 5)", /2D frame cannot show plot_surface\(\)/],
   ])('says why %s shows nothing', (code, message) => {
@@ -286,7 +286,7 @@ describe('warnings', () => {
   })
 
   it('says that an equation is never true, also when another one of the loop is seen', () => {
-    expect(warnings('for c in [4, -1]:\n  plot_implicit(lambda x, y: x**2 + y**2 - c, -5, 5, -5, 5)')).toEqual([expect.stringMatching(/^Line 2: .*never zero/)])
+    expect(warnings('for c in [4, -1]:\n  plot_implicit(lambda x, y: x**2 + y**2 - c, -5, 5, -5, 5)')).toEqual([expect.stringMatching(/^Line 2: .*found no place/)])
     // A family of circles, some of them outside
     const small = { ...VIEW_2D, seen: { ...VIEW_2D.seen, toScreen: { origin: [600, 600], basis: [[600, 0], [0, -600]] } } } as typeof VIEW_2D
     expect(warnings('for c in [0.25, 16]:\n  plot_implicit(lambda x, y: x**2 + y**2 - c, -5, 5, -5, 5)', small)).toEqual([])

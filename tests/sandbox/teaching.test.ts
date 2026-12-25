@@ -293,7 +293,7 @@ describe('what the app says', () => {
     ['draw_intersection(draw_line([0, 0, 0], [1, 0, 0]), draw_line([0, 1, 1], [0, 1, 0]))', /pass each other/, '3d'],
     ['draw_intersection(draw_line([0, 0, 1], [1, 0, 0]), draw_plane([0, 0, 1], 1))', /lies in the plane/, '3d'],
     ["plot_levels('x*0 + 3', -1, 1, -1, 1)", /same value everywhere/],
-    ["plot_levels('x**2 + y**2', -1, 1, -1, 1, [-4])", /never -4/],
+    ["plot_levels('x**2 + y**2', -1, 1, -1, 1, [-4])", /found no place in this range where the function is -4/],
   ])('%s', (code, text, mode) => {
     const [first] = note(code, mode)
     expect(first).toMatch(/^Line \d+: \w+\(\) /)

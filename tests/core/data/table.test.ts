@@ -196,3 +196,7 @@ describe('the built-in data', () => {
     expect(licence && source).toBeTruthy()
   })
 })
+
+it('never takes a number below 1 for thousands', () => {
+  expect(valuesOf(read('a;b\n0,123;1\n0,456;2').table)).toEqual({ a: [0.123, 0.456], b: [1, 2] })
+})

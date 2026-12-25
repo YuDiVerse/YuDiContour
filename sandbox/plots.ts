@@ -79,6 +79,7 @@ const lookOf = ({ color, grid }: { color: string | null; grid: boolean }) => ({ 
 
 const TOO_FINE = 'has more detail than a screen can show, so a part of it is missing'
 const TOUCHES = 'also has places where the function is zero without a change of sign. They are not drawn'
+const NARROW = 'has lines that are nearer to each other than its cells, so a part of them is missing. Zoom in, or use a higher resolution'
 
 /** What an order draws, which is one thing for most of them. Null when a frame of this mode cannot show it. */
 export function calculate(order: PlotOrder, evaluate: Evaluate, view: SeenIn, draft: boolean): Plotted[] | null {
@@ -89,9 +90,9 @@ export function calculate(order: PlotOrder, evaluate: Evaluate, view: SeenIn, dr
   if (view.mode !== '2d') return null
   const cells = draft && order.levels.length > FEW_LEVELS ? Math.min(order.cells, DRAFT_LEVEL_CELLS) : cellsFor(order, draft)
   const options = { ...tracedRanges(order, view.seen), columns: cells, rows: cells, isRough: draft }
-  return traceContours((x, y) => evaluate([x, y])[0], order.levels.map(({ value }) => value), options).map(({ lines, isolated, touches }, index) => {
+  return traceContours((x, y) => evaluate([x, y])[0], order.levels.map(({ value }) => value), options).map(({ lines, isolated, touches, isNarrow }, index) => {
     const parts = [...lines.map(({ points, closed }) => (closed ? [...points, points[0]] : points)), ...isolated.map(point => [point])]
-    return { object: { type: 'curve', source: 'plot_implicit', color: order.levels[index].color, ...linesOf(parts, 2) }, missing: touches ? TOUCHES : null }
+    return { object: { type: 'curve', source: 'plot_implicit', color: order.levels[index].color, ...linesOf(parts, 2) }, missing: isNarrow ? NARROW : touches ? TOUCHES : null }
   })
 }
 

@@ -237,7 +237,7 @@ _RULES = {
     "arcsinh": lambda a: _integrated(a, np.arcsinh, lambda u: _power(1.0 + u * u, -0.5)),
     "arccosh": lambda a: _integrated(a, np.arccosh, lambda u: _divide(1.0, _root(u - 1.0) * _root(u + 1.0))),
     "arctanh": lambda a: _integrated(a, np.arctanh, lambda u: _divide(1.0, 1.0 - u * u)),
-    "arctan2": _angle, "hypot": lambda a, b: _root(_add(_multiply(a, a), _multiply(b, b))),
+    "arctan2": _angle, "hypot": lambda a, b: _root(_add(_power(a, 2), _power(b, 2))),
     "maximum": _larger(1), "minimum": _larger(-1), "fmax": _larger(1), "fmin": _larger(-1),
     "sign": _steps(np.sign), "floor": _steps(np.floor), "ceil": _steps(np.ceil), "trunc": _steps(np.trunc), "rint": _steps(np.rint),
     "deg2rad": lambda a: _scaled(a, math.pi / 180), "radians": lambda a: _scaled(a, math.pi / 180),
@@ -255,7 +255,9 @@ def taylor(function, at, order):
 
 def slope(function, inputs, axis=0):
     """The derivative along one of the variables, at many places at once."""
-    return np.broadcast_to(_through(function, inputs, axis, 2)[1], np.shape(inputs[0])).astype(float)
+    value, found = _through(function, inputs, axis, 2)
+    # The rule for log gives 1/x also below 0, where there is no log
+    return np.broadcast_to(np.where(np.isfinite(value), found, np.nan), np.shape(inputs[0])).astype(float)
 
 
 def _through(function, inputs, axis, order):

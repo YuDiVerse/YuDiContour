@@ -175,7 +175,7 @@ draw_points([[0, 0]], size=10, color='#d6457f')`,
   },
   {
     name: 'eigenvectors', title: 'Find the eigenvectors', subject: 'Linear algebra', mode: '2d', size: [12, 10], look: [0, 0, 1.2],
-    text: 'Turn the blue vector until the pink one lies on the same line. Then you have an eigenvector.',
+    text: 'Turn the blue vector until the red one lies on the same line. Then you have an eigenvector.',
     sliders: [slider('angle', 1, 0, 6.28, 0.02)],
     code: `M = np.array([[2, 1], [1, 1.5]])
 v = np.array([np.cos(angle), np.sin(angle)])

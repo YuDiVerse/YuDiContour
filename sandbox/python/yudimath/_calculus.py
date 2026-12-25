@@ -441,12 +441,12 @@ def plot_solution(formula, start, x_min=None, x_max=None, color=None):
             return math.nan
 
     with np.errstate(all="ignore"):
-        back, on = (solve(slope, *begin, end) for end in (low, high))
-    for found, end in ((back, low), (on, high)):
+        (back, is_back_long), (on, is_on_long) = (solve(slope, *begin, end) for end in (low, high))
+    for found, end, is_long in ((back, low, is_back_long), (on, high, is_on_long)):
         x, y, _ = found[:, -1]
         if x == end:
             continue
-        reason = "it gets too large there" if abs(y) > 1e7 * max(1.0, abs(begin[1])) else "the slope has no value there or grows without end"
+        reason = "the slope changes so quickly that it needs too many steps. Use a shorter range" if is_long else "it gets too large there" if abs(y) > 1e7 * max(1.0, abs(begin[1])) else "the slope has no value there or grows without end"
         _host.note(name, f"drew the solution only to x = {text(x)}, because {reason}")
     drawing = Drawing(f"Solution of y′ = {_name_of(formula)} through {tuple_text(begin)}")
     colour = _check.colour(color, AMBER)
@@ -544,15 +544,16 @@ def _gradient_at(formula, at, name):
     height = float(values_at(values, *place[:, None])[0, 0])
     parts = []
     problem = None
-    # Along x, along y and between them. In a plane the last one is the sum of the others
-    for direction in ((1, 0), (0, 1), (1, 1)):
+    # Along x and y, and between them. In a plane those are sums of the first two
+    directions = ((1, 0), (0, 1), (1, 1), (1, -1), (2, 1))
+    for direction in directions:
         def along(t, direction=direction):
             return values.function(*(start + step * t for start, step in zip(place, direction)))
         slope, reason = slope_at(Values(along, 1, 1, name), 0.0)
         parts.append(slope)
         problem = problem or reason
-    *parts, both = parts
-    if problem is None and abs(sum(parts) - both) > 1e-5 * max(1.0, *map(abs, parts)):
+    parts, others = parts[:2], parts[2:]
+    if problem is None and any(abs(np.dot(parts, one) - other) > 1e-5 * max(1.0, *map(abs, parts)) for one, other in zip(directions[2:], others)):
         problem = "no plane touches the surface there"
     if problem:
         _host.note(name, f"found no gradient at {tuple_text(place)}: {problem}")
@@ -599,10 +600,15 @@ def _delta(error, place, allowed):
 
     # 500 for each factor of 10. In a formula such as (1 - cos(x))/x**2 rounding spoils the first ones, so they count
     # only when the band is so narrow that nothing else is in it
-    distances = scale * np.logspace(-8, 1, 4501)
-    inside = is_inside(distances)
-    first = next((start for start in (2000, 1500, 1000, 500) if inside[start - 500 : start + 1].all()), None)
-    if first is None:
+    for exponent in (-8, -15):
+        distances = scale * np.logspace(exponent, exponent + 9, 4501)
+        # Nearer than this the place itself is rounded
+        distances = distances[distances >= 64 * np.spacing(abs(place))]
+        inside = is_inside(distances)
+        first = next((start for start in (2000, 1500, 1000, 500) if inside[start - 500 : start + 1].all()), None)
+        if first is not None:
+            break
+    else:
         return 0.0
     outside = np.flatnonzero(~inside[first:])
     if len(outside) == 0:

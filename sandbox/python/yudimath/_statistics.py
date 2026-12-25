@@ -5,7 +5,7 @@ import math
 import numpy as np
 
 from . import _check
-from ._columns import complete, numbers, show_legend
+from ._columns import complete, is_constant, numbers, show_legend
 from ._distributions import INFINITY, Distribution, make
 from ._evaluate import Values
 from ._shapes import AMBER, BLUE, GREEN, GREY, RED, VIOLET, Drawing, faint, text, whole
@@ -245,7 +245,7 @@ def _percent(level):
     return f"{100 * level:.4g}%"
 
 
-def draw_p_value(statistic, given, side="both", color=None):
+def draw_p_value(statistic, given, side=None, color=None):
     """Shade the p-value of a test below the curve of its distribution. Gives the p-value.
 
     It is the chance of a result that is at least as extreme as this one, if the null hypothesis is true. It is not the
@@ -253,7 +253,7 @@ def draw_p_value(statistic, given, side="both", color=None):
 
     statistic: The result of the test, such as the t of t_test().
     given: The distribution of the statistic when the null hypothesis is true.
-    side: Which results are extreme: 'both', 'right' for large ones or 'left' for small ones.
+    side: Which results are extreme: 'both', 'right' for large ones or 'left' for small ones. Without it, 'right' for 'chi2' and 'f', whose tests only find large results unlikely, and 'both' for all others.
     color: Such as '#00ff00', or '#00ff0080' for a transparent one.
 
     >>> draw_p_value(2.1, distribution('t', 18))
@@ -261,6 +261,10 @@ def draw_p_value(statistic, given, side="both", color=None):
     name = "draw_p_value"
     found = _distribution(given, name)
     at = _check.number(statistic, f"{name}() statistic")
+    if side is None:
+        side = "right" if found.is_squared else "both"
+    if found.is_discrete and not (at == round(at) and found.low <= at <= found.high):
+        raise ValueError(f"{name}() statistic must be a count that {found} can have, not {text(at)}")
     if side not in ("both", "left", "right"):
         raise ValueError(f"{name}() side must be 'both', 'left' or 'right', not {str(side)[:40]!r}")
     colour = _check.colour(color, RED)
@@ -293,7 +297,7 @@ def _p_value(given, at, side):
 
 def _rare(given, at):
     """All counts that are at most as likely as this one, as in an exact test."""
-    low, high = 0.0, given.high if given.high < INFINITY else given.isf(1e-15) + 1
+    low, high = 0.0, given.high if given.high < INFINITY else max(given.isf(1e-15), at) + 1
     counts = np.arange(low, high + 1)
     chances = given.pdf(counts)
     is_rare = chances <= given.pdf(at) * (1 + 1e-7)
@@ -330,17 +334,22 @@ def t_test(a, b=None, mean=0):
     >>> draw_p_value(t_test([5, 6, 7, 6], [7, 8, 9, 8]).statistic, distribution('t', 6))
     """
     (first,), _ = complete("t_test", least=2, a=a)
-    parts = [(first.var(ddof=1) / len(first), len(first) - 1)]
+    parts = [(_square_error(first), len(first) - 1)]
     difference = float(first.mean()) - (_check.number(mean, "t_test() mean") if b is None else 0.0)
     if b is not None:
         (second,), _ = complete("t_test", least=2, b=b)
         difference -= float(second.mean())
-        parts.append((second.var(ddof=1) / len(second), len(second) - 1))
+        parts.append((_square_error(second), len(second) - 1))
     error = sum(part for part, _ in parts)
     if error == 0:
         raise ValueError("t_test() needs values that differ from each other")
     df = error**2 / sum(part**2 / count for part, count in parts)
     return Test(difference / math.sqrt(error), float(df), difference)
+
+
+def _square_error(values):
+    """The square of the standard error of the mean."""
+    return 0.0 if is_constant(values) else float(values.var(ddof=1)) / len(values)
 
 
 def correlation(x, y):
@@ -355,25 +364,24 @@ def correlation(x, y):
     >>> scatter([1, 2, 3], [2, 4, 5], title=f'r = {correlation([1, 2, 3], [2, 4, 5]):.2f}')
     """
     (across, up), _ = complete("correlation", least=2, x=x, y=y)
-    a, b = across - across.mean(), up - up.mean()
-    sizes = math.sqrt(a @ a) * math.sqrt(b @ b)
-    if sizes == 0:
+    if is_constant(across) or is_constant(up):
         raise ValueError("correlation() needs numbers that differ from each other in both lists")
-    return float(np.clip(a @ b / sizes, -1, 1))
+    a, b = across - across.mean(), up - up.mean()
+    return float(np.clip(a @ b / (math.sqrt(a @ a) * math.sqrt(b @ b)), -1, 1))
 
 
 class Line:
     """The line of `draw_regression`, and how sure it is."""
 
     def __init__(self, x, y, level):
+        if is_constant(x):
+            raise ValueError("draw_regression() needs different values for x")
         self.count = len(x)
         self.middle = float(x.mean())
         across = x - self.middle
         self._square = float(across @ across)
-        if self._square == 0:
-            raise ValueError("draw_regression() needs different values for x")
-        self.slope = float(across @ (y - y.mean()) / self._square)
-        self._height = float(y.mean())
+        self._height = float(y[0] if is_constant(y) else y.mean())
+        self.slope = 0.0 if is_constant(y) else float(across @ (y - self._height) / self._square)
         self.intercept = self._height - self.slope * self.middle
         self.residuals = y - self.predict(x)
         #: The standard deviation of the points around the line. Two numbers of the line are taken from the data
@@ -382,7 +390,7 @@ class Line:
         self.level = level
         self._times = make("t", [self.count - 2, None]).isf((1 - level) / 2)
         self.slope_interval = [self.slope - self._times * self.slope_error, self.slope + self._times * self.slope_error]
-        total = float(((y - self._height) ** 2).sum())
+        total = 0.0 if is_constant(y) else float(((y - self._height) ** 2).sum())
         #: The part of the variance of y that the line explains
         self.r2 = 1 - float(self.residuals @ self.residuals) / total if total > 0 else 0.0
 
@@ -456,8 +464,7 @@ def draw_bayes(successes, failures, first=1, second=1, level=0.95):
     name = "draw_bayes"
     wins, losses = whole(successes, f"{name}() successes", 0, 1_000_000), whole(failures, f"{name}() failures", 0, 1_000_000)
     before = make("beta", [first, second])
-    after = make("beta", [before.a + wins, before.b + losses])
-    likely = make("beta", [wins + 1, losses + 1])
+    after, likely = before.after(wins, losses), make("beta", [1, 1]).after(wins, losses)
     sure = _level(level, name)
     drawing = Drawing(f"Belief about a chance after {wins:,} successes and {losses:,} failures")
     low, high = after.ppf((1 - sure) / 2), after.isf((1 - sure) / 2)

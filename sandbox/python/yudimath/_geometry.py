@@ -16,6 +16,11 @@ from ._shapes import (
     AMBER, BLUE, FAR, GREEN, GREY, PINK, TINY, VIOLET, Drawing, across, faint, needs, positive, text, tuple_text, unit, vector,
 )  # fmt: skip
 
+#: What rounding leaves of numbers that take each other away
+ROUNDED = 1e-13
+#: Any places, to see that a function is a polynomial of degree 2
+OTHERS = np.array([[2.3, -1.7, 0.6], [-5.1, 3.9, 7.3], [0.37, 0.21, -0.83], [-11.3, -8.9, 4.7], [6.1, 0.43, -2.9]])
+
 
 class Line(NamedTuple):
     """All points `point + t * direction`."""
@@ -162,9 +167,8 @@ def plot_conic(equation, color=None, location=None):
     """
     name = "plot_conic"
     needs(2, name)
-    square, linear, constant = _coefficients(function_of(equation, "xy", name), 2, name)
     colour = _check.colour(color)
-    form = _reduced(square, linear, constant)
+    form = _form(function_of(equation, "xy", name), 2, name)
     result, paths, lines, points = _conic(form)
     drawing = Drawing(result.name if result.name != "Nothing" else "An equation without a solution")
     if result.name == "Nothing":
@@ -209,7 +213,7 @@ def plot_quadric(equation, x_min=None, x_max=None, y_min=None, y_max=None, z_min
     spans = {letter: _check.span(*pair, letter, name) for letter, pair in zip("xyz", ends)}
     cells = _check.resolution(resolution, IMPLICIT_3D_CELLS, IMPLICIT_3D_MOST, name)
     function = function_of(equation, "xyz", name)
-    form = _reduced(*_coefficients(function, 3, name))
+    form = _form(function, 3, name)
     result = _quadric(form)
     drawing = Drawing(result.name if result.name != "Nothing" else "An equation without a solution")
     colour = _check.colour(color, None)
@@ -531,15 +535,47 @@ class _Form(NamedTuple):
     rest: float
 
 
-def _coefficients(function, size, name):
-    """The symmetric matrix, the linear part and the constant of a polynomial of degree 2, from its values."""
+def _form(function, size, name):
+    """The form of an equation of degree 2, from the values of its function.
+
+    Far from the curve the values are large, and what they have in common hides the curve. So the function is read
+    again around the middle of the curve, with steps as long as the curve is large or far away.
+    """
+    given = Values(function, size, 1, name)
+    found = _coefficients(given, size, name, np.zeros(size), 1.0)
+    form = _reduced(*found)
+    # What rounding of an equation such as x² - 200x + 10000 leaves of its parts
+    lost = ROUNDED * max(abs(found[2]), *np.abs(form.values * (form.directions @ form.center) ** 2))
+    for _ in range(3):
+        reach = max(1.0, float(np.abs(form.center).max()))
+        if form.rank and form.rest:
+            reach = max(reach, math.sqrt(abs(form.rest) / np.abs(form.values).max()))
+        if reach <= 3:
+            break
+        near = _reduced(*_coefficients(given, size, name, form.center, reach, lost))
+        form = _Form(near.values / reach**2, near.directions, near.rank, form.center + reach * near.center, near.slope / reach, near.rest)
+    if 0 < abs(form.rest) <= lost and form.rank:
+        # Rounding, or a very small curve far away, as in (x - 1e5)² + y² - 1e-6? A small curve has the right values beside it
+        off = math.sqrt(abs(form.rest) / np.abs(form.values).max()) * OTHERS[:, :size]
+        places = form.center + off
+        off = places - form.center
+        expected = (off @ form.directions.T) ** 2 @ form.values + form.rest
+        if not (np.abs(values_at(given, *places.T)[0] - expected) <= 1e-3 * abs(form.rest) * (1 + (OTHERS**2).sum(axis=1))).all():
+            return form._replace(rest=0.0)
+    return form
+
+
+def _coefficients(given, size, name, center, reach, lost=0.0):
+    """The symmetric matrix, the linear part and the constant of a polynomial of degree 2, from its values. Then what rounding can add to them.
+
+    They belong to `u`, where the function gets `center + reach * u`.
+    """
     corners = np.vstack([np.zeros(size), np.eye(size), -np.eye(size)])
     pairs = [(i, j) for i, j in combinations_with_replacement(range(size), 2) if i != j]
     mixed = np.array([np.eye(size)[i] + np.eye(size)[j] for i, j in pairs])
-    # Any other places, to see that it is a polynomial of degree 2
-    others = np.array([[2.3, -1.7, 0.6], [-5.1, 3.9, 7.3], [0.37, 0.21, -0.83], [-11.3, -8.9, 4.7], [6.1, 0.43, -2.9]])[:, :size]
+    others = OTHERS[:, :size]
     places = np.vstack([corners, mixed, others])
-    values = values_at(Values(function, size, 1, name), *places.T)[0]
+    values = values_at(given, *(center + reach * places).T)[0]
     problem = f"{name}() needs an equation of degree 2 in {'x and y' if size == 2 else 'x, y and z'}, such as '{'x**2 + 4*y**2 - 4' if size == 2 else 'x**2 + y**2 - z**2 - 1'}'"
     if not np.isfinite(values).all():
         raise ValueError(problem)
@@ -548,21 +584,27 @@ def _coefficients(function, size, name):
     square = np.diag(own)
     for (i, j), value in zip(pairs, values[2 * size + 1 :]):
         square[i, j] = square[j, i] = (value - plus[i] - plus[j] + constant) / 2
+    most = np.abs(values[: 2 * size + 1 + len(pairs)]).max()
+    if max(np.abs(square).max(), np.abs(linear).max()) <= 1e-9 * most and reach < 1e9 and lost == 0:
+        # The constant hides everything else, as in x² + y² = 1e14
+        square, linear, constant, noise = _coefficients(given, size, name, center, 1000 * reach)
+        return square / 1e6, linear / 1000, constant, noise / 1e6
     largest = max(np.abs(square).max(), np.abs(linear).max(), abs(constant))
     # Differences of values leave rounding errors where a coefficient is 0
+    noise = 32 * np.finfo(float).eps * most
     for part in (square, linear):
-        part[np.abs(part) <= 1e-13 * np.abs(values[: 2 * size + 1 + len(pairs)]).max()] = 0
+        part[np.abs(part) <= noise] = 0
     expected = np.einsum("ni,ij,nj->n", others, square, others) + others @ linear + constant
-    allowed = 1e-9 * largest * (1 + (others**2).sum(axis=1))
+    allowed = 1e-9 * largest * (1 + (others**2).sum(axis=1)) + lost
     if (np.abs(expected - values[-len(others) :]) > allowed).any() or not (square.any() or linear.any()):
         raise ValueError(problem)
-    return square, linear, float(constant)
+    return square, linear, float(constant), noise
 
 
-def _reduced(square, linear, constant):
+def _reduced(square, linear, constant, noise):
     values, directions = np.linalg.eigh(square)
     directions = directions.T
-    is_zero = np.abs(values) <= TINY * np.abs(values).max()
+    is_zero = np.abs(values) <= max(noise, ROUNDED * np.abs(values).max())
     order = np.argsort(is_zero, kind="stable")
     values, directions, rank = np.where(is_zero, 0, values)[order], directions[order], int((~is_zero).sum())
     # The axes of the frame, where the curve does not say which ones it has
@@ -570,11 +612,11 @@ def _reduced(square, linear, constant):
     center = -(along[:rank] / (2 * values[:rank])) @ directions[:rank]
     parts = [constant, *(-(along[:rank] ** 2) / (4 * values[:rank]))]
     rest = sum(parts)
-    if abs(rest) <= TINY * max(map(abs, parts)):
+    if abs(rest) <= ROUNDED * max(map(abs, parts)):
         rest = 0.0
     free = along[rank:] @ directions[rank:]
     slope = float(np.linalg.norm(free))
-    if rank == len(values) or slope <= TINY * np.linalg.norm(linear):
+    if rank == len(values) or slope <= max(noise, ROUNDED * max(np.linalg.norm(linear), np.abs(square).max())):
         return _Form(values, directions, rank, center, 0.0, rest)
     # The rest goes into the center: the vertex of a parabola
     forward = free / slope

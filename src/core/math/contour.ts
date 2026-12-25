@@ -25,6 +25,8 @@ export interface Contour {
   isolated: Vec2[]
   /** The function also reaches zero somewhere without changing its sign, as `(x - y)² = 0` does. That part is not drawn. */
   touches: boolean
+  /** Two lines run between the same nodes for more than two cells, so the grid does not see them there. That part is not drawn. */
+  isNarrow: boolean
 }
 
 /** Pieces of lines from one numbered point to another. */
@@ -250,6 +252,7 @@ function* trace({ xs, ys, gridX, gridY }: Grid, values: Float64Array, isRough: b
   }
 
   const flat = yield* findFlatZeros()
+  const isNarrow = isRough ? false : yield* findNarrow()
   const crossed: Links = { from: [], to: [], through: new Map() }
   for (const zero of flat) if (zero.kind === 'crossing') repair(zero)
   for (let index = 0; index < cellLinks.length; index += 2) {
@@ -262,6 +265,7 @@ function* trace({ xs, ys, gridX, gridY }: Grid, values: Float64Array, isRough: b
     lines: [...joinLinks(crossed, crossX, crossY), ...joinBorder(alongBorder)],
     isolated: flat.filter(zero => zero.kind === 'isolated').map(zero => zero.point),
     touches: flat.some(zero => zero.kind === 'touching'),
+    isNarrow,
   }
 
   function* searchEdges(): Asking<Places, Float64Array> {
@@ -418,6 +422,41 @@ function* trace({ xs, ys, gridX, gridY }: Grid, values: Float64Array, isRough: b
       }
     }
     return found
+  }
+
+  /**
+   * Whether two lines cross the same edges side by side. Both ends of such an edge have the same sign. The bend of the
+   * function says where another sign can be between them, and only there the function is asked.
+   */
+  function* findNarrow(): Asking<Places, boolean> {
+    const found: number[] = []
+    const places: Vec2[] = []
+    const isNearCrossing = (column: number, row: number) =>
+      flat.some(({ kind, cell }) => kind === 'crossing' && Math.abs(cell[0] - column) <= MAX_REPAIR + 1 && Math.abs(cell[1] - row) <= MAX_REPAIR + 1)
+    for (const [step, lastColumn, lastRow] of [[1, columns - 2, rows], [width, columns, rows - 2]] as const) {
+      for (let row = step === 1 ? 0 : 1; row <= lastRow; row++) {
+        for (let column = step === 1 ? 1 : 0; column <= lastColumn; column++) {
+          const at = row * width + column
+          const [from, to] = [values[at], values[at + step]]
+          // Zero counts as positive, as in all of this file
+          if (from >= 0 !== to >= 0 || from + to === 0) continue
+          const bend = (values[at - step] - from - to + values[at + 2 * step]) / 2
+          // It bends towards zero only when it opens to the side on which both ends are
+          if (!(bend * (from + to) > 0)) continue
+          const t = 0.5 - (to - from) / bend
+          if (!(t > 0 && t < 1) || (from + (to - from) * t - (bend / 2) * t * (1 - t)) * (from + to) >= 0) continue
+          if (isNearCrossing(column, row)) continue
+          found.push(step === 1 ? 2 * at : 2 * at + 1)
+          places.push(step === 1 ? [xs[column] + t * (xs[column + 1] - xs[column]), ys[row]] : [xs[column], ys[row] + t * (ys[row + 1] - ys[row])])
+        }
+      }
+    }
+    if (places.length < 3) return false
+    const middles = yield [numbersOf(places, ([x]) => x), numbersOf(places, ([, y]) => y)]
+    const narrow = new Set(found.filter((edge, index) => middles[index] * (values[edge >> 1] + values[endOf(edge)]) < 0))
+    // The round end of a line crosses one or two edges twice. Three in a row are two lines side by side
+    const hasNext = (edge: number, side: number) => [-1, 0, 1].some(along => narrow.has(edge + 2 * (edge % 2 === 0 ? side * width + along : side + along * width)))
+    return [...narrow].some(edge => hasNext(edge, 1) && hasNext(edge, -1))
   }
 
   /** Around the node the sign changes twice, as beside any line. Four branches that cross change it four times. */

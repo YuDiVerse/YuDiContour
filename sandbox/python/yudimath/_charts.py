@@ -5,7 +5,7 @@ import math
 import numpy as np
 
 from . import _check, _host
-from ._columns import SIGNS, bytes_of, complete, groups_of, left_out, names, numbers, palette, short, show_legend
+from ._columns import SIGNS, bytes_of, complete, groups_of, is_constant, left_out, names, numbers, palette, short, show_legend
 from ._shapes import AMBER, BLUE, GREY, Drawing, faint, needs, positive, text, whole
 
 #: From low to high. They get brighter all the way, so they are right without colours too. From viridis, which is CC0
@@ -16,6 +16,8 @@ TWO_SIDES = ("#2166ac", "#92c5de", "#f7f7f7", "#f4a582", "#b2182b")
 MANY, VERY_MANY = 1_000, 10_000
 #: The most points of one call, bars, and cells of a heat map
 MOST_POINTS, MOST_BARS, MOST_CELLS = 200_000, 1_000, 100_000
+#: The curve of a density has at most so many
+MOST_BELL_POINTS = 20_000
 #: A longer side does not fit into a picture of the browser
 MOST_IN_A_ROW = 8_192
 
@@ -163,19 +165,44 @@ def plot_density(values, width=None, color=None):
     """
     (found,), _ = complete("plot_density", least=2, values=values)
     if width is None:
-        spread = float(found.std(ddof=1))
-        if spread == 0:
+        if is_constant(found):
             raise ValueError("plot_density() needs a width, because all values are the same")
-        wide = spread * len(found) ** (-1 / 5)
+        wide = float(found.std(ddof=1)) * len(found) ** (-1 / 5)
     else:
         wide = positive(width, "plot_density() width")
-    at = np.linspace(found.min() - 4 * wide, found.max() + 4 * wide, 512)
-    heights = _density(found, wide, at)
+    start, end = found.min() - 4 * wide, found.max() + 4 * wide
+    if end - start > 511 * wide / 6:
+        at, heights = _narrow_density(found, wide)
+    else:
+        at = np.linspace(start, end, 512)
+        heights = _density(found, wide, at)
     drawing = Drawing(f"Density of {len(found):,} values")
     colour = _check.colour(color, AMBER)
     drawing.areas([np.column_stack([np.concatenate([at, at[::-1]]), np.concatenate([heights, np.zeros(len(at))])])], faint(colour, "30"))
     drawing.lines([np.column_stack([at, heights])], colour)
     return wide
+
+
+def _narrow_density(found, wide):
+    """The curve for bells that are narrow compared with the range: places near the values, and the heights there."""
+    step = wide / 6
+    start = found.min()
+    cells = np.rint((found - start) / step)
+    beside = np.arange(-24.0, 25.0)
+    known = np.unique(cells)
+    near = np.unique((known[:, None] + beside).ravel()) if len(known) <= MOST_BELL_POINTS else known
+    if len(near) > MOST_BELL_POINTS:
+        raise ValueError(f"plot_density() needs a larger width for values from {text(start)} to {text(found.max())}, not {text(wide)}")
+    total = np.zeros(len(near))
+    parts = max(1, len(found) // 50_000)
+    for values, middles in zip(np.array_split(found, parts), np.array_split(cells, parts)):
+        places = middles[:, None] + beside
+        bells = np.exp(-(((start + step * places - values[:, None]) / wide) ** 2) / 2)
+        total += np.bincount(np.searchsorted(near, places.ravel()), bells.ravel(), len(near))
+    # Where bells end, the curve lies on the axis up to the next one
+    is_end = np.diff(near, prepend=-np.inf, append=np.inf) > 1.5
+    total[is_end[:-1] | is_end[1:]] = 0
+    return start + step * near, total / (len(found) * wide * math.sqrt(2 * math.pi))
 
 
 def _density(found, wide, at):
@@ -242,7 +269,8 @@ def _box(values):
     """The ends of the whiskers and the three quartiles."""
     first, median, third = np.percentile(values, [25, 50, 75])
     reach = 1.5 * (third - first)
-    return values[values >= first - reach].min(), first, median, third, values[values <= third + reach].max()
+    # With few values the last one within reach can be inside the box
+    return min(first, values[values >= first - reach].min()), first, median, third, max(third, values[values <= third + reach].max())
 
 
 #: Signs with a meaning in LaTeX
@@ -396,9 +424,10 @@ def heat_map(values, x=None, y=None, middle=None, title="", write=False):
 def _in_cell(value, largest):
     """A number that is short enough for a cell. All of them have the same decimals, which suit the largest one."""
     if largest is None:
-        return f"{value:.4g}"
+        # Whole numbers, such as counts, with all their digits
+        return f"{value:.0f}" if abs(value) < 1e7 else f"{value:.2g}"
     decimals = max(0, 2 - math.ceil(math.log10(largest)))
-    return f"{value:.{decimals}f}" if decimals < 6 and largest < 1e5 else f"{value:.2g}"
+    return f"{value:.{decimals}f}" if decimals < 6 and largest < 1e7 else f"{value:.2g}"
 
 
 def _range_of(ends, letter):

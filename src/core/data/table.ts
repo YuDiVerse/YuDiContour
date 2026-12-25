@@ -27,8 +27,8 @@ const isNoNumber = (cell: string) => isMissing(cell) || cell === '-' || cell.toL
 export type DecimalSign = 'point' | 'comma'
 
 const FORMS: Record<DecimalSign, { plain: RegExp; grouped: RegExp; thousands: string }> = {
-  point: { plain: /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d{1,3})?$/i, grouped: /^[+-]?\d{1,3}(,\d{3})+(\.\d*)?$/, thousands: ',' },
-  comma: { plain: /^[+-]?(\d+,?\d*|,\d+)(e[+-]?\d{1,3})?$/i, grouped: /^[+-]?\d{1,3}(\.\d{3})+(,\d*)?$/, thousands: '.' },
+  point: { plain: /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d{1,3})?$/i, grouped: /^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d*)?$/, thousands: ',' },
+  comma: { plain: /^[+-]?(\d+,?\d*|,\d+)(e[+-]?\d{1,3})?$/i, grouped: /^[+-]?[1-9]\d{0,2}(\.\d{3})+(,\d*)?$/, thousands: '.' },
 }
 
 function numberOf(cell: string, decimals: DecimalSign): number | null {

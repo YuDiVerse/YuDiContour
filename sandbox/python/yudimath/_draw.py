@@ -150,7 +150,7 @@ def _label(formula, location, color, size, function):
 def _latex_number(value):
     if value == int(value) and abs(value) < 1e6:
         return str(int(value))
-    if abs(value) >= 1000 or abs(value) < 0.001:
+    if abs(value) >= 1e6 or abs(value) < 0.001:
         digits, exponent = f"{value:.2e}".split("e")
         return rf"{digits} \cdot 10^{{{int(exponent)}}}"
     return f"{value:.3f}".rstrip("0").rstrip(".")

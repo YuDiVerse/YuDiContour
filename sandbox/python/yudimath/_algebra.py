@@ -6,6 +6,7 @@ import numpy as np
 
 from . import _check, _host
 from ._evaluate import Values
+from ._learning import fit_polynomial
 from ._shapes import (
     AMBER, BLUE, FAR, GREEN, GREY, PINK, RED, TINY, VIOLET, Drawing, faint, needs, square_matrix, text, tuple_text,
     unit, vector, whole,
@@ -15,6 +16,8 @@ from ._shapes import (
 GRID, GRID_MOST = {2: 5, 3: 2}, {2: 50, 3: 6}
 #: Points of the circle of `draw_svd`
 AROUND = 360
+#: What the rounding of all steps can add to an eigenvalue, compared with the size of the matrix, with room
+ROUNDED = 1000 * np.finfo(float).eps
 
 
 def partway(matrix, t, straight=False):
@@ -196,8 +199,10 @@ def draw_least_squares(points, degree=1, color=None, squares=False):
     if len(np.unique(x)) <= order:
         raise ValueError(f"{name}() of degree {order} needs points at {order + 1} different places on the x axis. Otherwise many curves are equally near")
     colour = _check.colour(color, AMBER)
-    best = np.polyfit(x, y, order)
-    onto = np.polyval(best, x)
+    # Powers of large numbers, such as years, lose their digits. So the picture does not use the coefficients
+    curve = fit_polynomial(x, y, order)
+    best = curve.coefficients[::-1]
+    onto = curve(x)
     drawing = Drawing(f"Least squares of {len(x)} points: {_polynomial(best)}")
     if squares:
         size = np.abs(y - onto)
@@ -208,7 +213,7 @@ def draw_least_squares(points, degree=1, color=None, squares=False):
     drawing.segments(np.stack([x, y], axis=1), np.stack([x, onto], axis=1), RED)
     room = max(np.ptp(x), 1.0)
     ends = [float(x.min() - 5 * room), float(x.max() + 5 * room)]
-    drawing.plot({"type": "graph", "x": ends, "color": colour}, Values(lambda at: np.polyval(best, at), 1, 1, name), name)
+    drawing.plot({"type": "graph", "x": ends, "color": colour}, Values(curve, 1, 1, name), name)
     drawing.dots(values, BLUE)
     return best
 
@@ -330,7 +335,7 @@ def _of_frame(values, function, what, size=None):
 def _range_and_kernel(values):
     """Vectors of length 1 at right angles, as rows: for all that the matrix reaches, and for all that it maps to 0."""
     left, sizes, right = np.linalg.svd(values)
-    rank = int(np.sum(sizes > TINY * sizes[0])) if sizes[0] > 0 else 0
+    rank = int(np.sum(sizes > ROUNDED * sizes[0])) if sizes[0] > 0 else 0
     return left.T[:rank], right[rank:]
 
 
@@ -383,8 +388,8 @@ def _rings(size):
 def _eigenspaces(values):
     """The real eigenvalues, each with vectors of length 1 at right angles that span its space, from the largest value down.
 
-    Rounding splits a repeated eigenvalue into some that are near each other. Their mean is exact again, and the
-    matrix tells whether it really is one.
+    Rounding splits a repeated eigenvalue into some that are near each other. Their mean is exact again. How far they
+    can be from each other depends on the matrix: far, when it has fewer directions than eigenvalues.
     """
     scale = np.linalg.norm(values)
     if scale == 0:
@@ -395,18 +400,21 @@ def _eigenspaces(values):
         _, sizes, right = np.linalg.svd(values - value * np.eye(size))
         return right[sizes <= TINY * scale]
 
+    def error_of(value):
+        # The angle between the vectors of the matrix and of its transpose says how much rounding moves the value
+        rows, _, columns = np.linalg.svd(values - value * np.eye(size))
+        angle = abs(rows[:, -1].conj() @ columns[-1].conj())
+        return ROUNDED * scale / angle if angle > 0 else math.inf
+
     left = list(np.linalg.eigvals(values))
+    errors = {value: error_of(value) for value in left}
     found = []
     while left:
-        # Other eigenvalues can be near too. Then the mean of all is none of them, and a smaller group is tried
-        for distance in 2e-5 * 0.25 ** np.arange(9):
-            group = [value for value in left if abs(value - left[0]) <= distance * scale]
-            mean = float(np.mean(group).real)
-            # Both numbers of a complex pair are in the group, or none of them is real
-            space = space_of(mean) if len(group) > 1 and abs(np.mean(group).imag) <= TINY * scale else []
-            if len(space) > 0:
-                break
-        else:
+        group = [value for value in left if abs(value - left[0]) <= min(errors[value], errors[left[0]], 1e-4 * scale)]
+        mean = float(np.mean(group).real)
+        # Both numbers of a complex pair are in the group, or none of them is real
+        space = space_of(mean) if len(group) > 1 and abs(np.mean(group).imag) <= TINY * scale else []
+        if len(space) == 0:
             group = left[:1]
             value = group[0]
             if abs(value.imag) <= TINY * scale:

@@ -61,6 +61,11 @@ def complete(function, least=1, **lists):
     return [values[is_there] for values in given.values()], is_there
 
 
+def is_constant(values):
+    """Whether all numbers are the same but for rounding. The mean of 0.1, 0.1 and 0.1 is not 0.1, so their spread is not 0."""
+    return bool(np.ptp(values) <= 1e-13 * np.abs(values).max())
+
+
 def left_out(function, count):
     if count:
         _host.note(function, f"left out {count:,} {'row' if count == 1 else 'rows'} with a missing value")

@@ -176,7 +176,10 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     if (!isEmpty(plotted)) return null
     if (order.type === 'implicit' && view.mode === '2d' && tracedRanges(order, view.seen).isPart) return { text: `${place} has nothing in the visible part of the frame`, isOutside: true }
     if (!hasValues) return { text: `${place} drew nothing, because the function has no value in this range${problem ? ` (${problem})` : ''}` }
-    if (order.type === 'implicit' || order.type === 'implicit3d') return { text: `${place} drew nothing, because the function is never ${level === 0 ? 'zero' : level} in this range` }
+    if (order.type === 'implicit' || order.type === 'implicit3d') {
+      const which = order.type === 'implicit' && order.levels.length > 1 ? ` for the level ${level}` : ''
+      return { text: `${place} drew nothing${which}, because it found no place in this range where the function is ${level === 0 ? 'zero' : level}. Something very small needs a higher resolution` }
+    }
     if (order.type === 'surface') return { text: `${place} drew nothing` }
     return { text: `${place} is outside the visible part of the frame`, isOutside: true }
   }

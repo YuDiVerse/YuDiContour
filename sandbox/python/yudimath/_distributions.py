@@ -10,6 +10,8 @@ from ._special import beta_parts, beta_parts_of, gamma_parts, log_gamma, normal_
 
 #: The largest count of tries, and the largest mean of a count
 MOST_COUNT = 100_000
+#: Degrees of freedom and shapes. A sum with more has too many parts
+MOST_SHAPE = 1_000_000
 INFINITY = math.inf
 
 
@@ -18,6 +20,8 @@ class Distribution:
 
     #: Only whole numbers have a chance
     is_discrete = False
+    #: It is about squares, so that a difference to both sides is a large value
+    is_squared = False
     #: The values that it can have
     low, high = -INFINITY, INFINITY
 
@@ -32,17 +36,21 @@ class Distribution:
     def pdf(self, x):
         """The density at x. For whole numbers it is their chance."""
         with _quiet():
-            return _like(x, self._pdf(_values(x)))
+            values = _values(x)
+            return _like(x, np.where(np.isnan(values), np.nan, np.where(np.isinf(values), 0, self._pdf(values))))
 
     def cdf(self, x):
         """The chance of x or less."""
         with _quiet():
-            return _like(x, self._parts(_values(x))[0])
+            return _like(x, self._chances(_values(x))[0])
 
     def sf(self, x):
         """The chance of more than x. Exact also when it is very small."""
         with _quiet():
-            return _like(x, self._parts(_values(x))[1])
+            return _like(x, self._chances(_values(x))[1])
+
+    def _chances(self, values):
+        return [np.where(np.isnan(values), np.nan, part) for part in self._parts(values)]
 
     def ppf(self, chance):
         """The value that a random number does not exceed with this chance."""
@@ -70,7 +78,15 @@ class Distribution:
         if self.is_discrete:
             return self._whole_ppf(flat, is_above)
         low, high = np.full(flat.shape, max(self.low, -1e300)), np.full(flat.shape, min(self.high, 1e300))
-        found = solve(low, high, lambda x: self._parts(x)[1] > flat if is_above else self._parts(x)[0] < flat)
+        # The logarithm of a chance is nearly straight where the chance itself is almost flat
+        wanted = np.log(flat)
+
+        def measure(x):
+            part = self._parts(x)[1 if is_above else 0]
+            gap = np.log(part) - wanted
+            return np.where(np.isnan(gap), 0, -gap if is_above else gap), self._pdf(x) / part
+
+        found = solve(low, high, np.full(flat.shape, 1.0 if self.mean is None else self.mean), measure)
         first, last = (flat == 1, flat == 0) if is_above else (flat == 0, flat == 1)
         return np.where(first, self.low, np.where(last, self.high, found))
 
@@ -195,8 +211,16 @@ class _Gamma(Distribution):
         return random.gamma(self.shape, self.scale, size)
 
 
+class _ChiSquared(_Gamma):
+    is_squared = True
+
+    def __init__(self, name, df):
+        super().__init__(name, df / 2, 2.0)
+
+
 class _F(Distribution):
     low = 0.0
+    is_squared = True
 
     def __init__(self, name, above, below):
         mean = below / (below - 2) if below > 2 else None
@@ -249,6 +273,11 @@ class _Beta(Distribution):
 
     def _sample(self, random, size):
         return random.beta(self.a, self.b, size)
+
+    def after(self, successes, failures):
+        """What one believes about a chance after some tries, when this is the belief before."""
+        a, b = self.a + successes, self.b + failures
+        return _Beta(f"Beta({text(a)}, {text(b)})", a, b)
 
 
 class _Lognormal(Distribution):
@@ -343,6 +372,13 @@ def _make_uniform(name, low, high):
     return _Uniform(name, low, high)
 
 
+def _shape(value, name):
+    result = positive(value, name)
+    if result > MOST_SHAPE:
+        raise ValueError(f"{name} must be at most {MOST_SHAPE:,}, not {value}")
+    return result
+
+
 def _tries(value, name):
     return whole(value, name, 1, MOST_COUNT)
 
@@ -357,13 +393,13 @@ def _mean_count(value, name):
 #: For each name: how it is written, what makes it, and its numbers with their checks and what they are without the user
 _KINDS = {
     "normal": ("Normal", _Normal, (("mean", _check.number, 0), ("standard deviation", positive, 1))),
-    "t": ("t", _T, (("degrees of freedom", positive, None),)),
-    "chi2": ("Chi-squared", lambda name, df: _Gamma(name, df / 2, 2.0), (("degrees of freedom", positive, None),)),
-    "f": ("F", _F, (("degrees of freedom above", positive, None), ("degrees of freedom below", positive, None))),
+    "t": ("t", _T, (("degrees of freedom", _shape, None),)),
+    "chi2": ("Chi-squared", _ChiSquared, (("degrees of freedom", _shape, None),)),
+    "f": ("F", _F, (("degrees of freedom above", _shape, None), ("degrees of freedom below", _shape, None))),
     "uniform": ("Uniform", _make_uniform, (("lower end", _check.number, 0), ("upper end", _check.number, 1))),
     "exponential": ("Exponential", lambda name, mean: _Gamma(name, 1.0, mean), (("mean", positive, 1),)),
-    "gamma": ("Gamma", _Gamma, (("shape", positive, None), ("scale", positive, 1))),
-    "beta": ("Beta", _Beta, (("first shape", positive, None), ("second shape", positive, None))),
+    "gamma": ("Gamma", _Gamma, (("shape", _shape, None), ("scale", positive, 1))),
+    "beta": ("Beta", _Beta, (("first shape", _shape, None), ("second shape", _shape, None))),
     "cauchy": ("Cauchy", _Cauchy, (("middle", _check.number, 0), ("scale", positive, 1))),
     "lognormal": ("Lognormal", _Lognormal, (("mean of the logarithm", _check.number, 0), ("standard deviation of the logarithm", positive, 1))),
     "binomial": ("Binomial", _Binomial, (("count of tries", _tries, None), ("chance", _chance_of, 0.5))),

@@ -51,7 +51,7 @@ describe('what stands for a chance is an area of this size', () => {
     }
   })
   it('for a p-value, with both tails, also when the distribution is not even', () => {
-    for (const code of ["1.5, distribution('t', 9)", "-1.5, distribution('t', 9)", "14, distribution('chi2', 5)", "3, distribution('cauchy')"]) {
+    for (const code of ["1.5, distribution('t', 9)", "-1.5, distribution('t', 9)", "14, distribution('chi2', 5), side='both'", "3, distribution('cauchy')"]) {
       const { scene, value } = run(`draw_p_value(${code})`)
       const areas = only(scene, 'area').map(areaOf)
       expect(areas).toHaveLength(2)

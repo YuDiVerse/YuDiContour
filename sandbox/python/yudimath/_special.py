@@ -8,6 +8,8 @@ import numpy as np
 MOST_TERMS = 20_000
 SMALL = 1e-300
 PRECISE = 1e-16
+#: A continued fraction is done when a step changes no more than this. Rounding changes the last digits for ever
+SETTLED = 2e-15
 
 _erfc = np.frompyfunc(math.erfc, 1, 1)
 _lgamma = np.frompyfunc(math.lgamma, 1, 1)
@@ -56,6 +58,7 @@ def _gamma_fraction(shape, x):
     c = np.full(x.shape, 1 / SMALL)
     d = 1 / b
     result = d
+    going = np.ones(x.shape, dtype=bool)
     for step in range(1, MOST_TERMS):
         a = -step * (step - shape)
         b = b + 2
@@ -64,8 +67,10 @@ def _gamma_fraction(shape, x):
         c = b + a / c
         c = np.where(np.abs(c) < SMALL, SMALL, c)
         change = c * d
-        result = result * change
-        if (np.abs(change - 1) <= 3 * PRECISE).all():
+        # Each place ends on its own. Otherwise there is always one that rounding keeps going
+        result = np.where(going, result * change, result)
+        going &= np.abs(change - 1) > SETTLED
+        if not going.any():
             break
     return result
 
@@ -99,6 +104,7 @@ def _beta_fraction(a, b, x):
     d = 1 - (a + b) * x / (a + 1)
     d = 1 / np.where(np.abs(d) < SMALL, SMALL, d)
     result = d
+    going = np.ones(x.shape, dtype=bool)
     for step in range(1, MOST_TERMS):
         for factor in (
             step * (b - step) * x / ((a + 2 * step - 1) * (a + 2 * step)),
@@ -109,22 +115,39 @@ def _beta_fraction(a, b, x):
             c = 1 + factor / c
             c = np.where(np.abs(c) < SMALL, SMALL, c)
             change = c * d
-            result = result * change
-        if (np.abs(change - 1) <= 3 * PRECISE).all():
+            result = np.where(going, result * change, result)
+        going &= np.abs(change - 1) > SETTLED
+        if not going.any():
             break
     return result
 
 
-def solve(low, high, is_before):
-    """Halves the range until its ends are neighbours. `is_before(x)` says for each x that the place is above it."""
+def solve(low, high, start, measure):
+    """Where a function that only rises is 0, for many ranges at once.
+
+    `measure(x)` gives the function and its slope. The method of Newton needs few steps where the slope helps, and
+    everywhere else the range is halved.
+    """
     low, high = np.array(low, dtype=float), np.array(high, dtype=float)
+    x = np.clip(start, low, high)
+    found, before = x.copy(), np.full(x.shape, math.inf)
+    going = np.ones(x.shape, dtype=bool)
     while True:
+        value, slope = measure(x)
+        found = np.where(going, x, found)
+        low, high = np.where(value < 0, x, low), np.where(value < 0, high, x)
         # Between very different numbers the middle of their sizes is quicker, and it finds small ones exactly
         near, far = np.minimum(np.abs(low), np.abs(high)), np.maximum(np.abs(low), np.abs(high))
         between = np.sqrt(np.maximum(near, SMALL)) * np.sqrt(far)
         isfar = (low * np.sign(high) >= 0) & (far > 4 * np.maximum(near, SMALL))
         middle = np.where(isfar, np.where(low + high < 0, -between, between), low + (high - low) / 2)
-        if ((middle <= low) | (middle >= high)).all():
-            return high
-        before = is_before(middle)
-        low, high = np.where(before, middle, low), np.where(before, high, middle)
+        better = x - value / slope
+        size = np.abs(value)
+        is_better = np.isfinite(better) & (better > low) & (better < high) & (size < before / 2)
+        # Rounding of the function: the next steps would only go to and fro
+        going &= ~((value == 0) | (is_better & (np.abs(better - x) <= 4 * PRECISE * np.abs(x))) | ((size < 1e-9) & (size >= before / 2)))
+        going &= is_better | ((middle > low) & (middle < high))
+        if not going.any():
+            return found
+        before = np.where(is_better, size, math.inf)
+        x = np.where(going, np.where(is_better, better, middle), x)

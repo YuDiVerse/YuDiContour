@@ -15,16 +15,25 @@ STEPS, STEPS_MOST = 200, 20_000
 
 def slope_at(values, at):
     """The derivative at one place, and None or the reason why there is none."""
-    value = values_at(values, np.array([at]))[0, 0]
-    if not math.isfinite(value):
+    place = np.array([float(at)])
+    value = values_at(values, place)[0]
+    if not math.isfinite(value[0]):
         return math.nan, "the function has no value there"
     try:
-        exact = float(_series.slope(values.function, [np.array([at])])[0])
+        exact = float(_series.slope(values.function, [place])[0])
         if math.isfinite(exact):
             return exact, None
     except _series.Unknown:
         pass
-    return _measured(lambda places: values_at(values, places)[0], at, value)
+    slope, reason = _measured(lambda places: values_at(values, places)[0], place, value)
+    return float(slope[0]), _REASONS[reason[0]]
+
+
+#: Why there is no slope, by the number that `_measured` gives
+_REASONS = (
+    None, "the function has no value on one side", "the graph is vertical there or has a jump",
+    "the graph has a corner there, with another slope on each side", "the slope changes too quickly beside it",
+)  # fmt: skip
 
 
 def _size_of_steps(at):
@@ -36,27 +45,47 @@ def _sides(function, at, value, steps):
     """The slopes to both sides for each step, and what rounding of the values can add to them."""
     # Far from 0 a place is rounded, so the step is what it really is
     above, below = at + steps, at - steps
-    high, low = function(above), function(below)
-    noise = 4 * np.finfo(float).eps * np.maximum(np.maximum(np.abs(high), np.abs(low)), np.abs(value)) / steps
-    return (high - value) / (above - at), (value - low) / (at - below), noise
+    high, low = (function(places.ravel()).reshape(places.shape) for places in (above, below))
+    with np.errstate(all="ignore"):
+        noise = 4 * np.finfo(float).eps * np.maximum(np.maximum(np.abs(high), np.abs(low)), np.abs(value)) / steps
+        return (high - value) / (above - at), (value - low) / (at - below), noise
 
 
 def _measured(function, at, value):
-    """From values on both sides. At a corner the two sides stay different, however near they are."""
-    size = _size_of_steps(at)
-    right, left, noise = _sides(function, at, value, size * np.array([1e-3, 1e-5]))
-    if not np.isfinite([right, left]).all():
-        return math.nan, "the function has no value on one side"
-    gap = np.abs(right - left)
-    largest = np.maximum(np.abs(right), np.abs(left))
-    if largest[1] > 5 * largest[0] and largest[1] > 1:
-        return math.nan, "the graph is vertical there or has a jump"
-    if gap[1] > 0.5 * gap[0] and gap[1] > 1e-5 * max(1.0, largest[1]) + 2 * noise[1]:
-        return math.nan, "the graph has a corner there, with another slope on each side"
-    # Two steps on each side cancel the bend there, which can be another one on the other side
-    right, left, _ = _sides(function, at, value, size * np.array([1e-4, 2e-4]))
-    near, far = (right + left) / 2
-    return float(2 * near - far), None
+    """The slopes at many places from values beside them, and the number of a reason where there is none.
+
+    Every step is half of the one before, from a wide one to the last digits. The best one is where the results change
+    least: a narrow wave or the end of the function needs a small step, and rounding spoils the smallest ones.
+    """
+    steps = 2e-3 * _size_of_steps(at) * 0.5 ** np.arange(42)[:, None]
+    # So near that the places themselves are rounded
+    is_there = steps >= 256 * np.spacing(np.abs(at))
+    right, left, noise = _sides(function, at, value, np.where(is_there, steps, steps[0]))
+    sides, errors, ends = [], [], []
+    columns = np.arange(len(at))
+    with np.errstate(all="ignore"):
+        for side in (right, left):
+            is_known = np.isfinite(side) & is_there
+            # Two steps cancel the bend on this side
+            near = np.where(is_known[1:] & is_known[:-1], 2 * side[1:] - side[:-1], np.nan)
+            changes = np.abs(np.diff(near, axis=0))
+            error = np.maximum(changes[1:], changes[:-1]) + 4 * noise[3:]
+            error = np.where(np.isfinite(error), error, np.inf)
+            best = error.argmin(axis=0)
+            sides.append(near[best + 2, columns])
+            errors.append(error[best, columns])
+            # The widest and the nearest step that say something, to see where it goes
+            is_clear = is_known & (noise <= 1e-3 * np.maximum(np.abs(side), 1e-3))
+            first, last = is_clear.argmax(axis=0), len(steps) - 1 - is_clear[::-1].argmax(axis=0)
+            ends.append((np.abs(side[first, columns]), np.abs(side[last, columns])))
+        (one, other), (error, other_error) = sides, errors
+        largest = np.maximum(np.abs(one), np.abs(other))
+        is_known = np.isfinite(error) & np.isfinite(other_error)
+        is_exact = np.maximum(error, other_error) <= 1e-3 * largest + 1e-7
+        is_corner = np.abs(one - other) > 1e-5 * np.maximum(1.0, largest) + 10 * (error + other_error)
+        is_steep = np.maximum(ends[0][1], ends[1][1]) > 1.5 * np.maximum(ends[0][0], ends[1][0])
+    reason = np.select([~is_known, is_exact & ~is_corner, is_exact, is_steep], [1, 0, 3, 2], 4)
+    return np.where(reason == 0, (one + other) / 2, np.nan), reason
 
 
 def slopes(values, inputs, axis=0):
@@ -66,18 +95,30 @@ def slopes(values, inputs, axis=0):
     except _series.Unknown:
         pass
     at = inputs[axis]
+
+    def beside(those):
+        others = [np.asarray(row)[those] for row in inputs]
+
+        def function(places):
+            # The other variables stay as they are, for each of the steps
+            rows = [np.tile(row, len(places) // len(row)) for row in others]
+            return values_at(values, *rows[:axis], places, *rows[axis + 1 :])[0]
+        return function
+
+    everywhere = np.ones(at.shape, dtype=bool)
+    here = beside(everywhere)(at)
     step = 6e-6 * _size_of_steps(at)
-
-    def function(places):
-        return values_at(values, *inputs[:axis], places, *inputs[axis + 1 :])[0]
-
-    here = function(at)
-    right, left, noise = _sides(function, at, here, step)
-    wide_right, wide_left, _ = _sides(function, at, here, 4 * step)
-    # As in `_measured`: a corner has the same gap between its sides, however near they are
-    gap = np.abs(right - left)
-    is_corner = (gap > 0.5 * np.abs(wide_right - wide_left)) & (gap > 1e-4 * np.maximum(1, np.maximum(np.abs(left), np.abs(right))) + 2 * noise)
-    return np.where(is_corner, np.nan, (left + right) / 2)
+    right, left, noise = _sides(beside(everywhere), at, here, np.stack([step, 4 * step]))
+    with np.errstate(all="ignore"):
+        middle, wide = (left + right) / 2
+        largest = np.maximum(np.abs(left[0]), np.abs(right[0]))
+        # Good enough where a wider step gives the same, and both sides too. At the other places it needs a closer look
+        is_good = (np.abs(middle - wide) <= 1e-6 * largest + 1e-8 + 4 * noise[0]) & (np.abs(right[0] - left[0]) <= 1e-4 * np.maximum(1, largest) + 2 * noise[0])
+    result = np.where(is_good, middle, np.nan)
+    unsure = ~is_good & np.isfinite(here)
+    if unsure.any():
+        result[unsure] = _measured(beside(unsure), at[unsure], here[unsure])[0]
+    return result
 
 
 # The nodes of Gauss and Kronrod with 7 and 15 points. The 7 are inside the 15, so the difference shows the error
@@ -159,14 +200,15 @@ _ERROR = (71 / 57600, 0, -71 / 16695, 71 / 1920, -17253 / 339200, 22 / 525, -1 /
 def solve(slope, x, y, end, tolerance=1e-9):
     """The solution of y' = slope(x, y) through a point up to `end`, as x, y and slope in three arrays.
 
-    It ends earlier where the solution grows without end, or where the slope has no value.
+    It ends earlier where the solution grows without end, or where the slope has no value. The second result is True when
+    it ends because so many steps were not enough.
     """
     room = end - x
     most = abs(room) / STEPS
     k = slope(x, y)
     found = [(x, y, k)]
     if not math.isfinite(k) or room == 0:
-        return np.array(found).T
+        return np.array(found).T, False
     step = math.copysign(most / 10, room)
     for _ in range(STEPS_MOST):
         if abs(end - x) <= abs(step):
@@ -187,7 +229,9 @@ def solve(slope, x, y, end, tolerance=1e-9):
         step = math.copysign(min(most, abs(step) * min(5.0, max(0.2, factor))), room)
         if abs(step) <= 1e-13 * max(1.0, abs(x)):
             break
-    return np.array(found).T
+    else:
+        return np.array(found).T, True
+    return np.array(found).T, False
 
 
 def between(x, y, k, count=4):

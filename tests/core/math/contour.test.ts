@@ -111,7 +111,7 @@ describe('implicit curves', () => {
   it('draws nothing for poles and jumps', () => {
     for (const cells of [40, 41]) {
       const grid = { columns: cells, rows: cells }
-      expect(trace(x => 1 / x, grid)).toEqual({ lines: [], isolated: [], touches: false })
+      expect(trace(x => 1 / x, grid)).toEqual({ lines: [], isolated: [], touches: false, isNarrow: false })
       expect(trace(x => Math.tan(x), { ...grid, x: [1, 2.1] }).lines).toEqual([])
       // On some grid points x + 0.3·y is only rounding, so the value there is 1e16
       expect(trace((x, y) => 1 / (x + 0.3 * y), grid).lines).toEqual([])
@@ -140,7 +140,7 @@ describe('implicit curves', () => {
     expect(point.lines).toEqual([])
     expect(point.isolated).toHaveLength(1)
     expect(distance(point.isolated[0], [0.33, -0.41])).toBeLessThan(1e-9)
-    expect(trace((x, y) => x * x + y * y + 0.01)).toEqual({ lines: [], isolated: [], touches: false })
+    expect(trace((x, y) => x * x + y * y + 0.01)).toEqual({ lines: [], isolated: [], touches: false, isNarrow: false })
   })
 
   it('says when the function touches zero without a change of sign', () => {
@@ -193,7 +193,7 @@ describe('implicit curves', () => {
 
   it('finds nothing for 1/sin(πx), whose poles make the values between them look tiny', () => {
     for (const columns of [8, 40]) {
-      expect(trace(x => 1 / Math.sin(Math.PI * x), { columns })).toEqual({ lines: [], isolated: [], touches: false })
+      expect(trace(x => 1 / Math.sin(Math.PI * x), { columns })).toEqual({ lines: [], isolated: [], touches: false, isNarrow: false })
     }
   })
 
@@ -205,6 +205,28 @@ describe('implicit curves', () => {
     expect(small.lines).toHaveLength(1)
     expect(small.lines[0].points).toHaveLength(large.lines[0].points.length)
     small.lines[0].points.forEach(([x, y], index) => expect(distance([x / 1e-6, y / 1e-6], large.lines[0].points[index])).toBeLessThan(1e-9))
+  })
+})
+
+describe('two lines between the same nodes', () => {
+  it('are said to be missing', () => {
+    // They meet at a small angle, are 0.01 apart, or are the long sides of a thin ellipse
+    expect(trace((x, y) => (y - 0.02 * x - 0.013) * (y + 0.02 * x - 0.021)).isNarrow).toBe(true)
+    expect(trace((x, y) => (y - x) * (y - x - 0.01)).isNarrow).toBe(true)
+    expect(trace((x, y) => x * x + ((y - 0.007) / 0.004) ** 2 - 1).isNarrow).toBe(true)
+  })
+
+  it('are not found where all lines are drawn', () => {
+    // The ends of round lines cross single edges twice
+    for (const size of [0.3, 0.52, 0.999, 1.01, 1.5]) for (const at of [0, 0.013, 0.049]) {
+      expect(trace((x, y) => (x - at) ** 2 + y * y - size ** 2).isNarrow, `${size} ${at}`).toBe(false)
+      expect(trace((x, y) => (x - at) ** 2 / 4 + 4 * y * y - size ** 2).isNarrow).toBe(false)
+      expect(trace((x, y) => y - Math.sin(5 * (x - at)) * size).isNarrow).toBe(false)
+      expect(trace((x, y) => (x - at) * y * size).isNarrow).toBe(false)
+      expect(trace((x, y) => (y - x) * (y - 0.6 * x) * size).isNarrow).toBe(false)
+    }
+    expect(trace((x, y) => (x - y) ** 2).isNarrow).toBe(false)
+    expect(trace((x, y) => y - Math.tan(3 * x)).isNarrow).toBe(false)
   })
 })
 
