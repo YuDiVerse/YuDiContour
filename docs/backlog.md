@@ -44,4 +44,7 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 - A slider that gets a new name is not changed in formulas that a function of the user gives back, such as `plot(make(1))`. The run then says that the old name is unknown
 - Connected apps that can only register in the older way, or that sign with a key of their own. Both write to KV before a user has said yes, so they need a limit first
 - A picture of the board for connected apps. It has to come from the browser of the user, because the server runs no Python
+- Reports of crashes in the browser, for users who agree to it. Today only the errors of the server are in a log
+- A copy of the pictures, tables of data and shared copies in R2. The weekly copy has the database only
+- Transparent points of one cloud, sorted by distance
 - A connected app sees whether the code that it wrote ran, and with which error, after the user has opened the board

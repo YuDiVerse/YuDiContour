@@ -81,9 +81,10 @@ A LaTeX formula can come from a stranger too. KaTeX builds page elements from it
 - The user is always the one of the token. Every query on `users` names it, and nothing in a request can choose another.
 - A token stays valid for up to one hour after its user was deleted or signed out. Making an account therefore asks Firebase whether the user is still there.
 - Deleting removes our rows first and then the Firebase user. If Firebase does not answer, the user can sign in and try again. The other order could leave rows that nobody can delete.
-- Limits: 300 requests a minute for an address (for IPv6, for its first half), 900 for shared boards, because a school can have one address, and 120 for an account, with as many again for pictures. Cloudflare counts in each of its locations and not exactly, so this stops floods and is no exact number. A body has at most 4 KB, one with a board 533 KB and one with a picture 1 MB.
+- **What one account can use up**: 20 MB of boards, 50 MB of data, and 5,000 written rows of the database a day (`worker/budget.ts`). Without these, one account could stop saving for everybody.
+- Limits: 300 requests a minute for an address (for IPv6, for its first half), 900 for shared boards, because a school can have one address, and 120 for an account, with as many again for pictures. Cloudflare counts in each of its locations and not exactly, so this stops floods and is no exact number. It is counted inside the Worker, so a refused request still counts for our 100,000 a day. The rule in step 14 of [accounts.md](accounts.md) stops floods before they get there. A body has at most 4 KB, one with a board 533 KB and one with a picture 1 MB.
 - Errors have one format, `{ error: { code, message } }`. The cause goes to the log and never into the answer. The log has no addresses and no tokens.
-- A blocked user who deletes the account and makes it again is still blocked. For that we keep the id of the user and the time of the block, and the user at Firebase stays with the email address. The window for deleting says so. Somebody with another email address is a new user.
+- A blocked user who deletes the account and makes it again is still blocked. For that we keep the id of the user, the times of the confirmation, the account and the block, and the user's own limit of boards. The user at Firebase stays with the email address. The window for deleting says so. Somebody with another email address is a new user.
 
 ## Connected apps
 
@@ -131,7 +132,7 @@ Assume that every shared board was made by an attacker, and not with our app: th
 - A link has 144 random bits. A private board, a link that is off or replaced, a board in the trash, a hidden one, one of a blocked account and an address that never was all give the same page and the same answers. Every request asks the database, so a link that is off is off at once.
 - Before a board is shared, the app warns of text that looks like a key, of large tables of numbers, and of code that is from somebody else. This finds common mistakes and is no guarantee.
 - The gallery has only boards that an administrator has approved, and an approval is for the one copy that was looked at. Every update waits again. Boards shared with a link are never in it, and search engines are told to leave them out.
-- Everybody can report a board, and we do not keep who it was. The reports stay when the owner ends the sharing and begins again. Administrators can hide a board, block an account and turn off everything that is public. Who is an administrator stands in the secret `ADMINS` of the Worker, so nobody gets there through the database or the app. Others get 404.
+- Everybody can report a board, and we do not keep who it was. The reports stay when the owner ends the sharing and begins again. Administrators can hide a board, block an account and turn off everything that is public. The owner of a hidden board can share it again as a new copy, so somebody who does that has to be blocked. Who is an administrator stands in the secret `ADMINS` of the Worker, so nobody gets there through the database or the app. Others get 404.
 
 **What a hostile board can do**
 
@@ -155,6 +156,14 @@ Creating an account needs a confirmation of age 18 or above. The time of the con
 
 Stored: user id, email, display name, picture address, age confirmation, boards, and what is shared of them. Reports have no name and no address. No tracking. Users can download their account and their boards with their data, and delete everything. Both must really work. The download does not have older versions, pictures and shared copies, and the privacy page says so.
 
+## Copies of the database
+
+Once a week `worker/backup.ts` writes accounts, boards and shares into a bucket of its own in the EU, which no address leads to. A copy goes after five weeks, and what somebody has deleted goes with it. The privacy page says so. Pictures, data and shared copies in R2 are not copied. `scripts/restore.ts` makes a new database of a copy, and never touches the one in use.
+
+## The log
+
+The log of the Worker has the kind of an error and the pattern of an address, and nothing about users, boards and keys. A test in `tests/worker/app.test.ts` looks for them. The browser sends no reports of errors.
+
 ## If something goes wrong
 
-A key leak on our side is not possible while keys never reach us. For the rest: turn off all shared boards on the page `/admin`, replace the server secrets, restore D1 to an earlier point (7 days on the free plan, 30 on the paid plan), and tell the affected users.
+A key leak on our side is not possible while keys never reach us. For the rest: turn off all shared boards on the page `/admin`, replace the server secrets, restore D1 to an earlier point (7 days on the free plan, 30 on the paid plan), and tell the affected users. [operations.md](operations.md) has the steps.

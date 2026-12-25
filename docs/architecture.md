@@ -157,6 +157,14 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 98 | All chance comes from a seed. A slider with the name `seed` has a button for a new sample | Everybody who opens the board sees the same sample, and a text can say what is in it | – |
 | 99 | The assistant sees names, types and the count of rows of a table, and never its values. It reads the arguments of the functions for charts, statistics and data science only when it needs them | The data can be about people, and the longer list would make every question more expensive | A model has to run code to learn about the values, and the user sees that code |
 | 100 | A frame of a lesson or an example can say which ranges of x and y fill it | Years and grams do not fit on one scale | A circle is an ellipse there |
+| 101 | When the free limit of the day is reached, the app goes on in the browser and says so once. It asks the server again after a while, and sends everything then | Local first, see decision 10. The answer of Cloudflare at the limit is a page and no JSON, so the app knows it by that | Nothing new comes from other devices until midnight UTC |
+| 102 | The panel is as wide as the user makes it, and the editor can fill the window, also on a phone | Code in a narrow column is hard to read and to write | The board is hidden while the editor fills the window |
+| 103 | The database is copied to R2 once a week by the Worker itself, in small steps | A free run of the Worker has 10 ms. No computer of ours has to be on, and no secret is needed | Only the database. For the last 7 days the Time Travel of D1 is better |
+| 104 | A restore makes a new database, and a commit and a deploy switch to it | Nothing is written over by mistake, and there is a way back | Takes some minutes more |
+| 105 | The status page has the numbers that the database knows, and with an optional token those of Cloudflare. The free plan sends no messages about its limits | The page works without a secret | Somebody has to look at it |
+| 106 | Errors are only in the log of Cloudflare. The browser sends no reports | No tracking, and nothing of a board can get into them | A mistake that only happens in a browser is not noticed unless somebody writes |
+| 107 | Something without an end goes 10,000 times farther than what the user sees when the code runs, and is marked `endless` | Its end is never seen, its middle stays exact, and "Show everything" can leave it out | After zooming out 10,000 times the end can be seen, until the code runs again |
+| 108 | `npm run deploy` for visitors refuses to start until the legal texts have a contact, an operator and a day | They are drafts, and nobody should publish them by mistake | – |
 
 ## Limits
 
@@ -186,6 +194,8 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | Data of a board | 10 tables, each with 10 MB, 100,000 rows and 100 columns |
 | Characters in a cell | 200. What is longer is cut, and the preview says so |
 | Data of an account | 50 MB |
+| Boards of an account, with older versions | 20 MB when they are compressed |
+| What one account can write in a day | 5,000 rows of the database |
 | Data shared with a board | 5 MB when it is compressed |
 | Parameters per frame | 50 |
 | Largest coordinate | 1e12 |
@@ -206,5 +216,5 @@ These are starting values. Those of a board live in `src/core/board/limits.ts`, 
 | When you want it | The login in front of the preview, step 11 in [accounts.md](accounts.md) |
 | Before a board can get into the gallery | You as the administrator, step 12 in [accounts.md](accounts.md) |
 | Before Claude can be connected | `npm run deploy` for visitors. The preview is behind a login, which Claude cannot pass |
-| Before phase 15 | A decision about the Blaze plan of Firebase, because the free one sends 5 emails with links a day |
-| Before phase 15 | Terms of use and a privacy policy checked by a lawyer in your country, including the 18+ rule and reports about public content |
+| Before visitors get it | Terms of use and a privacy policy checked by a lawyer in your country, a contact address, and who runs the app, see [legal.md](legal.md) |
+| When more than 5 people a day sign in by email | The Blaze plan of Firebase. Decided on 25 December 2026: stay free until then |

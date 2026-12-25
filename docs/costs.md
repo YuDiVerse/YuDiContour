@@ -85,17 +85,18 @@ Counted by the database engine on this computer. `tests/worker/boards.test.ts` f
 
 | Action | D1 rows read | D1 rows written | R2 |
 |---|---|---|---|
-| Make a board | 4 | 2 | – |
-| Save | 7 | 2 | – |
-| First save of a session, which keeps the version from before | 9 | 2 | – |
-| The same when the board has 10 older versions | 21 | 3 | – |
+| Make a board | 5 | 2 | – |
+| Save | 9 | 2 | – |
+| First save of a session, which keeps the version from before | 12 | 2 | – |
+| The same when the board has 10 older versions | 33 | 3 | – |
 | Open a board from the server | 3 | 0 | – |
 | The list | 1 for each board, and 1 | 0 | – |
-| Upload a picture | 4 | 1 | 1 write |
-| Move to the trash | 3 | 2 | – |
-| Delete for ever, with 10 older versions | 49 | 12 | 1 deletion, free |
+| Upload a picture | 6 | 2 | 1 write |
+| Move to the trash | 5 | 3 | – |
+| Delete for ever, with 10 older versions | 51 | 13 | 1 deletion, free |
 
 - **A save waits** for a pause of 5 seconds, or 30 seconds while somebody goes on, with 20 seconds between two saves. A browser test changes a board every 4 seconds for ten minutes and counts **19 or 20 saves**. The code allows at most 40 in ten minutes.
+- **One account can write 5,000 rows a day**, and has room for 20 MB of boards with their older versions. Eight hours of work without a break are about 4,000 rows. So nobody uses up alone what everybody shares: the free 100,000 rows a day and the 500 MB of the database. Every tenth save counts for ten, because counting is a written row too. That is the row that some numbers in the table have more than the action itself needs.
 - **Looking at another tab and back** asks for the list again, at most every 15 seconds. A look that comes sooner gets it when that time is over. With 200 boards that is 201 rows, so 100 times a day are 20,000 of the 5 million rows. Moving the view of a board sends nothing.
 - **The trash** is emptied by one run of the Worker a day for each place. The account can have 5 such schedules on the free plan, and we use 2.
 - **Processor time.** The free plan gives 10 ms for each request. Checking a usual board of 18 KB takes less than 1 ms on this computer, and one of 498 KB takes 16 ms, so Cloudflare can refuse a few of the very largest ones. Such a board stays in the browser, and the paid plan has no such limit.
@@ -109,10 +110,10 @@ Counted in the same way. `tests/worker/shares.test.ts` fails when one of these n
 
 | Action | Worker requests | D1 rows read | D1 rows written | R2 |
 |---|---|---|---|---|
-| Share a board | 1 | 16 | 4 | 4 writes |
-| Update what others see | 1 | 11 | 2 | 4 writes |
-| New link | 1 | 3 | 2 | – |
-| Make it private | 1 | 6 | 1 | Deletions, free |
+| Share a board | 1 | 22 | 5 | 4 writes |
+| Update what others see | 1 | 13 | 3 | 4 writes |
+| New link | 1 | 5 | 3 | – |
+| Make it private | 1 | 8 | 2 | Deletions, free |
 | **A visitor opens a shared board** | 3: page, board, picture | 3 each | 0 | 2 reads, or none when the data centre has them |
 | A page of the gallery | 1, and one for each of up to 24 pictures | about 100, and 3 for each picture | 0 | up to 24 reads |
 | A search in the gallery | 1 | 1 for each approved board | 0 | – |
@@ -122,7 +123,7 @@ Counted in the same way. `tests/worker/shares.test.ts` fails when one of these n
 - **Every view asks the Worker**, so that a link that is off is off at once. The files behind it are kept by the data centre of the visitor for a day, which saves reads from R2. They have a random name for each copy, so nobody gets an old one.
 - **A search reads all approved boards**, because it looks for a part of the title. With 1,000 of them 5,000 searches a day are free. Then it needs another kind of index.
 - **The worst case for storage.** An account can share 50 boards of at most 6.6 MB, and 11.6 MB with their data, so 580 MB. Sixteen accounts that want to do harm fill the free 10 GB, and each further one costs about one cent a month. An administrator can block them.
-- **One visitor** gets at most 900 requests a minute for shared boards, because a whole school can have one address. So one computer can use up the free day in two hours, and the API stops then. It costs nothing, and the boards in the browsers go on.
+- **One visitor** gets at most 900 requests a minute for shared boards, because a whole school can have one address. This limit is counted inside the Worker, so refused requests use up the free 100,000 too. One computer can use up the day in less than an hour, and the API stops then. It costs nothing, and the boards in the browsers go on. A rule of the Cloudflare firewall stops it earlier, see step 14 in [accounts.md](accounts.md).
 - **Reports** are limited to 5 a minute for one address and 20 for one board.
 
 Cost: **$0** up to about 3,000 active users, as before.
@@ -153,9 +154,9 @@ Counted in the same way. `tests/worker/data.test.ts` fails when one of these num
 
 | Action | Worker requests | D1 rows read | D1 rows written | R2 |
 |---|---|---|---|---|
-| Send a table to the account, once | 1 | 2 | 1 | 1 write |
-| Make a board with it | 1 | 6 | 4 | – |
-| Save a board that has it | 1 | 11 | 2, as without data | – |
+| Send a table to the account, once | 1 | 3 | 2 | 1 write |
+| Make a board with it | 1 | 9 | 5 | – |
+| Save a board that has it | 1 | 14 | 3 | – |
 | Get it on another device, once | 1 | 2 | 0 | 1 read |
 | A visitor runs code with shared data | 1 | 3 | 0 | 1 read |
 | The daily cleaning | – | all tables and their uses | 1 for each that goes | Deletions, free |
@@ -167,6 +168,14 @@ Counted in the same way. `tests/worker/data.test.ts` fails when one of these num
 - **The data that everybody has** is in the static files, so it costs nothing.
 
 Cost: **$0** up to about 3,000 active users, as before.
+
+## Backup and status (phase 15)
+
+- **The weekly copy** runs on Sundays between 4 and 10 o'clock UTC, one step for each minute. So it needs at most 360 of the 100,000 requests of that day for each place, and after the last step they only read one small file. Each step reads at most 500 rows, and writes nothing into D1. A copy has as many bytes as the database, and boards as text twice as many. Five of them are kept.
+- **R2**: with 1,000 users one copy is about 200 MB, so 1 GB for five, a tenth of the free amount. With 100 users it is 100 MB. Uploads are below 1,000 a month.
+- **The status page** counts the accounts, boards and files at each visit of an administrator. That reads one row for each of them, so about 7,000 for 1,000 users. Nobody else can open it.
+
+Cost: **$0**.
 
 ## Traps
 

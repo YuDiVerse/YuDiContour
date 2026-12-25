@@ -177,3 +177,35 @@ On the preview, strangers cannot open shared boards either, because the login of
 There is nothing to set up. After the deploy for visitors, open <https://contour.yudiverse.tech/connect> and follow the steps there. They need your Contour account and a Claude account.
 
 It does not work with the preview: Claude asks from the computers of Anthropic, and the login of Cloudflare stops them. Do not take the login away for this.
+
+## 14. A rule against floods
+
+The app has its own limits, but Cloudflare counts a refused request too. This rule stops a flood before that. It is free, and the free plan has one such rule for the whole domain `yudiverse.tech`.
+
+1. Open <https://dash.cloudflare.com/>, choose `yudiverse.tech`, then **Security > Security rules** (or **WAF > Rate limiting rules**), and create a **rate limiting rule**.
+2. Name: `Floods`. When the incoming requests match: **URI Path**, **starts with**, `/api/`.
+3. With the same **IP address**, when the rate is above **200** requests in **10 seconds**. Then **Block** for **10 seconds**. **Deploy**.
+
+It also counts for other apps on this domain that have addresses below `/api/`. A person who works with Contour stays far below it.
+
+## 15. Numbers of Cloudflare on the status page
+
+The page `/admin` shows accounts, boards and storage without this. With a token it also shows the requests and rows of today for the whole Cloudflare account, against the free limits.
+
+1. Open <https://dash.cloudflare.com/profile/api-tokens> and choose **Create Token**, then **Create Custom Token**.
+2. Name: `Contour status`. Permission: **Account**, **Account Analytics**, **Read**, and nothing else. Account Resources: only the account with `yudiverse.tech`.
+3. Create it, and copy the token. In the folder of this project run this and paste the token when it asks:
+
+   ```
+   npx wrangler secret put STATS_TOKEN --env preview
+   ```
+
+   For visitors write `--env production`. The token can only read numbers.
+
+## 16. Alerts
+
+| What | Alert |
+|---|---|
+| Requests, rows and storage of the free plan | Cloudflare sends no message below the paid plans. Nothing costs money there, and everything stops at the limit. The page `/admin` shows a warning from half of a limit on, so look at it once a week |
+| R2, the only service that costs money after its free amount | In the dashboard **Notifications > Add**, and look for **Usage Based Billing**. If your plan offers it, choose R2 storage at 8 GB. If not, `/admin` has the storage |
+| Firebase | None is needed. Spark has no payment card and stops at its limits. With Blaze, set a budget alert of $1 on the same day |

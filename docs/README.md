@@ -20,7 +20,7 @@ YuDiMath was the working name, and the code and these documents still use it. Th
 | 12 | [AI assistant](phases/phase-12-ai-assistant.md) | Own key: Claude, OpenAI, Gemini, compatible | 8 | Done, on the preview address, tested with a real key of Claude only. Not deployed for visitors yet |
 | 13 | [MCP server](phases/phase-13-mcp-server.md) | Boards from Claude and other clients | 10, 12 | Done, tested on this computer with MCP Inspector and Claude Code. Not deployed yet |
 | 14 | [Statistics and data science](phases/phase-14-statistics-and-data.md) | Data import and 8 lessons | 8 | Done. Not deployed yet |
-| 15 | [Launch](phases/phase-15-launch.md) | Public site | all | |
+| 15 | [Launch](phases/phase-15-launch.md) | Public site | all | In work. Not deployed for visitors yet: the contact address and a lawyer are missing, see [legal.md](legal.md) |
 
 Run them in this order. If you want people to try it early, phase 14 can wait until after the launch.
 
@@ -39,6 +39,8 @@ Since phase 4 the code of a board runs apart from the app, so you can open board
 - [architecture.md](architecture.md): the target and the decisions
 - [security-model.md](security-model.md): threats and controls
 - [speed.md](speed.md): speed targets for plots and drawing, and measurements
+- [operations.md](operations.md): the handbook. Deploy, undo a deploy, get data back, block somebody, react to a security problem
+- [legal.md](legal.md): what the lawyer has to answer before the first public deploy
 - [accounts.md](accounts.md): the accounts and settings that only the owner can make
 - [costs.md](costs.md): prices, limits and the cost at each size
 - [backlog.md](backlog.md): ideas without a phase
