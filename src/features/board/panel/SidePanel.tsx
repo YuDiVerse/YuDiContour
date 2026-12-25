@@ -1,5 +1,5 @@
 import { Suspense, useRef } from 'react'
-import { openPanel, togglePanel, useUi, type PanelTab } from '../../../store/ui'
+import { openPanel, toggleLarge, togglePanel, useUi, type PanelTab } from '../../../store/ui'
 import Icon, { type IconName } from '../../../ui/Icon'
 import { useOpenTool } from '../tools'
 import { lazyPart } from '../../../ui/lazyPart'
@@ -22,6 +22,7 @@ const AssistantTab = lazyPart('assistant', () => import('./AssistantTab'))
 /** On a wide screen at the right side, and on a phone a sheet at the bottom. The form of a tool takes the place of the tabs. */
 export default function SidePanel() {
   const tab = useUi(state => state.tab)
+  const isLarge = useUi(state => state.isLarge)
   const tool = useOpenTool()
   const list = useRef<HTMLDivElement>(null)
 
@@ -41,9 +42,9 @@ export default function SidePanel() {
   }
   return (
     <div className="h-full flex flex-col min-h-0">
-      <div className="@container flex items-center gap-1 shrink-0 p-2">
+      <div className="panel-tabs @container flex items-center shrink-0 p-2">
         <div
-          ref={list} role="tablist" aria-label="Panel" className="flex flex-1 gap-0.5 p-1 rounded-[14px] bg-raised"
+          ref={list} role="tablist" aria-label="Panel" className="flex flex-1 min-w-0 gap-0.5 p-1 rounded-[14px] bg-raised"
           onKeyDown={event => {
             if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return
             event.preventDefault()
@@ -56,6 +57,7 @@ export default function SidePanel() {
             </button>
           ))}
         </div>
+        <button className="key key-flat key-icon" onClick={toggleLarge} aria-pressed={isLarge} aria-label="Large panel" title={isLarge ? 'Make the panel small again (Esc)' : 'Give the panel most of the window'}><Icon name={isLarge ? 'smaller' : 'larger'} className="w-4.5 h-4.5" /></button>
         <button className="key key-flat key-icon lg:hidden" onClick={togglePanel} aria-label="Close the panel"><Icon name="down" /></button>
       </div>
       <div id="tab-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="flex-1 min-h-0 overflow-y-auto">

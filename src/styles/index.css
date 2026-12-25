@@ -417,7 +417,7 @@
   }
 
   .tab {
-    flex: 1;
+    flex: 1 1 auto;
     min-height: 2.25rem;
     border-radius: 11px;
     color: var(--color-text-secondary);
@@ -577,6 +577,15 @@
       min-height: 2.75rem;
     }
 
+    /* Safari enlarges the whole page for a field with smaller text */
+    .field {
+      font-size: 1rem;
+    }
+
+    .board-panel {
+      --least-text: 1rem;
+    }
+
     .tab {
       min-height: 2.5rem;
     }
@@ -678,9 +687,17 @@
  * The sliders and the panel take room of their own: at the right side of a wide window, and below the board on a narrow one.
  */
 .board-page {
+  /* What the keyboard of a phone leaves, see `src/features/board/useSeenHeight.ts` */
+  --free: var(--seen, 100dvh);
   display: grid;
   height: 100%;
   grid-template: 'top' auto 'board' minmax(0, 1fr) 'side' auto / minmax(0, 1fr);
+}
+
+.board-page[data-covered] {
+  position: fixed;
+  inset: var(--seen-top) 0 auto;
+  height: var(--seen);
 }
 
 .board-page > header {
@@ -692,12 +709,13 @@
 }
 
 .board-side {
+  position: relative;
   grid-area: side;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  max-height: 66dvh;
+  max-height: calc(var(--free) * 0.66);
   border-radius: 28px 28px 0 0;
   background: var(--color-panel);
   box-shadow: var(--float);
@@ -735,9 +753,66 @@
 
 .board-panel {
   flex: none;
-  height: 42dvh;
+  height: calc(var(--free) * var(--panel-height) / 100);
   min-height: 0;
   overflow: hidden;
+}
+
+/* What the code tells and explains, below the editor */
+.code-foot {
+  flex: none;
+  max-height: 55%;
+  overflow-y: auto;
+  padding: 0.625rem 1rem;
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+}
+
+.code-foot > * + * {
+  margin-top: 0.5rem;
+}
+
+/* While somebody writes */
+.touch-keys {
+  flex: none;
+  display: none;
+  gap: 0.25rem;
+  padding: 0.375rem 0.5rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+:focus-within > .touch-keys {
+  display: flex;
+}
+
+.touch-keys .key {
+  flex: none;
+  min-width: 2.5rem;
+  padding: 0;
+}
+
+/* The edge between the board and the panel, which one can drag. The line is thin, and the place to catch it is not */
+.panel-grip {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
+}
+
+.panel-grip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 2.75rem;
+  height: 4px;
+  margin: auto;
+  border-radius: 4px;
+  background: var(--color-edge);
+  transition: background-color 140ms;
+}
+
+.panel-grip:is(:hover, :active, :focus-visible)::before {
+  background: var(--color-primary);
 }
 
 .board-dock {
@@ -789,19 +864,14 @@
   pointer-events: auto;
 }
 
-/* Only the pictures. The names are there for screen readers, and in the list of the forms */
+/* A picture alone does not say what it does, so the names stay, as small as those below the pages of a phone */
 @media (max-width: 1023.98px), (pointer: coarse) {
   .board-dock .slot {
-    width: 3.25rem;
+    width: 3.5rem;
     height: 3.25rem;
-  }
-
-  .board-dock .slot-name {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+    gap: 0.125rem;
+    font-size: 0.6875rem;
+    line-height: 1.2;
   }
 }
 
@@ -813,24 +883,69 @@
   }
 
   .board-dock .slot {
-    flex: 0 1 3rem;
-    min-width: 2.375rem;
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
     height: 3rem;
+    font-size: 0.65625rem;
+    letter-spacing: -0.02em;
   }
 }
 
 @media (max-width: 1023.98px) {
-  /* The step is there again when the panel closes */
+  .board-page:is([data-panel], [data-form]) .board-side {
+    max-height: calc(var(--free) - 10.5rem);
+    padding-top: 1rem;
+  }
+
+  .panel-grip {
+    inset: 0 0 auto;
+    height: 1.5rem;
+    cursor: row-resize;
+  }
+
+  /* The picture needs what is left of the board. Tools and lesson are there again when the panel closes */
   .board-page[data-panel] .board-lesson,
   .board-page[data-form] .board-lesson,
+  .board-page[data-panel] .board-dock,
+  .board-page[data-panel] .board-zoom,
   .board-page[data-form] .board-dock,
   .board-page[data-form] .board-sliders,
   .board-page[data-form] .board-zoom {
     display: none;
   }
 
+  .board-page[data-panel] .board-sliders {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  .board-page[data-panel] .board-sliders[data-single] .slider-head {
+    display: none;
+  }
+
   .board-page[data-form] .board-panel {
-    height: 54dvh;
+    height: calc(var(--free) * 0.54);
+  }
+
+  /* The whole window, above the keyboard */
+  .board-page[data-large] .board-panel {
+    position: fixed;
+    inset: var(--seen-top, 0) 0 auto;
+    z-index: 20;
+    height: var(--free);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border-radius: 0;
+    background: var(--color-panel);
+  }
+
+  /* The code needs the room, and the reference is in the menu */
+  .code-hint {
+    display: none;
+  }
+
+  .code-foot:not(:has(> :not(.code-hint))) {
+    display: none;
   }
 
   /* The frame is small then, and its properties have the same buttons */
@@ -843,7 +958,7 @@
 @media (min-width: 640px) and (max-width: 1023.98px) and (min-height: 540.02px) {
   .board-side[data-both] {
     flex-direction: row;
-    height: 40dvh;
+    height: calc(var(--free) * var(--panel-height) / 100);
   }
 
   .board-side[data-both] > * {
@@ -851,6 +966,14 @@
     min-width: 0;
     height: auto;
     max-height: none;
+  }
+
+  .board-side[data-both] > .board-panel {
+    flex-grow: 2;
+  }
+
+  .board-side[data-both] > .panel-grip {
+    height: 1.5rem;
   }
 }
 
@@ -897,6 +1020,58 @@
   }
 }
 
+@media (min-width: 1024px) {
+  .board-page:is([data-panel], [data-form]) .board-side {
+    width: clamp(20rem, var(--panel-width) * 1vw, 64vw);
+  }
+
+  .board-page[data-large] .board-side {
+    width: 64vw;
+  }
+
+  .panel-grip {
+    inset: 0 auto 1rem 0;
+    width: 1rem;
+    cursor: col-resize;
+  }
+
+  .panel-grip::before {
+    width: 4px;
+    height: 2.75rem;
+  }
+}
+
+/* While the keyboard of a tablet or of a phone on its side is open, everything that is left is for the code */
+.board-page[data-panel][data-covered] :is(.board-sliders, .board-lesson) {
+  display: none;
+}
+
+@media (max-width: 1023.98px) and (max-height: 540px) {
+  .board-page[data-large][data-covered] .panel-tabs {
+    display: none;
+  }
+}
+
+@media (min-width: 640px) {
+  .board-page[data-covered] .code-head {
+    position: absolute;
+    z-index: 2;
+    inset: 0.375rem 0.375rem auto auto;
+    padding: 0;
+  }
+
+  .board-page[data-covered] :is(.code-head > div, .code-foot:not(:has(.message))) {
+    display: none;
+  }
+}
+
+/* The same where the keyboard makes the page itself smaller */
+@media (max-height: 260px) {
+  .board-page[data-large] .panel-tabs {
+    display: none;
+  }
+}
+
 /* A tablet on its side: the dock is where the left thumb is */
 @media (pointer: coarse) and (min-width: 1024px) and (min-height: 540.02px) {
   .board-dock {
@@ -923,8 +1098,41 @@
     gap: 0.5rem;
   }
 
+  .board-page:is([data-panel], [data-form]) .board-side {
+    width: 46vw;
+    max-height: none;
+    padding-top: 0.625rem;
+  }
+
+  .panel-grip {
+    display: none;
+  }
+
   .board-page[data-panel] .board-sliders {
     max-height: 38%;
+  }
+
+  /* The text of a step is what one came for */
+  .board-page[data-lesson]:not([data-panel], [data-form]) .board-side {
+    width: 42vw;
+  }
+
+  .board-lesson {
+    flex: 1 1 62%;
+  }
+
+  .board-page[data-lesson] .board-sliders {
+    flex: 0 1 auto;
+    min-height: 3.5rem;
+    max-height: 45%;
+  }
+
+  .lesson-text {
+    padding: 0.625rem 1rem 0.25rem;
+  }
+
+  .lesson-keys {
+    padding: 0.25rem 1rem 0.5rem;
   }
 
   .board-dock {
@@ -935,7 +1143,7 @@
   }
 
   .board-dock .slot {
-    width: 2.75rem;
+    width: 3.125rem;
     height: 2.75rem;
   }
 }

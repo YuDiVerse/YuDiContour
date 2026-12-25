@@ -1,11 +1,15 @@
 import type { ReactNode } from 'react'
 import { EDITOR_SIZES, PALETTES, prefer, usePreferences, type Preferences } from '../../store/preferences'
+import { fits, TOUCH } from '../../store/screen'
 import { openDialog } from '../../store/ui'
 import Dialog from '../../ui/Dialog'
 import { Checkbox, Choice } from '../../ui/fields'
 import Icon from '../../ui/Icon'
 
 const PALETTE_NAMES: Record<Preferences['palette'], string> = { vivid: 'Vivid', distinct: 'Easy to tell apart', calm: 'Calm' }
+
+/** Safari on a phone enlarges the whole page for a field with smaller text. `index.css` has the same for the editor. */
+const LEAST_ON_TOUCH = 16
 
 function Part({ title, children }: { title: string; children: ReactNode }) {
   return <section className="space-y-3 [&+&]:mt-6"><h3 className="text-base">{title}</h3>{children}</section>
@@ -42,8 +46,8 @@ export default function Settings() {
       <Part title="Code and keys">
         <label className="block text-sm font-medium">
           Size of the text in the editor
-          <select className="field mt-1 font-normal" value={now.editorSize} onChange={({ target }) => prefer({ editorSize: Number(target.value) })}>
-            {EDITOR_SIZES.map(size => <option key={size} value={size}>{size} pixels</option>)}
+          <select className="field mt-1 font-normal" value={fits(TOUCH) ? Math.max(LEAST_ON_TOUCH, now.editorSize) : now.editorSize} onChange={({ target }) => prefer({ editorSize: Number(target.value) })}>
+            {EDITOR_SIZES.filter(size => !fits(TOUCH) || size >= LEAST_ON_TOUCH).map(size => <option key={size} value={size}>{size} pixels</option>)}
           </select>
         </label>
         <Checkbox label="Shortcuts with one key" help="Such as W to move up. Turn them off when you control the computer with your voice, or when you press them by mistake." isOn={now.usesSingleKeys} onChange={usesSingleKeys => prefer({ usesSingleKeys })} />

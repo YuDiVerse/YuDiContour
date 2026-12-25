@@ -86,3 +86,41 @@ test('a table from a file fits on the screen', async ({ board, page }) => {
   await add.tap()
   await expect(page.getByTestId('announcer')).toContainText('trees: done', SLOW)
 })
+
+test('writes code above the keyboard, and sees the picture after Run', async ({ board, page }) => {
+  // Only a real phone has the keyboard. Safari tells about it in this way and changes nothing else
+  await page.addInitScript(() => {
+    const seen = Object.assign(new EventTarget(), { width: innerWidth, height: innerHeight, offsetLeft: 0, offsetTop: 0, scale: 1 })
+    Object.defineProperty(window, 'visualViewport', { value: seen })
+  })
+  const keyboard = (height: number) => page.evaluate(height => {
+    Object.assign(window.visualViewport!, { height: innerHeight - height })
+    window.visualViewport!.dispatchEvent(new Event('resize'))
+  }, height)
+  await board.open('/examples/tangent')
+  await page.getByRole('button', { name: 'Panel', exact: true }).tap()
+  await page.getByRole('tab', { name: 'Code' }).tap()
+  await board.editor.tap()
+  await keyboard(336)
+  const panel = page.getByRole('complementary', { name: 'Panel' })
+  await expect.poll(() => panel.boundingBox()).toEqual({ x: 0, y: 0, width: 390, height: 508 })
+  // Ten lines are the least with which one can write
+  const lines = await page.locator('.cm-scroller').evaluate(element => element.clientHeight / parseFloat(getComputedStyle(element.querySelector('.cm-line')!).lineHeight))
+  expect(lines).toBeGreaterThan(10)
+  await expectNoProblems(page, 'the editor above the keyboard')
+
+  // The signs of Python, without closing the keyboard
+  await board.editor.fill('draw')
+  const signs = page.getByRole('toolbar', { name: 'Signs for Python' })
+  for (const sign of ['(', '[']) await signs.getByRole('button', { name: sign, exact: true }).tap()
+  await page.keyboard.type('2, 1')
+  await expect(board.editor).toBeFocused()
+  await expect(board.editor).toHaveText('draw([2, 1])')
+
+  await page.getByRole('tabpanel').getByRole('button', { name: 'Run', exact: true }).tap()
+  await expect(board.editor).not.toBeFocused()
+  await keyboard(0)
+  await expect(page.getByTestId('announcer')).toContainText('done, 1 object')
+  await expect.poll(async () => (await board.canvas.boundingBox())!.height).toBeGreaterThan(200)
+  expect((await panel.boundingBox())!.y).toBeGreaterThan(200)
+})

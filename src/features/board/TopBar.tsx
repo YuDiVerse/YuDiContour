@@ -59,7 +59,8 @@ function SeenBy() {
   )
 }
 
-export default function TopBar() {
+/** `isCovered`: the large panel of a small screen lies above it. */
+export default function TopBar({ isCovered }: { isCovered: boolean }) {
   const { id, settings: { name } } = useApp(state => state.history.board)
   const canUndo = useApp(({ history, trialId }) => history.past.length > 0 || trialId !== null)
   const canRedo = useApp(({ history, trialId }) => history.future.length > 0 && trialId === null)
@@ -68,7 +69,7 @@ export default function TopBar() {
   const { isWorking, isReady, hasCode } = useRunState()
 
   return (
-    <header className="flex items-center gap-1 max-sm:gap-0 px-3 max-sm:px-1.5 h-16 max-sm:h-14 short:h-13">
+    <header inert={isCovered} className="flex items-center gap-1 max-sm:gap-0 px-3 max-sm:px-1.5 h-16 max-sm:h-14 short:h-13">
       <Link to={{ page: 'boards' }} className="key key-flat key-icon" title="My boards"><Logo /><span className="sr-only">My boards</span></Link>
       <div className="flex-1 min-w-0 flex items-center">
         <BoardName key={id} name={name} />

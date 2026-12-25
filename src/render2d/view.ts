@@ -9,8 +9,8 @@ import { useDraft } from '../store/draft'
 import { freeSize, fromFree, setAreaSize, toFree } from '../store/area'
 import { startBuilding } from '../store/building'
 import { layoutIn, type Shown } from '../store/layout'
-import { fitBoard, maximize, outermost, setBoardView } from '../store/looking'
-import { currentBoard, useApp, type AppState } from '../store/state'
+import { fitBoard, keepWhole, maximize, outermost, setBoardView } from '../store/looking'
+import { currentBoard, findFrame, useApp, type AppState } from '../store/state'
 import { useUi } from '../store/ui'
 import { upAxis, usePreferences } from '../store/preferences'
 import { readColours, type Colours } from './colours'
@@ -138,6 +138,18 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
     moved = { size: isSecond ? moved!.size : before, view: isSecond ? moved!.view : view, next: currentBoard().view }
   }
 
+  /** The maximized view before a panel took a part of its area, and the one that this made. */
+  let shrunk: { id: string; size: Size; view: View; next: View } | null = null
+
+  /** A panel makes a frame that fills the board smaller, and does not cut it off. When it closes, everything is as it was. */
+  function shrink(before: Size) {
+    const { maximized } = useApp.getState()
+    if (!maximized || findFrame(useApp.getState(), maximized.id)?.mode !== '2d') return
+    const start = shrunk?.id === maximized.id && shrunk.next === maximized.view ? shrunk : { size: before, view: maximized.view }
+    keepWhole(maximized.id, start.view, start.size, size)
+    shrunk = { id: maximized.id, size: start.size, view: start.view, next: useApp.getState().maximized!.view }
+  }
+
   /** `whole` is the size in pixels of the screen, when the browser tells it. Otherwise text can be blurred by half a pixel. */
   function resize(width: number, height: number, whole?: ResizeObserverSize) {
     const ratio = window.devicePixelRatio || 1
@@ -158,6 +170,7 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
     within = { left, top, width: window.innerWidth, height: window.innerHeight }
     setAreaSize(size)
     if (before.width > 0) keepPlace(before)
+    if (before.width > 0 && before.height > 0 && width > 0 && height > 0) shrink(before)
     startWhenNew()
     draw()
   }

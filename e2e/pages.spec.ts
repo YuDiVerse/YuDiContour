@@ -73,3 +73,34 @@ test('changes the picture of an open form with a slider of the frame', async ({ 
   await page.getByRole('slider', { name: 'a', exact: true }).fill('2')
   await expect.poll(async () => (await board.drawnIn('red')).height, SLOW).toBeGreaterThan(80)
 })
+
+test('gives the panel the size that the user wants, and keeps it', async ({ board, page }) => {
+  await board.open('/examples/tangent')
+  await board.tab('Code')
+  const panel = page.getByRole('complementary', { name: 'Panel' })
+  const width = async () => (await panel.boundingBox())!.width
+  const usual = await width()
+  const grip = page.getByRole('separator', { name: 'Width of the panel' })
+  const { x, y, width: thick, height } = (await grip.boundingBox())!
+  const middle: [number, number] = [x + thick / 2, y + height / 2]
+  await board.drag(middle, [middle[0] - 200, middle[1]])
+  await expect.poll(width).toBeGreaterThan(usual + 195)
+  expect(await width()).toBeLessThan(usual + 205)
+  // The board has the rest, and nothing lies above the picture
+  const [canvas, side] = [(await board.canvas.boundingBox())!, (await panel.boundingBox())!]
+  expect(canvas.x + canvas.width).toBeLessThanOrEqual(side.x)
+
+  await grip.focus()
+  await page.keyboard.press('ArrowRight')
+  await expect.poll(width).toBeLessThan(usual + 160)
+  const kept = await width()
+  await page.reload()
+  await expect.poll(width).toBeCloseTo(kept, 0)
+
+  await page.getByRole('button', { name: 'Large panel' }).click()
+  await expect.poll(width).toBeGreaterThan(0.6 * 1280 - 40)
+  await page.keyboard.press('Escape')
+  await expect.poll(width).toBeCloseTo(kept, 0)
+  await grip.dblclick()
+  await expect.poll(width).toBeCloseTo(usual, 0)
+})

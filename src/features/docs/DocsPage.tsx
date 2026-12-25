@@ -77,6 +77,14 @@ export default function DocsPage() {
         </nav>
         <div className="min-w-0 max-w-2xl">
           <h1 className="text-5xl max-sm:text-4xl">Drawing with Python</h1>
+          {/* The list at the side needs a wide window */}
+          <label className="lg:hidden block mt-5 text-sm font-medium">
+            Go to a function
+            <select className="field mt-1 font-normal" value="" onChange={({ target }) => { location.hash = target.value }}>
+              <option value="" disabled>Choose one</option>
+              {DRAWING_GROUPS.map(group => <optgroup key={group.title} label={group.title}>{group.functions.map(({ name }) => <option key={name} value={name}>{name}</option>)}</optgroup>)}
+            </select>
+          </label>
           <Topic id="start" title="How it works">
             <p>You do not need Python to use a board. Every tool of a board writes one line of it for you, and here is what these lines mean.</p>
             <p>Each frame has its own code. It knows the functions on this page without an import. It also has NumPy as <code>np</code>, the module <code>math</code>, and the sliders of the frame by their names.</p>

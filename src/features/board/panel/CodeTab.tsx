@@ -4,16 +4,16 @@ import { nameOfFrame } from '../../../core/code/describe'
 import { DRAWING_FUNCTIONS } from '../../../core/code/drawing'
 import { isOptional } from '../../../core/code/reference'
 import { dispatch, redoChange, runByUser, select, undoChange } from '../../../store/actions'
+import { showPicture, useUi } from '../../../store/ui'
 import { usePreferences } from '../../../store/preferences'
 import { stopRun } from '../../../store/runner'
 import { useApp } from '../../../store/state'
-import { useUi } from '../../../store/ui'
 import Icon from '../../../ui/Icon'
 import { lazyPart } from '../../../ui/lazyPart'
 import Link from '../../../ui/Link'
 import { frameInHand } from '../running'
 import { usePython } from '../usePython'
-import Results from './Results'
+import Results, { countText } from './Results'
 import type { EditorProps } from './Editor'
 
 const Editor = lazyPart<EditorProps>('code editor', () => import('./Editor'))
@@ -41,6 +41,7 @@ export default function CodeTab() {
   const frame = useApp(frameInHand)
   const frames = useApp(state => state.history.board.frames)
   const run = useApp(state => (frame ? state.runs[frame.id] : undefined))
+  const count = useApp(state => (frame ? state.scenes[frame.id]?.length ?? 0 : 0))
   const isForeign = useApp(state => frame !== undefined && state.foreignIds.has(frame.id))
   const size = usePreferences(state => state.editorSize)
   const goTo = useUi(state => state.goTo)
@@ -57,13 +58,22 @@ export default function CodeTab() {
   }
 
   const { id, code, parameters } = frame
+  const isDone = run?.status === 'done' && run.warnings.length === 0
+  const start = () => {
+    runByUser(id)
+    showPicture()
+  }
   const isWorking = run?.status === 'working'
   const error = run?.status === 'failed' && run.error.line !== null ? { line: run.error.line, message: run.error.message } : null
   return (
-    <div className="h-full flex flex-col min-h-0">
-      <div className="flex items-center gap-2 pl-5 pr-2 pb-2">
-        <h2 className="flex-1 truncate text-lg">{nameOfFrame(frame)}</h2>
-        <button className={`key ${isWorking ? '' : 'key-main'}`} onClick={() => (isWorking ? stopRun(id) : runByUser(id))} disabled={python.state !== 'ready' && !isWorking} title={isWorking ? 'Stop the code' : 'Run this code (Ctrl+Enter)'}>
+    <div className="relative h-full flex flex-col min-h-0">
+      <div className="code-head flex items-center gap-2 pl-5 pr-2 pb-2">
+        <div className="flex-1 min-w-0">
+          <h2 className="truncate text-lg">{nameOfFrame(frame)}</h2>
+          {/* What went well needs no box of its own, because the code needs the room */}
+          {isDone && <p className="text-xs text-success">Done: {countText(count)}</p>}
+        </div>
+        <button className={`key ${isWorking ? '' : 'key-main'}`} onClick={() => (isWorking ? stopRun(id) : start())} disabled={python.state !== 'ready' && !isWorking} title={isWorking ? 'Stop the code' : 'Run this code (Ctrl+Enter)'}>
           <Icon name={isWorking ? 'stop' : 'run'} className="w-4 h-4" />{isWorking ? 'Stop' : 'Run'}
         </button>
       </div>
@@ -74,13 +84,13 @@ export default function CodeTab() {
             key={id} label={`Python code of ${nameOfFrame(frame)}`} code={code} size={size} sliders={parameters.map(({ name }) => name)}
             error={error} goTo={goTo?.id === id ? goTo : null} onArrive={() => useUi.setState({ goTo: null })}
             onChange={next => dispatch({ type: 'setCode', id, code: next })} onCall={setCall}
-            onRun={() => { if (python.state === 'ready') runByUser(id) }} onUndo={undoChange} onRedo={redoChange}
+            onRun={() => { if (python.state === 'ready') start() }} onUndo={undoChange} onRedo={redoChange}
           />
         </Suspense>
       </div>
-      <div className="shrink-0 max-h-[55%] overflow-y-auto px-4 py-3 space-y-2 text-xs text-text-secondary">
+      <div className="code-foot">
         {run && <Results run={run} id={id} />}
-        <Help call={call} />
+        <div className={call ? '' : 'code-hint'}><Help call={call} /></div>
       </div>
     </div>
   )

@@ -13,6 +13,9 @@ export interface Preferences {
   showsNumbers: boolean
   /** The text of the code editor in pixels. */
   editorSize: number
+  /** How much of the window the panel takes, in percent: beside the board, and below it on a small screen. */
+  panelWidth: number
+  panelHeight: number
   palette: keyof typeof PALETTES
   /** Shortcuts of one letter, such as W to move up. Speech control can press them by mistake. */
   usesSingleKeys: boolean
@@ -33,25 +36,38 @@ export const PALETTES = {
 
 export const EDITOR_SIZES = [12, 13, 14, 16, 18, 20, 24] as const
 
+/** The least and the most, so that both the board and the panel can always be used. */
+export const PANEL_WIDTH = [22, 64] as const
+export const PANEL_HEIGHT = [30, 74] as const
+
 export const STANDARD_PREFERENCES: Preferences = {
   theme: 'system', upAxis: 'z', angles: 'numbers', showsGrid: true, showsNumbers: true,
-  editorSize: 14, palette: 'vivid', usesSingleKeys: true,
+  editorSize: 14, panelWidth: 32, panelHeight: 54, palette: 'vivid', usesSingleKeys: true,
   boardsAs: 'grid', boardOrder: 'changed', assistant: 'claude',
 }
 
 const KEY = 'yudimath-preferences'
 
-const ALLOWED: { readonly [K in keyof Preferences]: readonly Preferences[K][] } = {
+type Measure = 'panelWidth' | 'panelHeight'
+const RANGES: Record<Measure, readonly [number, number]> = { panelWidth: PANEL_WIDTH, panelHeight: PANEL_HEIGHT }
+
+const ALLOWED: { readonly [K in Exclude<keyof Preferences, Measure>]: readonly Preferences[K][] } = {
   theme: ['system', 'light', 'dark'], upAxis: ['z', 'y'], angles: ['numbers', 'pi', 'degrees'], showsGrid: [true, false], showsNumbers: [true, false],
   editorSize: EDITOR_SIZES, palette: Object.keys(PALETTES) as Preferences['palette'][], usesSingleKeys: [true, false],
   boardsAs: ['grid', 'list'], boardOrder: ['changed', 'name'], assistant: ['claude', 'openai', 'gemini', 'compatible'],
+}
+
+function isAllowed(key: string, value: unknown): boolean {
+  if (!Object.hasOwn(RANGES, key)) return (ALLOWED as Record<string, readonly unknown[]>)[key]?.includes(value)
+  const [least, most] = RANGES[key as Measure]
+  return typeof value === 'number' && value >= least && value <= most
 }
 
 function stored(): Preferences {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(KEY) ?? 'null')
     if (typeof saved !== 'object' || saved === null) return STANDARD_PREFERENCES
-    const good = Object.entries(saved).filter(([key, value]) => (ALLOWED as Record<string, readonly unknown[]>)[key]?.includes(value))
+    const good = Object.entries(saved).filter(([key, value]) => isAllowed(key, value))
     return { ...STANDARD_PREFERENCES, ...Object.fromEntries(good) }
   } catch {
     // Storage can be blocked. Then the choices last until the page closes

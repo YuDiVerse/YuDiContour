@@ -4,6 +4,7 @@ import { placedFrame } from '../core/board/layout'
 import { LIMITS } from '../core/board/limits'
 import { boxOf, viewOfBoxes, viewWithBox } from '../core/board/place'
 import type { Frame, View } from '../core/board/schema'
+import type { Size } from '../core/math/camera'
 import { areaSize, freeSize, fromFree, toFree } from './area'
 import { CAMERA_ZOOM, cameraFrameOf, fitCamera, panCamera, turnCamera, zoomCamera, zoomOfCamera } from './cameras'
 import { layoutIn } from './layout'
@@ -31,19 +32,31 @@ export function setFrameView(id: string, view: View): void {
   })
 }
 
+/** How many times larger a frame can be on the whole of an area, so that all of it still fits. */
+function roomFor(state: AppState, id: string, { width, height }: Size): number | null {
+  // A frame inside a 3D frame has no place of its own
+  const box = placedFrame(layoutIn(state, 'board', { width, height }), id)?.box
+  if (!box) return null
+  const size = (axis: 0 | 1) => Math.max(box.max[axis] - box.min[axis], 1)
+  return Math.min(width / size(0), height / size(1))
+}
+
+/** A frame that fills the area stays whole when a panel takes a part of it. `from` is the view that it had in the whole area. */
+export function keepWhole(id: string, from: View, before: Size, now: Size): void {
+  const [old, room] = [roomFor(getState(), id, before), roomFor(getState(), id, now)]
+  if (old && room) setFrameView(id, { ...from, zoom: from.zoom * room / old })
+}
+
 /** Shows one frame on the whole board area, so much larger that all of it still fits. */
 export function maximize(id: string): void {
   const state = getState()
   const frame = findFrame(state, id)
   if (!frame) return
-  const { width, height } = areaSize()
-  // A frame inside a 3D frame has no place of its own
-  const box = placedFrame(layoutIn(state, 'board', { width, height }), id)?.box
-  if (!box) return
-  const size = (axis: 0 | 1) => Math.max(box.max[axis] - box.min[axis], 1)
+  const room = roomFor(state, id, areaSize())
+  if (!room) return
   let zoom = state.history.board.view.zoom
   for (let next: Frame | undefined = frame; next; next = findFrame(state, next.parentId)) zoom *= next.view.zoom
-  zoom *= Math.min(width / size(0), height / size(1))
+  zoom *= room
   const maximizedView = allowedView({ ...frame.view, zoom }, LIMITS.boardZoom) ?? { ...frame.view, zoom: LIMITS.boardZoom[0] }
   setState({
     selectedId: id,

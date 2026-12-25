@@ -5,6 +5,7 @@ import { nameOfFrame } from '../../../core/code/describe'
 import type { Mode } from '../../../core/board/schema'
 import { addSliders, cancelBuilding, changeForm, chooseTarget, finishBuilding, frameOf, slidersIn, targetsOf, useBuilding, writtenBy, type Building } from '../../../store/building'
 import { nextColour } from '../../../store/preferences'
+import { fits, TOUCH } from '../../../store/screen'
 import { useApp } from '../../../store/state'
 import { Choice } from '../../../ui/fields'
 import Icon from '../../../ui/Icon'
@@ -39,7 +40,7 @@ function TextInput({ label, name = label, value, problem, onChange, isWide, isFi
   const input = useRef<HTMLInputElement>(null)
   // A form opens for typing. On a touch screen the keyboard would hide the picture
   useEffect(() => {
-    if (!isFirst || globalThis.matchMedia?.('(pointer: coarse)').matches) return
+    if (!isFirst || fits(TOUCH)) return
     input.current?.focus()
     input.current?.select()
   }, [isFirst])

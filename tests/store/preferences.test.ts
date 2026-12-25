@@ -24,7 +24,7 @@ it('starts with z up, and keeps what the user chooses for the next visit', async
   expect(document.documentElement.dataset.theme).toBe('light')
 })
 
-it.each(['not json', 'null', '[]', '{"theme":"pink","editorSize":9999,"palette":"__proto__","other":1}'])('ignores what it cannot use: %s', async saved => {
+it.each(['not json', 'null', '[]', '{"theme":"pink","editorSize":9999,"panelWidth":99,"panelHeight":"50","palette":"__proto__","other":1}'])('ignores what it cannot use: %s', async saved => {
   const { usePreferences, STANDARD_PREFERENCES } = await load(saved)
   expect(usePreferences.getState()).toEqual(STANDARD_PREFERENCES)
 })

@@ -125,10 +125,10 @@ export default function Sliders() {
   const hasCodeButton = useUi(state => !state.isPanelOpen && !state.isViewer)
   if (shown.length === 0) return null
   return (
-    <section aria-label="Sliders" className="board-sliders px-5 pt-4 pb-3 space-y-4 short:px-4 short:pt-2 short:pb-1">
+    <section aria-label="Sliders" data-single={shown.length === 1 || undefined} className="board-sliders px-5 pt-4 pb-3 space-y-4 short:px-4 short:pt-2 short:pb-1">
       {shown.map((frame, index) => (
         <div key={frame.id}>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="slider-head flex items-center gap-2 mb-1">
             <h2 className="flex-1 min-w-0 truncate py-0.5 text-xl short:text-lg">{nameOfFrame(frame)}</h2>
             {hasCodeButton && index === 0 && <button className="key min-h-9! short:min-h-8!" onClick={() => { select(frame.id); openPanel('code') }}><Icon name="code" className="w-4 h-4" />Python</button>}
           </div>

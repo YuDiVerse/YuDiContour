@@ -13,7 +13,7 @@ const GAP = 10
 /** Tells how much of the board the dock covers, so that new frames do not lie under it. */
 function measure(dock: HTMLElement) {
   const board = dock.offsetParent as HTMLElement | null
-  // Hidden while a form is open on a small screen
+  // Hidden while a form or the panel is open on a small screen
   if (!board || dock.offsetHeight === 0) return setCovered({ left: 0, bottom: 0 })
   const { left, right, top, width, height } = dock.getBoundingClientRect()
   const around = board.getBoundingClientRect()

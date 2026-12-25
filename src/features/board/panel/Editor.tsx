@@ -1,5 +1,5 @@
-import { autocompletion, closeBrackets, closeBracketsKeymap, closeCompletion, completeFromList, completionKeymap, completionStatus, snippetCompletion, type Completion } from '@codemirror/autocomplete'
-import { defaultKeymap, indentWithTab } from '@codemirror/commands'
+import { autocompletion, closeBrackets, closeBracketsKeymap, insertBracket, closeCompletion, completeFromList, completionKeymap, completionStatus, snippetCompletion, type Completion } from '@codemirror/autocomplete'
+import { defaultKeymap, indentLess, indentMore, indentWithTab } from '@codemirror/commands'
 import { python, pythonLanguage } from '@codemirror/lang-python'
 import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { lintGutter, setDiagnostics } from '@codemirror/lint'
@@ -7,11 +7,14 @@ import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/sea
 import { Annotation, Compartment, EditorState, Prec } from '@codemirror/state'
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type RefObject } from 'react'
 import { callAt, type CallAtCursor } from '../../../core/code/cursor'
 import { DRAWING_FUNCTIONS } from '../../../core/code/drawing'
 import { FORMULA_CONSTANTS, FORMULA_FUNCTIONS } from '../../../core/code/formula'
 import { isOptional, signatureOf } from '../../../core/code/reference'
+import { fits, TOUCH } from '../../../store/screen'
+import { makeRoomToWrite } from '../../../store/ui'
+import Icon from '../../../ui/Icon'
 
 export interface EditorProps {
   label: string
@@ -101,7 +104,7 @@ const namesOf = (sliders: readonly string[]) =>
 
 /** Without a `tabindex`, tools that check a page do not see that the keyboard reaches the code, and with it all that scrolls. */
 const labelled = (text: string) => EditorView.contentAttributes.of({ 'aria-label': text, tabindex: '0' })
-const lookOf = (size: number) => EditorView.theme({ '.cm-scroller': { fontSize: `${size}px` } })
+const lookOf = (size: number) => EditorView.theme({ '.cm-scroller': { fontSize: `max(var(--least-text, 0px), ${size}px)` } })
 
 /** The part between what both texts start and end with, so that undo moves the cursor to the change. */
 function differenceOf(before: string, after: string) {
@@ -110,6 +113,27 @@ function differenceOf(before: string, after: string) {
   let [to, end] = [before.length, after.length]
   while (to > from && end > from && before[to - 1] === after[end - 1]) { to--; end-- }
   return { from, to, insert: after.slice(from, end) }
+}
+
+/** Python needs signs that are two or three taps away on the keyboard of a phone. */
+const SIGNS = ['(', ')', '[', ']', '=', ',', "'", ':', '*', '+', '-', '/', '.', '_', '#'] as const
+
+function TouchKeys({ editor, onUndo, onRedo }: { editor: RefObject<EditorView | null>; onUndo: () => void; onRedo: () => void }) {
+  const write = (sign: string) => {
+    const view = editor.current!
+    // The same as typing it: an opening bracket brings the closing one, and a closing one steps over it
+    view.dispatch(insertBracket(view.state, sign) ?? { ...view.state.replaceSelection(sign), userEvent: 'input.type' })
+  }
+  return (
+    // Without the focus the keyboard would close
+    <div role="toolbar" aria-label="Signs for Python" className="touch-keys" onPointerDown={event => event.preventDefault()} onMouseDown={event => event.preventDefault()}>
+      <button className="key" onClick={() => indentMore(editor.current!)} aria-label="Move the line to the right"><Icon name="next" className="w-4.5 h-4.5" /></button>
+      <button className="key" onClick={() => indentLess(editor.current!)} aria-label="Move the line to the left"><Icon name="back" className="w-4.5 h-4.5" /></button>
+      {SIGNS.map(sign => <button key={sign} className="key font-mono" onClick={() => write(sign)}>{sign}</button>)}
+      <button className="key" onClick={onUndo} aria-label="Undo in the code"><Icon name="undo" className="w-4.5 h-4.5" /></button>
+      <button className="key" onClick={onRedo} aria-label="Redo in the code"><Icon name="redo" className="w-4.5 h-4.5" /></button>
+    </div>
+  )
 }
 
 export default function Editor(props: EditorProps) {
@@ -187,5 +211,10 @@ export default function Editor(props: EditorProps) {
     latest.current.onArrive()
   }, [goTo])
 
-  return <div ref={parent} className="h-full min-h-0 overflow-hidden" data-testid="editor" />
+  return (
+    <div className="h-full min-h-0 flex flex-col">
+      <div ref={parent} className="flex-1 min-h-0 overflow-hidden" data-testid="editor" onFocus={makeRoomToWrite} />
+      {fits(TOUCH) && <TouchKeys editor={editor} onUndo={props.onUndo} onRedo={props.onRedo} />}
+    </div>
+  )
 }

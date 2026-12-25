@@ -4,7 +4,7 @@ import { useBuilding } from '../../store/building'
 import { fitAll, lookBy, maximize, minimize, showFrame, zoomInHand } from '../../store/looking'
 import { usePreferences } from '../../store/preferences'
 import { findFrame, useApp } from '../../store/state'
-import { openDialog, togglePanel, useUi } from '../../store/ui'
+import { openDialog, toggleLarge, togglePanel, useUi } from '../../store/ui'
 import { frameInHand } from './running'
 import { closeTool, pressTool, TOOLS } from './tools'
 
@@ -19,7 +19,7 @@ export const SHORTCUTS: readonly { title: string; keys: readonly { keys: readonl
       { keys: ['Ctrl', 'Z'], text: 'Undo' },
       { keys: ['Ctrl', 'Shift', 'Z'], text: 'Redo' },
       { keys: ['Del'], text: 'Delete the selected frame' },
-      { keys: ['Esc'], text: 'Close the form, go back to the board, or select nothing' },
+      { keys: ['Esc'], text: 'Close the form, make the panel small, go back to the board, or select nothing' },
     ],
   },
   {
@@ -115,6 +115,7 @@ function selectNext(by: 1 | -1) {
 /** One thing closes for each press, the innermost first. */
 function goBack(): boolean {
   if (useBuilding.getState().building || useUi.getState().form) closeTool()
+  else if (useUi.getState().isLarge) toggleLarge()
   else if (useApp.getState().maximized) minimize()
   else if (useApp.getState().selectedId !== null) select(null)
   else return false

@@ -1,6 +1,8 @@
-import { useEffect, useId } from 'react'
+import { useEffect, useId, useRef, type CSSProperties } from 'react'
 import BoardCanvas from '../../render2d/BoardCanvas'
 import { loadPython } from '../../runtime/python'
+import { usePreferences } from '../../store/preferences'
+import { WIDE } from '../../store/screen'
 import { useSignedIn } from '../../store/signedIn'
 import { useApp } from '../../store/state'
 import { useUi } from '../../store/ui'
@@ -9,11 +11,14 @@ import FrameButtons from './FrameButtons'
 import { useKeys } from './keys'
 import LessonCard, { useHasLesson } from './LessonCard'
 import { Announcer, BoardText, CloudNews, EmptyBoard, MaximizedHeader, PythonState, RunNews } from './Overlays'
+import PanelGrip from './panel/PanelGrip'
 import SidePanel from './panel/SidePanel'
 import { runShown } from './running'
 import Sliders, { useHasSliders } from './Sliders'
 import TopBar from './TopBar'
 import { useOpenTool } from './tools'
+import { useMedia } from './useMedia'
+import { useSeenHeight } from './useSeenHeight'
 
 /** The board with everything around it. The panels take room of their own, so nothing but the dock lies above a picture. */
 export default function BoardPage() {
@@ -25,7 +30,14 @@ export default function BoardPage() {
   const hasSliders = useHasSliders()
   const hasLesson = useHasLesson()
   const hasPanel = isPanelOpen || hasForm
+  // A form needs the picture beside it, because that shows what the form makes
+  const isLarge = useUi(state => state.isLarge) && isPanelOpen && !hasForm
+  const isCovered = !useMedia(WIDE, true) && isLarge
+  const width = usePreferences(state => state.panelWidth)
+  const height = usePreferences(state => state.panelHeight)
+  const page = useRef<HTMLDivElement>(null)
   useKeys({ run: runShown, canEdit: true })
+  useSeenHeight(page)
 
   // The board is there first. Two pictures later the browser has shown it
   useEffect(() => {
@@ -33,14 +45,19 @@ export default function BoardPage() {
     return () => cancelAnimationFrame(request)
   }, [])
 
+  useEffect(() => () => useUi.setState({ isLarge: false }), [])
+
   // Its window has to open without a connection too
   useEffect(() => { if (isSignedIn) void import('../dialogs/CloudState').catch(() => {}) }, [isSignedIn])
 
   if (!isOpen) return <p role="status" className="h-full flex items-center justify-center text-text-secondary">Opening the board…</p>
   return (
-    <div className="board-page glow" data-panel={isPanelOpen || undefined} data-form={hasForm || undefined} data-lesson={hasLesson || undefined}>
-      <TopBar />
-      <main className="board-area relative min-w-0 min-h-0 overflow-hidden select-none" tabIndex={-1} aria-label="Board">
+    <div
+      ref={page} className="board-page glow" data-panel={isPanelOpen || undefined} data-form={hasForm || undefined} data-lesson={hasLesson || undefined} data-large={isLarge || undefined}
+      style={{ '--panel-width': width, '--panel-height': height } as CSSProperties}
+    >
+      <TopBar isCovered={isCovered} />
+      <main className="board-area relative min-w-0 min-h-0 overflow-hidden select-none" tabIndex={-1} aria-label="Board" inert={isCovered}>
         {/* The canvas takes the focus, and then a field does not get the keys any more */}
         <BoardCanvas describedBy={description}><FrameButtons /></BoardCanvas>
         <BoardText id={description} />
@@ -56,6 +73,7 @@ export default function BoardPage() {
       </main>
       {(hasLesson || hasSliders || hasPanel) && (
         <div className="board-side" data-both={(hasSliders && isPanelOpen && !hasForm) || undefined}>
+          {hasPanel && !isCovered && <PanelGrip />}
           <LessonCard />
           <Sliders />
           {hasPanel && <aside id="panel" aria-label="Panel" className="board-panel"><SidePanel /></aside>}

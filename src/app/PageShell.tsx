@@ -51,7 +51,7 @@ export default function PageShell({ children, isWide }: { children: ReactNode; /
           <span className="shell-wide"><ThemeButton /></span>
           <Link to={{ page: 'account' }} aria-current={page === 'account' ? 'page' : undefined} className="key key-flat key-icon" aria-label={accountText} title={accountText}><Icon name="user" /></Link>
           <button className="key key-flat key-icon" onClick={() => openDialog('settings')} aria-label="Settings" title="Settings"><Icon name="settings" /></button>
-          <Link to={newBoard} className="shell-wide key key-solid ml-1.5"><Icon name="plus" className="w-4.5 h-4.5" />New board</Link>
+          <Link to={newBoard} className="shell-wide key key-solid ml-1.5"><Icon name="plus" className="w-4.5 h-4.5" /><span className="max-[900px]:sr-only">New board</span></Link>
         </div>
       </header>
       <main id="content" tabIndex={-1} className={`flex-1 w-full outline-none ${isWide ? '' : 'page-width'}`}>{children}</main>

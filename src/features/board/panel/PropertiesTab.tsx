@@ -62,13 +62,20 @@ function BoardProperties() {
           <p className="text-xs text-text-secondary">Undo brings them back.</p>
         </Section>
       )}
-      <Section title="App">
-        <div className="flex flex-wrap gap-2">
-          <button className="key" onClick={() => openDialog('settings')}><Icon name="settings" className="w-4 h-4" />Settings</button>
-          <button className="key" onClick={() => openDialog('shortcuts')}><Icon name="help" className="w-4 h-4" />Keys and touch</button>
-        </div>
-      </Section>
+      <AppProperties />
     </>
+  )
+}
+
+/** On a phone the top bar has no room for these. */
+function AppProperties() {
+  return (
+    <Section title="App">
+      <div className="flex flex-wrap gap-2">
+        <button className="key" onClick={() => openDialog('settings')}><Icon name="settings" className="w-4 h-4" />Settings</button>
+        <button className="key" onClick={() => openDialog('shortcuts')}><Icon name="help" className="w-4 h-4" />Keys and touch</button>
+      </div>
+    </Section>
   )
 }
 
@@ -138,6 +145,7 @@ function FrameProperties({ frame }: { frame: Frame }) {
           />
         )}
       </Section>
+      <div className="hidden max-md:block short:block"><AppProperties /></div>
     </>
   )
 }

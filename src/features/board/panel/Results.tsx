@@ -7,7 +7,7 @@ const TEXT = 'max-h-40 overflow-y-auto p-3 rounded-xl bg-raised text-text-primar
 
 export const countText = (count: number) => (count === 1 ? '1 object' : `${count} objects`)
 
-/** What the last run of a frame did, and what its code printed. */
+/** What the last run of a frame did, when there is more to say than that it worked, and what its code printed. */
 export default function Results({ run, id }: { run: Run; id: string }) {
   const count = useApp(state => state.scenes[id]?.length ?? 0)
   const frame = useApp(state => findFrame(state, id))
@@ -33,7 +33,7 @@ export default function Results({ run, id }: { run: Run; id: string }) {
         </div>
       ) : run.warnings.length > 0 ? (
         <ul className="message tone-warning text-text-primary space-y-1">{run.warnings.map(text => <li key={text}>{text}</li>)}</ul>
-      ) : <p className="message tone-success text-text-primary">Done: {countText(count)}</p>}
+      ) : null}
       {run.output && (
         <section aria-label="Printed text">
           <h3 className="mb-1 text-xs">Printed text</h3>
