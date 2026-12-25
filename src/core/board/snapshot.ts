@@ -25,7 +25,8 @@ export const SHARED = {
 } as const
 
 /**
- * `decimal`: 32 bits for each number, measured from the value of its axis that is nearest to 0. So a range far away from
+ * `decimal`: 64 bits for each number of a few points, because a line between two far ends shows a small error in their place when one
+ * zooms in. Else 32 bits, measured from the value of its axis that is nearest to 0. So a range far away from
  * 0 stays exact, and so do small values beside huge ones. `direction`: 16 bits for -1 to 1. `count`: the difference to the number before it.
  * `bytes`: as they are.
  */
@@ -46,8 +47,11 @@ type Packed = Record<string, unknown> & { arrays?: (About | null)[] }
 /** The largest number of 32 bits. No screen shows a difference beyond it. */
 const LARGEST = 3.4e38
 const STEPS = 32767
+/** So many points keep all of their digits. */
+const FEW = 100
 
 function packDecimals(values: Float64Array, dimension: number): [About, Uint8Array] {
+  if (values.length <= FEW * dimension) return [[values.length, values.byteLength], new Uint8Array(values.slice().buffer)]
   const [min, max] = [Array<number>(dimension).fill(Infinity), Array<number>(dimension).fill(-Infinity)]
   for (let index = 0; index < values.length; index++) {
     const axis = index % dimension
@@ -83,6 +87,7 @@ function packCounts(values: Uint32Array): [About, Uint8Array] {
 }
 
 function readDecimals(bytes: Uint8Array<ArrayBuffer>, length: number, from: unknown, dimension: number): Float64Array | null {
+  if (length <= FEW * dimension) return bytes.length === 8 * length ? new Float64Array(bytes.slice().buffer) : null
   if (bytes.length !== 4 * length || !Array.isArray(from) || from.length !== dimension || !from.every(Number.isFinite)) return null
   const small = new Float32Array(bytes.slice().buffer)
   return Float64Array.from(small, (value, index) => value + (from as number[])[index % dimension])

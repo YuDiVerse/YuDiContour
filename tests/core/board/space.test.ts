@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { Scene } from '../../../src/core/board/scene'
+import type { Scene, SceneObject } from '../../../src/core/board/scene'
 import type { Frame } from '../../../src/core/board/schema'
-import { boundsOf, pickFrame } from '../../../src/core/board/pick'
+import { boundsOf, contentOf, pickFrame } from '../../../src/core/board/pick'
 import { cameraFor, rootOf, spaceOf } from '../../../src/core/board/space'
 import { apply } from '../../../src/core/math/affine'
 import type { Vec2, Vec3 } from '../../../src/core/math/vec'
@@ -65,6 +65,16 @@ describe('picking', () => {
     expect(pick([root, high, low], [1.5, 1.3, 5], {}, camera([0, 0, -40]))).toBe('low')
   })
 
+  it('sees through a floor to what lies behind it, but not through its border', () => {
+    const high = space('high', 'root', { origin: [0, 0, 5] })
+    const scenes: Record<string, Scene> = {
+      root: [{ type: 'mesh', source: 'plot_surface', positions: Float64Array.of(-9, -9, 0, 9, -9, 0, 0, 9, 0), normals: new Float64Array(9), triangles: Uint32Array.of(0, 1, 2), grid: true }],
+    }
+    expect(pick([root, high], [1.5, -1.3, 5], scenes)).toBe('root')
+    expect(pick([root, high], [3, -1.3, 5], scenes)).toBe('high')
+    expect(pick([root, high], [1.5, -1.3, 5])).toBe('high')
+  })
+
   it('hits what a frame has drawn, in both projections', () => {
     const away = space('away', 'root', { origin: [8, 0, 0] })
     const scenes: Record<string, Scene> = {
@@ -91,6 +101,19 @@ describe('picking', () => {
       expect(hits(1.8, -1.2)).toBe(false)
       expect(hits(5.6, 9, 1)).toBe(true)
     }
+  })
+})
+
+describe('what lies in a frame in the plane', () => {
+  const graph = { type: 'curve', source: 'plot', points: Float64Array.of(-50, 0, 50, 0), dimension: 2, ends: Uint32Array.of(2), color: '#000000' } as const
+  it('has everything with a place of its own, and not what goes on forever', () => {
+    expect(contentOf([])).toEqual({ box: null, hasMore: false })
+    expect(contentOf([graph])).toEqual({ box: null, hasMore: true })
+    const cells: SceneObject = { type: 'cells', corner: [1, 2], size: [3, 4], columns: 1, rows: 1, colors: new Uint8Array(4) }
+    const endless = { type: 'area', points: Float64Array.of(-1e5, 0, 1e5, 0, 0, 1), ends: Uint32Array.of(3), endless: true, color: '#000000' } as const
+    const legend: SceneObject = { type: 'legend', title: '', entries: [] }
+    expect(contentOf([cells, endless, legend])).toEqual({ box: { min: [1, 2], max: [4, 6] }, hasMore: true })
+    expect(contentOf([cells, { ...graph, source: 'drawn' }])).toEqual({ box: { min: [-50, 0], max: [50, 6] }, hasMore: false })
   })
 })
 

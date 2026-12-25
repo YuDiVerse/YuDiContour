@@ -60,6 +60,10 @@ export function seenIn(state: AppState, frame: Frame, size = areaSize()): SeenIn
   return seenOn(layoutIn(state, shownIn(state, placeOf(frames, frame).id), size), frames, frame)
 }
 
+/** Some of the frame is in the window now. */
+export const isShown = (state: AppState, frame: Frame): boolean =>
+  Boolean(placedFrame(layoutIn(state, 'maximized', areaSize()), placeOf(state.history.board.frames, frame).id)?.clip)
+
 /** The same for every frame that a picture with this layout shows. */
 export const seenInPicture = (layout: Layout, frames: readonly Frame[]): Map<string, SeenIn> =>
   new Map(frames.filter(frame => placedFrame(layout, placeOf(frames, frame).id)?.clip).map(frame => [frame.id, seenOn(layout, frames, frame)]))

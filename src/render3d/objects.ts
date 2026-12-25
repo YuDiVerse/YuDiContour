@@ -10,7 +10,7 @@ import { niceStep, stepValue } from '../core/math/ticks'
 import { usualRange } from '../core/math/usualRange'
 import { cross, dot, length, type Vec, type Vec3 } from '../core/math/vec'
 import type { Colours } from '../render2d/colours'
-import { arrowMaterial, curveMaterial, floorMaterial, glassMaterial, pointMaterial, surfaceMaterial, thinLineMaterial } from './materials'
+import { arrowMaterial, clearArrow, clearCurve, clearPointMaterial, curveMaterial, floorMaterial, glassMaterial, pointMaterial, surfaceMaterial, thinLineMaterial } from './materials'
 import { SURFACE_LAYER } from './shadow'
 
 /**
@@ -22,8 +22,8 @@ import { SURFACE_LAYER } from './shadow'
  * middle, and the matrix, which JavaScript calculates with 64 bits, brings them to their place.
  */
 
-/** The opaque surfaces come first by themselves. */
-export const ORDER = { shadow: 1, floor: 2, lines: 3, arrows: 4, points: 5, glass: 6 }
+/** The opaque surfaces come first by themselves. `clear` are transparent lines, arrows and points. Three.js sorts them from far to near. */
+export const ORDER = { shadow: 1, floor: 2, lines: 3, arrows: 4, points: 5, glass: 6, clear: 7 }
 
 const LINE_WIDTH = 2
 const BASIS_WIDTH = 3
@@ -115,9 +115,21 @@ export function segments(lines: readonly { from: Vec3; to: Vec3; colour: string 
   return place(lineObject(points, colours, material), toWorld, ORDER.lines)
 }
 
-function curves(all: readonly CurveObject[], toWorld: Affine<Vec3>): THREE.Object3D | null {
+let lastMark = 0
+
+/** Two objects that paint each pixel of transparent things once, see `once` in `materials.ts`. */
+function clearObjects(mesh: THREE.Mesh, { depth, paint }: typeof clearCurve, toWorld: Affine<Vec3>): THREE.Object3D[] {
+  // The graphics card has 8 bits for it. The picture starts with 0
+  const mark = lastMark = (lastMark % 255) + 1
+  mesh.material = depth
+  const painted = new THREE.Mesh(mesh.geometry, paint)
+  painted.onBeforeRender = () => { paint.stencilRef = mark }
+  return [mesh, painted].map(one => place(one, toWorld, ORDER.clear))
+}
+
+function curves(all: readonly CurveObject[], toWorld: Affine<Vec3>, isClear: boolean): THREE.Object3D[] {
   const count = all.reduce((sum, { points, dimension }) => sum + points.length / dimension, 0)
-  if (count < 2) return null
+  if (count < 2) return []
   const center = middleOf(all)
   const points = new Float32Array(3 * count)
   const colours = new Uint8Array(4 * (count - 1))
@@ -131,7 +143,9 @@ function curves(all: readonly CurveObject[], toWorld: Affine<Vec3>): THREE.Objec
     for (const end of ends) if (first + end - 1 < words.length) words[first + end - 1] = 0
     first += values.length / dimension
   }
-  return place(lineObject(points, colours, curveMaterial), around(toWorld, center), ORDER.lines)
+  const mesh = lineObject(points, colours, curveMaterial)
+  const there = around(toWorld, center)
+  return isClear ? clearObjects(mesh, clearCurve, there) : [place(mesh, there, ORDER.lines)]
 }
 
 // Arrows
@@ -168,7 +182,7 @@ function arrowsOf({ points, dimension, color }: SceneObjectOf<'arrows'>): Arrow[
   return list.filter(({ start, end }) => start.some((value, axis) => value !== end[axis]))
 }
 
-export function arrows(all: readonly Arrow[], toWorld: Affine<Vec3>): THREE.Object3D {
+export function arrows(all: readonly Arrow[], toWorld: Affine<Vec3>, isClear = false): THREE.Object3D[] {
   const center = middleOf([{ points: Float64Array.from(all.flatMap(({ start, end }) => [...start, ...end])), dimension: 3 }])
   const relative = (pick: (arrow: Arrow) => Vec3) => Float32Array.from(all.flatMap(arrow => pick(arrow).map((value, axis) => value - center[axis])))
   const geometry = new THREE.InstancedBufferGeometry()
@@ -179,14 +193,16 @@ export function arrows(all: readonly Arrow[], toWorld: Affine<Vec3>): THREE.Obje
   geometry.setAttribute('colour', new THREE.InstancedBufferAttribute(Uint8Array.from(all.flatMap(({ colour }) => bytesOf(colour))), 4, true))
   geometry.setAttribute('width', new THREE.InstancedBufferAttribute(Float32Array.from(all, ({ width }) => width), 1))
   geometry.instanceCount = all.length
-  return place(new THREE.Mesh(geometry, arrowMaterial), around(toWorld, center), ORDER.arrows)
+  const mesh = new THREE.Mesh(geometry, arrowMaterial)
+  const there = around(toWorld, center)
+  return isClear ? clearObjects(mesh, clearArrow, there) : [place(mesh, there, ORDER.arrows)]
 }
 
 // Points
 
 interface Dots { points: Float64Array; dimension: 2 | 3; size: number; colour: string; colors?: Uint8Array; sign?: Sign }
 
-export function dots(all: readonly Dots[], toWorld: Affine<Vec3>): THREE.Object3D {
+export function dots(all: readonly Dots[], toWorld: Affine<Vec3>, isClear = false): THREE.Object3D {
   const count = all.reduce((sum, { points, dimension }) => sum + points.length / dimension, 0)
   const center = middleOf(all)
   const positions = new Float32Array(3 * count)
@@ -209,7 +225,7 @@ export function dots(all: readonly Dots[], toWorld: Affine<Vec3>): THREE.Object3
   geometry.setAttribute('colour', colourAttribute(colours))
   geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1))
   geometry.setAttribute('sign_', new THREE.BufferAttribute(signs, 1))
-  return place(new THREE.Points(geometry, pointMaterial), around(toWorld, center), ORDER.points)
+  return place(new THREE.Points(geometry, isClear ? clearPointMaterial : pointMaterial), around(toWorld, center), isClear ? ORDER.clear : ORDER.points)
 }
 
 // Areas
@@ -226,6 +242,14 @@ interface Area {
 }
 
 const isSeeThrough = ({ color }: { color?: string }) => color !== undefined && splitColour(color).alpha < 1
+const areSeeThrough = ({ colour, colors }: { colour: string; colors?: Uint8Array }) =>
+  (colors ? colors.some((value, index) => index % 4 === 3 && value < 255) : isSeeThrough({ color: colour }))
+
+/** Makes objects for the opaque things of a list and others for the transparent ones. */
+function inTwo<T>(all: readonly T[], isClear: (one: T) => boolean, make: (some: T[], isClear: boolean) => THREE.Object3D[]): THREE.Object3D[] {
+  const [solid, clear] = [all.filter(one => !isClear(one)), all.filter(isClear)]
+  return [...solid.length > 0 ? make(solid, false) : [], ...clear.length > 0 ? make(clear, true) : []]
+}
 
 function evenColours(colour: string, count: number): Uint8Array {
   const colours = new Uint8Array(4 * count)
@@ -403,7 +427,7 @@ export class Glass {
 /** What the code of a frame drew. The transparent areas are apart, because they are sorted together with those of other frames. */
 export function sceneObjects(scene: Scene, toWorld: Affine<Vec3>, { heights }: Pick<Colours, 'heights'>): { objects: THREE.Object3D[]; glass: Area[] } {
   const all = <T extends Scene[number]['type']>(type: T) => scene.filter((object): object is SceneObjectOf<T> => object.type === type)
-  const objects: (THREE.Object3D | null)[] = []
+  const objects: THREE.Object3D[] = []
   const [vectors, lines, determinants] = [all('vector'), all('curve'), all('determinant')]
 
   const areas = [
@@ -411,13 +435,13 @@ export function sceneObjects(scene: Scene, toWorld: Affine<Vec3>, { heights }: P
     ...determinants.map(object => ({ isGlass: isSeeThrough(object), area: determinantArea(object, toWorld) })),
   ]
   for (const { isGlass, area } of areas) if (!isGlass) objects.push(areaObject(area))
-  objects.push(curves(lines, toWorld))
+  objects.push(...inTwo(lines, isSeeThrough, (some, isClear) => curves(some, toWorld, isClear)))
   if (determinants.length > 0) objects.push(segments(determinants.flatMap(determinantEdges), toWorld))
 
   const hasLength = ({ start, end }: SceneObjectOf<'vector'>) => inSpace(start).some((value, axis) => value !== inSpace(end)[axis])
   const long = vectors.filter(hasLength).map(({ start, end, color }): Arrow => ({ start: inSpace(start), end: inSpace(end), colour: color, width: LINE_WIDTH }))
   for (const many of all('arrows')) long.push(...arrowsOf(many))
-  if (long.length > 0) objects.push(arrows(long, toWorld))
+  objects.push(...inTwo(long, areSeeThrough, (some, isClear) => arrows(some, toWorld, isClear)))
 
   const single = [
     ...all('points').map(({ points, dimension, size, color, colors, sign }) => ({ points, dimension, size, colour: color, colors, sign })),
@@ -427,8 +451,8 @@ export function sceneObjects(scene: Scene, toWorld: Affine<Vec3>, { heights }: P
       ? [{ points: curve.points.slice((end - 1) * curve.dimension, end * curve.dimension), dimension: curve.dimension, size: 3 * LINE_WIDTH, colour: curve.color }]
       : []))),
   ].filter(({ points }) => points.length > 0)
-  if (single.length > 0) objects.push(dots(single, toWorld))
-  return { objects: objects.filter(object => object !== null), glass: areas.filter(({ isGlass }) => isGlass).map(({ area }) => area) }
+  objects.push(...inTwo<Dots>(single, areSeeThrough, (some, isClear) => [dots(some, toWorld, isClear)]))
+  return { objects, glass: areas.filter(({ isGlass }) => isGlass).map(({ area }) => area) }
 }
 
 export type { Area }
@@ -441,7 +465,7 @@ export function frameObjects(one: SpaceFrame, colours: Colours, level: number, i
   const axes = [colours.baseI, colours.baseJ, colours.baseK]
   const objects: THREE.Object3D[] = []
   const long = UNITS.map((end, axis): Arrow => ({ start: [0, 0, 0], end, colour: axes[axis], width: BASIS_WIDTH })).filter((_, axis) => length(toWorld.basis[axis]) > 0)
-  if (long.length > 0) objects.push(arrows(long, toWorld))
+  if (long.length > 0) objects.push(...arrows(long, toWorld))
   if (!parent) return objects
 
   const corners = floorCorners(one)

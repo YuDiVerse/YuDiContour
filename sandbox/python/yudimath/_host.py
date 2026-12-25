@@ -17,15 +17,21 @@ _sliders = ()
 _variables = {}
 #: 2 or 3, as the frame whose code runs
 _dimension = 2
+#: How far the coordinates go that the user sees
+_seen = 0.0
 
 
-def start(sliders, variables, dimension=2):
-    global _sliders, _variables, _dimension
-    _sliders, _variables, _dimension = sliders, variables, dimension
+def start(sliders, variables, dimension=2, seen=0.0):
+    global _sliders, _variables, _dimension, _seen
+    _sliders, _variables, _dimension, _seen = sliders, variables, dimension, seen
 
 
 def dimension():
     return _dimension
+
+
+def seen():
+    return _seen
 
 
 def parameters():

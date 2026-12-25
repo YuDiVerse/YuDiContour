@@ -1,7 +1,7 @@
 import type { CellsObject, Scene, SceneObject, SceneObjectOf } from '../core/board/scene'
 import { outlineOfSign, SIGN_REACH, type Sign } from '../core/board/sign'
-import { apply, type Affine } from '../core/math/affine'
-import { clipPolygon, clipSegment, enlarged, traceLines, type PathSink } from '../core/math/clip'
+import { apply, reverse, type Affine } from '../core/math/affine'
+import { boxAround, clipPolygon, clipSegment, cornersOf, enlarged, traceLines, type PathSink } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
 import { length, subtract, type Vec, type Vec2 } from '../core/math/vec'
 
@@ -170,13 +170,13 @@ function drawPoints(ctx: Context, object: SceneObjectOf<'points'>, place: Place)
 
 const cellPictures = new WeakMap<CellsObject, HTMLCanvasElement>()
 
-/** One pixel for each cell. */
+/** One pixel for each cell. It stays in the usual memory, because a graphics card that starts again has lost everything. */
 function pictureOfCells(object: CellsObject): HTMLCanvasElement {
   let canvas = cellPictures.get(object)
   if (!canvas) {
     const { columns: width, rows: height, colors } = object
     canvas = Object.assign(document.createElement('canvas'), { width, height })
-    canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(colors), width, height), 0, 0)
+    canvas.getContext('2d', { willReadFrequently: true })!.putImageData(new ImageData(new Uint8ClampedArray(colors), width, height), 0, 0)
     cellPictures.set(object, canvas)
   }
   return canvas
@@ -185,17 +185,22 @@ function pictureOfCells(object: CellsObject): HTMLCanvasElement {
 /** For a picture that is no canvas, such as SVG. */
 export interface PixelContext { drawPixels(image: HTMLCanvasElement, matrix: readonly [number, number, number, number, number, number]): void }
 
-function drawCells(ctx: Context | (Context & PixelContext), object: CellsObject, { toScreen }: Place): void {
+function drawCells(ctx: Context | (Context & PixelContext), object: CellsObject, { toScreen, visible }: Place): void {
   const { corner, size, columns, rows } = object
   const [x, y] = apply(toScreen, [corner[0], corner[1]])
   const [across, up] = [toScreen.basis[0].map(value => (value * size[0]) / columns), toScreen.basis[1].map(value => (value * size[1]) / rows)]
   if (across[0] * up[1] === across[1] * up[0]) return
-  const matrix = [across[0], across[1], up[0], up[1], x, y] as const
-  if ('drawPixels' in ctx) return ctx.drawPixels(pictureOfCells(object), matrix)
+  if ('drawPixels' in ctx) return ctx.drawPixels(pictureOfCells(object), [across[0], across[1], up[0], up[1], x, y])
+  // Only the visible cells: the graphics card has too few digits for a picture that is a million pixels wide
+  const back = reverse<Vec2>({ origin: [x, y], basis: [[across[0], across[1]], [up[0], up[1]]] })!
+  const { min, max } = boxAround(cornersOf(visible).map(back.point))
+  const [left, low] = [Math.max(0, Math.floor(min[0])), Math.max(0, Math.floor(min[1]))]
+  const [width, height] = [Math.min(columns, Math.ceil(max[0])) - left, Math.min(rows, Math.ceil(max[1])) - low]
+  if (!(width > 0 && height > 0)) return
   ctx.save()
-  ctx.transform(...matrix)
+  ctx.transform(across[0], across[1], up[0], up[1], x + left * across[0] + low * up[0], y + left * across[1] + low * up[1])
   ctx.imageSmoothingEnabled = false
-  ctx.drawImage(pictureOfCells(object), 0, 0)
+  ctx.drawImage(pictureOfCells(object), left, low, width, height, 0, 0, width, height)
   ctx.restore()
 }
 

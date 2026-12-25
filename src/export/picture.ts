@@ -1,4 +1,4 @@
-import { boxOf, viewOfBoxes } from '../core/board/place'
+import { boxOf, mostZoomFor, viewOfBoxes } from '../core/board/place'
 import { layoutOf, layoutOfFrame, placedFrame, type Layout } from '../core/board/layout'
 import type { Board, Frame, View } from '../core/board/schema'
 import { nameOfFrame } from '../core/code/describe'
@@ -105,7 +105,7 @@ function cardLayout(size: Size): Layout | null {
   const frames = board.frames.filter(({ id }) => id !== trialId)
   const outer = frames.filter(({ parentId }) => parentId === null)
   if (outer.length === 0) return null
-  if (outer.length > 1) return layoutOf(frames, viewOfBoxes(outer.map(boxOf), size, LAYOUT_ZOOM)!, size)
+  if (outer.length > 1) return layoutOf(frames, viewOfBoxes(outer.map(boxOf), size, mostZoomFor(outer.map(boxOf), LAYOUT_ZOOM))!, size)
   return layoutOfFrame(frames, outer[0], size)
 }
 

@@ -196,6 +196,19 @@ export const curveMaterial = make(...LINE, { uniforms: { width: { value: 2 } }, 
 export const thinLineMaterial = make(...LINE, { uniforms: { width: { value: 1.25 } }, transparent: true })
 export const arrowMaterial = make(...ARROW, { transparent: true })
 export const pointMaterial = make(...POINT, { transparent: true })
+
+/**
+ * The pieces of a transparent curve or arrow lie over each other, and each layer would make it stronger. So the first material
+ * finds the nearest piece, and the second one paints each pixel once: it leaves out those that have the number of the object.
+ */
+const once = (parts: readonly [string, string], more: THREE.ShaderMaterialParameters = {}) => ({
+  depth: make(...parts, { ...more, transparent: true, colorWrite: false }),
+  paint: make(...parts, { ...more, transparent: true, depthWrite: false, stencilWrite: true, stencilFunc: THREE.NotEqualStencilFunc, stencilZPass: THREE.ReplaceStencilOp }),
+})
+export const clearCurve = once(LINE, { uniforms: { width: { value: 2 } } })
+export const clearArrow = once(ARROW)
+/** One sees through a transparent point, so it hides nothing. */
+export const clearPointMaterial = make(...POINT, { transparent: true, depthWrite: false })
 export const floorMaterial = make(...FLOOR, {
   uniforms: {
     start: { value: new THREE.Vector2() }, size: { value: new THREE.Vector2() }, colour: { value: new THREE.Vector4() },

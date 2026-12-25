@@ -1,14 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { LIMITS } from '../../src/core/board/limits'
-import { distance } from '../../src/core/math/vec'
+import { withRanges } from '../../src/core/board/place'
+import type { Frame } from '../../src/core/board/schema'
+import { apply } from '../../src/core/math/affine'
+import { distance, type Vec2 } from '../../src/core/math/vec'
 import { runPython, type RunResult } from '../../src/runtime/python'
 import type { SceneObject } from '../../src/core/board/scene'
 import { previewCode } from '../../src/store/runner'
 import {
   addFramesOf, clearBoard, dispatch, duplicateFrame, markForeign, redoChange, runByUser, select, undoChange,
 } from '../../src/store/actions'
-import { setAreaSize } from '../../src/store/area'
-import { currentZoom, fitAll, maximize, minimize, setBoardView, setFrameView, zoomBy } from '../../src/store/looking'
+import { areaSize, setAreaSize } from '../../src/store/area'
+import { layoutIn } from '../../src/store/layout'
+import { currentZoom, fitAll, lookBy, maximize, minimize, setBoardView, setFrameView, zoomBy } from '../../src/store/looking'
 import { currentBoard, useApp } from '../../src/store/state'
 import { goToLine, useUi } from '../../src/store/ui'
 import { chosenFrame } from '../../src/features/board/running'
@@ -244,11 +248,15 @@ describe('looking around', () => {
     expect(currentZoom(getState()).zoom).toBe(1e-6)
   })
 
-  it('shows all frames, at most twice as large as usual', () => {
+  it('shows all frames, and small ones as large as a new one', () => {
     setAreaSize({ width: 1000, height: 1000 })
     startWith(frameOf('a', { bounds: { x: 100, y: 100, width: 2, height: 2 } }))
     fitAll(false)
-    expect(currentBoard().view).toEqual({ x: 101, y: 101, zoom: 100 })
+    expect(currentBoard().view).toEqual({ x: 101, y: 101, zoom: 220 })
+    startWith(frameOf('a', { bounds: { x: 100, y: 100, width: 6, height: 5 } }))
+    fitAll(false)
+    expect(currentBoard().view.zoom).toBe(100)
+    startWith(frameOf('a', { bounds: { x: 100, y: 100, width: 2, height: 2 } }))
     dispatch({ type: 'addFrames', frames: [frameOf('b', { bounds: { x: 0, y: 0, width: 2, height: 2 } })] })
     fitAll(false)
     // 102 units on 1000 pixels, of which 60 are free on each side
@@ -271,6 +279,47 @@ describe('looking around', () => {
     setAreaSize({ width: 1500, height: 1000 })
     maximize('a')
     expect(getState().maximized!.view.zoom).toBeCloseTo(100, 10)
+  })
+
+  /** Where a point of the frame `a` is on the screen, when it fills the window. */
+  const onScreen = (point: Vec2) => apply(layoutIn(getState(), 'maximized', areaSize()).frames[0].toScreen, point)
+  const arrow = (start: Vec2, end: Vec2): SceneObject => ({ type: 'vector', start, end, color: '#ff0000' })
+  const show = (...scene: SceneObject[]) => useApp.setState({ scenes: { a: scene } })
+
+  it('shows everything in a frame that fills the window, whatever its base vectors are', () => {
+    setAreaSize({ width: 1200, height: 800 })
+    for (const basis of [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[0.01, 0, 0], [0, 50, 0], [0, 0, 1]], [[0, 2, 0], [-1, 1, 0], [0, 0, 1]]] as Frame['basis'][]) {
+      startWith(frameOf('a', { basis }))
+      maximize('a')
+      show(arrow([1000, 20], [1400, 30]), { type: 'curve', source: 'drawn', endless: true, dimension: 2, color: '#ff0000', points: Float64Array.of(-1e5, 0, 1e5, 0), ends: Uint32Array.of(2) })
+      fitAll()
+      const corners = ([[1000, 20], [1400, 20], [1400, 30], [1000, 30]] as Vec2[]).map(onScreen)
+      const [left, right, top, bottom] = [Math.min(...corners.map(([x]) => x)), Math.max(...corners.map(([x]) => x)), Math.min(...corners.map(([, y]) => y)), Math.max(...corners.map(([, y]) => y))]
+      expect([left, 1200 - right].every(free => free >= 0) && [top, 800 - bottom].every(free => free >= 0)).toBe(true)
+      expect([(left + right) / 2, (top + bottom) / 2]).toEqual([expect.closeTo(600, 6), expect.closeTo(400, 6)])
+    }
+  })
+
+  it('shows 12 units of a graph alone, and the ranges of a frame with a scale for each axis', () => {
+    setAreaSize({ width: 1200, height: 800 })
+    startWith(frameOf('a', { view: { x: 7, y: 7, zoom: 3 } }))
+    maximize('a')
+    show({ type: 'curve', source: 'plot', dimension: 2, color: '#ff0000', points: Float64Array.of(-1e5, 0, 1e5, 9), ends: Uint32Array.of(2) })
+    fitAll()
+    expect(getState().maximized!.view).toEqual({ x: 0, y: 0, zoom: 100 })
+    startWith(withRanges(frameOf('a'), [1900, 2000], [0, 1e6]))
+    maximize('a')
+    show()
+    fitAll()
+    expect([...onScreen([1900, 0]), ...onScreen([2000, 1e6])]).toEqual([200, 800, 1000, 0].map(value => expect.closeTo(value, 6) as number))
+  })
+
+  it('looks to the right and up in a frame, whatever its base vectors are', () => {
+    startWith(frameOf('a', { basis: [[0, 2, 0], [-1, 0, 0], [0, 0, 1]] }))
+    maximize('a')
+    const [x, y] = onScreen([1, 1])
+    lookBy(30, 20)
+    expect(onScreen([1, 1])).toEqual([expect.closeTo(x - 30, 8), expect.closeTo(y + 20, 8)])
   })
 
   it('moves the camera of a maximized 3D frame towards its target', () => {

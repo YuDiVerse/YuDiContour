@@ -4,7 +4,7 @@ import type { Frame, Parameter } from '../core/board/schema'
 import type { RunRequest, SeenIn } from '../runtime/protocol'
 import { forgetFrame, giveTable, hasTable, onPythonStatus, pythonStatus, renewPython, runPython, samplePython, stopPython, type RunResult } from '../runtime/python'
 import { onAreaChange } from './area'
-import { isStillGood, seenIn } from './seen'
+import { isShown, isStillGood, seenIn } from './seen'
 import { currentBoard, findFrame, useApp, type AppState, type Run } from './state'
 import { textOf } from './tables'
 
@@ -425,9 +425,11 @@ function followView(): void {
   followTimer ??= setTimeout(() => {
     followTimer = undefined
     const state = useApp.getState()
-    for (const id of sampledFor.keys()) {
-      const frame = findFrame(state, id)
-      if (frame && needsCurves(id, seenIn(state, frame))) waitingForView.add(id)
+    waitingForView.clear()
+    // What the user works with comes first. What nobody sees waits until it is there
+    const seen = [...sampledFor.keys()].flatMap(id => findFrame(state, id) ?? []).filter(frame => isShown(state, frame))
+    for (const frame of seen.sort((a, b) => Number(b.id === state.selectedId) - Number(a.id === state.selectedId))) {
+      if (needsCurves(frame.id, seenIn(state, frame))) waitingForView.add(frame.id)
     }
     resumeRuns()
   }, FOLLOW_VIEW_MS)

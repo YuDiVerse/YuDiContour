@@ -96,6 +96,8 @@ export interface ArrowsObject extends Drawn {
 /** Filled polygons in the plane. `points` has two numbers for each corner, and `ends` says after which corner a polygon ends. */
 export interface AreaObject extends Drawn {
   type: 'area'
+  /** It only ends because everything must. */
+  endless?: true
   points: Float64Array
   ends: Uint32Array
 }
@@ -104,6 +106,8 @@ export interface CurveObject extends Drawn, Lines {
   type: 'curve'
   /** `drawn`: Python made the points, so they stay the same after a zoom. */
   source: 'plot' | 'plot_parametric' | 'plot_implicit' | 'drawn'
+  /** It only ends because everything must. */
+  endless?: true
 }
 
 export interface MeshObject extends Mesh, FromCode {
@@ -172,8 +176,10 @@ function areParts({ points, ends }: Record<string, unknown>, dimension: number):
   return points.length === last * dimension && areFinite(points)
 }
 
+const isMark = (value: unknown) => value === undefined || value === true
+
 const isCurve = (value: Record<string, unknown>) =>
-  CURVE_SOURCES.includes(value.source) && (value.dimension === 2 || value.dimension === 3) && areParts(value, value.dimension)
+  CURVE_SOURCES.includes(value.source) && isMark(value.endless) && (value.dimension === 2 || value.dimension === 3) && areParts(value, value.dimension)
 
 const isArrows = ({ dimension, points }: Record<string, unknown>) =>
   (dimension === 2 || dimension === 3) && points instanceof Float64Array && points.length % (2 * dimension) === 0 && areFinite(points)
@@ -234,7 +240,7 @@ function isSceneObject(value: unknown): value is SceneObject {
         (value.align === undefined || value.align === 'center' || value.align === 'below')
     case 'points': return isPoints(value)
     case 'arrows': return isArrows(value)
-    case 'area': return areParts(value, 2)
+    case 'area': return areParts(value, 2) && isMark(value.endless)
     case 'curve': return isCurve(value)
     case 'mesh': return isMesh(value)
     case 'cells': return isCells(value)

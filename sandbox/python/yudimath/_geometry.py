@@ -13,7 +13,7 @@ from . import _check, _host
 from ._evaluate import Values, function_of, values_at
 from ._plot import IMPLICIT_3D_CELLS, IMPLICIT_3D_MOST
 from ._shapes import (
-    AMBER, BLUE, FAR, GREEN, GREY, PINK, TINY, VIOLET, Drawing, across, faint, needs, positive, text, tuple_text, unit, vector,
+    AMBER, BLUE, GREEN, GREY, PINK, TINY, VIOLET, Drawing, across, faint, far, marked, needs, positive, text, tuple_text, unit, vector,
 )  # fmt: skip
 
 #: What rounding leaves of numbers that take each other away
@@ -179,7 +179,7 @@ def plot_conic(equation, color=None, location=None):
     for start, along in lines:
         drawing.line(start, along, colour)
     for path, span in paths:
-        _path(drawing, path, span, 2, colour, name)
+        _path(drawing, path, span, 2, colour, name, endless=result.name in ("Parabola", "Hyperbola"))
     if points:
         drawing.dots(points, colour)
     if result.foci:
@@ -636,7 +636,7 @@ def _conic(form):
         focal = -slope / (4 * values[0])
         # As for a hyperbola, equal steps of t are larger ones far away
         path = lambda t: _on(center, (2 * focal * np.sinh(t), first), (focal * np.sinh(t) ** 2, second))
-        most = math.asinh(FAR / abs(focal))
+        most = math.asinh(far(center) / abs(focal))
         return Conic("Parabola", None, [], [center + focal * second], 1.0), [(path, (-most, most))], [], []
     if rank == 1:
         ratio = -rest / values[0]
@@ -666,7 +666,7 @@ def _conic(form):
         return Conic("Two lines that cross", center, [], [], None), [], [(center, first + sign * steep * second) for sign in (1, -1)], []
     (reach, width), (one, other) = (np.sqrt(np.abs(ratios)), (first, second)) if ratios[0] > 0 else (np.sqrt(np.abs(ratios[::-1])), (second, first))
     # To where it is as far away as the end of an endless line
-    most = math.asinh(FAR / min(reach, width))
+    most = math.asinh(far(center) / min(reach, width))
     branch = lambda sign: (lambda t: _on(center, (sign * reach * np.cosh(t), one), (width * np.sinh(t), other)), (-most, most))
     away = math.hypot(reach, width)
     return Conic("Hyperbola", center, [float(reach), float(width)], [center - away * one, center + away * one], float(away / reach)), [branch(1), branch(-1)], [], []
@@ -711,6 +711,6 @@ def _on(start, *parts):
     return [start[axis] + sum(amount * direction[axis] for amount, direction in parts) for axis in range(len(start))]
 
 
-def _path(drawing, function, span, size, colour, name):
-    thing = {"type": "parametric", "t": [float(end) for end in span], "dimension": size, "color": colour}
+def _path(drawing, function, span, size, colour, name, endless=False):
+    thing = {"type": "parametric", "t": [float(end) for end in span], "dimension": size, "color": colour, **marked(endless)}
     drawing.plot(thing, Values(function, 1, size, name), name)

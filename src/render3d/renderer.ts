@@ -52,8 +52,9 @@ interface Part { key: readonly unknown[]; toWorld: Affine<Vec3>; objects: THREE.
 /** Everything of one root on the graphics card. */
 interface Space {
   scene: THREE.Scene
-  /** By the id of the frame: what the code drew, and the frame itself. */
+  /** By the id of the frame: what the code drew, its curves that change with the view, and the frame itself. */
   drawn: Map<string, Part>
+  graphs: Map<string, Part>
   looks: Map<string, Part>
   glass: { areas: readonly Area[]; sorted: Glass } | null
   endless: { colours: Colours; floor: ReturnType<typeof floorObject>; axes: THREE.Object3D[] } | null
@@ -81,6 +82,20 @@ function removeAll(objects: readonly THREE.Object3D[]) {
   objects.forEach(free)
 }
 
+const NOTHING: Scene = []
+const scenesInParts = new WeakMap<Scene, readonly [still: Scene, graphs: Scene]>()
+
+/** After a zoom the curves of functions are other ones. A large surface beside them must not be made again for that. */
+function partsOf(scene: Scene): readonly [still: Scene, graphs: Scene] {
+  let parts = scenesInParts.get(scene)
+  if (!parts) {
+    const isGraph = (object: Scene[number]) => object.type === 'curve' && object.source !== 'drawn'
+    parts = [scene.filter(object => !isGraph(object)), scene.filter(isGraph)]
+    scenesInParts.set(scene, parts)
+  }
+  return parts
+}
+
 export class SpaceRenderer {
   readonly canvas = document.createElement('canvas')
   private readonly gl: THREE.WebGLRenderer
@@ -90,9 +105,12 @@ export class SpaceRenderer {
   private readonly flat = new THREE.OrthographicCamera()
   private frames: readonly Frame[] = []
 
-  /** Throws when the browser has no WebGL. `onChange` is called when the graphics card stops, and when it works again. */
+  /**
+   * Throws when the browser has no WebGL. `onChange` is called when the graphics card stops, and when it works again. Then
+   * another renderer is needed: after a real restart, a browser does not give everything back to this one.
+   */
   constructor(onChange: (isWorking: boolean) => void) {
-    const settings = { alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' } as const
+    const settings = { alpha: true, stencil: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' } as const
     const context = this.canvas.getContext('webgl2', { ...settings, antialias: true, failIfMajorPerformanceCaveat: true })
       // The processor does the work of the graphics card. Smooth borders would take too long
       ?? this.canvas.getContext('webgl2', { ...settings, antialias: false })
@@ -101,13 +119,16 @@ export class SpaceRenderer {
     this.gl.setPixelRatio(1)
     this.gl.autoClear = false
     this.mostPixels = Math.min(8192, context.getParameter(context.MAX_TEXTURE_SIZE) as number, context.getParameter(context.MAX_RENDERBUFFER_SIZE) as number)
-    // Three.js itself allows the restart and sends everything to the graphics card again
+    // Three.js itself allows the restart
     this.canvas.addEventListener('webglcontextlost', () => onChange(false))
-    this.canvas.addEventListener('webglcontextrestored', () => {
-      for (const { shadow } of this.spaces.values()) if (shadow) shadow.key = []
-      this.forgetPictures()
-      onChange(true)
-    })
+    this.canvas.addEventListener('webglcontextrestored', () => onChange(true))
+  }
+
+  /** Frees everything. The renderer must not be used after this. */
+  end() {
+    for (const space of this.spaces.values()) this.release(space)
+    this.spaces.clear()
+    this.gl.dispose()
   }
 
   private forgetPictures() {
@@ -126,8 +147,8 @@ export class SpaceRenderer {
     }
   }
 
-  private release({ drawn, looks, glass, endless, draft, shadow }: Space) {
-    for (const { objects } of [...drawn.values(), ...looks.values()]) removeAll(objects)
+  private release({ drawn, graphs, looks, glass, endless, draft, shadow }: Space) {
+    for (const { objects } of [...drawn.values(), ...graphs.values(), ...looks.values()]) removeAll(objects)
     if (glass) free(glass.sorted.object)
     if (endless) removeAll([endless.floor, ...endless.axes])
     if (draft) removeAll(draft.objects)
@@ -177,7 +198,7 @@ export class SpaceRenderer {
   private spaceFor(id: string): Space {
     let space = this.spaces.get(id)
     if (!space) {
-      space = { scene: new THREE.Scene(), drawn: new Map(), looks: new Map(), glass: null, endless: null, draft: null, shadow: null, last: [] }
+      space = { scene: new THREE.Scene(), drawn: new Map(), graphs: new Map(), looks: new Map(), glass: null, endless: null, draft: null, shadow: null, last: [] }
       this.spaces.set(id, space)
     }
     return space
@@ -196,7 +217,7 @@ export class SpaceRenderer {
       parts.set(id, part)
       isChanged = true
     }
-    for (const parts of [space.drawn, space.looks]) {
+    for (const parts of [space.drawn, space.graphs, space.looks]) {
       for (const [id, { objects }] of parts) {
         if (ids.has(id)) continue
         removeAll(objects)
@@ -212,7 +233,9 @@ export class SpaceRenderer {
       const lies = numbersOf(toWorld)
       // A surface takes long. The pictures for the list of boards have other colours, but most of them are not in it
       const heights = scenes[id]?.some(object => object.type === 'mesh' && object.color === undefined) ? colours.heights.join() : ''
-      renew(space.drawn, id, [scenes[id], heights, ...lies], toWorld, () => sceneObjects(scenes[id] ?? [], toWorld, colours))
+      const [still, graphs] = partsOf(scenes[id] ?? NOTHING)
+      renew(space.drawn, id, [heights, ...lies, ...still], toWorld, () => sceneObjects(still, toWorld, colours))
+      renew(space.graphs, id, [...lies, ...graphs], toWorld, () => sceneObjects(graphs, toWorld, colours))
       renew(space.looks, id, [colours, gridStep, id === selectedId, level, isBare, ...lies], toWorld, () =>
         ({ objects: isBare ? [] : frameObjects(one, colours, level, id === selectedId), glass: [] }))
     }

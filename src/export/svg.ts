@@ -8,6 +8,12 @@ const escaped = (text: string) => text.replace(/[&<>"']/g, letter => `&#${letter
   // eslint-disable-next-line no-control-regex
   .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
 
+/** Not every program that opens an SVG knows a colour with eight digits. */
+function paintOf(name: 'fill' | 'stroke', colour: string): string {
+  const [, rgb, alpha] = /^(#[0-9a-f]{6})([0-9a-f]{2})$/i.exec(colour) ?? []
+  return rgb ? `${name}="${rgb}" ${name}-opacity="${short(parseInt(alpha, 16) / 255)}"` : `${name}="${escaped(colour)}"`
+}
+
 const short = (value: number) => String(Math.round(value * 100) / 100)
 
 interface State {
@@ -79,15 +85,15 @@ export class SvgContext {
 
   private get opacity() { return this.globalAlpha < 1 ? ` opacity="${short(this.globalAlpha)}"` : '' }
 
-  fill() { if (this.path) this.parts.push(`<path d="${this.path}" fill="${escaped(this.fillStyle)}"${this.opacity}/>`) }
+  fill() { if (this.path) this.parts.push(`<path d="${this.path}" ${paintOf('fill', this.fillStyle)}${this.opacity}/>`) }
   stroke() {
     if (!this.path) return
     const dash = this.dash.length > 0 ? ` stroke-dasharray="${this.dash.map(this.long).join(' ')}"` : ''
     const join = this.lineJoin === 'round' ? ' stroke-linejoin="round"' : ''
-    this.parts.push(`<path d="${this.path}" fill="none" stroke="${escaped(this.strokeStyle)}" stroke-width="${this.long(this.lineWidth)}"${join}${dash}${this.opacity}/>`)
+    this.parts.push(`<path d="${this.path}" fill="none" ${paintOf('stroke', this.strokeStyle)} stroke-width="${this.long(this.lineWidth)}"${join}${dash}${this.opacity}/>`)
   }
   fillRect(x: number, y: number, width: number, height: number) {
-    this.parts.push(`<rect x="${this.x(x)}" y="${this.y(y)}" width="${this.long(width)}" height="${this.long(height)}" fill="${escaped(this.fillStyle)}"${this.opacity}/>`)
+    this.parts.push(`<rect x="${this.x(x)}" y="${this.y(y)}" width="${this.long(width)}" height="${this.long(height)}" ${paintOf('fill', this.fillStyle)}${this.opacity}/>`)
   }
   setLineDash(dash: readonly number[]) { this.dash = dash }
 
@@ -100,7 +106,7 @@ export class SvgContext {
     if (!size) return
     const middle = this.textBaseline === 'middle' ? ' dominant-baseline="central"' : ''
     const slant = style && style !== 'normal' ? ` font-style="${style}"` : ''
-    this.parts.push(`<text x="${this.x(x)}" y="${this.y(y)}" font-family="${escaped(family)}" font-size="${this.long(Number(size))}" font-weight="${weight ?? 400}"${slant} text-anchor="${ANCHORS[this.textAlign] ?? 'start'}"${middle} fill="${escaped(this.fillStyle)}"${this.opacity} xml:space="preserve">${escaped(text)}</text>`)
+    this.parts.push(`<text x="${this.x(x)}" y="${this.y(y)}" font-family="${escaped(family)}" font-size="${this.long(Number(size))}" font-weight="${weight ?? 400}"${slant} text-anchor="${ANCHORS[this.textAlign] ?? 'start'}"${middle} ${paintOf('fill', this.fillStyle)}${this.opacity} xml:space="preserve">${escaped(text)}</text>`)
   }
 
   save() {
@@ -136,7 +142,7 @@ export class SvgContext {
   fillOutline(data: string, { a, b, c, d, e, f }: DOMMatrixReadOnly) {
     const [scale, x, y] = this.moved
     const matrix = [a * scale, b * scale, c * scale, d * scale, e * scale + x, f * scale + y].map(value => value.toPrecision(6))
-    this.parts.push(`<path d="${escaped(data)}" transform="matrix(${matrix.join(' ')})" fill="${escaped(this.fillStyle)}"${this.opacity}/>`)
+    this.parts.push(`<path d="${escaped(data)}" transform="matrix(${matrix.join(' ')})" ${paintOf('fill', this.fillStyle)}${this.opacity}/>`)
   }
 
   /** `styles` are the fonts, and `width` and `height` the size of the picture in the pixels of the page. */

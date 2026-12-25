@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { layoutOf } from '../../src/core/board/layout'
 import type { CurveObject, Scene, SceneObject } from '../../src/core/board/scene'
 import type { RunResult } from '../../src/runtime/python'
-import { clearBoard, dispatch, runByUser } from '../../src/store/actions'
+import { clearBoard, dispatch, runByUser, select } from '../../src/store/actions'
 import { setBoardView } from '../../src/store/looking'
 import { scenesFor, stopRun, watchViews } from '../../src/store/runner'
 import { seenIn, seenInPicture } from '../../src/store/seen'
@@ -199,6 +199,24 @@ describe('another view', () => {
     runByUser('b')
     await isDone('b')
     expect(runs.mock.calls[0][0].view.mode).toBe('3d')
+  })
+
+  it('samples the curves of the selected frame first, and those that nobody sees when they get visible', async () => {
+    startWith(...['a', 'b', 'c'].map((id, index) => frameOf(id, { bounds: { x: index === 1 ? 1e4 : index, y: 0, width: 1, height: 2 } })))
+    for (const id of ['a', 'b', 'c']) {
+      runs.mockResolvedValue(done([curve]))
+      runByUser(id)
+      await isDone(id)
+    }
+    await pause()
+    python.samplePython.mockReset().mockResolvedValue({ type: 'sampled', id: 1, curves: [], warnings: [] })
+    select('c')
+    zoom(3)
+    await pause()
+    const order = () => python.samplePython.mock.calls.map(([{ frame }]) => frame)
+    expect(order()).toEqual(['c', 'a'])
+    setBoardView({ x: 1e4, y: 0, zoom: 150 })
+    await vi.waitFor(() => expect(order()).toEqual(['c', 'a', 'b']))
   })
 
   it('does nothing for pictures that do not depend on the view', async () => {

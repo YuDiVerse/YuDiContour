@@ -135,6 +135,7 @@ export function createStage({ canvas, labels, onReady, onSlow }: StageParts) {
   canvas.addEventListener('pointerup', onUp, { signal })
   canvas.addEventListener('pointercancel', onUp, { signal })
   document.addEventListener('visibilitychange', redraw, { signal })
+  canvas.addEventListener('contextrestored', redraw, { signal })
   const watcher = new IntersectionObserver(([entry]) => {
     isVisible = entry.isIntersecting
     redraw()

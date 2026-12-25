@@ -2,6 +2,7 @@ import { apply, compose, reverse, type Affine } from '../math/affine'
 import type { Camera } from '../math/camera'
 import type { Box } from '../math/curve'
 import { rayMesh, rayParallelepiped, rayPlane, type Ray } from '../math/picking'
+import { boxAround } from '../math/clip'
 import { usualRange } from '../math/usualRange'
 import { cross, dot, normalize, subtract, type Vec, type Vec2, type Vec3 } from '../math/vec'
 import type { Scene, SceneObject } from './scene'
@@ -64,11 +65,16 @@ function thinHits(ray: Ray, camera: Camera, { origin, basis }: Affine<Vec3>) {
   }
 }
 
-/** The id of the frame at a point of the picture: the one with the nearest thing under the pointer, or the root. */
+/**
+ * The id of the frame at a point of the picture: the one with the nearest thing under the pointer. One sees through a floor, so it
+ * only counts when nothing else is there. The root is behind everything.
+ */
 export function pickFrame(space: readonly SpaceFrame[], scenes: Scenes, camera: Camera, [x, y]: Vec2): string {
   const ray = camera.ray(x, y)
   let picked = space[0].frame.id
   let nearest = Infinity
+  let floorOf: string | null = null
+  let nearestFloor = Infinity
   for (const one of space) {
     const { frame, parent, toWorld } = one
     const hit = (t: number | null | undefined) => {
@@ -82,7 +88,9 @@ export function pickFrame(space: readonly SpaceFrame[], scenes: Scenes, camera: 
     if (parent) {
       const size = floorSize(frame)
       const floor = rayPlane(ray, toWorld.origin, toWorld.basis[0], toWorld.basis[1])
-      if (floor && Math.abs(floor.u) <= size && Math.abs(floor.v) <= size) hit(floor.t)
+      if (floor && Math.abs(floor.u) <= size && Math.abs(floor.v) <= size && floor.t < nearestFloor) [floorOf, nearestFloor] = [frame.id, floor.t]
+      const corners = floorCorners(one)
+      hit(thin.lines([...corners, corners[0]].flat(), 0, 5, 3))
       for (const end of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) hit(thin.lines([0, 0, 0, ...end], 0, 2, 3))
     }
     for (const object of scenes[frame.id] ?? []) {
@@ -118,27 +126,40 @@ export function pickFrame(space: readonly SpaceFrame[], scenes: Scenes, camera: 
       }
     }
   }
-  return picked
+  return nearest < Infinity ? picked : floorOf ?? picked
 }
 
-/** Points around an object, in the coordinates of its frame. What goes to a pole counts as far as it is usual. */
+/** Points around an object, in the coordinates of its frame. What goes to a pole counts as far as it is usual, and what has no end does not count. */
 function outlineOf(object: SceneObject): Vec3[] {
   const around = (values: Float64Array, size: 2 | 3): Vec3[] => {
     const ranges = [0, 1, 2].map(axis => (axis < size ? usualRange(values, axis, size) : [0, 0] as const))
     const [x, y, z] = ranges
     return x && y && z ? x.flatMap(a => y.flatMap(b => z.map((c): Vec3 => [a, b, c]))) : []
   }
+  if ('endless' in object && object.endless) return []
   switch (object.type) {
     case 'vector': return [inSpace(object.start), inSpace(object.end)]
     case 'formula': return [inSpace(object.position)]
     case 'points': case 'arrows': case 'curve': return around(object.points, object.dimension)
     case 'area': return around(object.points, 2)
-    // Only in the plane
-    case 'cells': case 'legend': return []
+    case 'cells': {
+      const { corner: [x, y], size: [width, height] } = object
+      return [[x, y, 0], [x + width, y + height, 0]]
+    }
+    case 'legend': return []
     case 'mesh': return around(object.positions, 3)
     case 'determinant': return object.vectors.map(inSpace).reduce<Vec3[]>(
       (corners, [x, y, z]) => corners.flatMap((corner): Vec3[] => [corner, [corner[0] + x, corner[1] + y, corner[2] + z]]), [[0, 0, 0]])
   }
+}
+
+/** Curves of functions go as far as one sees, so they do not say where something is. */
+const isAsSeen = (object: SceneObject) => object.type === 'curve' && (object.source === 'plot' || object.source === 'plot_implicit')
+
+/** The box around what lies at a place of its own in a frame in the plane, or null when nothing does. `hasMore`: there is also something that goes on. */
+export function contentOf(scene: Scene): { box: Box<Vec2> | null; hasMore: boolean } {
+  const points = scene.filter(object => !isAsSeen(object)).flatMap(outlineOf).map(([x, y]): Vec2 => [x, y])
+  return { box: points.length > 0 ? boxAround(points) : null, hasMore: scene.some(object => isAsSeen(object) || ('endless' in object && object.endless)) }
 }
 
 /** The box around everything in a space, or null when nothing is there. */

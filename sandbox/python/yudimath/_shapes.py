@@ -8,12 +8,22 @@ BLUE, RED, GREEN, AMBER, VIOLET, PINK, GREY = "#3b82f6", "#ef4444", "#22c55e", "
 
 #: Two directions are parallel, and a number is zero, when they are this near compared with the others
 TINY = 1e-9
-#: Where an endless line stops in 2D, and how far one goes in 3D
+#: How far an endless line goes at least in 2D, and how far one goes in 3D
 FAR, NEAR = 1e5, 10.0
+#: It goes this many times farther than what is seen or what it belongs to. So its end is never seen, and its middle stays exact
+FARTHER = 1e4
+#: The largest coordinate. See `LIMITS.coordinate`
+FARTHEST = 1e12
 #: Large triangles cannot be sorted among small ones, so a flat piece in space has this many cells across
 CELLS = 12
 #: The longest text that says what a call drew. See `LIMITS.aboutLength`
 LONGEST_ABOUT = 200
+
+
+def far(*values):
+    """How far something without an end goes, when it belongs to these numbers."""
+    largest = max(_host.seen(), *(float(np.abs(value).max()) for value in values)) if values else _host.seen()
+    return min(FARTHEST, max(FAR, FARTHER * largest))
 
 
 def text(value):
@@ -84,6 +94,11 @@ def across(direction):
     return first, np.cross(along, first)
 
 
+def marked(is_endless):
+    """Something endless does not count for a view that shows everything."""
+    return {"endless": True} if is_endless else {}
+
+
 class Drawing:
     """The objects of one call. `about` says what they show, for the list of objects and for screen readers."""
 
@@ -112,11 +127,11 @@ class Drawing:
                 ends=ends,
             )
 
-    def segments(self, starts, ends, colour):
+    def segments(self, starts, ends, colour, endless=False):
         starts, ends = np.asarray(starts, dtype=float), np.asarray(ends, dtype=float)
         if len(starts) > 0:
             self.add(
-                {"type": "curve", "source": "drawn", "dimension": starts.shape[1], "color": colour},
+                {"type": "curve", "source": "drawn", "dimension": starts.shape[1], "color": colour, **marked(endless)},
                 points=np.hstack([starts, ends]).ravel(),
                 ends=np.arange(2, 2 * len(starts) + 1, 2, dtype=np.uint32),
             )
@@ -126,7 +141,7 @@ class Drawing:
         if values.size:
             self.add({"type": "points", "dimension": values.shape[1], "size": size, "color": colour}, points=values.ravel())
 
-    def areas(self, polygons, colour):
+    def areas(self, polygons, colour, endless=False):
         """Filled polygons, each with a list of corners in the plane. In 3D the first corner must see all of its polygon."""
         polygons = [np.asarray(corners, dtype=float) for corners in polygons if len(corners) > 2]
         if polygons and _host.dimension() == 3:
@@ -140,12 +155,17 @@ class Drawing:
             self.surface(positions, np.tile([0.0, 0.0, 1.0], (first, 1)), np.concatenate(triangles), colour)
         elif polygons:
             ends = np.cumsum([len(corners) for corners in polygons]).astype(np.uint32)
-            self.add({"type": "area", "color": colour}, points=np.concatenate(polygons).ravel(), ends=ends)
+            self.add({"type": "area", "color": colour, **marked(endless)}, points=np.concatenate(polygons).ravel(), ends=ends)
 
     def band(self, axis, low, high, colour):
         """Everything between two values of x (axis 0) or y (axis 1)."""
-        corners = np.array([[low, -FAR], [high, -FAR], [high, FAR], [low, FAR]])
-        self.areas([corners if axis == 0 else corners[:, ::-1]], colour)
+        end = far(low, high)
+        corners = np.array([[low, -end], [high, -end], [high, end], [low, end]])
+        self.areas([corners if axis == 0 else corners[:, ::-1]], colour, endless=True)
+
+    def everything(self, colour):
+        """All of the plane."""
+        self.band(0, -far(), far(), colour)
 
     def surface(self, positions, normals, triangles, colour):
         self.add(
@@ -169,9 +189,10 @@ class Drawing:
 
     def line(self, point, direction, colour, reach=None):
         """An endless line, or in 3D a long one."""
-        far = reach if reach is not None else FAR if _host.dimension() == 2 else NEAR
-        along = far * unit(np.asarray(direction, dtype=float))
-        self.segments([point - along], [point + along], colour)
+        endless = reach is None and _host.dimension() == 2
+        size = far(point) if endless else NEAR if reach is None else reach
+        along = size * unit(np.asarray(direction, dtype=float))
+        self.segments([point - along], [point + along], colour, endless)
 
     def plane(self, point, normal, colour, reach):
         """A square piece of a plane around a point."""

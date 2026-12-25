@@ -4,6 +4,8 @@ import { LIMITS } from '../src/core/board/limits'
 import { formulaLength, pointCount, type SceneObject } from '../src/core/board/scene'
 import { DATASETS } from '../src/core/data/datasets'
 import { readKept, type ColumnAbout, type Table } from '../src/core/data/table'
+import { reverse } from '../src/core/math/affine'
+import { cornersOf } from '../src/core/math/clip'
 import { gridLines } from '../src/core/math/evaluate'
 import type { CodeError, Reply, RunRequest, SampleRequest, SeenIn } from '../src/runtime/protocol'
 import { calculate, isEmpty, nameOf, tracedRanges, type Evaluate, type PlotOrder, type Plotted } from './plots'
@@ -41,6 +43,13 @@ interface Kept {
 
 const partOf = (order: PlotOrder, { mode, seen }: SeenIn) =>
   (order.type === 'implicit' && mode === '2d' ? JSON.stringify(tracedRanges(order, seen)) : '')
+
+/** The largest coordinate in the visible part of a frame in 2D. What has no end must go farther. */
+function farthestSeen(view: SeenIn): number {
+  const back = view.mode === '2d' ? reverse(view.seen.toScreen) : null
+  const all = view.mode === '2d' && back ? cornersOf(view.seen.visible).flatMap(corner => back.point(corner)).map(Math.abs) : [0]
+  return Math.min(LIMITS.coordinate, Math.max(...all))
+}
 
 /** What a frame has after its run. */
 interface FrameState {
@@ -149,8 +158,8 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     current?.state.warnings.push({ index: null, text })
   }
 
-  const withOrigin = <T extends SceneObject>(object: T, { line, about }: { line: number | null; about?: string }): T =>
-    ({ ...object, ...(line !== null && { line }), ...(about !== undefined && { about }) })
+  const withOrigin = <T extends SceneObject>(object: T, { line, about, endless }: { line: number | null; about?: string; endless?: true }): T =>
+    ({ ...object, ...(line !== null && { line }), ...(about !== undefined && { about }), ...(endless && { endless }) })
 
   function addToScene(object: SceneObject): string | undefined {
     const { scene, view, state } = current!
@@ -272,7 +281,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
       current = { view, draft, data, scene: [], points: 0, characters: 0, state }
       frames.set(frame, state)
       try {
-        const { output, error } = JSON.parse(runModule.run(code, JSON.stringify({ sliders, ...axes }))) as { output: string; error: CodeError | null }
+        const { output, error } = JSON.parse(runModule.run(code, JSON.stringify({ sliders, ...axes, seen: farthestSeen(view) }))) as { output: string; error: CodeError | null }
         const { scene, points, characters } = current
         // The code can catch the error of a limit, but the run still drew too much
         const isTooMuch = scene.length > LIMITS.objectsPerRun || points > LIMITS.pointsPerRun || characters > LIMITS.formulaCharacters

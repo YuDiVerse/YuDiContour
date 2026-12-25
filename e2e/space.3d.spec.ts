@@ -206,3 +206,31 @@ test('has a surface on the start page that one can turn, in the colours of the t
   await page.mouse.up()
   await expect.poll(async () => (await look()).sum).not.toBe(sum)
 })
+
+test('paints transparent lines as weak as they are, and shows what is behind a transparent point', async ({ board }) => {
+  const circle = (colour: string) => `plot_parametric('3*cos(t)', '3*sin(t)', '0', 0, 2*np.pi, color='${colour}')\ndraw([0, 0, 4], color='${colour}')`
+  await board.show(boardFile([
+    spaceFrame(-9, -4, 8, circle('#ff00ff40')),
+    // On the way from the camera to the middle
+    spaceFrame(1, -4, 8, "draw_points([[3.6, 2.1, 2.4]], color='#00ff0030', size=70)\ndraw_points([[0, 0, 0]], color='#ff0000', size=30)"),
+  ]))
+  /** How many pixels are pink and strongly so, and how many are red. */
+  const look = () => board.canvas.evaluate((canvas: HTMLCanvasElement) => {
+    const read = (x: number) => canvas.getContext('2d')!.getImageData(canvas.width / 2 + 50 * x, canvas.height / 2 - 200, 400, 400).data
+    const [lines, points] = [read(-9), read(1)]
+    let [pink, strong, red] = [0, 0, 0]
+    for (let at = 0; at < lines.length; at += 4) {
+      const strength = Math.min(lines[at], lines[at + 2]) - lines[at + 1]
+      if (strength > 25) pink++
+      // A quarter of 255, where nothing is painted twice
+      if (strength > 80) strong++
+      if (points[at] > 120 && points[at] > 2 * points[at + 2]) red++
+    }
+    return { pink, strong, red }
+  })
+  await expect.poll(async () => (await look()).red, SLOW).toBeGreaterThan(300)
+  await expect.poll(async () => (await look()).pink).toBeGreaterThan(300)
+  // Only where it crosses an axis
+  const { pink, strong } = await look()
+  expect(strong / pink).toBeLessThan(0.05)
+})

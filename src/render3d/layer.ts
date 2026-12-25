@@ -32,13 +32,18 @@ async function load() {
   message = LOADING
   try {
     const { SpaceRenderer } = await import('./renderer')
-    try {
-      renderer = new SpaceRenderer(isWorking => say(isWorking ? null : STOPPED, !isWorking))
-      say(null)
-    } catch (error) {
-      console.error('[3d] There is no WebGL:', error)
-      say('This browser cannot draw in 3D, because WebGL is missing. Turn on graphics acceleration in its settings, or try another browser.', true)
+    const start = () => {
+      try {
+        renderer?.end()
+        renderer = new SpaceRenderer(isWorking => { if (isWorking) start(); else say(STOPPED, true) })
+        say(null)
+      } catch (error) {
+        console.error('[3d] There is no WebGL:', error)
+        renderer = null
+        say('This browser cannot draw in 3D, because WebGL is missing. Turn on graphics acceleration in its settings, or try another browser.', true)
+      }
     }
+    start()
   } catch (error) {
     console.error('[3d] Could not load:', error)
     say('The 3D view could not be loaded. Check your connection and reload the page.', true, { label: 'Reload page', run: () => location.reload() })

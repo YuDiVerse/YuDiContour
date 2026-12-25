@@ -12,7 +12,7 @@ from . import _check, _host, _series
 from ._evaluate import Values, function_of, values_at
 from ._numbers import between, integral, slope_at, slopes, solve
 from ._plot import IMPLICIT_CELLS, IMPLICIT_MOST
-from ._shapes import AMBER, BLUE, FAR, GREEN, GREY, RED, TINY, Drawing, faint, needs, positive, text, tuple_text, whole
+from ._shapes import AMBER, BLUE, GREEN, GREY, RED, TINY, Drawing, faint, needs, positive, text, tuple_text, whole
 
 KINDS = ("left", "right", "midpoint", "trapezoid")
 #: Points of the border of an area
@@ -189,7 +189,7 @@ def plot_limit(formula, at, limit, epsilon=0.5, color=None):
     colour = _check.colour(color, GREEN)
     drawing = Drawing(f"Limit {text(height)} at x = {text(place)} with epsilon {text(allowed)}: delta {text(result) if result else 'does not exist'}")
     drawing.band(1, height - allowed, height + allowed, faint(colour, "28"))
-    drawing.segments([[-FAR, height]], [[FAR, height]], faint(colour, "90"))
+    drawing.line(np.array([place, height]), np.array([1.0, 0.0]), faint(colour, "90"))
     if result > 0:
         drawing.band(0, place - result, place + result, faint(AMBER, "38"))
     else:

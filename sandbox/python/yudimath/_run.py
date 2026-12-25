@@ -115,13 +115,13 @@ def _axes(origin, basis):
 def run(code, frame):
     """Runs the code and gives JSON with the printed text and the error, if there is one.
 
-    `frame` is JSON too: the parameters with their values, the origin and the base vectors.
+    `frame` is JSON too: the parameters with their values, the origin, the base vectors and how far the visible coordinates go.
     """
     frame = json.loads(frame)
     sliders = frame["sliders"]
     names = {name: getattr(yudimath, name) for name in yudimath.__all__}
     variables = {"__name__": "__main__", "np": np, "math": math, **names, **_axes(frame["origin"], frame["basis"]), **sliders}
-    _host.start(tuple(sliders), variables, len(frame["basis"]))
+    _host.start(tuple(sliders), variables, len(frame["basis"]), frame["seen"])
     _seed_all()
     before = sys.stdout, sys.stderr, np.geterr(), sys.getrecursionlimit()
     output = _Output()

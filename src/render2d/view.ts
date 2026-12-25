@@ -16,7 +16,7 @@ import { upAxis, usePreferences } from '../store/preferences'
 import { readColours, type Colours } from './colours'
 import { createFormulaLayer } from './formulas'
 import { listenToPointers, type Preview } from './input'
-import { paint, visiblePart } from './paint'
+import { forgetTextWidths, paint, visiblePart } from './paint'
 
 /**
  * Draws the board and keeps it right, without React. A picture is drawn when something in it changed,
@@ -175,6 +175,16 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
     draw()
   }
 
+  let isOver = false
+  /** For a browser that does not tell when the window moves to a screen with other pixels. */
+  function watchRatio() {
+    matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => {
+      if (isOver) return
+      resize(canvas.clientWidth, canvas.clientHeight)
+      watchRatio()
+    }, { once: true })
+  }
+
   const observer = new ResizeObserver(entries => {
     const { contentRect: { width, height }, devicePixelContentBoxSize } = entries[entries.length - 1]
     resize(width, height, devicePixelContentBoxSize?.[0])
@@ -184,15 +194,30 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
     observer.observe(canvas, { box: 'device-pixel-content-box' })
   } catch {
     observer.observe(canvas)
+    watchRatio()
   }
 
+  // After the graphics card started again, the canvas is empty and nothing else would ask for a picture
+  canvas.addEventListener('contextrestored', redraw)
+  // The numbers were measured with another font
+  const onFonts = () => {
+    forgetTextWidths()
+    redraw()
+  }
+  document.fonts?.addEventListener('loadingdone', onFonts)
+
   const stops = [
+    () => { isOver = true },
     () => observer.disconnect(),
+    () => canvas.removeEventListener('contextrestored', redraw),
+    () => document.fonts?.removeEventListener('loadingdone', onFonts),
     useApp.subscribe((state, before) => {
       if (!sameParts(state, before)) redraw()
     }),
     usePreferences.subscribe(() => {
-      colours = readColours(canvas)
+      const next = readColours(canvas)
+      // Everything in 3D is made again for other colours
+      if (JSON.stringify(next) !== JSON.stringify(colours)) colours = next
       redraw()
     }),
     useDraft.subscribe(redraw),

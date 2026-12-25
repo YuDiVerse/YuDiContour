@@ -29,14 +29,21 @@ describe('a scene that is shared', () => {
     expect(await unpackScenes((await packScenes({}))!)).toEqual({})
   })
 
+  it('keeps every digit of a line between two far ends', async () => {
+    const scene = [curve([-1e5 / 3, -1e5 / 7, 1e5 / 3 + 1, 1e5 / 7 + 1])]
+    expect(await there(scene)).toEqual(scene)
+  })
+
   it('stays exact far away from 0, and near 0 beside huge numbers', async () => {
-    const [object] = (await there([curve([1e9, 1e9 + 0.001, 1e9 + 1, 1e9 + 2]), curve([0, 1e-3, 5, 1e30])]))!
+    // Many points have 32 bits for each number
+    const long = (points: number[]) => curve([...points, ...Array.from({ length: 300 }, (_, index) => points[2 + (index % 2)])])
+    const [object] = (await there([long([1e9, 1e9 + 0.001, 1e9 + 1, 1e9 + 2]), long([0, 1e-3, 5, 1e30])]))!
     const { points } = object as { points: Float64Array }
     expect(points[2] - points[0]).toBe(1)
-    const [, wide] = (await there([curve([1, 1, 2, 2]), curve([-3, 1e-3, 5, 1e30])]))!
+    const [, wide] = (await there([long([1, 1, 2, 2]), long([-3, 1e-3, 5, 1e30])]))!
     expect((wide as { points: Float64Array }).points[1]).toBeCloseTo(1e-3, 9)
     // Beyond what 32 bits can say it stays a number
-    const [far] = (await there([curve([0, -1e300, 1, 1e300])]))!
+    const [far] = (await there([long([0, -1e300, 1, 1e300])]))!
     expect([...(far as { points: Float64Array }).points].every(Number.isFinite)).toBe(true)
   })
 
@@ -72,9 +79,9 @@ describe('a file of an attacker', () => {
     all.set(arrays, 4 + text.length)
     return pack(all)
   }
-  const line = (change: object) => ({ type: 'curve', source: 'plot', color: '#ff0000', dimension: 2, arrays: [[4, 16, [0, 0]], [1, 1]], ...change })
-  const good = new Uint8Array(17).fill(0)
-  good[16] = 4
+  const line = (change: object) => ({ type: 'curve', source: 'plot', color: '#ff0000', dimension: 2, arrays: [[4, 32], [1, 1]], ...change })
+  const good = new Uint8Array(33)
+  good[32] = 4
 
   it('is read when it is right, so that the cases below fail for their own reason', async () => {
     expect(await unpackScenes(await file({ one: [line({})] }, good))).toMatchObject({ one: [{ type: 'curve' }] })
@@ -86,11 +93,10 @@ describe('a file of an attacker', () => {
     ['a type from the prototype', { one: [{ type: 'constructor', color: '#ff0000' }] }],
     ['a frame named __proto__', '{"__proto__":[]}'], ['a frame named constructor', { constructor: [] }],
     ['no arrays', { one: [line({ arrays: undefined })] }], ['arrays that are no list', { one: [line({ arrays: 'xx' })] }],
-    ['too few arrays', { one: [line({ arrays: [[4, 16, [0, 0]]] })] }],
-    ['more numbers than bytes', { one: [line({ arrays: [[4e9, 16, [0, 0]], [1, 1]] })] }],
-    ['numbers below zero', { one: [line({ arrays: [[-4, 16, [0, 0]], [1, 1]] })] }],
+    ['too few arrays', { one: [line({ arrays: [[4, 32]] })] }],
+    ['more numbers than bytes', { one: [line({ arrays: [[4e9, 32], [1, 1]] })] }],
+    ['numbers below zero', { one: [line({ arrays: [[-4, 32], [1, 1]] })] }],
     ['a type that every object has', { one: [{ type: 'constructor', dimension: 2, arrays: [[0, 0]] }] }],
-    ['a beginning that is no number', { one: [line({ arrays: [[4, 16, ['0', null]], [1, 1]] })] }],
     ['a wrong dimension', { one: [line({ dimension: 1e9 })] }],
     ['a colour that is a script', { one: [line({ color: 'red;background:url(//evil)' })] }],
     ['arrays for a vector', { one: [{ type: 'vector', color: '#ff0000', start: [0, 0], end: [1, 1], arrays: [] }] }],
@@ -99,14 +105,20 @@ describe('a file of an attacker', () => {
     expect(await unpackScenes(await file(json, good))).toBeNull()
   })
 
+  it('is refused when many points begin at something that is no number', async () => {
+    const manyPoints = (from: unknown) => file({ one: [line({ arrays: [[400, 1600, from], [1, 2]] })] }, Uint8Array.from({ length: 1602 }, (_, at) => [0x90, 0x03][at - 1600] ?? 0))
+    expect(await unpackScenes(await manyPoints([0, 0]))).not.toBeNull()
+    for (const from of [undefined, ['0', null], [0], [0, null]]) expect(await unpackScenes(await manyPoints(from))).toBeNull()
+  })
+
   it('is refused when bytes are missing or left over, or a corner does not exist', async () => {
-    expect(await unpackScenes(await file({ one: [line({})] }, good.subarray(0, 16)))).toBeNull()
-    expect(await unpackScenes(await file({ one: [line({})] }, new Uint8Array(18)))).toBeNull()
+    expect(await unpackScenes(await file({ one: [line({})] }, good.subarray(0, 32)))).toBeNull()
+    expect(await unpackScenes(await file({ one: [line({})] }, new Uint8Array(34)))).toBeNull()
     const outside = good.slice()
-    outside[16] = 100
+    outside[32] = 100
     expect(await unpackScenes(await file({ one: [line({})] }, outside))).toBeNull()
     // A number that never ends
-    expect(await unpackScenes(await file({ one: [line({ arrays: [[4, 16, [0, 0]], [1, 12]] })] }, new Uint8Array(28).fill(255)))).toBeNull()
+    expect(await unpackScenes(await file({ one: [line({ arrays: [[4, 32], [1, 12]] })] }, new Uint8Array(44).fill(255)))).toBeNull()
   })
 
   it('is refused when it is not gzip, cut off, or grows beyond the limit', async () => {

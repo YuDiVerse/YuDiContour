@@ -2,7 +2,7 @@ import { isVisibleIn, visibleArea, type Layout, type PlacedFrame } from '../core
 import type { FormulaObject, Scene } from '../core/board/scene'
 import { apply } from '../core/math/affine'
 import { cssPolygon } from './cssPolygon'
-import { length, type Vec, type Vec2 } from '../core/math/vec'
+import type { Vec, Vec2 } from '../core/math/vec'
 import type { ScreenSpace } from '../render3d/screen'
 import { canShowFormulas, formulaElement, isFormulaKept, loadFormulas } from './formula'
 
@@ -16,10 +16,8 @@ const DEFAULT_SIZE = 16
 const CENTRED = { center: ' translate(-50%,-50%)', below: ' translate(-50%,19px)' }
 /** Centred text can begin so many pixels before its point. */
 const CENTRED_REACH = 200
-/** Below this many pixels for a unit the text shrinks with the frame. */
-const FULL_SIZE_FROM = 50
-/** The same for a 3D frame and for one with another scale on each axis, whose height is less than this. */
-const SMALL_SPACE = 250
+/** The text shrinks with a frame that is lower than this many pixels. A unit says nothing about that: it can be a meter or a year. */
+const SMALL_FRAME = 250
 const SMALLEST_TEXT = 4
 /** New formulas may take this long in one picture. The rest follows in the next one. */
 const TIME_MS = 8
@@ -56,16 +54,10 @@ interface Writer {
 }
 
 function writersOf({ frames }: Layout, spaces: readonly ScreenSpace[]): Writer[] {
-  const shrinkFor = (unit: number) => Math.min(1, Math.sqrt(unit / FULL_SIZE_FROM))
-  const shrinkIn = (height: number) => Math.min(1, Math.sqrt(height / SMALL_SPACE))
+  const shrinkIn = (height: number) => Math.min(1, Math.sqrt(height / SMALL_FRAME))
   return frames.filter(({ clip }) => clip).flatMap((placed): Writer[] => {
     const { frame, toScreen } = placed
-    if (frame.mode === '2d') {
-      const [across, up] = toScreen.basis.map(length)
-      // A unit of years or grams says nothing about how near one is
-      const isChart = Math.abs(across - up) > 0.01 * up
-      return [{ id: frame.id, placed, at: ([x, y]) => apply(toScreen, [x, y]), shrink: isChart ? shrinkIn(placed.box.max[1] - placed.box.min[1]) : shrinkFor((across + up) / 2) }]
-    }
+    if (frame.mode === '2d') return [{ id: frame.id, placed, at: ([x, y]) => apply(toScreen, [x, y]), shrink: shrinkIn(placed.box.max[1] - placed.box.min[1]) }]
     const space = spaces.find(one => one.placed === placed)
     return (space?.frames ?? []).map(({ frame: { id }, toWorld }) => ({
       id, placed,

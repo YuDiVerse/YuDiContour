@@ -18,7 +18,9 @@ function calculate({ history: { board }, maximized }: Looked, shown: Shown, size
 /** The last layout of each kind, because several parts of the app ask for the same one. */
 const last = new Map<Shown, { frames: unknown; view: unknown; size: Size; layout: Layout }>()
 
-export function layoutIn(state: Looked, shown: Shown, size: Size): Layout {
+/** Without a maximized frame, `maximized` is the board. */
+export function layoutIn(state: Looked, wanted: Shown, size: Size): Layout {
+  const shown = state.maximized ? wanted : 'board'
   const { frames } = state.history.board
   const view = shown === 'maximized' ? state.maximized : state.history.board.view
   const old = last.get(shown)

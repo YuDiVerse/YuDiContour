@@ -1,10 +1,12 @@
 import { DEFAULT_BOARD_VIEW } from '../core/board/create'
 import { allowedView, lookAtBoard, lookIntoFrame } from '../core/board/history'
-import { placedFrame } from '../core/board/layout'
+import { layoutOfMaximized, panned, placedFrame } from '../core/board/layout'
 import { LIMITS } from '../core/board/limits'
-import { boxOf, viewOfBoxes, viewWithBox } from '../core/board/place'
+import { contentOf } from '../core/board/pick'
+import { boxOf, mostZoomFor, viewOfBoxes, viewOfContent, viewWithBox } from '../core/board/place'
 import type { Frame, View } from '../core/board/schema'
 import type { Size } from '../core/math/camera'
+import { boxAround } from '../core/math/clip'
 import { areaSize, freeSize, fromFree, toFree } from './area'
 import { CAMERA_ZOOM, cameraFrameOf, fitCamera, panCamera, turnCamera, zoomCamera, zoomOfCamera } from './cameras'
 import { layoutIn } from './layout'
@@ -135,8 +137,15 @@ export function fitAll(isSmooth = true): void {
   const frame = findFrame(state, state.maximized?.id ?? null)
   if (frame?.mode === '3d') return fitCamera(frame.id)
   if (frame) {
-    const { width, height } = freeSize()
-    return setFrameView(frame.id, fromFree({ x: 0, y: 0, zoom: Math.min(width / 12, height / 8) }))
+    const { frames } = state.history.board
+    const [area, free] = [areaSize(), freeSize()]
+    const placeFor = (view: View) => layoutOfMaximized(frames, frame.id, view, area).frames[0].toScreen
+    const { box, hasMore } = contentOf(state.scenes[frame.id] ?? [])
+    const boxes = [...box ? [box] : [], ...frames.filter(({ parentId }) => parentId === frame.id).map(boxOf)]
+    const view = viewOfContent(frame, { box: boxes.length > 0 ? boxAround(boxes.flatMap(({ min, max }) => [min, max])) : null, hasMore }, placeFor({ x: 0, y: 0, zoom: 1 }), free)
+    // From the middle of the area to the middle of what nothing covers
+    const moved = view && panned(view, placeFor(view), [area.width / 2, area.height / 2], [area.width - free.width / 2, free.height / 2])
+    return moved ? setFrameView(frame.id, moved) : undefined
   }
   fitBoard(isSmooth)
 }
@@ -144,7 +153,7 @@ export function fitAll(isSmooth = true): void {
 /** Shows all frames on the board, also while one of them fills it. */
 export function fitBoard(isSmooth: boolean): void {
   const boxes = currentBoard().frames.filter(({ parentId }) => parentId === null).map(boxOf)
-  const fitting = viewOfBoxes(boxes, freeSize(), 2 * DEFAULT_BOARD_VIEW.zoom)
+  const fitting = viewOfBoxes(boxes, freeSize(), mostZoomFor(boxes, 2 * DEFAULT_BOARD_VIEW.zoom))
   const view = fitting ? fromFree(fitting) : DEFAULT_BOARD_VIEW
   if (isSmooth) flyTo(view)
   else setBoardView(view)
@@ -162,9 +171,13 @@ export function lookBy(right: number, up: number, isPan = false): void {
   const space = spaceInHand(state)
   if (space) return isPan ? panCamera(space, right, up) : turnCamera(space, right, up)
   const { maximized, history: { board: { view } } } = state
-  const moved = (from: View): View => ({ ...from, x: from.x + right / from.zoom, y: from.y + up / from.zoom })
-  if (maximized) setFrameView(maximized.id, moved(maximized.view))
-  else setBoardView(moved(view))
+  const { width, height } = areaSize()
+  const { board, frames: [first] } = layoutIn(state, 'maximized', { width, height })
+  // The base vectors of a frame say where right and up are
+  const next = panned(maximized?.view ?? view, board ?? first.toScreen, [width / 2, height / 2], [width / 2 - right, height / 2 + up])
+  if (!next) return
+  if (maximized) setFrameView(maximized.id, next)
+  else setBoardView(next)
 }
 
 /** The same for the zoom. The buttons use `zoomBy`, which never means a selected frame. */

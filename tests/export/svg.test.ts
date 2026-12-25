@@ -30,6 +30,14 @@ describe('a picture as SVG', () => {
     expect([root.getAttribute('width'), root.getAttribute('viewBox')]).toEqual(['100', '0 0 200 100'])
   })
 
+  it('writes a transparent colour in a way that every program reads', () => {
+    const ctx = make()
+    ctx.fillStyle = '#ff000080'
+    ctx.fillRect(0, 0, 5, 5)
+    const rect = read(ctx.finish('Clear', '', 100, 50)).querySelector('rect')!
+    expect([rect.getAttribute('fill'), rect.getAttribute('fill-opacity')]).toEqual(['#ff0000', '0.5'])
+  })
+
   it('cuts at a frame until the state is restored', () => {
     const ctx = make()
     ctx.save()

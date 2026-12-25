@@ -30,7 +30,7 @@ export const python = {
   stopPython: vi.fn(),
   forgetFrame: vi.fn(),
   runPython: vi.fn<Run>(async () => done()),
-  samplePython: vi.fn(async (): Promise<unknown> => null),
+  samplePython: vi.fn<(request: { frame: string }) => Promise<unknown>>(async () => null),
   hasTable: vi.fn<(hash: string) => boolean>(() => true),
   giveTable: vi.fn<(table: Omit<DataRequest, 'type'>) => void>(),
 }

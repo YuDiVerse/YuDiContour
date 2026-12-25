@@ -1,7 +1,8 @@
+import type { Affine } from '../math/affine'
 import { boxAround } from '../math/clip'
 import type { Box } from '../math/curve'
 import type { Size } from '../math/camera'
-import type { Vec2 } from '../math/vec'
+import { length, type Vec2 } from '../math/vec'
 import { niceStep, snapToStep, stepValue } from '../math/ticks'
 import { newFrame } from './create'
 import { allowedView } from './history'
@@ -67,6 +68,31 @@ export function withRanges(frame: Frame, x: Range, y: Range): Frame {
     basis: [[width / (x[1] - x[0]), 0, 0], [0, height / (y[1] - y[0]), 0], [0, 0, 1]],
     view: { x: (x[0] + x[1]) / 2, y: (y[0] + y[1]) / 2, zoom: 1 },
   }
+}
+
+/** The largest zoom for a view of these frames: `usual`, or for small ones what makes the largest of them as large as a new frame. */
+export const mostZoomFor = (boxes: readonly Box<Vec2>[], usual: number): number =>
+  Math.max(usual, Math.min(...LARGEST.map((length, axis) => length / Math.max(...boxes.map(({ min, max }) => max[axis] - min[axis])))))
+
+/** The part of a frame's coordinates that shows everything in it, when nothing says how large that is: so many units across and up. */
+const USUAL_PART: Vec2 = [UNITS, 8]
+
+/**
+ * The view of a frame that fills the window, for what lies in it. `lies` leads from its coordinates to pixels for a zoom of 1. A graph
+ * alone goes on forever, so the frame shows the usual part around 0, or its own range when each axis has its own scale.
+ */
+export function viewOfContent(frame: Frame, { box, hasMore }: { box: Box<Vec2> | null; hasMore: boolean }, { basis: [i, j] }: Affine<Vec2>, { width, height }: Size): View | null {
+  const [across, up] = frame.basis.map(length)
+  const isChart = Math.abs(across - up) > 0.01 * up
+  const own: Vec2 = isChart ? [frame.bounds.width / across, frame.bounds.height / up] : USUAL_PART
+  const middle: Vec2 = box ? [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2] : isChart ? [frame.view.x, frame.view.y] : [0, 0]
+  const zoomFor = ([x, y]: Vec2, [roomX, roomY]: Vec2) =>
+    Math.min(roomX / (x * Math.abs(i[0]) + y * Math.abs(j[0])), roomY / (x * Math.abs(i[1]) + y * Math.abs(j[1])))
+  const usual = zoomFor(own, [width, height])
+  const size: Vec2 | null = box && [box.max[0] - box.min[0], box.max[1] - box.min[1]]
+  // One point alone has no size
+  const fitting = size && (size[0] > 0 || size[1] > 0) ? zoomFor(size, [freeLength(width), freeLength(height)]) : usual
+  return allowedView({ x: middle[0], y: middle[1], zoom: hasMore ? Math.min(usual, fitting) : fitting }, LIMITS.boardZoom)
 }
 
 /** The view that shows all of the boxes, at most this much larger than now. */

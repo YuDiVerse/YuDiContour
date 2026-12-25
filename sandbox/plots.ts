@@ -17,6 +17,7 @@ export type PlotOrder = {
   call?: string
   /** As in `SceneObject`. */
   about?: string
+  endless?: true
 } & (
   | { color: string } & (
     | { type: 'graph'; x: Range }

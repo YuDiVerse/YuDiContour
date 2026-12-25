@@ -331,3 +331,24 @@ describe('what the app says', () => {
     expect(error?.line).toBe(1)
   })
 })
+
+describe('what has no end', () => {
+  const far = (code: string, view = VIEW_2D) => {
+    const { scene, error } = session.run({ id: 1, frame: 'f', code, sliders: {}, axes: axesOf(view), view, draft: false })
+    expect(error, code).toBeNull()
+    return scene.filter(one => 'endless' in one && one.endless).map(one => Math.max(...(one as { points: Float64Array }).points.map(Math.abs)))
+  }
+  it('goes on far beyond the point that it belongs to', () => {
+    expect(far('draw_line([0, 0], [1, 0])')).toEqual([1e5])
+    expect(far('draw_line([3e6, 0], [1, 0])')[0]).toBeGreaterThan(1e10)
+    expect(far("plot_tangent('x', 1e13)")[0]).toBeLessThan(1.1e13)
+    // Two bands and a line
+    expect(far("plot_limit('x', 2e7, 2e7, 100)").every(reach => reach >= 1e11)).toBe(true)
+    expect(far('draw_line([0, 0], [1, 0], reach=3)')).toEqual([])
+  })
+  it('goes on far beyond what one sees', () => {
+    const wide = { mode: '2d', seen: { ...VIEW_2D.seen, toScreen: { origin: [600, 600], basis: [[1e-4, 0], [0, -1e-4]] } } } as typeof VIEW_2D
+    expect(far('draw_line([0, 0], [1, 0])', wide)).toEqual([6e10])
+    expect(far("plot_conic('y - x**2')", wide)[0]).toBeGreaterThan(1e9)
+  })
+})

@@ -1,4 +1,4 @@
-import type { Layout, PlacedFrame } from '../core/board/layout'
+import { isVisibleIn, type Layout, type PlacedFrame } from '../core/board/layout'
 import type { Scene, SceneObjectOf } from '../core/board/scene'
 import { nameOfFrame } from '../core/code/describe'
 import { apply, reverse, type Affine } from '../core/math/affine'
@@ -60,6 +60,7 @@ export function handlesOf({ border: [topLeft, topRight, bottomRight, bottomLeft]
 }
 
 const textWidths = new Map<string, number>()
+export const forgetTextWidths = () => textWidths.clear()
 
 /** Measuring is slow, and the same numbers come again and again. */
 function measureIn(ctx: Context) {
@@ -147,6 +148,8 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
   /** Above the top left corner, so that the board and the list of objects have the same names. */
   function drawName({ frame, border: [[left, top]], box, parent }: PlacedFrame) {
     if (box.max[0] - box.min[0] < 60 || (parent?.clip && (top - 18 < parent.clip.min[1] || left < parent.clip.min[0]))) return
+    // The parent can be turned, and its clipping has ended
+    if (parent && !isRectangle(parent.border) && ![[left + 1, top - 17], [left + 1, top - 1]].every(([x, y]) => isVisibleIn(parent, [x, y]))) return
     const width = box.max[0] - box.min[0]
     let text = nameOfFrame(frame)
     const widthOf = measureIn(ctx)

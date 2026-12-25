@@ -28,7 +28,7 @@ export function draftObjects(draft: Draft, frames: readonly SpaceFrame[], colour
   const colour = [colours.baseI, colours.baseJ, colours.baseK]
   const chosen = base.slice(0, points.length - 1).map((vector, axis) => ({ start: origin, end: add(origin, vector), colour: colour[axis], width: 3 }))
     .filter(({ start, end }) => start.some((value, axis) => value !== end[axis]))
-  if (chosen.length > 0) objects.push(arrows(chosen, toWorld))
+  if (chosen.length > 0) objects.push(...arrows(chosen, toWorld))
   objects.push(dots([{ points: Float64Array.from(origin), dimension: 3, size: 9, colour: colours.primary }], toWorld))
   if (points.length === 4) {
     // The line that k moves on

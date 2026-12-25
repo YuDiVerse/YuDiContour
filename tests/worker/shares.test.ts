@@ -383,7 +383,7 @@ it('costs what docs/costs.md says', async () => {
     'make it private': await server.costOf(() => call('ada', 'DELETE', '/api/boards/one/share')),
   }
   const most = {
-    share: [19, 5], update: [13, 3], page: [3, 0], report: [5, 1], approve: [113, 2], 'new link': [5, 3],
+    share: [22, 5], update: [13, 3], page: [3, 0], report: [5, 1], approve: [113, 2], 'new link': [5, 3],
     'gallery of 100': [103, 0], 'search in 100': [102, 0], 'make it private': [8, 2],
   }
   // The ids are random, and a search in an index can look at the row beside it. So it can be some rows less

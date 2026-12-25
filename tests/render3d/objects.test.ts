@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import type { Mesh as ThreeMesh, Object3D } from 'three'
+import type { Material, Mesh as ThreeMesh, Object3D } from 'three'
 import type { Scene } from '../../src/core/board/scene'
 import { spaceOf } from '../../src/core/board/space'
 import { apply, type Affine } from '../../src/core/math/affine'
 import { dot, type Vec3 } from '../../src/core/math/vec'
-import { Glass, matrixOf, sceneObjects } from '../../src/render3d/objects'
+import { Glass, matrixOf, ORDER, sceneObjects } from '../../src/render3d/objects'
 import { frame } from '../core/board/helpers'
 import { randomVec, seededRandom } from '../core/math/helpers'
 
@@ -97,6 +97,22 @@ describe('the objects of a scene', () => {
     const { objects, glass } = sceneObjects(scene, NONE, COLOURS)
     expect(glass).toHaveLength(1)
     expect(objects.map(({ type }) => type)).toEqual(['Mesh', 'Points'])
+  })
+
+  it('paint transparent lines and arrows once, after everything else, and points that hide nothing', () => {
+    const scene: Scene = ['#ff0000', '#ff000040'].flatMap((color): Scene => [
+      { type: 'curve', source: 'plot', dimension: 2, points: Float64Array.of(0, 0, 1, 1, 2, 0), ends: Uint32Array.of(3), color },
+      { type: 'vector', start: [0, 0, 0], end: [1, 1, 1], color },
+      { type: 'points', dimension: 2, points: Float64Array.of(0, 0), size: 5, color },
+    ])
+    const { objects } = sceneObjects(scene, NONE, COLOURS)
+    const about = objects.map(one => {
+      const { colorWrite, depthWrite, stencilWrite } = (one as ThreeMesh).material as Material
+      return [one.renderOrder, colorWrite, depthWrite, stencilWrite]
+    })
+    const [solid, first, second] = [[true, true, false], [false, true, false], [true, false, true]]
+    expect(about).toEqual([[ORDER.lines, ...solid], [ORDER.clear, ...first], [ORDER.clear, ...second], [ORDER.arrows, ...solid], [ORDER.clear, ...first], [ORDER.clear, ...second],
+      [ORDER.points, ...solid], [ORDER.clear, true, false, false]])
   })
 
   it('draw all arrows of a frame together, and leave out those without a direction', () => {

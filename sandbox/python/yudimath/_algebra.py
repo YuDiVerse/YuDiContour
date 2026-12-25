@@ -8,7 +8,7 @@ from . import _check, _host
 from ._evaluate import Values
 from ._learning import fit_polynomial
 from ._shapes import (
-    AMBER, BLUE, FAR, GREEN, GREY, PINK, RED, TINY, VIOLET, Drawing, faint, needs, square_matrix, text, tuple_text,
+    AMBER, BLUE, GREEN, GREY, PINK, RED, TINY, VIOLET, Drawing, faint, needs, square_matrix, text, tuple_text,
     unit, vector, whole,
 )  # fmt: skip
 
@@ -355,7 +355,7 @@ def _space(drawing, space, colour):
     elif count == 2 and size == 2 and _host.dimension() == 3:
         drawing.plane(np.zeros(3), np.array([0.0, 0.0, 1.0]), colour, 5)
     elif count == 2 and size == 2:
-        drawing.band(0, -FAR, FAR, faint(colour, "18"))
+        drawing.everything(faint(colour, "18"))
     elif count == 2:
         drawing.plane(np.zeros(3), np.cross(space[0], space[1]), colour, 5)
 
