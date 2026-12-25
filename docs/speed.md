@@ -7,7 +7,7 @@ Plots must follow the user's hand. This file has the targets, the last measureme
 1. A target may only be made stricter. Ask the user before making one looser.
 2. `npm run bench` measures all cases, and fails when one is over its target or has wrong breaks. Every phase runs it at the end and adds a row to the history below.
 3. A case that is more than 25% slower than in the last row needs a reason or a fix, even when it is within its target.
-4. The benchmark runs alone and with the charger connected, because other work on the computer and the battery change the times. Look at the load first: with another project's tests running, every case took twice as long and four failed. It is therefore not part of `npm run verify`. Rounds and points are the same on every computer, so unit tests check those.
+4. The benchmark runs alone and with the charger connected, because other work on the computer and the battery change the times. Look at the load first: with another project's tests running, every case took twice as long and four failed. Let the computer rest for ten minutes after the full checks too: the graphics chip shares its power and its cooling with the processor, and right after them every drawing case took about 50% longer. It is therefore not part of `npm run verify`. Rounds and points are the same on every computer, so unit tests check those.
 5. A phase that adds a kind of plot adds a case here with a target.
 6. Reaching the point limit must be shown to the user. It must never produce a wrong picture.
 
@@ -19,20 +19,20 @@ Time from the start of the run until the scene is ready, with Python, on the dev
 
 | Case | Before, without Python | Rounds before | Now | Rounds now | Target, full quality |
 |---|---|---|---|---|---|
-| `tan(x)`, `cot(x)`, 1200 pixels wide | 4 ms | 35 | 3 ms | 10 | 30 ms |
-| `tan(10x)`, 65 parts | 22 ms | 35 | 9 ms | 10 | 40 ms |
+| `tan(x)`, `cot(x)`, 1200 pixels wide | 4 ms | 35 | 2 ms | 10 | 30 ms |
+| `tan(10x)`, 65 parts | 22 ms | 35 | 8 ms | 10 | 40 ms |
 | `tan(50x)`, 319 parts | 20 ms, wrong | 6 | 36 ms | 10 | 80 ms |
 | Parametric `(tan t, cot t)` | 3 ms | 36 | 3 ms | 10 | 30 ms |
-| Implicit circle, grid 200 | 54 ms | 16 | 6 ms | 6 | 50 ms |
+| Implicit circle, grid 200 | 54 ms | 16 | 7 ms | 6 | 50 ms |
 | Implicit `y = tan(x)`, `y = cot(x)`, grid 200 | 122 to 148 ms | 105 | 9 to 10 ms | 8 | 100 ms |
-| Implicit `sin(x*y) = 0`, grid 400 | 1,140 ms | 113 | 42 ms | 11 | 300 ms |
-| Implicit `tan(x*y) = 1`, grid 400 | 2,170 ms | 112 | 84 ms | 11 | 500 ms |
-| Surface `sin(x)*cos(y)`, grid 100 | 126 ms | 5 | 10 ms | 2 | 80 ms |
-| Surface `tan(x+y)`, grid 100 | 208 ms | 45 | 20 ms | 17 | 100 ms |
+| Implicit `sin(x*y) = 0`, grid 400 | 1,140 ms | 113 | 38 ms | 11 | 300 ms |
+| Implicit `tan(x*y) = 1`, grid 400 | 2,170 ms | 112 | 76 ms | 11 | 500 ms |
+| Surface `sin(x)*cos(y)`, grid 100 | 126 ms | 5 | 9 ms | 2 | 80 ms |
+| Surface `tan(x+y)`, grid 100 | 208 ms | 45 | 21 ms | 17 | 100 ms |
 | Surface `sin(x)*cos(y)`, grid 200 | 500 ms | 5 | 29 ms | 2 | 250 ms |
-| Implicit surface, sphere, grid 50 | 392 ms | 17 | 25 ms | 6 | 150 ms |
-| Implicit surface `z = tan(x)`, grid 50 | 1,453 ms | 111 | 47 ms | 7 | 300 ms |
-| Implicit surface, gyroid, grid 80 | 2,540 ms | 111 | 217 ms | 7 | 600 ms |
+| Implicit surface, sphere, grid 50 | 392 ms | 17 | 23 ms | 6 | 150 ms |
+| Implicit surface `z = tan(x)`, grid 50 | 1,453 ms | 111 | 45 ms | 7 | 300 ms |
+| Implicit surface, gyroid, grid 80 | 2,540 ms | 111 | 212 ms | 7 | 600 ms |
 
 No case may need more than 20 rounds.
 
@@ -43,13 +43,13 @@ The functions that teach, from phase 8 on. "Before" is their first version. Thos
 | Derivative of `tan(x)` | – | 3 ms | 3 | 30 ms |
 | Grid of a matrix, half of the way from the identity | – | 1 ms | 0 | 15 ms |
 | Vector field `(-y, x)`, 60 by 60 arrows | – | 2 ms | 0 | 20 ms |
-| Vector field in 3D, 12 by 12 by 12 arrows | – | 2 ms | 0 | 20 ms |
+| Vector field in 3D, 12 by 12 by 12 arrows | – | 1 ms | 0 | 20 ms |
 | Slope field `y' = x*y`, 80 by 80 lines | – | 1 ms | 0 | 20 ms |
 | Solution of `y' = -x*y` | – | 8 ms | 0 | 40 ms |
-| Sum of 1,000 rectangles | – | 6 ms | 0 | 40 ms |
+| Sum of 1,000 rectangles | – | 7 ms | 0 | 40 ms |
 | Area between `sin(x)` and `cos(x)` | – | 5 ms | 0 | 30 ms |
-| Ten level curves of `x**2 + y**2`, grid 200 | 55 rounds | 27 ms | 6 | 120 ms |
-| 3,600 columns under a paraboloid | – | 30 ms | 0 | 100 ms |
+| Ten level curves of `x**2 + y**2`, grid 200 | 55 rounds | 32 ms | 6 | 120 ms |
+| 3,600 columns under a paraboloid | – | 29 ms | 0 | 100 ms |
 
 **While a slider moves**, a coarser picture is enough: at most 50 ms for one update in 2D and 100 ms in 3D. Full quality follows when the slider stops. Breaks must be correct in the coarse picture too. In the real app a drag must change the picture at least 20 times a second in 2D and 10 times in 3D.
 
@@ -59,16 +59,18 @@ At most 16 ms per frame on the development computer, with its real graphics card
 
 | Case | Phase | Before | Now | Slow ones now |
 |---|---|---|---|---|
-| Panning a board with 20 frames and 100 curves | 5 | 39 ms | 9.4 ms | 13.2 ms |
-| Zooming on an implicit curve with 25,000 points | 5 | 13 ms | 5.6 ms | 7.6 ms |
-| Orbiting a surface with 100,000 triangles | 6 | – | 6.9 ms | 8.1 ms |
-| Orbiting four 3D frames with 100,000 triangles in total | 6 | – | 11.6 ms | 13.8 ms |
-| Orbiting 100,000 transparent triangles | 6 | – | 8.0 ms | 9.8 ms |
+| Panning a board with 20 frames and 100 curves | 5 | 39 ms | 11.0 ms | 14.7 ms |
+| Zooming on an implicit curve with 25,000 points | 5 | 13 ms | 5.9 ms | 8.0 ms |
+| Orbiting a surface with 100,000 triangles | 6 | – | 7.3 ms | 8.4 ms |
+| Orbiting four 3D frames with 100,000 triangles in total | 6 | – | 11.3 ms | 13.0 ms |
+| Orbiting 100,000 transparent triangles | 6 | – | 8.1 ms | 9.5 ms |
 | Panning four frames with 14,400 arrows in total | 8 | 140 ms | 7.0 ms | 8.5 ms |
-| Panning four frames with 800 rectangles in total | 8 | – | 9.0 ms | 10.9 ms |
-| Orbiting 1,728 arrows in 3D | 8 | – | 6.7 ms | 7.6 ms |
-| Orbiting 3,600 columns | 8 | 36 ms | 7.2 ms | 8.4 ms |
-| Panning and orbiting 100,000 points | 14 | | | |
+| Panning four frames with 800 rectangles in total | 8 | – | 9.4 ms | 10.8 ms |
+| Orbiting 1,728 arrows in 3D | 8 | – | 6.9 ms | 7.7 ms |
+| Orbiting 3,600 columns | 8 | 36 ms | 6.5 ms | 7.4 ms |
+| Panning 100,000 points | 14 | – | 8.7 ms | 10.3 ms |
+| Zooming on 100,000 points with a sign for each group | 14 | – | 8.0 ms | 11.0 ms |
+| Orbiting 100,000 points in 3D | 14 | – | 10.7 ms | 11.9 ms |
 
 The time is from one picture to the next in the real app, at a pixel ratio of 2 and without the limit of 60 pictures a second. "Now" is the median. "Slow ones" is the 95th percentile. "Before" is the renderer of phase 4, which did not draw the code of a 3D frame. For the cases of phase 8 it is the first version of the function.
 
@@ -103,7 +105,7 @@ For the other functions that teach, the benchmark checks the maths: every arrow 
 - **No blur above the board.** The blurred background of the toolbar and the panels cost 2 to 3 ms for every picture.
 - **No clipping to round corners.** That took a third of the time of a picture with 20 frames. A frame with only the board behind it is clipped to a rectangle, and its corners get the background again.
 
-Nearest to its target is orbiting four 3D frames (73% of the time allowed, and 86% for the slow ones). After it come panning 20 frames (59% and 83%) and the slider of `z = tan(x + t*y)` (31 pictures a second, 10 are needed). Measure again before changing code.
+Nearest to its target is orbiting four 3D frames (71% of the time allowed, and 81% for the slow ones). After it come panning 20 frames (69% and 92%), orbiting 100,000 points (67% and 74%) and the slider of `z = tan(x + t*y)` (32 pictures a second, 10 are needed). Measure again before changing code.
 
 ## History
 
@@ -121,3 +123,4 @@ One row for each phase from phase 4 on: date, commit, the slowest case compared 
 | 11 | 24 December 2026 | `045541c` | Orbiting four 3D frames: 12.7 ms of 16 ms, slow ones 16.1 ms | **Not all targets were met.** Nothing that calculates was changed, and all breaks are right. The best of three full runs missed three targets by a little: the draft of `tan(xy) = 1` (50.2 of 50 ms), 1,000 rectangles (47.5 of 40 ms) and the slow pictures of four 3D frames. The other two missed eight each, and not the same ones. The speed of the computer changed that much: the same code took 41, 52 and 93 ms for `tan(50x)`, and 11.0, 24.8 and 23.4 ms for 20 frames. Six cases measured in three turns with the code of phase 10 showed no difference beyond that: `tan(xy) = 1` 139 to 190 ms (phase 10: 178 to 206), 20 frames 19.9 to 26.9 ms (19.7 to 26.9), four 3D frames 20.2 to 24.0 ms (21.3 to 22.1). The next phase should measure on a quiet computer and compare with phase 10 |
 | 12 | 24 December 2026 | `2a4583b` | Orbiting four 3D frames: 11.5 ms of 16 ms, slow ones 14.5 ms | Nothing that calculates or draws the board was changed. All targets are met, and all breaks are right, on a quiet computer. Nearest to a target are the slow pictures of 20 frames (15.3 of 16 ms, 10.6 ms in the middle). Orbiting the surface with 100,000 triangles took 9.8 ms, which is 42% more than in the table. In three turns on the same day, the code of phase 10 took 7.9 to 8.5 ms and the new one 8.0 to 8.3 ms, so the computer was the reason |
 | 13 | 24 December 2026 | `474f31b` | Panning 20 frames: 19.5 ms of 16 ms, slow ones 23.1 ms | **Not all targets were met, because the laptop ran on battery.** No file that calculates or draws was changed, and all breaks are right. Nearly every case took about twice as long as in the table, and 8 missed a target: the drafts of `tan(50x)`, `cot(50x)`, `tan(1/x)` and the gyroid, the slider of `tan(xy) = t`, 20 frames, four 3D frames and 800 rectangles. In turns with it, the code of phase 12 was as slow: 20 frames 20.9 to 24.0 ms (new 21.4 to 24.7, both 22.5 in the middle of six runs), `tan(50x)` 90 to 172 ms (94 to 208), four 3D frames 11.0 to 20.0 ms (15.9 to 20.5). The next phase should measure with the charger connected and compare with phase 12 |
+| 14 | 25 December 2026 | `bc51574` | Orbiting four 3D frames: 11.3 ms of 16 ms, slow ones 13.0 ms | All targets are met, and all breaks are right, with the charger connected. Three new cases for 100,000 points, all below 11 ms. Everything else is as fast as in phase 12. Three runs right after an hour of tests missed up to four drawing targets, with 16.8 to 18.1 ms for orbiting the points. In three turns with them, the code of phase 12 was as slow (four 3D frames 16.7 ms, and the new one 16.3 ms). After ten minutes without work the full run met everything |

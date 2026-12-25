@@ -48,6 +48,7 @@ Each layer may use only the ones above it in this list.
 - **Board**: what the user made. Frames, base vectors, code, parameters, camera, settings. Small, about 20 KB. This is what is saved and shared.
 - **Scene**: what the code drew. Vectors, curves, surfaces, labels. Can be calculated again, so it is not part of the board.
 - **Record**: what a browser knows about the copy of a board in the account: the version it is based on, a mark of its work, and why it could not be sent. It is stored apart from the board, so that writing one never touches the other.
+- **Table**: data from a file, a spreadsheet or one of the five that everybody has. Its columns are numbers or texts, and what is missing stays missing. It never changes, so its hash is its address. It lies beside the board.
 - **Snapshot**: board, scene and pictures of a shared version, so that visitors see it at once without starting Python.
 
 A scene is one list of objects with a `type` field. A new kind of drawing adds one type and one renderer. No callback per type. The teaching functions use the types that are there, and `about` says in words what the objects of one call show together.
@@ -149,6 +150,13 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 91 | D1 has the list of connected apps, and each request of an app looks there | KV can be a minute behind. So an app stops at once when the user disconnects it, and a token can live for 8 hours, which saves writes | One more query for each request |
 | 92 | Code that an app wrote counts as code of somebody else | The rule of decisions 23 and 84. A text that the model has read can be behind the code | The user presses Run once |
 | 93 | What one app changes within 30 minutes of its first change is one version of the board | One step back takes back one piece of work, and ten small changes do not push out the older versions | A single change in the middle cannot be taken back alone |
+| 94 | A table of data lies beside the board. The board has its name and the SHA-256 hash of its bytes, and nothing of its content | A board stays small and saves fast, undo keeps no copies, and two boards with the same table have it once | A board alone does not run. Everything that takes a board somewhere has to take its tables too: files, the account and sharing |
+| 95 | In the browser a board and its tables are written in one step of IndexedDB. In the account the tables go up before the board that names them | A closed page never leaves a board without its data | Data that no board uses is left over, and is deleted when it is an hour old. In R2 each upload has a name of its own, so deleting an old table never takes one that just came again |
+| 96 | Sharing a board with data asks whether others get the data. Without it, they see what was drawn and cannot run the code | A picture says less than a table with a row for each person | The visitor sees a message in place of a new picture |
+| 97 | The functions for statistics and data science are written with NumPy only, and tested against SciPy and scikit-learn | They work at once. SciPy and scikit-learn are a large download, so they load only when the code imports them | We keep the special functions and their accuracy ourselves |
+| 98 | All chance comes from a seed. A slider with the name `seed` has a button for a new sample | Everybody who opens the board sees the same sample, and a text can say what is in it | – |
+| 99 | The assistant sees names, types and the count of rows of a table, and never its values. It reads the arguments of the functions for charts, statistics and data science only when it needs them | The data can be about people, and the longer list would make every question more expensive | A model has to run code to learn about the values, and the user sees that code |
+| 100 | A frame of a lesson or an example can say which ranges of x and y fill it | Years and grams do not fit on one scale | A circle is an ellipse there |
 
 ## Limits
 
@@ -175,6 +183,10 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | Days until an unused app has to ask again | 30 |
 | Sign-ins and new tokens of apps per account | 60 a day |
 | Requests of all apps of an account | 120 a minute, apart from those of the browser |
+| Data of a board | 10 tables, each with 10 MB, 100,000 rows and 100 columns |
+| Characters in a cell | 200. What is longer is cut, and the preview says so |
+| Data of an account | 50 MB |
+| Data shared with a board | 5 MB when it is compressed |
 | Parameters per frame | 50 |
 | Largest coordinate | 1e12 |
 | Shared boards per account | 50 |

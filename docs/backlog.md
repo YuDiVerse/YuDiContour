@@ -23,7 +23,10 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 - Another model that answers when the chosen one refuses, for those who want it
 - Lessons written by users, and exercises that check the answer
 - Forms for the teaching functions. Until then they are written in the code, with help from the editor and the reference
-- Points in 2D drawn with WebGL, as arrows are. Panning four frames with 5,000 points each takes 89 ms for a picture. Phase 14 needs this
+- Excel files (`.xlsx`) as data. Until then one copies the cells or saves them as CSV
+- Changing single cells of a table in the app
+- A chart for a table that the user puts together with a form, without code
+- More kinds of clusters, such as DBSCAN, in the functions for data science
 - A value that is typed in the properties of a lesson changes the slider of that frame only, until the next step
 - Export as animation or video for creators
 - Complex numbers and complex functions

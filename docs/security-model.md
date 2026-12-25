@@ -107,6 +107,16 @@ A LaTeX formula can come from a stranger too. KaTeX builds page elements from it
 - The browser keeps the id of the account to know which boards to show. It proves nothing to the server. Boards of an account are not shown when somebody else uses the same browser. Signing out removes those that the server has. This protects from a look, and not from somebody who opens the tools of the browser before that.
 - A blocked user can still read the own boards, and change nothing.
 
+## Data
+
+- A cell is a text or a number, and never more. It is shown with React or drawn on a canvas, and in a formula every sign with a meaning is escaped, so a cell with HTML or LaTeX appears as it was written. `e2e/data.spec.ts` has a hostile cell in the preview, the legend and the picture.
+- The name of a file and of a column can come from a stranger too. They go into the code only as quoted Python texts.
+- A file is read in the browser, with its limits, before anything is stored. The server does not read what is in a table. It checks the size and that the bytes have the hash they are stored under, so nobody can put something else in the place of a table.
+- A table is asked for by its hash, and always together with the owner of the token. Whoever knows the hash of a table of somebody else gets 404, so nobody can find out who has which data. `tests/worker/data.test.ts` tries it.
+- **Sharing asks for each board whether others get the data.** Without a yes, the copy has no table and no names of its columns. What the code drew is still there, and a point for each person can say much, so the window says that too.
+- The assistant and connected apps get the names of the columns, their types and the count of rows, but no values. Code of the assistant can print values, and the user sees this code.
+- Data in the account is not encrypted beyond what Cloudflare does. The app is not made for medical or other especially protected data.
+
 ## The preview
 
 Cloudflare Access is in front of the Worker of the preview, for everything on its address. The automatic checks have a service token in `.access.json`, which Git ignores. `scripts/previewLogin.ts` gives it to one origin only and never follows a redirect with it, and `e2e/preview.spec.ts` checks that. The sandbox of the preview stays open, because its page cannot show a login, and it has public files only.
