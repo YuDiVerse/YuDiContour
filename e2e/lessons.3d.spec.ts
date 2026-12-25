@@ -41,6 +41,8 @@ for (const { name, title } of LESSONS) {
     const lesson = page.getByRole('region', { name: `Lesson: ${title}` })
     await expect(lesson.getByRole('heading')).toHaveText(title)
     const frames = Number(/(\d+) frames?\./.exec(await page.getByText(/^\d+ frames?\. /).textContent() ?? '')![1])
+    // On a busy computer the board can come after its text
+    await expect(page.locator('.board-canvas[data-drawn]')).toBeVisible(SLOW)
     await page.evaluate(() => document.fonts.ready)
     await page.waitForTimeout(600)
     await rememberEmpty(page)

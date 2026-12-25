@@ -288,5 +288,6 @@ it('costs few rows of the database', async () => {
   expect(read.rowsWritten + listed.rowsWritten).toBe(0)
   expect(made.rowsWritten).toBeLessThanOrEqual(3)
   expect(changed.rowsWritten).toBeLessThanOrEqual(3)
-  expect(Math.max(made.rowsRead, read.rowsRead, changed.rowsRead, listed.rowsRead)).toBeLessThanOrEqual(10)
+  // 10 or 11 for a change. How many pages of an index the database looks at depends on the ids, which are random
+  expect(Math.max(made.rowsRead, read.rowsRead, changed.rowsRead, listed.rowsRead)).toBeLessThanOrEqual(12)
 })
