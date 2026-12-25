@@ -45,3 +45,6 @@ coverage
 .pre-push
 test-results
 playwright-report
+
+# Compiled Python, when a script runs the files of the sandbox
+__pycache__/

@@ -125,6 +125,13 @@ export class SvgContext {
     this.parts.push(`<image x="${this.x(x)}" y="${this.y(y)}" width="${this.long(width)}" height="${this.long(height)}" preserveAspectRatio="none" href="${canvas.toDataURL('image/png')}"/>`)
   }
 
+  /** Every pixel of the image is a rectangle with sharp borders. The matrix goes from pixels of the image to pixels of the page. */
+  drawPixels(image: HTMLCanvasElement, [a, b, c, d, e, f]: readonly [number, number, number, number, number, number]) {
+    const [scale, x, y] = this.moved
+    const matrix = [a * scale, b * scale, c * scale, d * scale, e * scale + x, f * scale + y].map(value => value.toPrecision(8))
+    this.parts.push(`<image width="${image.width}" height="${image.height}" transform="matrix(${matrix.join(' ')})" style="image-rendering:pixelated"${this.opacity} href="${image.toDataURL('image/png')}"/>`)
+  }
+
   /** The outline of a sign, such as a root. The matrix goes from its own units to pixels of the page. */
   fillOutline(data: string, { a, b, c, d, e, f }: DOMMatrixReadOnly) {
     const [scale, x, y] = this.moved

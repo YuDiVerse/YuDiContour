@@ -1,4 +1,5 @@
-import type { Scene, SceneObject, SceneObjectOf } from '../core/board/scene'
+import type { CellsObject, Scene, SceneObject, SceneObjectOf } from '../core/board/scene'
+import { outlineOfSign, SIGN_REACH, type Sign } from '../core/board/sign'
 import { apply, type Affine } from '../core/math/affine'
 import { clipPolygon, clipSegment, enlarged, traceLines, type PathSink } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
@@ -131,8 +132,75 @@ export function drawParallelogram(ctx: Context, [a, b]: readonly Vec[], colour: 
   ctx.stroke()
 }
 
+/** Adds the sign of a point to the path. */
+export function traceSign(ctx: Context, x: number, y: number, radius: number, sign: Sign = 'circle'): void {
+  if (sign === 'circle') {
+    ctx.moveTo(x + radius, y)
+    ctx.arc(x, y, radius, 0, 2 * Math.PI)
+  } else for (const corners of outlineOfSign(sign)) tracePolygon(ctx, corners.map(([across, down]) => [x + radius * across, y + radius * down]))
+}
+
+/** Gives every point that can be seen, with its place on the screen. */
+export function tracePoints({ points, dimension, size }: SceneObjectOf<'points'>, { toScreen: { origin, basis: [i, j] }, visible }: Place, take: (x: number, y: number, index: number) => void): void {
+  const { min: [left, top], max: [right, bottom] } = enlarged(visible, (SIGN_REACH * size) / 2 + 1)
+  for (let at = 0, index = 0; at < points.length; at += dimension, index++) {
+    const x = origin[0] + points[at] * i[0] + points[at + 1] * j[0]
+    const y = origin[1] + points[at] * i[1] + points[at + 1] * j[1]
+    if (x >= left && x <= right && y >= top && y <= bottom) take(x, y, index)
+  }
+}
+
+const twoDigits = (value: number) => value.toString(16).padStart(2, '0')
+const colourAt = (colors: Uint8Array, index: number) => `#${Array.from(colors.subarray(4 * index, 4 * index + 4), twoDigits).join('')}`
+
+/** Points of one colour that nothing shines through are one path. All others are drawn one after another, so that many on each other are darker. */
+function drawPoints(ctx: Context, object: SceneObjectOf<'points'>, place: Place): void {
+  const { colors, color, sign, size } = object
+  const isOnePath = !colors && color.length === 7
+  ctx.fillStyle = color
+  if (isOnePath) ctx.beginPath()
+  tracePoints(object, place, (x, y, index) => {
+    if (!isOnePath) ctx.beginPath()
+    if (colors) ctx.fillStyle = colourAt(colors, index)
+    traceSign(ctx, x, y, size / 2, sign)
+    if (!isOnePath) ctx.fill()
+  })
+  if (isOnePath) ctx.fill()
+}
+
+const cellPictures = new WeakMap<CellsObject, HTMLCanvasElement>()
+
+/** One pixel for each cell. */
+function pictureOfCells(object: CellsObject): HTMLCanvasElement {
+  let canvas = cellPictures.get(object)
+  if (!canvas) {
+    const { columns: width, rows: height, colors } = object
+    canvas = Object.assign(document.createElement('canvas'), { width, height })
+    canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(colors), width, height), 0, 0)
+    cellPictures.set(object, canvas)
+  }
+  return canvas
+}
+
+/** For a picture that is no canvas, such as SVG. */
+export interface PixelContext { drawPixels(image: HTMLCanvasElement, matrix: readonly [number, number, number, number, number, number]): void }
+
+function drawCells(ctx: Context | (Context & PixelContext), object: CellsObject, { toScreen }: Place): void {
+  const { corner, size, columns, rows } = object
+  const [x, y] = apply(toScreen, [corner[0], corner[1]])
+  const [across, up] = [toScreen.basis[0].map(value => (value * size[0]) / columns), toScreen.basis[1].map(value => (value * size[1]) / rows)]
+  if (across[0] * up[1] === across[1] * up[0]) return
+  const matrix = [across[0], across[1], up[0], up[1], x, y] as const
+  if ('drawPixels' in ctx) return ctx.drawPixels(pictureOfCells(object), matrix)
+  ctx.save()
+  ctx.transform(...matrix)
+  ctx.imageSmoothingEnabled = false
+  ctx.drawImage(pictureOfCells(object), 0, 0)
+  ctx.restore()
+}
+
 /** What lies under what. Within one of these, the order of the code decides. */
-export type Stage = 'areas' | 'curves' | 'arrows' | 'rest'
+export type Stage = 'areas' | 'curves' | 'arrows' | 'points' | 'rest'
 
 interface Renderer<T extends SceneObject['type']> {
   stage: Stage
@@ -197,23 +265,10 @@ const RENDERERS: { [T in SceneObject['type']]: Renderer<T> | null } = {
       drawDots(ctx, dots)
     },
   },
-  points: {
-    stage: 'rest',
-    draw(ctx, { points, dimension, size, color }, { toScreen: { origin, basis: [i, j] }, visible }) {
-      const { min, max } = enlarged(visible, size)
-      const radius = size / 2
-      ctx.fillStyle = color
-      ctx.beginPath()
-      for (let at = 0; at < points.length; at += dimension) {
-        const x = origin[0] + points[at] * i[0] + points[at + 1] * j[0]
-        const y = origin[1] + points[at] * i[1] + points[at + 1] * j[1]
-        if (x < min[0] || x > max[0] || y < min[1] || y > max[1]) continue
-        ctx.moveTo(x + radius, y)
-        ctx.arc(x, y, radius, 0, 2 * Math.PI)
-      }
-      ctx.fill()
-    },
-  },
+  points: { stage: 'points', draw: drawPoints },
+  cells: { stage: 'areas', draw: drawCells },
+  // It needs the colours of the theme, see `legend.ts`
+  legend: null,
   // Text of the page above the canvas, see `formulas.ts`
   formula: null,
   // Python refuses surfaces in a 2D frame

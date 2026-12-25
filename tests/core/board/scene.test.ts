@@ -1,0 +1,47 @@
+import { expect, it } from 'vitest'
+import { LIMITS } from '../../../src/core/board/limits'
+import { buffersOf, isScene, pointCount, type SceneObject } from '../../../src/core/board/scene'
+import { packScenes, unpackScenes } from '../../../src/core/board/snapshot'
+
+const points: SceneObject = {
+  type: 'points', dimension: 2, points: Float64Array.of(0, 0, 1, 1), size: 6, color: '#ff0000', sign: 'triangle',
+  colors: Uint8Array.of(1, 2, 3, 255, 4, 5, 6, 128),
+}
+const cells: SceneObject = { type: 'cells', corner: [-1, 0], size: [2, 3], columns: 2, rows: 1, colors: Uint8Array.of(9, 8, 7, 255, 1, 1, 1, 0) }
+const legend: SceneObject = {
+  type: 'legend', title: 'Species', entries: [{ text: '<b>Adelie</b>', color: '#112233', sign: 'ring' }],
+  scale: { colors: ['#000000', '#ffffff'], texts: ['0', '1'] },
+}
+
+it('accepts points with own colours, cells and legends, and nothing that only looks like them', () => {
+  expect(isScene([points, cells, legend])).toBe(true)
+  const wrong: object[] = [
+    { ...points, sign: 'star' },
+    { ...points, colors: new Uint8Array(4) },
+    { ...points, colors: [1, 2, 3, 255, 4, 5, 6, 128] },
+    { ...cells, columns: 3 },
+    { ...cells, columns: 0, colors: new Uint8Array(0) },
+    { ...cells, size: [2, -3] },
+    { ...cells, corner: [0, NaN] },
+    { ...legend, title: 'x'.repeat(LIMITS.legendText + 1) },
+    { ...legend, title: undefined },
+    { ...legend, entries: [{ text: 'a', color: 'red' }] },
+    { ...legend, entries: Array.from({ length: LIMITS.legendEntries + 1 }, () => legend.entries[0]) },
+    { ...legend, scale: { colors: ['url(x)'], texts: [] } },
+  ]
+  for (const one of wrong) expect(isScene([one]), JSON.stringify(one)).toBe(false)
+  // Many cells count like points
+  const many = { ...cells, columns: 1000, rows: 501, colors: new Uint8Array(4 * 501_000) }
+  expect(pointCount(many)).toBe(501_000)
+  expect(isScene([many])).toBe(false)
+  expect(buffersOf([points, cells, legend])).toHaveLength(3)
+})
+
+it('keeps colours, cells and legends in a shared copy', async () => {
+  const scenes = { one: [points, { ...points, colors: undefined }, cells, legend] }
+  const bytes = await packScenes(scenes)
+  const back = await unpackScenes(bytes!)
+  expect(back!.one[0]).toEqual(points)
+  expect('colors' in back!.one[1] && back!.one[1].colors).toBeFalsy()
+  expect(back!.one.slice(2)).toEqual([cells, legend])
+})

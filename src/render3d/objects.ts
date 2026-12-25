@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { splitColour } from '../core/board/colour'
 import type { CurveObject, MeshObject, Scene, SceneObjectOf } from '../core/board/scene'
 import { floorCorners } from '../core/board/pick'
+import { SIGNS, type Sign } from '../core/board/sign'
 import type { SpaceFrame } from '../core/board/space'
 import { apply, type Affine } from '../core/math/affine'
 import { coloursByHeight } from '../core/math/heightColours'
@@ -183,7 +184,7 @@ export function arrows(all: readonly Arrow[], toWorld: Affine<Vec3>): THREE.Obje
 
 // Points
 
-interface Dots { points: Float64Array; dimension: 2 | 3; size: number; colour: string }
+interface Dots { points: Float64Array; dimension: 2 | 3; size: number; colour: string; colors?: Uint8Array; sign?: Sign }
 
 export function dots(all: readonly Dots[], toWorld: Affine<Vec3>): THREE.Object3D {
   const count = all.reduce((sum, { points, dimension }) => sum + points.length / dimension, 0)
@@ -192,18 +193,22 @@ export function dots(all: readonly Dots[], toWorld: Affine<Vec3>): THREE.Object3
   const colours = new Uint8Array(4 * count)
   const words = new Uint32Array(colours.buffer)
   const sizes = new Float32Array(count)
+  const signs = new Float32Array(count)
   let first = 0
-  for (const { points, dimension, size, colour } of all) {
+  for (const { points, dimension, size, colour, colors, sign = 'circle' } of all) {
     const next = first + points.length / dimension
     writePoints(points, dimension, center, positions, 3 * first)
-    words.fill(new Uint32Array(Uint8Array.from(bytesOf(colour)).buffer)[0], first, next)
+    if (colors) colours.set(colors, 4 * first)
+    else words.fill(new Uint32Array(Uint8Array.from(bytesOf(colour)).buffer)[0], first, next)
     sizes.fill(size, first, next)
+    signs.fill(SIGNS.indexOf(sign), first, next)
     first = next
   }
   const geometry = new THREE.BufferGeometry()
   geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
   geometry.setAttribute('colour', colourAttribute(colours))
   geometry.setAttribute('size', new THREE.BufferAttribute(sizes, 1))
+  geometry.setAttribute('sign_', new THREE.BufferAttribute(signs, 1))
   return place(new THREE.Points(geometry, pointMaterial), around(toWorld, center), ORDER.points)
 }
 
@@ -415,7 +420,7 @@ export function sceneObjects(scene: Scene, toWorld: Affine<Vec3>, { heights }: P
   if (long.length > 0) objects.push(arrows(long, toWorld))
 
   const single = [
-    ...all('points').map(({ points, dimension, size, color }) => ({ points, dimension, size, colour: color })),
+    ...all('points').map(({ points, dimension, size, color, colors, sign }) => ({ points, dimension, size, colour: color, colors, sign })),
     // A vector without a length, and a part of a curve that is only a point
     ...vectors.filter(vector => !hasLength(vector)).map(({ start, color }) => ({ points: Float64Array.from(inSpace(start)), dimension: 3 as const, size: 2.5 * LINE_WIDTH, colour: color })),
     ...lines.flatMap(curve => [...curve.ends].flatMap((end, part) => (end - (part > 0 ? curve.ends[part - 1] : 0) === 1

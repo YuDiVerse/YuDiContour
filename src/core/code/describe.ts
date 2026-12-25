@@ -54,6 +54,8 @@ export function describeObject(object: SceneObject, call: Call | null = null): D
     }
     case 'arrows': return titled(`${object.points.length / object.dimension / 2} arrows`)
     case 'area': return titled('Area')
+    case 'cells': return titled(`${object.columns * object.rows} coloured cells`)
+    case 'legend': return titled(`Legend${object.title && ` of ${object.title}`}`, (object.axes ?? object.entries.map(({ text }) => text)).join(', ') || object.scale?.texts.join(' to '))
     case 'formula': return call?.name === 'draw_matrix' ? titled('Matrix as numbers', `At ${tuple(object.position)}`) : titled(`Text ${object.formula}`, `At ${tuple(object.position)}`)
     case 'curve': switch (object.source) {
       case 'plot': {
@@ -79,6 +81,8 @@ function manyOf(object: SceneObject): string {
     case 'points': return 'groups of points'
     case 'arrows': return 'groups of arrows'
     case 'area': return 'areas'
+    case 'cells': return 'groups of cells'
+    case 'legend': return 'legends'
     case 'formula': return 'texts'
     case 'curve': return object.source === 'plot' ? 'functions' : object.source === 'plot_implicit' ? 'curves of an equation' : 'paths'
     case 'mesh': return 'surfaces'

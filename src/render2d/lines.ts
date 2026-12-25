@@ -1,8 +1,9 @@
 import type { PathSink } from '../core/math/clip'
+import { SIGN_REACH, SIGN_SHADER, SIGNS, type Sign } from '../core/board/sign'
 import { DOT, HEAD_OVERLAP, HEAD_WIDTH } from './objects'
 
 /**
- * Draws curves and many arrows with WebGL, which takes about a tenth of the time of `stroke` for the same picture.
+ * Draws curves, points and many arrows with WebGL, which takes about a tenth of the time of `stroke` for the same picture.
  *
  * All curves of a picture are drawn at once on a canvas of their own that is never in the page. Each
  * frame has a cell there, and its content is copied from the cell to the board. So frames can lie on
@@ -96,6 +97,27 @@ void main() {
   result = paint * strength;
 }`
 
+/** Each point is a square around it, and a pixel takes its strength from its distance to the border of the sign. */
+const POINT_VERTEX = `#version 300 es
+in vec2 a; in vec2 about; in vec4 colour;
+uniform vec2 size;
+out vec2 from; flat out vec2 kind; flat out vec4 paint;
+void main() {
+  kind = about; paint = vec4(colour.rgb * colour.a, colour.a);
+  vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
+  float reach = ${SIGN_REACH} * about.x + 1.0;
+  from = corner * reach / about.x;
+  vec2 at = a + corner * reach;
+  gl_Position = vec4(at.x / size.x * 2.0 - 1.0, 1.0 - at.y / size.y * 2.0, 0.0, 1.0);
+}`
+
+const POINT_FRAGMENT = `#version 300 es
+precision highp float;
+in vec2 from; flat in vec2 kind; flat in vec4 paint;
+out vec4 result;
+${SIGN_SHADER}
+void main() { result = paint * clamp(insideSign(from, kind.y) * kind.x + 0.5, 0.0, 1.0); }`
+
 /** `#rrggbb` or `#rrggbbaa` as four bytes in one number. */
 function wordOf(colour: string): number {
   const [red, green, blue, alpha = 255] = [1, 3, 5, 7].slice(0, (colour.length - 1) / 2).map(at => parseInt(colour.slice(at, at + 2), 16))
@@ -119,31 +141,62 @@ class Numbers {
 
 /** For each arrow: both ends, the length of the head and the colour. */
 const ARROW_NUMBERS = 6
+/** For each point: its place, its radius, its sign and its colour. */
+const POINT_NUMBERS = 5
 
-/** Collects arrows. The ones of a frame are cut at the border of its cell. */
-class ArrowBuffer {
+/** Collects things of which each has the same count of numbers. The ones of a frame are cut at the border of its cell. */
+class ThingBuffer {
   readonly numbers = new Numbers()
   parts: { cell: Cell; first: number }[] = []
-  private colour = 0
-  private scale = 1
-  private left = 0
-  private top = 0
+  protected colour = 0
+  protected scale = 1
+  protected left = 0
+  protected top = 0
+  readonly each: number
 
-  get count() { return this.numbers.used / ARROW_NUMBERS }
+  constructor(each: number) { this.each = each }
+
+  get count() { return this.numbers.used / this.each }
 
   clear() {
     this.numbers.used = 0
     this.parts = []
   }
 
-  /** The arrows that follow have this colour. `left` and `top` are the place of the cell in the picture. */
+  /** What follows has this colour. `left` and `top` are the place of the cell in the picture. */
   start(colour: string, scale: number, cell: Cell, left: number, top: number) {
     this.colour = wordOf(colour)
     this.scale = scale
     this.left = cell.x - left
     this.top = cell.y - top
-    this.parts.push({ cell, first: this.count })
+    if (this.parts.at(-1)?.cell !== cell) this.parts.push({ cell, first: this.count })
   }
+}
+
+class PointBuffer extends ThingBuffer {
+  constructor() { super(POINT_NUMBERS) }
+
+  /** Takes points with this diameter. `colors` has four bytes for each. */
+  taker(size: number, sign: Sign = 'circle', colors?: Uint8Array) {
+    const { numbers, scale, left, top, colour } = this
+    const [radius, kind] = [(scale * size) / 2, SIGNS.indexOf(sign)]
+    // Another start than at a multiple of four bytes needs a copy
+    const own = colors && new Uint32Array(colors.byteOffset % 4 === 0 ? colors.buffer : colors.slice().buffer, colors.byteOffset % 4 === 0 ? colors.byteOffset : 0, colors.length / 4)
+    return (x: number, y: number, index: number) => {
+      numbers.room(POINT_NUMBERS)
+      const { floats, words, used: at } = numbers
+      floats[at] = scale * x + left
+      floats[at + 1] = scale * y + top
+      floats[at + 2] = radius
+      floats[at + 3] = kind
+      words[at + 4] = own ? own[index] : colour
+      numbers.used += POINT_NUMBERS
+    }
+  }
+}
+
+class ArrowBuffer extends ThingBuffer {
+  constructor() { super(ARROW_NUMBERS) }
 
   readonly add = (fromX: number, fromY: number, toX: number, toY: number, head: number) => {
     const { numbers, scale, left, top } = this
@@ -225,11 +278,12 @@ export interface LineLayer {
   canvas: HTMLCanvasElement
   buffer: LineBuffer
   arrows: ArrowBuffer
+  points: PointBuffer
   /** Starts a picture of this size. */
   begin(width: number, height: number): void
   /** A free place for a frame, or null when there is no more room. */
   cell(width: number, height: number): Cell | null
-  /** Draws all lines in the buffer, and the arrows above them. */
+  /** Draws all lines in the buffer, the arrows above them, and the points above both. */
   draw(width: number, arrowWidth: number): void
 }
 
@@ -259,12 +313,13 @@ function programOf(gl: WebGL2RenderingContext, vertex: string, fragment: string)
       gl.vertexAttribPointer(place, count, isColour ? gl.UNSIGNED_BYTE : gl.FLOAT, isColour, 4 * stride, 4 * at)
       gl.vertexAttribDivisor(place, 1)
     },
-    use(canvas: HTMLCanvasElement, width: number, { floats, used }: Numbers) {
+    /** Points have no width. */
+    use(canvas: HTMLCanvasElement, width: number | null, { floats, used }: Numbers) {
       gl.useProgram(program)
       gl.bindVertexArray(inputs)
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
       gl.uniform2f(size, canvas.width, canvas.height)
-      gl.uniform1f(radius, width / 2)
+      if (width !== null) gl.uniform1f(radius, width / 2)
       gl.bufferData(gl.ARRAY_BUFFER, floats, gl.STREAM_DRAW, 0, used)
     },
   }
@@ -275,8 +330,8 @@ function create(): LineLayer | null {
   // When the processor has to do the work of the graphics card, strokes are faster
   const gl = canvas.getContext('webgl2', { antialias: false, depth: false, stencil: false, failIfMajorPerformanceCaveat: true })
   if (!gl) return null
-  const [lineProgram, arrowProgram] = [programOf(gl, VERTEX, FRAGMENT), programOf(gl, ARROW_VERTEX, ARROW_FRAGMENT)]
-  if (!lineProgram || !arrowProgram) return null
+  const [lineProgram, arrowProgram, pointProgram] = [programOf(gl, VERTEX, FRAGMENT), programOf(gl, ARROW_VERTEX, ARROW_FRAGMENT), programOf(gl, POINT_VERTEX, POINT_FRAGMENT)]
+  if (!lineProgram || !arrowProgram || !pointProgram) return null
   ;['before', 'a', 'b', 'after'].forEach((name, point) => lineProgram.input(name, 2, NUMBERS, point * NUMBERS))
   lineProgram.input('colour', 4, NUMBERS, NUMBERS + 2, true)
   gl.enable(gl.BLEND)
@@ -284,13 +339,30 @@ function create(): LineLayer | null {
   gl.clearColor(0, 0, 0, 0)
   const mostPixels = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number)
 
-  const [buffer, arrows] = [new LineBuffer(), new ArrowBuffer()]
+  const [buffer, arrows, points] = [new LineBuffer(), new ArrowBuffer(), new PointBuffer()]
+  type Input = readonly [name: string, count: number, at: number, isColour?: boolean]
+  const ARROW_INPUTS: readonly Input[] = [['a', 2, 0], ['b', 2, 2], ['head', 1, 4], ['colour', 4, 5, true]]
+  const POINT_INPUTS: readonly Input[] = [['a', 2, 0], ['about', 2, 2], ['colour', 4, 4, true]]
+
+  function drawThings(program: NonNullable<typeof arrowProgram>, inputs: readonly Input[], width: number | null, { numbers, parts, count, each }: ThingBuffer) {
+    if (count === 0) return
+    program.use(canvas, width, numbers)
+    gl!.enable(gl!.SCISSOR_TEST)
+    parts.forEach(({ cell, first }, index) => {
+      for (const [name, size, at, isColour] of inputs) program.input(name, size, each, first * each + at, isColour)
+      gl!.scissor(cell.x, canvas.height - cell.y - cell.height, cell.width, cell.height)
+      gl!.drawArraysInstanced(gl!.TRIANGLE_STRIP, 0, 4, (parts[index + 1]?.first ?? count) - first)
+    })
+    gl!.disable(gl!.SCISSOR_TEST)
+  }
+
   let [mostHeight, left, top, rowHeight] = [0, 0, 0, 0]
   return {
-    canvas, buffer, arrows,
+    canvas, buffer, arrows, points,
     begin(width, height) {
       buffer.clear()
       arrows.clear()
+      points.clear()
       left = top = rowHeight = 0
       mostHeight = Math.min(mostPixels, MOST_HEIGHTS * height)
       if (canvas.width !== Math.min(mostPixels, width + GAP)) {
@@ -318,20 +390,8 @@ function create(): LineLayer | null {
       gl.clear(gl.COLOR_BUFFER_BIT)
       lineProgram.use(canvas, width, buffer.numbers)
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.max(0, buffer.count - 3))
-      if (arrows.count === 0) return
-      arrowProgram.use(canvas, arrowWidth, arrows.numbers)
-      gl.enable(gl.SCISSOR_TEST)
-      arrows.parts.forEach(({ cell, first }, index) => {
-        const count = (arrows.parts[index + 1]?.first ?? arrows.count) - first
-        const start = first * ARROW_NUMBERS
-        arrowProgram.input('a', 2, ARROW_NUMBERS, start)
-        arrowProgram.input('b', 2, ARROW_NUMBERS, start + 2)
-        arrowProgram.input('head', 1, ARROW_NUMBERS, start + 4)
-        arrowProgram.input('colour', 4, ARROW_NUMBERS, start + 5, true)
-        gl.scissor(cell.x, canvas.height - cell.y - cell.height, cell.width, cell.height)
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count)
-      })
-      gl.disable(gl.SCISSOR_TEST)
+      drawThings(arrowProgram, ARROW_INPUTS, arrowWidth, arrows)
+      drawThings(pointProgram, POINT_INPUTS, null, points)
     },
   }
 }

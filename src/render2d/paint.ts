@@ -12,7 +12,8 @@ import type { Preferences } from '../store/preferences'
 import type { Colours } from './colours'
 import { axisLine, gridLinesOf, labelsOf, TakenPlaces, type GridPlace, type Label } from './grid'
 import { lineLayer, type Cell } from './lines'
-import { ARROW_WIDTH, drawArrow, drawDots, drawObjects, drawParallelogram, LINE_WIDTH, traceArrows, traceCurve, tracePolygon, type Dots } from './objects'
+import { drawLegends } from './legend'
+import { ARROW_WIDTH, drawArrow, drawDots, drawObjects, drawParallelogram, LINE_WIDTH, traceArrows, traceCurve, tracePoints, tracePolygon, type Dots } from './objects'
 
 export interface Picture {
   layout: Layout
@@ -246,13 +247,17 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
         ctx.globalAlpha = 1
       }
       drawObjects(ctx, scene, 'areas', { toScreen, visible, pixel })
-      drawArrow(ctx, toScreen.origin, apply(toScreen, [1, 0]), colours.baseI, 3, visible)
-      drawArrow(ctx, toScreen.origin, apply(toScreen, [0, 1]), colours.baseJ, 3, visible)
+      // In a chart the axes have other units, and the base vectors would only hide it
+      if (frame.showsBasis || !scene.some(({ type }) => type === 'legend')) {
+        drawArrow(ctx, toScreen.origin, apply(toScreen, [1, 0]), colours.baseI, 3, visible)
+        drawArrow(ctx, toScreen.origin, apply(toScreen, [0, 1]), colours.baseJ, 3, visible)
+      }
       const aside = curves.get(placed)
       if (aside) copyCurves(ctx, aside, pixelRatio)
       else {
         drawObjects(ctx, scene, 'curves', { toScreen, visible, pixel })
         drawObjects(ctx, scene, 'arrows', { toScreen, visible, pixel })
+        drawObjects(ctx, scene, 'points', { toScreen, visible, pixel })
       }
       drawObjects(ctx, scene, 'rest', { toScreen, visible, pixel })
     } else {
@@ -260,6 +265,7 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
       drawLabels(ctx, labels.get(placed) ?? [], colourOfAxis, pixel)
       copySpace(placed)
     }
+    drawLegends(ctx, scenes[frame.id] ?? [], clip!, frame.mode === '2d' ? toScreen : null, colours, measureIn(ctx))
     if (!isWhole) {
       if (covered) coverCorners(covered)
       // Inside its own clipping only the inner half would be there, so the border is wider and drawn in it
@@ -356,15 +362,16 @@ function writeLines(ctx: Context, text: string, [x, y]: Vec2, width: number) {
   lines.forEach((line, index) => ctx.fillText(line, x, y + (index - (lines.length - 1) / 2) * LINE_HEIGHT))
 }
 
-/** The curves of a frame and its many arrows on the line layer, and where they belong on the screen. */
+/** The curves of a frame, its points and its many arrows on the line layer, and where they belong on the screen. */
 interface Aside { layer: HTMLCanvasElement; cell: Cell; left: number; top: number; dots: Dots[] }
 
-/** Draws the curves and the many arrows of all frames at once. A frame that is not in the result needs strokes. */
+/** Draws the curves, the points and the many arrows of all frames at once. A frame that is not in the result needs strokes. */
 function drawCurvesAside(shown: readonly PlacedFrame[], scenes: Picture['scenes'], size: Layout['size'], pixelRatio: number): Map<PlacedFrame, Aside> {
   const result = new Map<PlacedFrame, Aside>()
   const isCurve = (object: Scene[number]): object is SceneObjectOf<'curve'> => object.type === 'curve'
   const isArrows = (object: Scene[number]): object is SceneObjectOf<'arrows'> => object.type === 'arrows'
-  const withCurves = shown.filter(({ frame }) => frame.mode === '2d' && scenes[frame.id]?.some(object => isCurve(object) || isArrows(object)))
+  const isPoints = (object: Scene[number]): object is SceneObjectOf<'points'> => object.type === 'points'
+  const withCurves = shown.filter(({ frame }) => frame.mode === '2d' && scenes[frame.id]?.some(object => isCurve(object) || isArrows(object) || isPoints(object)))
   const layer = withCurves.length > 0 ? lineLayer() : null
   if (!layer) return result
   layer.begin(Math.ceil(size.width * pixelRatio), Math.ceil(size.height * pixelRatio))
@@ -381,6 +388,10 @@ function drawCurvesAside(shown: readonly PlacedFrame[], scenes: Picture['scenes'
     for (const arrows of scenes[placed.frame.id].filter(isArrows)) {
       layer.arrows.start(arrows.color, pixelRatio, cell, left, top)
       traceArrows(arrows, place, layer.arrows.add)
+    }
+    for (const points of scenes[placed.frame.id].filter(isPoints)) {
+      layer.points.start(points.color, pixelRatio, cell, left, top)
+      tracePoints(points, place, layer.points.taker(points.size, points.sign, points.colors))
     }
     result.set(placed, { layer: layer.canvas, cell, left, top, dots })
   }

@@ -12,6 +12,9 @@ import { canShowFormulas, formulaElement, isFormulaKept, loadFormulas } from './
  */
 
 const DEFAULT_SIZE = 16
+const CENTRED = { center: ' translate(-50%,-50%)', below: ' translate(-50%,6px)' }
+/** Centred text can begin so many pixels before its point. */
+const CENTRED_REACH = 200
 /** Below this many pixels for a unit the text shrinks with the frame. */
 const FULL_SIZE_FROM = 50
 /** The same for a 3D frame, whose height is less than this. */
@@ -132,7 +135,7 @@ export function createFormulaLayer(container: HTMLElement, redraw: () => void): 
 
         const above = framesAbove(layout, placed)
         group.objects.forEach((object, index) => {
-          const { formula, position, color, size = DEFAULT_SIZE } = object
+          const { formula, position, color, size = DEFAULT_SIZE, align } = object
           let item = group.items[index]
           if (!item) {
             if (performance.now() > end && !isFormulaKept(formula)) {
@@ -146,10 +149,11 @@ export function createFormulaLayer(container: HTMLElement, redraw: () => void): 
           if (!point) return setStyle(item, 'display:none')
           const [x, y] = point
           const text = Math.min(200, size) * shrink
-          // Text ends below and right of its point, so nothing of it is visible from here on
-          if (text < SMALLEST_TEXT || x > clip!.max[0] || y > clip!.max[1] || !(x > -1e5 && y > -1e5)) return setStyle(item, 'display:none')
+          // Text ends below and right of its point, so nothing of it is visible from here on. Centred text reaches back a little
+          const back = align ? CENTRED_REACH : 0
+          if (text < SMALLEST_TEXT || x - back > clip!.max[0] || y - back > clip!.max[1] || !(x > -1e5 && y > -1e5)) return setStyle(item, 'display:none')
           const opacity = above.some(other => isVisibleIn(other, [x, y])) ? 0.12 : 1
-          setStyle(item, `transform:translate(${x.toFixed(2)}px,${y.toFixed(2)}px);font-size:${text.toFixed(2)}px;${color ? `color:${color};` : ''}${opacity < 1 ? `opacity:${opacity};` : ''}`)
+          setStyle(item, `transform:translate(${x.toFixed(2)}px,${y.toFixed(2)}px)${align ? CENTRED[align] : ''};font-size:${text.toFixed(2)}px;${color ? `color:${color};` : ''}${opacity < 1 ? `opacity:${opacity};` : ''}`)
         })
       }
       if (isUnfinished) redraw()

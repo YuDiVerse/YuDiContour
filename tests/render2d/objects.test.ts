@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import type { Scene } from '../../src/core/board/scene'
+import { outlineOfSign, SIGN_REACH } from '../../src/core/board/sign'
 import { SvgContext } from '../../src/export/svg'
+import type { Colours } from '../../src/render2d/colours'
+import { drawLegends } from '../../src/render2d/legend'
 import { drawObjects, type Place, type Stage } from '../../src/render2d/objects'
 
 /** 10 pixels for a unit, with the origin in the middle of 200 × 200 pixels. */
@@ -36,4 +39,43 @@ it('draws many arrows as two paths, with every tip at its end', () => {
   expect(heads).toContain('M100 50L')
   // Without a length it is a dot
   expect(heads.match(/A/g)).toHaveLength(2)
+})
+
+it('draws points of one colour as one path, and transparent or coloured ones one by one', () => {
+  const points = Float64Array.of(0, 0, 1, 1, 500, 500)
+  const one = (more: object): Scene => [{ type: 'points', dimension: 2, points, size: 10, color: '#ff0000', ...more }]
+  expect(pathsOf(one({}), 'points')).toEqual(['M105 100M105 100A5 5 0 1 1 95 100A5 5 0 1 1 105 100ZM115 90M115 90A5 5 0 1 1 105 90A5 5 0 1 1 115 90Z'])
+  expect(pathsOf(one({ color: '#ff000080' }), 'points')).toHaveLength(2)
+  expect(pathsOf(one({ colors: Uint8Array.of(1, 2, 3, 255, 1, 2, 3, 255, 1, 2, 3, 255) }), 'points')).toHaveLength(2)
+  // A square and the two sides of a ring, of which one goes the other way round
+  expect(pathsOf(one({ sign: 'square', points: points.slice(0, 2) }), 'points')).toEqual(['M95.7 95.7L104.3 95.7L104.3 104.3L95.7 104.3Z'])
+  expect(pathsOf(one({ sign: 'ring', points: points.slice(0, 2) }), 'points')[0].match(/M/g)).toHaveLength(2)
+})
+
+it('gives every sign the same area as a circle, to a tenth', () => {
+  const area = (corners: readonly (readonly [number, number])[]) =>
+    corners.reduce((sum, [x, y], index) => { const [u, v] = corners[(index + 1) % corners.length]; return sum + (x * v - u * y) / 2 }, 0)
+  for (const sign of ['square', 'triangle', 'diamond'] as const) {
+    const [corners] = outlineOfSign(sign)
+    expect(Math.abs(Math.abs(area(corners)) / Math.PI - 0.95), sign).toBeLessThan(0.05)
+    for (const [x, y] of corners) expect(Math.max(Math.abs(x), Math.abs(y))).toBeLessThanOrEqual(SIGN_REACH)
+  }
+  const [outside, hole] = outlineOfSign('ring')
+  expect(area(outside) * area(hole)).toBeLessThan(0)
+})
+
+it('writes a legend into the corner of its frame as text, whatever the text is', () => {
+  const ruler = { measureText: (text: string) => ({ width: 7 * text.length }) } as unknown as CanvasRenderingContext2D
+  const draw = (width: number) => {
+    const ctx = new SvgContext({ width: 400, height: 300 }, ruler)
+    const scene: Scene = [{ type: 'legend', title: 'Species', entries: [{ text: '<img src=x onerror=alert(1)>', color: '#ff0000', sign: 'square' }] }]
+    const colours = { panel: '#ffffff', border: '#000000', text: '#000000', label: '#000000' } as Colours
+    drawLegends(ctx as unknown as CanvasRenderingContext2D, scene, { min: [0, 0], max: [width, 300] }, null, colours, text => 7 * text.length)
+    return new DOMParser().parseFromString(ctx.finish('', '', 400, 300), 'image/svg+xml').documentElement
+  }
+  const root = draw(400)
+  expect([...root.querySelectorAll('text')].map(text => text.textContent)).toEqual(['Species', '<img src=x onerror=alert(1)>'])
+  expect(root.querySelector('img, image')).toBeNull()
+  // In a small frame it would hide what it explains
+  expect(draw(200).querySelectorAll('text')).toHaveLength(0)
 })

@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SIGN_REACH, SIGN_SHADER } from '../core/board/sign'
 
 /**
  * How everything in space is painted. The shaders give the colours of the page unchanged, so `#ff0000`
@@ -131,16 +132,24 @@ in vec4 paint; in vec3 facing; in vec3 toViewer;
 void main() { result = vec4(lit(paint.rgb, facing, normalize(toViewer), 0.72, 0.0), paint.a); }`] as const
 
 const POINT = [`
-in vec4 colour; in float size;
-out vec4 paint; out float pixels;
+in vec4 colour; in float size; in float sign_;
+out vec4 paint; out float pixels; flat out float kind;
 void main() {
-  paint = colour;
+  paint = colour; kind = sign_;
   pixels = size * ratio;
-  gl_PointSize = pixels + 1.0;
+  gl_PointSize = pixels * (kind < 0.5 ? 1.0 : ${SIGN_REACH}) + 1.0;
   gl_Position = placed((modelViewMatrix * vec4(position, 1.0)).xyz, 0.004);
 }`, `
-in vec4 paint; in float pixels;
+in vec4 paint; in float pixels; flat in float kind;
+${SIGN_SHADER}
 void main() {
+  if (kind > 0.5) {
+    vec2 at = (gl_PointCoord - 0.5) * (${SIGN_REACH} * pixels + 1.0) / (0.5 * pixels);
+    float part = clamp(insideSign(at, kind) * 0.5 * pixels + 0.5, 0.0, 1.0);
+    if (part < 0.05) discard;
+    result = vec4(paint.rgb, paint.a * part);
+    return;
+  }
   vec2 from = (gl_PointCoord - 0.5) * (pixels + 1.0) / (0.5 * pixels);
   float away = length(from);
   float strength = clamp((1.0 - away) * 0.5 * pixels + 0.5, 0.0, 1.0);

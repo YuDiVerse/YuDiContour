@@ -27,19 +27,21 @@ export const SHARED = {
 /**
  * `decimal`: 32 bits for each number, measured from the value of its axis that is nearest to 0. So a range far away from
  * 0 stays exact, and so do small values beside huge ones. `direction`: 16 bits for -1 to 1. `count`: the difference to the number before it.
+ * `bytes`: as they are.
  */
-type Kind = 'decimal' | 'direction' | 'count'
-const ARRAYS: Partial<Record<SceneObject['type'], readonly (readonly [name: string, kind: Kind])[]>> = {
+type Kind = 'decimal' | 'direction' | 'count' | 'bytes'
+const ARRAYS: Partial<Record<SceneObject['type'], readonly (readonly [name: string, kind: Kind, isOptional?: true])[]>> = {
   curve: [['points', 'decimal'], ['ends', 'count']],
   area: [['points', 'decimal'], ['ends', 'count']],
-  points: [['points', 'decimal']],
+  points: [['points', 'decimal'], ['colors', 'bytes', true]],
   arrows: [['points', 'decimal']],
+  cells: [['colors', 'bytes']],
   mesh: [['positions', 'decimal'], ['normals', 'direction'], ['triangles', 'count']],
 }
 
 /** How many numbers there are, how many bytes they need, and where each axis begins. */
 type About = [length: number, bytes: number, from?: number[]]
-type Packed = Record<string, unknown> & { arrays?: About[] }
+type Packed = Record<string, unknown> & { arrays?: (About | null)[] }
 
 /** The largest number of 32 bits. No screen shows a difference beyond it. */
 const LARGEST = 3.4e38
@@ -108,8 +110,15 @@ function readCounts(bytes: Uint8Array, length: number): Uint32Array | null {
   return at === bytes.length ? values : null
 }
 
-/** Meshes are in space, areas in the plane, and the others say it. */
-const dimensionOf = ({ type, dimension }: Record<string, unknown>) => (type === 'mesh' ? 3 : type === 'area' ? 2 : dimension as number)
+/** Meshes are in space, areas and cells in the plane, and the others say it. */
+const dimensionOf = ({ type, dimension }: Record<string, unknown>) => (type === 'mesh' ? 3 : type === 'area' || type === 'cells' ? 2 : dimension as number)
+
+const PACK: Record<Kind, (values: never, dimension: number) => [About, Uint8Array]> = {
+  decimal: packDecimals, direction: packDirections, count: packCounts, bytes: (values: Uint8Array) => [[values.length, values.length], values],
+}
+const READ: Record<Kind, (bytes: Uint8Array<ArrayBuffer>, length: number, from: unknown, dimension: number) => Float64Array | Uint32Array | Uint8Array | null> = {
+  decimal: readDecimals, direction: readDirections, count: readCounts, bytes: (bytes, length) => (bytes.length === length ? bytes.slice() : null),
+}
 
 const sizesOf = (scenes: Scenes) => {
   const objects = Object.values(scenes).flat()
@@ -128,9 +137,10 @@ export async function packScenes(scenes: Scenes): Promise<Uint8Array<ArrayBuffer
   const packed = Object.fromEntries(Object.entries(scenes).map(([id, scene]) => [id, scene.map((object): Packed => {
     const next: Packed = { ...object }
     const abouts = ARRAYS[object.type]?.map(([name, kind]) => {
-      const values = next[name] as Float64Array & Uint32Array
+      const values = next[name]
       delete next[name]
-      const [about, bytes] = kind === 'decimal' ? packDecimals(values, dimensionOf(next)) : kind === 'direction' ? packDirections(values) : packCounts(values)
+      if (values === undefined) return null
+      const [about, bytes] = PACK[kind](values as never, dimensionOf(next))
       arrays.push(bytes)
       return about
     })
@@ -171,15 +181,16 @@ export async function unpackScenes(bytes: Uint8Array<ArrayBuffer>): Promise<Scen
     if (!names) return arrays === undefined
     const dimension = dimensionOf(object)
     if (!Array.isArray(arrays) || arrays.length !== names.length || (dimension !== 2 && dimension !== 3)) return false
-    return names.every(([name, kind], index) => {
+    return names.every(([name, kind, isOptional], index) => {
       const about: unknown = arrays[index]
+      if (about === null) return isOptional === true
       if (!Array.isArray(about)) return false
       const [length, size, from] = about as unknown[]
       // No array has more numbers than bytes, so nobody gets memory for numbers that are not there
       if (!isCount(length) || !isCount(size) || length > size || at + size > all!.length) return false
       const part = all!.subarray(at, at + size)
       at += size
-      const values = kind === 'decimal' ? readDecimals(part, length, from, dimension) : kind === 'direction' ? readDirections(part, length) : readCounts(part, length)
+      const values = READ[kind](part, length, from, dimension)
       object[name] = values
       return values !== null
     })

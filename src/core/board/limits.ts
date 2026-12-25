@@ -29,6 +29,17 @@ export const LIMITS = {
   formulaLength: 5_000,
   /** Of the text that says what one call drew */
   aboutLength: 200,
+  /** Of one text in a legend, and of everything that it explains */
+  legendText: 60,
+  legendEntries: 12,
+  legendColours: 16,
+  /** Tables of data, which lie beside the board. The bytes are those of the file, and of the text that is kept */
+  tables: 10,
+  dataBytes: 10 * 1024 * 1024,
+  dataRows: 100_000,
+  dataColumns: 100,
+  columnName: 60,
+  dataCell: 200,
   /** The code of a frame stops after this time. Loading packages does not count */
   runSeconds: 10,
   loadSeconds: 60,

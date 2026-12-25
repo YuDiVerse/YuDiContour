@@ -3,6 +3,7 @@ import type { Mesh } from '../math/isosurface'
 import type { Vec } from '../math/vec'
 import { parseColour } from './colour'
 import { LIMITS } from './limits'
+import { SIGNS, type Sign } from './sign'
 
 /**
  * What the code of a frame draws. It can be calculated again, so it is not part of the board. It comes
@@ -44,6 +45,8 @@ export interface FormulaObject extends FromCode {
   position: Vec
   /** In pixels. */
   size?: number
+  /** Where the text is: around its position, or centred below it. Without it the text starts at the position. */
+  align?: 'center' | 'below'
 }
 
 /** Single points in a flat array, `dimension` numbers for each. */
@@ -53,6 +56,34 @@ export interface PointsObject extends Drawn {
   points: Float64Array
   /** The diameter in pixels. */
   size: number
+  /** Without it they are circles. */
+  sign?: Sign
+  /** Red, green, blue and the opacity of each point, when they do not all have `color`. */
+  colors?: Uint8Array
+}
+
+/** A rectangle of coloured cells in the plane, such as a heat map. The first row has the lowest y. */
+export interface CellsObject extends FromCode {
+  type: 'cells'
+  /** The lowest x and y. */
+  corner: number[]
+  /** The width and the height of all cells together. */
+  size: number[]
+  columns: number
+  rows: number
+  /** Red, green, blue and the opacity of each cell. */
+  colors: Uint8Array
+}
+
+/** What the colours and signs of a frame mean. It stands in a corner of the frame and does not move with its coordinates. */
+export interface LegendObject extends FromCode {
+  type: 'legend'
+  title: string
+  entries: { text: string; color: string; sign?: Sign }[]
+  /** For colours that mean numbers: from the lowest to the highest, and the numbers that stand below them. */
+  scale?: { colors: string[]; texts: string[] }
+  /** What the axes mean. They stand at the ends of the axes instead. */
+  axes?: string[]
 }
 
 /** Many vectors in a flat array: the start and the end of each, with `dimension` numbers. */
@@ -85,7 +116,7 @@ export interface MeshObject extends Mesh, FromCode {
 }
 
 export type SceneObject =
-  | VectorObject | DeterminantObject | FormulaObject | PointsObject | ArrowsObject | AreaObject | CurveObject | MeshObject
+  | VectorObject | DeterminantObject | FormulaObject | PointsObject | ArrowsObject | AreaObject | CurveObject | MeshObject | CellsObject | LegendObject
 export type Scene = readonly SceneObject[]
 export type SceneObjectOf<T extends SceneObject['type']> = Extract<SceneObject, { type: T }>
 
@@ -93,6 +124,7 @@ export type SceneObjectOf<T extends SceneObject['type']> = Extract<SceneObject, 
 export function pointCount(object: SceneObject): number {
   if (object.type === 'curve' || object.type === 'points' || object.type === 'arrows') return object.points.length / object.dimension
   if (object.type === 'area') return object.points.length / 2
+  if (object.type === 'cells') return object.columns * object.rows
   return object.type === 'mesh' ? object.positions.length / 3 : 0
 }
 
@@ -103,7 +135,9 @@ export const formulaLength = (object: SceneObject): number => (object.type === '
 export function buffersOf(scene: Scene): ArrayBuffer[] {
   return scene.flatMap(object => {
     if (object.type === 'curve' || object.type === 'area') return [object.points.buffer, object.ends.buffer]
-    if (object.type === 'points' || object.type === 'arrows') return [object.points.buffer]
+    if (object.type === 'points') return object.colors ? [object.points.buffer, object.colors.buffer] : [object.points.buffer]
+    if (object.type === 'arrows') return [object.points.buffer]
+    if (object.type === 'cells') return [object.colors.buffer]
     return object.type === 'mesh' ? [object.positions.buffer, object.normals.buffer, object.triangles.buffer] : []
   }) as ArrayBuffer[]
 }
@@ -139,10 +173,28 @@ const isCurve = (value: Record<string, unknown>) =>
 const isArrows = ({ dimension, points }: Record<string, unknown>) =>
   (dimension === 2 || dimension === 3) && points instanceof Float64Array && points.length % (2 * dimension) === 0 && areFinite(points)
 
-function isPoints({ dimension, points, size }: Record<string, unknown>): boolean {
-  return (dimension === 2 || dimension === 3) && isAmount(size) && size > 0 &&
-    points instanceof Float64Array && points.length % dimension === 0 && areFinite(points)
+const isSign = (value: unknown) => value === undefined || (SIGNS as readonly unknown[]).includes(value)
+
+function isPoints({ dimension, points, size, sign, colors }: Record<string, unknown>): boolean {
+  return (dimension === 2 || dimension === 3) && isAmount(size) && size > 0 && isSign(sign) &&
+    points instanceof Float64Array && points.length % dimension === 0 && areFinite(points) &&
+    (colors === undefined || (colors instanceof Uint8Array && colors.length === (4 * points.length) / dimension))
 }
+
+const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0
+
+const isCells = ({ corner, size, columns, rows, colors }: Record<string, unknown>) =>
+  isPoint(corner, [2]) && isPoint(size, [2]) && size.every(value => value > 0) && isCount(columns) && isCount(rows) &&
+  colors instanceof Uint8Array && colors.length === 4 * columns * rows
+
+const isShortText = (value: unknown) => typeof value === 'string' && value.length <= LIMITS.legendText
+const areOf = (value: unknown, most: number, isOne: (one: unknown) => boolean) => Array.isArray(value) && value.length <= most && value.every(isOne)
+const isColour = (value: unknown) => typeof value === 'string' && parseColour(value) === value
+
+const isLegend = ({ title, entries, scale, axes }: Record<string, unknown>) =>
+  (axes === undefined || areOf(axes, 3, isShortText)) &&
+  isShortText(title) && areOf(entries, LIMITS.legendEntries, one => isObject(one) && isShortText(one.text) && isColour(one.color) && isSign(one.sign)) &&
+  (scale === undefined || (isObject(scale) && areOf(scale.colors, LIMITS.legendColours, isColour) && areOf(scale.texts, LIMITS.legendEntries, isShortText)))
 
 function isMesh({ source, positions, normals, triangles, grid }: Record<string, unknown>): boolean {
   if (typeof grid !== 'boolean') return false
@@ -160,8 +212,8 @@ function isSceneObject(value: unknown): value is SceneObject {
   if (!isObject(value)) return false
   if (value.line !== undefined && !(Number.isSafeInteger(value.line) && (value.line as number) > 0)) return false
   if (value.about !== undefined && !(typeof value.about === 'string' && value.about.length <= LIMITS.aboutLength)) return false
-  const hasNoColour = (value.type === 'formula' || value.type === 'mesh') && value.color === undefined
-  if (!hasNoColour && (typeof value.color !== 'string' || parseColour(value.color) !== value.color)) return false
+  const needsNoColour = value.type === 'formula' || value.type === 'mesh' || value.type === 'cells' || value.type === 'legend'
+  if (!(needsNoColour && value.color === undefined) && !isColour(value.color)) return false
   switch (value.type) {
     case 'vector':
       return isPoint(value.start) && isPoint(value.end, [value.start.length])
@@ -172,12 +224,15 @@ function isSceneObject(value: unknown): value is SceneObject {
     }
     case 'formula':
       return typeof value.formula === 'string' && value.formula.length <= LIMITS.formulaLength && isPoint(value.position) &&
-        (value.size === undefined || (isAmount(value.size) && value.size > 0))
+        (value.size === undefined || (isAmount(value.size) && value.size > 0)) &&
+        (value.align === undefined || value.align === 'center' || value.align === 'below')
     case 'points': return isPoints(value)
     case 'arrows': return isArrows(value)
     case 'area': return areParts(value, 2)
     case 'curve': return isCurve(value)
     case 'mesh': return isMesh(value)
+    case 'cells': return isCells(value)
+    case 'legend': return isLegend(value)
     default: return false
   }
 }
