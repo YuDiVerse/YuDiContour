@@ -153,7 +153,7 @@ Creating an account needs a confirmation of age 18 or above. The time of the con
 
 ## Personal data
 
-Stored: user id, email, display name, picture address, age confirmation, boards, and what is shared of them. Reports have no name and no address. No tracking. Users can download everything and delete their account, and both must really work.
+Stored: user id, email, display name, picture address, age confirmation, boards, and what is shared of them. Reports have no name and no address. No tracking. Users can download their account and their boards with their data, and delete everything. Both must really work. The download does not have older versions, pictures and shared copies, and the privacy page says so.
 
 ## If something goes wrong
 

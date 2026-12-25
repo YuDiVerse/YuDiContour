@@ -14,6 +14,20 @@ test('opens the board of the start page with the slider where the visitor left i
   await expect(page.getByRole('slider', { name: 'thickness' })).toHaveValue('0.9')
 })
 
+test('leads from every page to help, the terms, privacy and the licences', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('link', { name: 'How sharing works' }).click()
+  await expect(page).toHaveURL(/\/help#share$/)
+  await expect(page.getByText('You get a link that everybody can open')).toBeInViewport()
+  const more = page.getByRole('navigation', { name: 'More' })
+  for (const [name, title] of [['Terms of use', 'Terms of use'], ['Privacy', 'Privacy'], ['Help', 'Help']] as const) {
+    await more.getByRole('link', { name }).click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
+  }
+  await more.getByRole('link', { name: 'Licences' }).click()
+  await expect(page.locator('body')).toContainText('three 0.')
+})
+
 test('finds examples and functions, with the keyboard only', async ({ page }) => {
   const { keyboard } = page
   await page.goto('/docs')

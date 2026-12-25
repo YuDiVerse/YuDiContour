@@ -19,7 +19,7 @@ const HTTPS = { 'Strict-Transport-Security': 'max-age=31536000' }
  * The addresses of the app that are no files. Every other one gets the same page with the status 404.
  * An address in `src/store/route.ts` that is missing here still works, but search engines skip it.
  */
-export const PAGES = ['/account', '/admin', '/authorize', '/boards', '/connect', '/docs', '/examples', '/gallery', '/lessons', '/board/*', '/examples/*', '/lessons/*']
+export const PAGES = ['/account', '/admin', '/authorize', '/boards', '/connect', '/docs', '/examples', '/gallery', '/help', '/lessons', '/privacy', '/terms', '/board/*', '/examples/*', '/lessons/*']
 
 const POLICY = 'Content-Security-Policy'
 

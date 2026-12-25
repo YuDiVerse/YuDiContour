@@ -39,7 +39,7 @@ test('has room for fingers, and nothing is wider than the screen', async ({ boar
     return isShown && (width < 24 || height < 24 || Math.max(width, height) < 44) ? [`${element.getAttribute('aria-label') ?? element.textContent} ${Math.round(width)}×${Math.round(height)}`] : []
   }))
   const isTooWide = () => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
-  for (const path of ['/', '/boards', '/lessons', '/examples', '/docs']) {
+  for (const path of ['/', '/boards', '/lessons', '/examples', '/docs', '/help', '/terms', '/privacy']) {
     await page.goto(path)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     expect(await isTooWide(), path).toBe(false)

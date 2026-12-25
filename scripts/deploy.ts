@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
 import { unstable_readConfig as readConfig } from 'wrangler'
+import { LEGAL, missingLegal } from '../src/features/help/contact.ts'
 import { EMBED_PAGE } from '../sandbox/headers.ts'
 import { addHosting } from './hosting.ts'
 import { PLACES } from './places.ts'
@@ -189,6 +190,7 @@ async function checkLogin(): Promise<void> {
 
 const has = (header: string, part: string) => (answer: Answer) => answer.status === 200 && (answer.headers.get(header) ?? '').includes(part)
 
+if (name === 'production' && missingLegal(LEGAL).length > 0) stop(`visitors cannot get this yet. src/features/help/contact.ts lacks ${missingLegal(LEGAL).join(', ')}`)
 const commit = read('git rev-parse --short HEAD').text.trim()
 if (read('git status --porcelain').text.trim() !== '') stop('there are changes that are not committed')
 console.log(`This will put commit ${commit} on ${app} (${name}), with Python on ${sandbox} and the database "${database}".`)

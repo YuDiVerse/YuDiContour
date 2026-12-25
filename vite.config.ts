@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { readFile } from 'node:fs/promises'
 import { sandboxServer } from './sandbox/server.ts'
+import { licences } from './scripts/licences.ts'
 import { onlyDocs } from './src/core/code/reference.ts'
 
 /** In development the pages of shared boards are files of Vite. Elsewhere the Worker makes them, see worker/pages.ts. */
@@ -28,7 +29,7 @@ const drawingDocs = (): Plugin => ({
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [drawingDocs(), react(), tailwindcss(), sandboxServer(), sharePages()],
+  plugins: [drawingDocs(), react(), tailwindcss(), sandboxServer(), sharePages(), licences()],
   build: { rolldownOptions: { input: ['index.html', 'share.html'] } },
   // The sandbox has the next port, so another free port would not do
   server: {

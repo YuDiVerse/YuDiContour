@@ -14,6 +14,9 @@ const BoardPage = lazyPart('board', loadPage.board)
 const HomePage = lazyPart('start page', loadPage.home)
 const BoardsPage = lazyPart('list of boards', loadPage.boards)
 const DocsPage = lazyPart('reference', loadPage.docs)
+const HelpPage = lazyPart('help', loadPage.help)
+const TermsPage = lazyPart('terms of use', loadPage.terms)
+const PrivacyPage = lazyPart('privacy policy', loadPage.privacy)
 const GalleryPage = lazyPart('gallery', loadPage.gallery)
 const AdminPage = lazyPart('page for administrators', loadPage.admin)
 const AccountPage = lazyPart('account', loadPage.account)
@@ -30,7 +33,7 @@ function MissingPage() {
 }
 
 const TITLES: Record<Exclude<Route['page'], BoardPageName>, string> = {
-  home: 'Contour: maths you can move', lessons: 'Lessons – Contour', examples: 'Examples – Contour', boards: 'My boards – Contour', gallery: 'Gallery – Contour', docs: 'Reference – Contour', admin: 'Administration – Contour', account: 'Account – Contour', connect: 'Contour in Claude and other apps', authorize: 'Connect an app – Contour', missing: 'No page here – Contour',
+  home: 'Contour: maths you can move', lessons: 'Lessons – Contour', examples: 'Examples – Contour', boards: 'My boards – Contour', gallery: 'Gallery – Contour', docs: 'Reference – Contour', help: 'Help – Contour', terms: 'Terms of use – Contour', privacy: 'Privacy – Contour', admin: 'Administration – Contour', account: 'Account – Contour', connect: 'Contour in Claude and other apps', authorize: 'Connect an app – Contour', missing: 'No page here – Contour',
 }
 
 function Page({ page }: { page: Route['page'] }) {
@@ -40,6 +43,9 @@ function Page({ page }: { page: Route['page'] }) {
     case 'boards': return <BoardsPage />
     case 'board': case 'example': case 'lesson': return <BoardPage />
     case 'docs': return <DocsPage />
+    case 'help': return <HelpPage />
+    case 'terms': return <TermsPage />
+    case 'privacy': return <PrivacyPage />
     case 'gallery': return <GalleryPage />
     case 'admin': return <AdminPage />
     case 'account': return <AccountPage />

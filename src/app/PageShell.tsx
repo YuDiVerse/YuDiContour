@@ -57,6 +57,13 @@ export default function PageShell({ children, isWide }: { children: ReactNode; /
       <main id="content" tabIndex={-1} className={`flex-1 w-full outline-none ${isWide ? '' : 'page-width'}`}>{children}</main>
       <footer className="page-width pt-16 pb-8 text-sm text-text-secondary">
         <p>{isSignedIn ? 'Your boards are in this browser and in your account. Nobody else sees them, except those that you share and the apps that you connect.' : 'Your boards and your code stay in this browser.'} Python runs on your computer, in a place of its own that reaches nothing else.</p>
+        <nav aria-label="More" className="mt-4 flex flex-wrap gap-x-6">
+          <Link to={{ page: 'help' }} className="link py-1.5">Help</Link>
+          <Link to={{ page: 'terms' }} className="link py-1.5">Terms of use</Link>
+          <Link to={{ page: 'privacy' }} className="link py-1.5">Privacy</Link>
+          <a href={`${import.meta.env.BASE_URL}licences.txt`} className="link py-1.5">Licences</a>
+          <span className="py-1.5">For people who are 18 or older.</span>
+        </nav>
       </footer>
       <nav aria-label="Pages" className="shell-tabs">
         {PAGES.map(({ to, name, icon }) => <Link key={name} to={to} aria-current={page === to.page ? 'page' : undefined} className="shell-tab"><Icon name={icon} />{name}</Link>)}

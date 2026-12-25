@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib'
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createApp, visitorOf } from '../../worker/app'
 import { startServer, type Server } from './server'
@@ -200,6 +201,19 @@ describe('every address of the API', () => {
     const page = await ask(`/s/${'L'.repeat(24)}`)
     expect(page.status).toBe(503)
     expect(await page.text()).toContain('open again after midnight UTC')
+  })
+
+  it('writes nothing about the user or the board into the log when something breaks', async () => {
+    const DB = { prepare: () => ({ bind: () => { throw new Error('D1 did not work', { cause: new Error('Network connection lost') }) } }) } as unknown as Server['env']['DB']
+    const headers = { Authorization: `Bearer ${await tokenOf('ada', { email: 'ada@secret.example' })}` }
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    for (const [method, path, body] of [['POST', '/api/account', JSON.stringify({ isAdult: true, name: 'Secret Ada' })], ['PUT', '/api/boards/secret-board?base=0&session=s', gzipSync('secret code')]] as const) {
+      expect((await server.app.fetch(new Request(`https://contour.test${path}`, { method, headers, body }), { ...server.env, DB })).status).toBeGreaterThanOrEqual(500)
+    }
+    const text = log.mock.calls.flat().map(part => (part instanceof Error ? `${part.message} ${part.stack}` : String(part))).join('\n')
+    log.mockRestore()
+    expect(text).toContain('Network connection lost')
+    expect(text).not.toMatch(/secret|Bearer/i)
   })
 
   it('is never kept in a cache, opens to no other site and sets no cookie', async () => {
