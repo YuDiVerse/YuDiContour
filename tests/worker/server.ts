@@ -1,4 +1,6 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { D1Database, D1PreparedStatement, D1Result, Fetcher, KVNamespace, R2Bucket } from '@cloudflare/workers-types'
 import { getPlatformProxy } from 'wrangler'
 import { createApp } from '../../worker/app'
@@ -49,6 +51,9 @@ function counted(kv: KVNamespace, count: InTokens): KVNamespace {
 }
 
 export async function startServer() {
+  // Otherwise all test files write to one file in the home of the user, and on Windows two of them at once are an error
+  const registry = mkdtempSync(join(tmpdir(), 'contour-registry-'))
+  process.env.WRANGLER_REGISTRY_PATH = registry
   const platform = await getPlatformProxy<{ DB: D1Database; PICTURES: R2Bucket; OAUTH_KV: KVNamespace }>({ configPath: 'worker/wrangler.local.jsonc', persist: false })
   const { DB: db, PICTURES: pictures, OAUTH_KV: tokens } = platform.env
   for (const file of readdirSync('worker/migrations').sort()) {
@@ -80,7 +85,10 @@ export async function startServer() {
       await action()
       return { rowsRead: count.rowsRead - before.rowsRead, rowsWritten: count.rowsWritten - before.rowsWritten }
     },
-    stop: () => platform.dispose(),
+    async stop() {
+      await platform.dispose()
+      rmSync(registry, { recursive: true, force: true, maxRetries: 5 })
+    },
   }
 }
 export type Server = Awaited<ReturnType<typeof startServer>>
