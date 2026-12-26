@@ -1,6 +1,6 @@
 # The plan of YuDiVerse Contour
 
-YuDiMath was the working name, and the code and these documents still use it. The plan takes the proof of concept to a public product in 15 phases. Each phase is one Claude Code session with Opus 5.6, and ends with committed, tested work.
+YuDiMath was the working name, and the code and these documents still use it. Phases 1 to 15 took the proof of concept to a product. Phases 16 to 25 build what the owner wished for after testing it, see [feedback.md](feedback.md), and end with the launch. Each phase is one Claude Code session with Opus 5.6, and ends with committed, tested work.
 
 ## Phases
 
@@ -21,8 +21,18 @@ YuDiMath was the working name, and the code and these documents still use it. Th
 | 13 | [MCP server](phases/phase-13-mcp-server.md) | Boards from Claude and other clients | 10, 12 | Done, on the preview address, tested on this computer with MCP Inspector and Claude Code. Not deployed for visitors yet |
 | 14 | [Statistics and data science](phases/phase-14-statistics-and-data.md) | Data import and 8 lessons | 8 | Done, on the preview address. Not deployed for visitors yet |
 | 15 | [Launch](phases/phase-15-launch.md) | Public site | all | Built and checked, on the preview address. Not deployed for visitors yet: the contact address and a lawyer are missing, see [legal.md](legal.md) |
+| 16 | [Limits, links and storage](phases/phase-16-limits-and-links.md) | 2 boards for guests, 25 for accounts, read-only lessons, links that become an iframe, storage for the administrator | 15 | Planned |
+| 17 | [IntelliSense](phases/phase-17-intellisense.md) | Completion, arguments and help for all of Python | 16 | Planned |
+| 18 | [Text as a real object](phases/phase-18-text.md) | Texts that can be behind others, a new font, more control | 16 | Planned |
+| 19 | [Coordinate systems](phases/phase-19-coordinates.md) | Polar, logarithmic, cylindrical, spherical and own ones | 18 | Planned |
+| 20 | [Drag and place](phases/phase-20-drag-and-place.md) | Objects move with the pointer, and the code follows | 18, 19 | Planned |
+| 21 | [Animation, the timeline](phases/phase-21-animation.md) | `play` in Python, and a player that goes both ways | 18, 19 | Planned |
+| 22 | [Animation, formulas and space](phases/phase-22-animation-forms.md) | Formulas and spaces that change into others | 21 | Planned |
+| 23 | [Formula editor, the trial](phases/phase-23-formula-editor-trial.md) | A trial of the ring at the pointer, and a decision | 18, 20 | Planned |
+| 24 | [Formula editor](phases/phase-24-formula-editor.md) | Formulas without LaTeX, on the board | 23 | Planned, if the trial convinces |
+| 25 | [Launch](phases/phase-25-launch.md) | Public site | 16 to 24 | Planned |
 
-Run them in this order. If you want people to try it early, phase 14 can wait until after the launch.
+Run them in this order. Phase 17 needs nothing from the ones after it and nothing later needs it, so it can move. The launch waits for all of them, as the owner decided on 26 December 2026.
 
 Since phase 4 the code of a board runs apart from the app, so you can open board files from other people. The preview is at <https://contour-preview.yudiverse.tech>. `contour.yudiverse.tech` has nothing until the first `npm run deploy`. The steps in [accounts.md](accounts.md) are needed for both.
 
@@ -36,6 +46,7 @@ Since phase 4 the code of a board runs apart from the app, so you can open board
 ## Documents
 
 - [review.md](review.md): what is wrong today, with evidence
+- [feedback.md](feedback.md): the wishes after the first test, what was found out, and which phase does what
 - [architecture.md](architecture.md): the target and the decisions
 - [security-model.md](security-model.md): threats and controls
 - [speed.md](speed.md): speed targets for plots and drawing, and measurements

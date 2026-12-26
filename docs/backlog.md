@@ -5,7 +5,6 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 ## From the old plan
 
 - Selecting several frames at once
-- Camera that turns by itself in 3D
 - Limits for the camera's rotation
 - Grid of unit squares over a determinant area
 - Line wrapping in the code editor
@@ -28,7 +27,12 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 - A chart for a table that the user puts together with a form, without code
 - More kinds of clusters, such as DBSCAN, in the functions for data science
 - A value that is typed in the properties of a lesson changes the slider of that frame only, until the next step
-- Export as animation or video for creators
+- Export of an animation as a video. Phases 21 and 22 make the animations
+- Simple scenes of Manim that run as they are
+- Frames inside of a frame with bent coordinates
+- Dragging a curve to change its formula
+- Handwriting that becomes a formula
+- Registration with Embedly, for links in Medium. It costs $99 once
 - Complex numbers and complex functions
 - Fourier series and transforms
 - Graph theory and discrete mathematics

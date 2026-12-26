@@ -138,3 +138,93 @@ Ask me with the question tool if a decision is mine, so that I get a notificatio
 Run phase 15 of the plan in docs/phases/phase-15-launch.md from start to finish. Do the maths and rendering review as thoroughly as the security review. Ask me before the public deploy and before the load test. Mark legal texts as drafts for a lawyer.
 Ask me with the question tool if a decision is mine, so that I get a notification. Commit as you go. Do not push.
 ```
+
+## Phase 16: Limits, links and storage
+
+```text
+/run-phase 16
+
+Run phase 16 of the plan in docs/phases/phase-16-limits-and-links.md from start to finish. No work may get lost at a limit: test lost answers, a closed page and two devices. Write the cost of oEmbed and of the storage bars into docs/costs.md before you commit them.
+Ask me with the question tool if a decision is mine, so that I get a notification. Commit as you go. Do not push.
+```
+
+## Phase 17: IntelliSense
+
+```text
+/run-phase 17
+
+Run phase 17 of the plan in docs/phases/phase-17-intellisense.md from start to finish. Help must never delay a run or a slider. Try to run code of a stranger through completion before you call it done.
+Ask me with the question tool if a decision is mine, so that I get a notification. Commit as you go. Do not push.
+```
+
+## Phase 18: Text as a real object
+
+```text
+/run-phase 18
+
+Run phase 18 of the plan in docs/phases/phase-18-text.md from start to finish. Try both ways to draw text in 3D first and measure them. Show me three fonts in real lessons and let me choose. Look at every lesson yourself, on a laptop and on a phone.
+Ask me with the question tool if a decision is mine, so that I get a notification. Commit as you go. Do not push.
+```
+
+## Phase 19: Coordinate systems
+
+```text
+/run-phase 19
+
+Run phase 19 of the plan in docs/phases/phase-19-coordinates.md from start to finish. Show me the rule for what the numbers mean, with four pictures, before you build it. Prove each result against a known answer. Breaks have to be right in every system.
+Ask me with the question tool if a decision is mine, so that I get a notification. Commit as you go. Do not push.
+```
+
+## Phase 20: Drag and place
+
+```text
+/run-phase 20
+
+Run phase 20 of the plan in docs/phases/phase-20-drag-and-place.md from start to finish. Show me a trial of moving a vector and of placing a new one before you build the rest. Judge it with a finger as well as with a mouse.
+Ask me with the question tool if a decision is mine, so that I get a notification. Commit as you go. Do not push.
+```
+
+## Phase 21: Animation, the timeline
+
+```text
+/run-phase 21
+
+Run phase 21 of the plan in docs/phases/phase-21-animation.md from start to finish. Agree on the names of the functions with me first. The picture at a moment must be the same forwards, backwards and after a jump, and playing must not need Python.
+Ask me with the question tool if a decision is mine, so that I get a notification. Commit as you go. Do not push.
+```
+
+## Phase 22: Animation, formulas and space
+
+```text
+/run-phase 22
+
+Run phase 22 of the plan in docs/phases/phase-22-animation-forms.md from start to finish. Look at the moments in between yourself, not only at the start and the end. Have the principal-architect agent check the changed lessons.
+Ask me with the question tool if a decision is mine, so that I get a notification. Commit as you go. Do not push.
+```
+
+## Phase 23: Formula editor, the trial
+
+```text
+/run-phase 23
+
+Run phase 23 of the plan in docs/phases/phase-23-formula-editor-trial.md from start to finish. This is a trial that ends with my decision. Give me the page on the preview address after asking me, and tell me which tasks to do on which device.
+Ask me with the question tool if a decision is mine, so that I get a notification. Commit as you go. Do not push.
+```
+
+## Phase 24: Formula editor
+
+```text
+/run-phase 24
+
+Run phase 24 of the plan in docs/phases/phase-24-formula-editor.md from start to finish. Follow what I decided at the end of phase 23. If there is no decision in docs/architecture.md, ask me and stop.
+Ask me with the question tool if a decision is mine, so that I get a notification. Commit as you go. Do not push.
+```
+
+## Phase 25: Launch
+
+```text
+/run-phase 25
+
+Run phase 25 of the plan in docs/phases/phase-25-launch.md from start to finish. Do the maths and rendering review as thoroughly as the security review. Ask me before the public deploy.
+Ask me with the question tool if a decision is mine, so that I get a notification. Commit as you go. Do not push.
+```
