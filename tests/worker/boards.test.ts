@@ -3,6 +3,7 @@ import { packContent } from '../../src/core/board/content'
 import { joinPictures } from '../../src/core/board/pictureFile'
 import { OLD_VERSIONS, TRASH_MS } from '../../worker/platform/boards'
 import { beginAt, call, codeIn, codeOf, contentOf, list, patch, picture, put, server, versionsOf } from './boardCalls'
+import { connect, runTool } from './connecting'
 import { webp } from './webp'
 
 /** The boards of an account. No save is ever lost or written over. */
@@ -154,6 +155,18 @@ describe('the trash', () => {
     expect((await server.db.prepare('SELECT board FROM board_content ORDER BY board').all()).results).toEqual([{ board: 'used' }, { board: 'young' }])
     expect((await server.pictures.list()).objects).toEqual([])
   })
+})
+
+it('gives an account 25 boards, also to a connected app, and saves those that are too many already', async () => {
+  const token = (await connect()).access_token
+  for (let number = 1; number <= 25; number++) expect((await put('ada', `b${number}`, 0, 's', 'a')).status).toBe(201)
+  expect(await put('ada', 'b26', 0, 's', 'a')).toMatchObject({ status: 409, data: { error: { code: 'full' } } })
+  expect(await runTool(token, 'create_board', { name: 'One more', frames: [] })).toMatchObject({ isError: true, text: expect.stringContaining('no room') })
+  expect((await list()).boards).toHaveLength(25)
+  // As for somebody who had more of them before
+  await server.db.exec("UPDATE users SET max_boards = 20 WHERE firebase_uid = 'ada'")
+  expect((await put('ada', 'b25', 1, 's', 'b')).status).toBe(200)
+  expect(await codeOf('b25')).toBe('b')
 })
 
 describe('the limit of boards', () => {

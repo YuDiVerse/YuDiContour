@@ -1,5 +1,9 @@
 /** What a board may contain. Checked for every import, load and change, so one place decides. */
 export const LIMITS = {
+  /** Of somebody without an account. They are only in one browser, so only the app counts them */
+  guestBoards: 2,
+  /** Of an account, and as many again in its trash. The server counts them with the number that the account has */
+  accountBoards: 25,
   frames: 100,
   /** Frames inside each other */
   depth: 10,

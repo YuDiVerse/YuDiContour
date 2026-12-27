@@ -125,7 +125,7 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 66 | Panning, zooming and turning the camera are no work for the account. The mark of a board leaves them out, and they travel with the next real change. Which code has run is sent without another change, and it is never a conflict either | Looking around on two devices would be a conflict | Another device can open the board at an older view |
 | 67 | A board never goes away from a browser because the server does not know it. Then it is a board of this browser only. The exceptions are the trash, when nothing here is newer, and signing out | An empty answer by mistake must not delete work | A board that was deleted for ever on one device can stay on another one that had changes |
 | 68 | Creating, saving, renaming, duplicating and going back to a version are all the same request. Only folders and the trash have their own | One way in which work travels, and one to test | Going back to a version sends the whole board again |
-| 69 | The browser gets the complete list and sorts and searches in it. There is no index for the time of the last change | 200 boards are little, and every index makes each save more expensive | More boards for each account would need pages in the interface |
+| 69 | The browser gets the complete list and sorts and searches in it. There is no index for the time of the last change | 25 boards are little, and every index makes each save more expensive | More boards for each account would need pages in the interface |
 | 70 | Signing out removes the boards that the account has from the browser. What was not sent stays, hidden, until the same account signs in again | Others can use the same browser, and no work is lost | Signing in again loads the boards again |
 | 71 | "Keep both" is the first choice in a conflict. "Keep mine" leaves the other version among the older ones, and "Keep the other one" is a step of undo | No choice destroys work at once | The last one can be undone only until the user leaves the board |
 | 72 | One file in R2 for each board has its picture in both themes. It goes up at most every five minutes, and when the user leaves the board | The picture is extra, and a write costs more than a save | In a conflict the picture of the other version can be some minutes older than that version |
@@ -180,7 +180,8 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | Characters in all formulas of a run | 50,000 |
 | Levels in one formula, such as fractions in fractions | 10 |
 | Zoom of the board, in pixels per unit | 0.000001 to 1,000,000 |
-| Boards per account | 200, and as many again in the trash |
+| Boards of a guest | 2, counted by the app in this browser |
+| Boards per account | 25, and as many again in the trash. The server counts them |
 | Older versions per board | 10 |
 | Days in the trash | 30 |
 | Saves in ten minutes | 40 |

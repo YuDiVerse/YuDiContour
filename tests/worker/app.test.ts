@@ -52,7 +52,7 @@ describe('an account', () => {
     expect(await rows()).toEqual([])
 
     const before = Date.now()
-    expect(await call('POST', '/api/account', token, { name: '  Ada ', isAdult: true })).toMatchObject({ status: 201, body: { name: 'Ada', email: 'ada@example.com', maxBoards: 200 } })
+    expect(await call('POST', '/api/account', token, { name: '  Ada ', isAdult: true })).toMatchObject({ status: 201, body: { name: 'Ada', email: 'ada@example.com', maxBoards: 25 } })
     const confirmed = await db.prepare('SELECT adult_confirmed_at AS at FROM users').first<number>('at')
     expect(confirmed).toBeGreaterThanOrEqual(before)
     expect((await call('GET', '/api/account', token)).body).toMatchObject({ name: 'Ada' })
@@ -69,7 +69,7 @@ describe('an account', () => {
     const eve = await tokenOf('eve')
     await call('POST', '/api/account?uid=ada', eve, { isAdult: true, name: 'Eve', uid: 'ada', firebase_uid: 'ada', id: 'ada', email: 'ada@example.com', maxBoards: 9999 })
     expect(await rows()).toEqual([{ uid: 'ada', name: 'ada', email: 'ada@example.com' }, { uid: 'eve', name: 'Eve', email: 'eve@example.com' }])
-    expect((await call('GET', '/api/account', eve)).body.maxBoards).toBe(200)
+    expect((await call('GET', '/api/account', eve)).body.maxBoards).toBe(25)
   })
 
   it('is out of reach for another user', async () => {

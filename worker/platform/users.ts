@@ -1,4 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types'
+import { LIMITS } from '../../src/core/board/limits'
 import type { Identity } from '../token'
 
 /** The table of the accounts. Every query names the Firebase user that the token proved. */
@@ -22,9 +23,9 @@ export const findUser = (db: D1Database, uid: string) =>
 
 /** Two tabs can do this at the same time. Then both get the account of the first one. */
 export async function createUser(db: D1Database, { uid, email, picture }: Identity, name: string, now: number): Promise<User> {
-  await db.prepare(`INSERT INTO users (id, firebase_uid, email, name, picture, adult_confirmed_at, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (firebase_uid) DO NOTHING`)
-    .bind(crypto.randomUUID(), uid, email, name, picture, now, now).run()
+  await db.prepare(`INSERT INTO users (id, firebase_uid, email, name, picture, adult_confirmed_at, created_at, max_boards)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (firebase_uid) DO NOTHING`)
+    .bind(crypto.randomUUID(), uid, email, name, picture, now, now, LIMITS.accountBoards).run()
   return (await findUser(db, uid))!
 }
 

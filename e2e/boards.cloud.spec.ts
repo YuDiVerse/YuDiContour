@@ -247,7 +247,7 @@ test('adds the boards that were made before, and takes them out of the browser w
   await button(page, 'Add to my account').click()
   await expect(page.getByText('only in this browser')).toHaveCount(0)
   await page.goto('/account')
-  await expect(page.getByText('Your account has 1 board of 200')).toBeVisible()
+  await expect(page.getByText('Your account has 1 board of 25')).toBeVisible()
   await button(page, 'Sign out').click()
   await title(page, 'Sign in')
   await expect(page.getByRole('status')).toContainText('You are signed out')
