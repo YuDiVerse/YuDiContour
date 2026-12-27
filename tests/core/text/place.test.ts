@@ -47,10 +47,10 @@ describe('a text that looks for its side', () => {
 it('leaves out what lies on an earlier one, and not more', () => {
   // Five names, 30 pixels wide and 20 apart: every second one has room
   const boxes = [0, 20, 40, 60, 80].map(x => boxAt([x, 0], [30, 10]))
-  expect(overlaps(boxes)).toEqual([[0, 1], [1, 2], [2, 3], [3, 4]])
+  expect([...overlaps(boxes)]).toEqual([[0, 1], [1, 2], [2, 3], [3, 4]])
   expect(withoutOverlaps(boxes)).toEqual([true, false, true, false, true])
   expect(withoutOverlaps([...boxes].reverse())).toEqual([true, false, true, false, true])
-  expect(overlaps([boxAt([0, 0], [30, 10]), boxAt([10, 20], [30, 10])])).toEqual([])
+  expect([...overlaps([boxAt([0, 0], [30, 10]), boxAt([10, 20], [30, 10])])]).toEqual([])
 })
 
 describe('the corners of a frame', () => {

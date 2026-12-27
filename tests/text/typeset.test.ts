@@ -1,4 +1,5 @@
-import type { FormulaOutline } from '../../src/core/text/outline'
+import { boxOfGlyph, type FormulaOutline } from '../../src/core/text/outline'
+import { vi } from 'vitest'
 import { typeset } from '../../src/text/typeset'
 
 const outlineOf = async (formula: string): Promise<FormulaOutline> => {
@@ -45,8 +46,12 @@ describe('LaTeX as outlines', () => {
 
   it('keeps the colours of a formula, and nothing else that stands in their place', async () => {
     expect((await outlineOf(String.raw`\textcolor{#00ff00}{x} + y`)).glyphs.map(({ color }) => color)).toEqual(['#00ff00', undefined, undefined])
-    const { glyphs } = await outlineOf(String.raw`\textcolor{url(https://example.com/x)}{x}`)
-    expect(glyphs.every(({ color }) => color === undefined)).toBe(true)
+    // A canvas would draw these in the colour that it used before
+    for (const colour of ['url(https://example.com/x)', 'inherit', '#12345', 'a']) expect(await problemOf(String.raw`\textcolor{${colour}}{x}`), colour).toContain(`no colour ${colour}`)
+    vi.stubGlobal('CSS', { supports: (_: string, name: string) => name === 'red' })
+    expect(await problemOf(String.raw`\color{redd}x`)).toBe('there is no colour redd')
+    expect(await problemOf(String.raw`\color{red}x`)).toBeNull()
+    vi.unstubAllGlobals()
   })
 
   it('draws the bar of a rule in the colour of the text around it', async () => {
@@ -79,6 +84,56 @@ describe('LaTeX as outlines', () => {
     expect(glyphs).toHaveLength(6)
   })
 
+  it('knows short commands that many people write', async () => {
+    const meaningOf = async (formula: string) => (await outlineOf(formula)).meaning
+    for (const [own, long] of [
+      ['\\R', '\\mathbb{R}'], ['\\bm{v}', '\\boldsymbol{v}'], ['90\\degree', '90^\\circ'], ['\\Alpha', '\\mathrm{A}'], ['\\norm{x}', '\\left\\|x\\right\\|'],
+    ]) expect(await meaningOf(own), own).toEqual(await meaningOf(long))
+    for (const formula of [String.raw`\argmax_x f \coloneqq \abs{x}`, String.raw`A \xRightarrow{\text{so}} B \xmapsto{} C`, String.raw`\begin{dcases} x \\ y \end{dcases}`, String.raw`\begin{rcases} x \\ y \end{rcases}`]) {
+      expect(await problemOf(formula), formula).toBeNull()
+    }
+  })
+
+  it('reads commands in words', async () => {
+    const textOf = (node: FormulaOutline['meaning'] | string): string => (typeof node === 'string' ? node : node.slice(1).map(one => textOf(one as string)).join(''))
+    const shown = async (formula: string) => textOf((await outlineOf(formula)).meaning)
+    expect(await shown(String.raw`\text{my\_name: 50\% \& more}`)).toBe('my_name: 50% & more')
+    expect(await shown(String.raw`\text{a \textbf{b} $x^2$}`)).toBe('a b x2'.replace(/ /g, '\u00a0'))
+  })
+
+  it('draws the frame of a table as a line around it', async () => {
+    const boxes = async (lines: string) => (await outlineOf(String.raw`\begin{array}{${lines}}\hline a & b \\ \hline\end{array}`)).glyphs.map(({ shape }) => shape.commands.length)
+    // Two rectangles, one in the other, so the middle stays free. Without a frame it was four corners and an end
+    expect((await boxes('|cc|')).at(-1)).toBe(2 * (await boxOnly()))
+    const dashes = (await outlineOf(String.raw`\begin{array}{:cc:}\hdashline a & b \\ \hdashline\end{array}`)).glyphs.at(-1)!
+    expect(dashes.shape.commands.length).toBeGreaterThan(3 * (await boxOnly()))
+  })
+  const boxOnly = async () => (await outlineOf(String.raw`\rule{1em}{1em}`)).glyphs[0].shape.commands.length
+
+  it('turns the arrow of a term that goes to zero', async () => {
+    // Three letters, the arrow and the zero
+    const { glyphs: [,,, arrow] } = await outlineOf(String.raw`\cancelto{0}{xyz}`)
+    const { min, max } = boxOfGlyph(arrow)!
+    expect(max[0] - min[0]).toBeGreaterThan(1.5)
+    // It goes up as it goes to the right, and is not a line through the letters
+    expect(max[1] - min[1]).toBeGreaterThan(0.8)
+  })
+
+  it('has no gap in a long arrow or brace', async () => {
+    // Above or below nothing, so that all outlines are pieces of it
+    for (const command of ['xrightarrow', 'xleftrightarrow', 'overbrace', 'underbrace', 'overrightarrow']) {
+      const { glyphs, width } = await outlineOf(`\\${command}{\\hspace{8em}}`)
+      const pieces = glyphs.map(glyph => boxOfGlyph(glyph)!).sort((a, b) => a.min[0] - b.min[0])
+      expect(pieces.length, command).toBeGreaterThan(1)
+      let end = 0.1
+      for (const { min, max } of pieces) {
+        expect(min[0], command).toBeLessThanOrEqual(end)
+        end = Math.max(end, max[0])
+      }
+      expect(end, command).toBeGreaterThan(width - 0.1)
+    }
+  })
+
   it('explains a mistake in a formula', async () => {
     expect(await problemOf(String.raw`\frac{1}`)).toMatch(/Missing argument/)
     expect(await problemOf(String.raw`\unknown`)).toMatch(/Undefined control sequence/)
@@ -90,7 +145,7 @@ describe('hostile formulas', () => {
 
   it('makes no link, picture or script', async () => {
     for (const formula of [
-      String.raw`\href{javascript:alert(1)}{click}`, String.raw`\url{https://example.com}`, String.raw`\require{html}x`, String.raw`\includegraphics{https://example.com/x.png}`,
+      String.raw`\href{javascript:alert(1)}{click}`, String.raw`\url{https://example.com}`, String.raw`\require{html}x`, String.raw`\includegraphics{https://example.com/x.png}`, String.raw`\text{\href{javascript:alert(1)}{x}}`, String.raw`\text{\style{color:red}{x}}`, String.raw`\text{\class{a}{x}}`,
     ]) expect(await problemOf(formula), formula).not.toBeNull()
     for (const formula of ['<img src=x onerror=alert(1)>', String.raw`\text{<script>alert(1)</script>}`, String.raw`\ref{a}`, String.raw`\mmlToken{mi}[href="javascript:alert(1)"]{x}`]) {
       // Numbers, colours and the names of a few elements are all that is left
@@ -126,7 +181,7 @@ describe('hostile formulas', () => {
   it('needs at most half a second for the slowest ones', async () => {
     const slow = {
       letters: 'x'.repeat(5000), powers: 'x^2'.repeat(1600), columns: String.raw`\begin{matrix}${'1&'.repeat(2400)}\end{matrix}`, rows: String.raw`\begin{matrix}${String.raw`1\\`.repeat(1600)}\end{matrix}`,
-      hats: nested(String.raw`\hat{`, '}', 700), long: nested(String.raw`\overbrace{`, '}', 190), choices: String.raw`\mathchoice{x}{x}{x}{x}`.repeat(200), emoji: '😀'.repeat(2500), pluses: '+'.repeat(5000), primes: "x'".repeat(2500), equations: 'a=b+'.repeat(1250),
+      hats: nested(String.raw`\hat{`, '}', 700), long: nested(String.raw`\overbrace{`, '}', 190), choices: String.raw`\mathchoice{x}{x}{x}{x}`.repeat(200), emoji: '😀'.repeat(2500), pluses: '+'.repeat(5000), primes: "x'".repeat(2500), equations: 'a=b+'.repeat(1250), norms: nested(String.raw`\norm{`, '}', 190), words: String.raw`\text{$x$}`.repeat(490), arrows: String.raw`\xmapsto{a}`.repeat(450),
       fractions: Array.from({ length: 9 }).reduce<string>(inside => String.raw`\frac{${inside}}{${inside}}`, 'x').slice(0, 5000),
     }
     await outlineOf('x')

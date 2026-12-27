@@ -1,3 +1,4 @@
+import { LIMITS } from '../core/board/limits'
 import type { FormulaOutline } from '../core/text/outline'
 
 /**
@@ -5,19 +6,24 @@ import type { FormulaOutline } from '../core/text/outline'
  * none, and a letter of another alphabet can load a part of the font. Until then there is nothing to draw.
  */
 
-type Typeset = typeof import('./typeset')['typeset']
+type Module = typeof import('./typeset')
 
 /** Outlines, or why there are none. */
 export type Formula = FormulaOutline | { problem: string }
 
-const MOST_KEPT = 1000
+/** More than a board can show. If it were less, each picture would make room for its own formulas and never be ready. */
+const MOST_KEPT = 2 * LIMITS.objectsPerBoard
+/** After a download that failed. It also tries again as soon as the browser has a connection. */
+const RETRY_MS = 5000
 
-let typeset: Typeset | null = null
+let mathJax: Module | null = null
 let loading: Promise<void> | null = null
-let hasFailed = false
+/** When a download failed. */
+let failedAt: number | null = null
 const kept = new Map<string, Formula>()
-/** Formulas that wait for a part of the font. */
+/** Formulas that wait for a part of the font, and those whose part could not be loaded. */
 const waiting = new Set<string>()
+const without = new Set<string>()
 const listeners = new Set<() => void>()
 
 /** `listener` is called when there are more formulas to draw. */
@@ -27,9 +33,26 @@ export function onFormulas(listener: () => void): () => void {
 }
 const tell = () => listeners.forEach(listener => listener())
 
-const load = () => loading ??= import('./typeset').then(module => { typeset = module.typeset }, error => {
+function tryAgain() {
+  failedAt = null
+  without.clear()
+  mathJax?.forgetFailures()
+}
+
+const onConnection = () => {
+  tryAgain()
+  tell()
+}
+
+function fail() {
+  failedAt = performance.now()
+  window.addEventListener('online', onConnection, { once: true })
+}
+
+const load = () => loading ??= import('./typeset').then(module => { mathJax = module }, (error: unknown) => {
   console.error('[text] Could not load MathJax:', error)
-  hasFailed = true
+  loading = null
+  fail()
 }).finally(tell)
 
 function keep(formula: string, made: Formula): Formula {
@@ -49,20 +72,25 @@ export function formulaNow(formula: string, isLate = () => false): Formula | nul
     kept.set(formula, known)
     return known
   }
-  if (hasFailed) return { problem: formula.slice(0, 1000) }
-  if (!typeset) {
+  if (failedAt !== null && performance.now() - failedAt > RETRY_MS) tryAgain()
+  if (!mathJax) {
+    if (failedAt !== null) return { problem: formula.slice(0, 1000) }
     void load()
     return null
   }
+  if (without.has(formula)) return { problem: `${PROBLEM}a part of its font could not be loaded` }
   if (waiting.has(formula) || isLate()) return null
   try {
-    const made = typeset(formula)
+    const made = mathJax.typeset(formula)
     if (!(made instanceof Promise)) return keep(formula, made)
     waiting.add(formula)
-    made.then(() => { waiting.delete(formula) }, () => {
+    made.catch(() => {
+      without.add(formula)
+      fail()
+    }).finally(() => {
       waiting.delete(formula)
-      keep(formula, { problem: `${PROBLEM}a part of its font could not be loaded` })
-    }).finally(tell)
+      tell()
+    })
     return null
   } catch (error) {
     return keep(formula, { problem: PROBLEM + (error as Error).message })
@@ -70,7 +98,7 @@ export function formulaNow(formula: string, isLate = () => false): Formula | nul
 }
 
 /** Whether MathJax or a part of its font is on the way. `onFormulas` tells when it is there. */
-export const areFormulasLoading = () => !hasFailed && (!typeset || waiting.size > 0)
+export const areFormulasLoading = () => (!mathJax && loading !== null) || waiting.size > 0
 
 /** The same, for a caller that can wait. */
 export function formulaSoon(formula: string): Promise<Formula> {

@@ -11,13 +11,18 @@ import '@mathjax/src/js/input/tex/boldsymbol/BoldsymbolConfiguration.js'
 import '@mathjax/src/js/input/tex/braket/BraketConfiguration.js'
 import '@mathjax/src/js/input/tex/cancel/CancelConfiguration.js'
 import '@mathjax/src/js/input/tex/color/ColorConfiguration.js'
+import '@mathjax/src/js/input/tex/textmacros/TextMacrosConfiguration.js'
 import { mathjax } from '@mathjax/src/js/mathjax.js'
 import { SVG } from '@mathjax/src/js/output/svg.js'
 import { LIMITS } from '../core/board/limits'
+import { boxAround } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
 import type { Vec2 } from '../core/math/vec'
-import { boxOfGlyph, cutShape, polygonShape, readShape, type FormulaOutline, type FormulaPart, type Glyph, type Letters, type MathNode, type Shape } from '../core/text/outline'
+import { boxOfGlyph, cutShape, polygonShape, readShape, turnedShape, type FormulaOutline, type FormulaPart, type Glyph, type Letters, type MathNode, type Shape } from '../core/text/outline'
 import { FormulaFont, loadPart } from './font'
+import { OWN_COMMANDS } from './commands'
+
+export { forgetFailures } from './font'
 
 /**
  * LaTeX as outlines, with MathJax. The formula can come from a stranger. MathJax writes a tree of its own that is never in the
@@ -25,7 +30,7 @@ import { FormulaFont, loadPart } from './font'
  * those are in packages that are not here. A formula with many levels, or one that takes too long, is refused.
  */
 
-const PACKAGES = ['base', 'ams', 'boldsymbol', 'braket', 'cancel', 'color']
+const PACKAGES = ['base', 'ams', 'boldsymbol', 'braket', 'cancel', 'color', 'textmacros', OWN_COMMANDS]
 /** Fractions, roots and exponents in each other. */
 const MOST_LEVELS = 10
 /** Braces and brackets in each other. Each of them takes a part of the memory for calls. */
@@ -116,7 +121,9 @@ const shapes = new Map<string, Shape>()
 function shapeOf(path: string): Shape {
   let shape = shapes.get(path)
   if (!shape) {
-    shape = readShape(path) ?? polygonShape()
+    const read = readShape(path)
+    if (!read) throw new FormulaError('one of its signs cannot be drawn')
+    shape = read
     // A font has a few thousand signs, but every root has its own
     if (shapes.size > 3000) shapes.clear()
     shapes.set(path, shape)
@@ -124,19 +131,26 @@ function shapeOf(path: string): Shape {
   return shape
 }
 
-/** Only what a canvas reads as a colour. */
-const COLOUR = /^(#[0-9a-f]{3,8}|[a-z]{3,20}|rgb\([\d., %]+\))$/i
+/** Only what a canvas reads as a colour. It would draw any other word in the colour that it used before. */
+const COLOUR = /^(#([0-9a-f]{3,4}){1,2}|(?!(?:inherit|initial|unset|revert)$)[a-z]{3,20}|rgb\([\d., %]+\))$/i
+const isColour = (text: string) => COLOUR.test(text) && (typeof CSS === 'undefined' || CSS.supports('color', text))
 
-interface Place { scale: Vec2; at: Vec2; color?: string; part: number; cut?: Box<Vec2> }
+interface Place { scale: Vec2; at: Vec2; color?: string; part: number; /** What is outside is not drawn. Moves and scales with the rest. */ cut?: Box<Vec2> }
 
-/** Only moves and scales, which is all that MathJax writes. */
+/** Only moves and scales. MathJax turns nothing but the arrow of \cancelto, see `read`. */
 function moved(place: Place, transform: string): Place {
-  let { scale, at } = place
+  let { scale, at, cut } = place
   for (const [, name, first, second] of transform.matchAll(/(translate|scale)\(\s*(-?[\d.]+)(?:[\s,]+(-?[\d.]+))?\s*\)/g)) {
-    if (name === 'translate') at = [at[0] + scale[0] * Number(first), at[1] + scale[1] * Number(second ?? 0)]
-    else scale = [scale[0] * Number(first), scale[1] * Number(second ?? first)]
+    const by: Vec2 = [Number(first), Number(second ?? (name === 'translate' ? 0 : first))]
+    if (name === 'translate') {
+      at = [at[0] + scale[0] * by[0], at[1] + scale[1] * by[1]]
+      cut &&= { min: [cut.min[0] - by[0], cut.min[1] - by[1]], max: [cut.max[0] - by[0], cut.max[1] - by[1]] }
+    } else {
+      scale = [scale[0] * by[0], scale[1] * by[1]]
+      cut &&= boxAround([[cut.min[0] / by[0], cut.min[1] / by[1]], [cut.max[0] / by[0], cut.max[1] / by[1]]])
+    }
   }
-  return { ...place, scale, at }
+  return { ...place, scale, at, ...(cut && { cut }) }
 }
 
 const box = (left: number, low: number, right: number, high: number): Vec2[] => [[left, low], [right, low], [right, high], [left, high]]
@@ -170,7 +184,10 @@ function read(svg: LiteElement): Pick<FormulaOutline, 'glyphs' | 'letters' | 'pa
     const fill = text('fill')
     // MathJax writes black for the bar of \rule when nothing else gives it a colour
     const isBar = kind === 'rect' && fill === 'black' && adaptor.getAttribute(adaptor.parent(node), 'data-mml-node') === 'mspace'
-    if (COLOUR.test(fill) && fill !== 'currentColor' && fill !== 'none' && !isBar) place = { ...place, color: fill }
+    if (fill && fill !== 'currentColor' && fill !== 'none' && !isBar) {
+      if (!isColour(fill)) throw new FormulaError(`there is no colour ${fill}`)
+      place = { ...place, color: fill }
+    }
     const latex = text('data-latex')
     if (latex && latex !== parts[place.part]?.latex) {
       parts.push({ latex, parent: place.part, box: null })
@@ -181,20 +198,30 @@ function read(svg: LiteElement): Pick<FormulaOutline, 'glyphs' | 'letters' | 'pa
       const { scale, at, color, part, cut } = place
       glyphs.push({ shape: cut ? cutShape(shape, cut) : shape, scale, at, part, ...(color && { color }) })
     }
+    const isDashed = () => /dashed|dotted/.test(text('class'))
     switch (kind) {
-      case 'path': return add(shapeOf(text('d')))
+      case 'path': {
+        const [, angle, x, y] = /rotate\(\s*(-?[\d.]+)[\s,]+(-?[\d.]+)[\s,]+(-?[\d.]+)\s*\)/.exec(text('transform'))?.map(Number) ?? []
+        return add(angle ? turnedShape(shapeOf(text('d')), angle, [x, y]) : shapeOf(text('d')))
+      }
       case 'rect': {
         const [x, y, width, height] = [number('x'), number('y'), number('width'), number('height')]
-        if (fill !== 'none') return add(polygonShape(box(x, y, x + width, y + height)))
+        // The styles of MathJax say that the frame of a table is not filled, and nobody uses them here
+        const isFrame = text('data-frame') !== ''
+        if (fill !== 'none' && !isFrame) return add(polygonShape(box(x, y, x + width, y + height)))
         // Around something that has a link in MathJax
         if (text('stroke') === 'none') return
-        const half = number('stroke-width', LINE) / 2
+        const thick = number('stroke-thickness', number('stroke-width', LINE))
+        if (isFrame && isDashed()) {
+          const corners = box(x, y, x + width, y + height)
+          corners.forEach((corner, index) => add(lineShape(corner, corners[(index + 1) % 4], thick, DASH)))
+          return
+        }
+        const half = thick / 2
         return add(polygonShape(box(x - half, y - half, x + width + half, y + height + half), box(x + half, y + half, x + width - half, y + height - half).reverse()))
       }
-      case 'line': {
-        const isDashed = /dashed|dotted/.test(text('class'))
-        return add(lineShape([number('x1'), number('y1')], [number('x2'), number('y2')], number('stroke-thickness', number('stroke-width', LINE)), isDashed ? DASH : 0))
-      }
+      case 'line':
+        return add(lineShape([number('x1'), number('y1')], [number('x2'), number('y2')], number('stroke-thickness', number('stroke-width', LINE)), isDashed() ? DASH : 0))
       case 'polygon': {
         const numbers = (text('points').match(/-?[\d.]+/g) ?? []).map(Number)
         return add(polygonShape(Array.from({ length: numbers.length >> 1 }, (_, index): Vec2 => [numbers[2 * index], numbers[2 * index + 1]])))

@@ -125,7 +125,7 @@ function LongInput({ label, isCode, value, problem, onChange }: { label: string;
   return (
     <div>
       <textarea
-        ref={input} value={value} aria-label={label} aria-invalid={problem !== undefined} aria-describedby={problem ? id : undefined} rows={2} maxLength={LIMITS.textCharacters}
+        ref={input} value={value} aria-label={label} aria-invalid={problem !== undefined} aria-describedby={problem ? id : undefined} rows={2} maxLength={LIMITS.formulaLength}
         autoCapitalize={isCode ? 'off' : undefined} autoCorrect={isCode ? 'off' : undefined} spellCheck={!isCode} onChange={({ target }) => onChange(target.value)}
         className={`field resize-y ${isCode ? 'font-mono' : ''}`}
       />

@@ -38,8 +38,8 @@ function idOf(block: Block): number {
 /** The next larger step of a size that changes with the camera, so that not every picture needs a new sheet. */
 const stepOf = (size: number) => 2 ** (Math.ceil(2 * Math.log2(size)) / 2)
 
-interface Cell { left: number; top: number; width: number; height: number; /** Pixels of the sheet for one of the page. */ scale: number }
-interface Painted { text: PlacedText; key: string; scale: number }
+interface Cell { left: number; top: number; width: number; height: number; /** How much smaller it is than wanted, because the sheet has too little room. */ part: number }
+interface Painted { text: PlacedText; key: string; /** Pixels of the sheet for one of the page. Texts of different sizes can share a cell, so each has its own. */ scale: number }
 
 export class SpaceTexts {
   readonly objects: THREE.Object3D[]
@@ -91,15 +91,17 @@ export class SpaceTexts {
     const byKey = new Map(wanted.map(one => [one.key, one]))
     for (let shrink = 1; ; shrink /= 2) {
       const sized = [...byKey].map(([key, { text: { whole: [width, height] }, scale }]) => {
-        const part = scale * shrink
-        return { key, scale: part, width: Math.min(SHEET_WIDTH, Math.ceil(width * part) + 2 * edge), height: Math.ceil(height * part) + 2 * edge }
+        // A line can be longer than the sheet is wide
+        const part = Math.min(shrink, (SHEET_WIDTH - 2 * edge) / (width * scale))
+        const pixels = (length: number) => Math.ceil(length * scale * part - 1e-6) + 2 * edge
+        return { key, part, width: pixels(width), height: pixels(height) }
       })
       this.cells = new Map()
       let [left, top, row] = [0, 0, 0]
       // Texts of the same height beside each other leave the fewest gaps
-      for (const { key, scale, width, height } of sized.sort((a, b) => b.height - a.height)) {
+      for (const { key, part, width, height } of sized.sort((a, b) => b.height - a.height)) {
         if (left + width > SHEET_WIDTH) [left, top, row] = [0, top + row, 0]
-        this.cells.set(key, { left, top, width, height, scale })
+        this.cells.set(key, { left, top, width, height, part })
         left += width
         row = Math.max(row, height)
       }
@@ -110,9 +112,11 @@ export class SpaceTexts {
     }
     const ctx = this.canvas.getContext('2d')
     if (!ctx) return
-    for (const [key, { left, top, width, height, scale }] of this.cells) {
+    for (const [key, { left, top, width, height, part }] of this.cells) {
+      const { text, scale: wanted } = byKey.get(key)!
+      const scale = wanted * part
       ctx.setTransform(scale, 0, 0, scale, 0, 0)
-      drawText(ctx, { ...byKey.get(key)!.text, turn: 0 }, [(left + width / 2) / scale, (top + height / 2) / scale], colours, 1 / scale)
+      drawText(ctx, { ...text, turn: 0 }, [(left + width / 2) / scale, (top + height / 2) / scale], colours, 1 / scale)
     }
     this.texture?.dispose()
     this.texture = new THREE.CanvasTexture(this.canvas)
@@ -125,8 +129,9 @@ export class SpaceTexts {
   private numbersOf(wanted: readonly Painted[]): Float32Array<ArrayBuffer> {
     const data = new Float32Array(NUMBERS * wanted.length)
     const { width: sheetWidth, height: sheetHeight } = this.canvas
-    wanted.forEach(({ text: { inSpace, offset, whole, turn, size }, key }, index) => {
-      const { left, top, width, height, scale } = this.cells.get(key)!
+    wanted.forEach(({ text: { inSpace, offset, whole, turn, size }, key, scale: wanted }, index) => {
+      const { left, top, width, height, part } = this.cells.get(key)!
+      const scale = wanted * part
       const { anchor, plane } = inSpace!
       // The free pixels around the text are a part of what is copied
       const [wide, high] = [width / scale, height / scale]

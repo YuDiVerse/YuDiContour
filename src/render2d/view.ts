@@ -21,6 +21,7 @@ import { listenToPointers, type Preview } from './input'
 import { buildWhenNeeded } from './large'
 import { forgetTextWidths, measureIn, paint, visiblePart, type DrawnText } from './paint'
 import { createSpokenTexts } from './spoken'
+import { Stamps } from './stamps'
 import { NOTHING, TextPlacer } from './texts'
 
 /**
@@ -88,6 +89,7 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
   }).filter(({ min, max }) => max[0] > min[0])
 
   const placer = new TextPlacer()
+  const stamps = new Stamps()
   const spoken = createSpokenTexts(texts)
   const space = createSpaceLayer(redraw)
   const slowly = buildWhenNeeded(redraw)
@@ -127,7 +129,7 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
     })), { frames, scenes, selectedId, colours, up: upAxis(), pixelRatio })
     const drawn = paint(ctx, {
       layout: now, scenes, spaces, pictures, texts: places, selectedId, colours, pixelRatio, gridStep: settings.gridStep, look: usePreferences.getState(),
-      outline: preview?.kind === 'outline' ? preview.border : null, within, isFixed: isViewer, slowly,
+      outline: preview?.kind === 'outline' ? preview.border : null, within, isFixed: isViewer, slowly, stamps,
     })
     const isLast = isStill && !placer.isWaiting
     ;(canvas as BoardCanvasElement).drawnTexts = isLast ? drawn : undefined
@@ -241,6 +243,7 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
   const onFonts = () => {
     forgetTextWidths()
     forgetWords()
+    stamps.clear()
     redraw()
   }
   document.fonts?.addEventListener('loadingdone', onFonts)

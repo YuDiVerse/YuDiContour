@@ -54,3 +54,26 @@ it('paints texts once more after glass', () => {
   expect(texts.objects[2].visible).toBe(true)
   texts.free()
 })
+
+it('draws a text in its size, also when others share its place on the sheet', () => {
+  const texts = new SpaceTexts()
+  // The text has 40 by 20 pixels at the size 16
+  const sized = (size: number, isScaled: boolean) => textAt([size, 0, 0], { size, whole: [2.5 * size, 1.25 * size], inSpace: { anchor: [size, 0, 0], isScaled } })
+  const widths = (...all: PlacedText[]) => {
+    texts.update(all, BACK, COLOURS, 2, false)
+    const [half, anchor] = ['half_', 'anchor'].map(name => geometryOf(texts).getAttribute(name))
+    return all.map(({ size }) => 2 * half.getX(all.findIndex((_, index) => anchor.getX(index) === size)))
+  }
+  const expectWidths = (found: number[], sizes: number[]) => found.forEach((width, index) => {
+    // With up to three free pixels at each end
+    expect(width).toBeGreaterThanOrEqual(2.5 * sizes[index])
+    expect(width).toBeLessThan(2.5 * sizes[index] + 12)
+  })
+  expectWidths(widths(sized(17, true), sized(22, true)), [17, 22])
+  // The camera comes nearer, and the picture on the sheet stays
+  expectWidths(widths(sized(18, true), sized(21, true)), [18, 21])
+  expectWidths(widths(sized(300, false), sized(400, false)), [300, 400])
+  // Longer than the sheet is wide
+  expectWidths(widths(textAt([1000, 0, 0], { size: 1000, whole: [2500, 20] })), [1000])
+  texts.free()
+})

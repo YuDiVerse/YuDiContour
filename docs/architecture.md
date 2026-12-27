@@ -184,6 +184,8 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 125 | The background of a text hides 80% of what is behind it, and the code can say another part | The owner did not want a solid one. A line that goes on behind a text still shows | – |
 | 126 | One place decides where all texts of a frame are: first the fixed ones and the corners, then the legends, then the texts that look for a free side, and the numbers of the axes last. A number that would touch something is left out | Nothing lies on something else, and tests compare the boxes of what was really drawn | A text looks for another side only when nothing moves, so for a moment it can lie on something |
 | 127 | MathJax runs in the page and not in a worker, and gives up a formula after 0.4 seconds | A usual formula takes a few milliseconds, and the result is there in the same picture | A hostile formula stops the page for up to 0.4 seconds, once |
+| 128 | The board copies a formula from a sheet when two pictures after each other had it in the same size and colour | Filling the outlines of 200 formulas took 18 ms for each picture, and copying them takes 6 ms | One more sheet of 16 MB in the memory of the graphics card, only when a board has formulas |
+| 129 | We define the short commands that many people write and that MathJax only has in larger packages, such as `\R`, `\bm`, `\degree` and `\argmax` | A formula cannot define commands, so its author could not help themselves. The packages have commands that define others | A list of about 40 commands to keep |
 
 ## Limits
 

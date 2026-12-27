@@ -1,7 +1,8 @@
 import type { WordsObject } from '../core/board/scene'
 import type { FontName } from '../core/board/text'
+import { LIMITS } from '../core/board/limits'
 import { linesOf } from '../core/text/lines'
-import { traceGlyph, type FormulaOutline } from '../core/text/outline'
+import { traceGlyph, type FormulaOutline, type Glyph } from '../core/text/outline'
 import type { Formula } from './formulas'
 
 /** Formulas and plain texts as blocks, which a canvas and the writer of an SVG can draw at every size. All lengths are parts of the size. */
@@ -15,6 +16,8 @@ export interface Block {
   descent: number
   /** The left end of the first base line is at zero, and the size is 1 after `ctx.scale`. */
   draw(ctx: Context, size: number, colour: string): void
+  /** Made of outlines, which take longer to draw than letters of the browser. */
+  isOutline?: true
 }
 
 const WORDS_FONT = '"Geist Variable", system-ui, "Segoe UI", Roboto, sans-serif'
@@ -60,7 +63,8 @@ function textBlock(text: string, width: number, align: 'left' | 'center' | 'righ
       })
     },
   }
-  if (kept.size > 2000) kept.clear()
+  // More than a board can have, so that no picture makes room for its own texts
+  if (kept.size > 2 * LIMITS.objectsPerBoard) kept.clear()
   kept.set(key, block)
   return block
 }
@@ -74,19 +78,28 @@ export const wordsBlock = ({ text, bold, italic, font = 'sans' }: Pick<WordsObje
 
 interface Inked { color?: string; path: Path2D }
 
+/** Glyphs beside each other that have the same colour. */
+function runsOf(glyphs: readonly Glyph[]): Glyph[][] {
+  const runs: Glyph[][] = []
+  for (const glyph of glyphs) {
+    const last = runs.at(-1)
+    if (last?.[0].color === glyph.color && last) last.push(glyph)
+    else runs.push([glyph])
+  }
+  return runs
+}
+
 const inked = new WeakMap<FormulaOutline, readonly Inked[]>()
 
-/** One path for each colour. A canvas draws it many times faster than its lines one by one. */
+/** One path for all glyphs of a colour that follow each other. A canvas draws it many times faster than its lines one by one. The order stays, because a coloured box lies behind its letters. */
 function pathsOf(outline: FormulaOutline): readonly Inked[] {
   let paths = inked.get(outline)
   if (!paths) {
-    const byColour = new Map<string | undefined, Path2D>()
-    for (const glyph of outline.glyphs) {
-      let path = byColour.get(glyph.color)
-      if (!path) byColour.set(glyph.color, path = new Path2D())
-      traceGlyph(glyph, 0, 0, 1, path)
-    }
-    paths = [...byColour].map(([color, path]) => ({ ...(color && { color }), path }))
+    paths = runsOf(outline.glyphs).map(glyphs => {
+      const path = new Path2D()
+      for (const glyph of glyphs) traceGlyph(glyph, 0, 0, 1, path)
+      return { color: glyphs[0].color, path }
+    })
     inked.set(outline, paths)
   }
   return paths
@@ -101,14 +114,14 @@ export function formulaBlock(formula: Formula, errorColour: string): Block {
   if (known) return known
   const { width, ascent, descent, letters } = formula
   const block: Block = {
-    width, ascent, descent,
+    width, ascent, descent, isOutline: true,
     draw(ctx, size, usual) {
       if ('drawPixels' in ctx) {
         // The writer of an SVG has its own numbers
-        for (const color of new Set(formula.glyphs.map(glyph => glyph.color))) {
-          ctx.fillStyle = color ?? usual
+        for (const glyphs of runsOf(formula.glyphs)) {
+          ctx.fillStyle = glyphs[0].color ?? usual
           ctx.beginPath()
-          for (const glyph of formula.glyphs) if (glyph.color === color) traceGlyph(glyph, 0, 0, size, ctx)
+          for (const glyph of glyphs) traceGlyph(glyph, 0, 0, size, ctx)
           ctx.fill()
         }
       } else {

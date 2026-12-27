@@ -18,6 +18,12 @@ const outline: FormulaOutline = {
   glyphs: [{ shape: square, scale: [0.5, -0.5], at: [0, 0], part: 0 }, { shape: square, scale: [0.5, -0.5], at: [0.5, 0], part: 0, color: '#ff0000' }],
 }
 
+it('draws a coloured box behind the letters that follow it, also when others come before', () => {
+  const [plain, red] = outline.glyphs
+  const root = written(ctx => formulaBlock({ ...outline, letters: [], glyphs: [plain, red, plain, plain] }, '#ff0000').draw(ctx, 10, '#000000'))
+  expect([...root.querySelectorAll('path')].map(path => path.getAttribute('fill'))).toEqual(['#000000', '#ff0000', '#000000'])
+})
+
 describe('words as a block', () => {
   const textOf = (text: string) => written(ctx => wordsBlock({ text }, Infinity, 'left').draw(ctx, 10, '#000000')).textContent
 

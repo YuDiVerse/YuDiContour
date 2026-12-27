@@ -100,6 +100,17 @@ export function boxOfGlyph({ shape: { points }, scale, at }: Glyph): Box<Vec2> |
   return { min, max }
 }
 
+/** The same shape after a turn around a point, in degrees. As in an SVG, the turn goes from the x axis to the y axis. */
+export function turnedShape({ commands, points }: Shape, degrees: number, [x, y]: Vec2): Shape {
+  const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)]
+  return {
+    commands,
+    points: points.map((value, index) => (index % 2 === 0
+      ? x + c * (value - x) - s * (points[index + 1] - y)
+      : y + s * (points[index - 1] - x) + c * (value - y))),
+  }
+}
+
 /** Reads the path of an SVG with the commands that fonts use. Null when there is anything else in it. */
 export function readShape(path: string): Shape | null {
   const commands: number[] = []
@@ -144,6 +155,7 @@ export function readShape(path: string): Shape | null {
         break
       }
       case 'L': isKnown = take(2, line); break
+      case 'l': isKnown = take(2, (right, up) => line(x + right, y + up)); break
       case 'H': isKnown = take(1, toX => line(toX, y)); break
       case 'V': isKnown = take(1, toY => line(x, toY)); break
       case 'Q': isKnown = take(4, bend); break

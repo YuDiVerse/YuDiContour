@@ -12,25 +12,24 @@ export const boxAt = ([x, y]: Vec2, [width, height]: Vec2): Box<Vec2> => ({ min:
 export const areNear = (a: Box<Vec2>, b: Box<Vec2>, gap = 0): boolean =>
   a.min[0] < b.max[0] + gap && b.min[0] < a.max[0] + gap && a.min[1] < b.max[1] + gap && b.min[1] < a.max[1] + gap
 
-/** All pairs of boxes that lie on each other, as their places in the list. */
-export function overlaps(boxes: readonly Box<Vec2>[]): [number, number][] {
+/** All pairs of boxes that lie on each other, as their places in the list. A thousand names can have half a million, so they come one by one. */
+export function* overlaps(boxes: readonly Box<Vec2>[]): Generator<[number, number], void> {
   const order = boxes.map((_, index) => index).sort((a, b) => boxes[a].min[0] - boxes[b].min[0])
-  return order.flatMap((one, at) => {
-    const found: [number, number][] = []
+  for (const [at, one] of order.entries()) {
     for (let next = at + 1; next < order.length && boxes[order[next]].min[0] < boxes[one].max[0]; next++) {
-      if (areNear(boxes[one], boxes[order[next]])) found.push([one, order[next]])
+      if (areNear(boxes[one], boxes[order[next]])) yield [one, order[next]]
     }
-    return found
-  })
+  }
 }
 
 /** Which of them stay when each one that lies on an earlier one goes. */
 export function withoutOverlaps(boxes: readonly Box<Vec2>[]): boolean[] {
-  const stays = boxes.map(() => true)
-  for (const [low, high] of overlaps(boxes).map(pair => pair.sort((a, b) => a - b)).sort((a, b) => a[1] - b[1] || a[0] - b[0])) {
-    if (stays[low]) stays[high] = false
-  }
-  return stays
+  const staying: Box<Vec2>[] = []
+  return boxes.map(box => {
+    const stays = !staying.some(one => areNear(one, box))
+    if (stays) staying.push(box)
+    return stays
+  })
 }
 
 /** The part of a box that lies in another one, from 0 to 1. */

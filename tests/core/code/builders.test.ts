@@ -117,6 +117,11 @@ describe('texts', () => {
     expect(lineOf(form)).toBe("show_formula('a^2 + b^2 = c^2', 'top left', bold=True, background=0.5)")
   })
 
+  it('have a colour with all of its digits, because its strength is written behind them', () => {
+    expect(readForm("show_text('a', [0, 0], background='#fde', border='#ABCD')")!.values).toMatchObject({ background: '#ffddee', border: '#aabbccdd' })
+    expect(readForm("show_text('a', [0, 0], background='#fdea8')")).toBeNull()
+  })
+
   it('say what is missing', () => {
     expect(writeForm(change(words, { text: ' ', size: 'k' }), '2d', [])).toMatchObject({ line: null, problems: { text: 'Write some words.', size: 'k has no value yet.' } })
   })

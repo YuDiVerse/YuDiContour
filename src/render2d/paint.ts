@@ -16,6 +16,7 @@ import { lineLayer, type Cell } from './lines'
 import { isSlow, type Builder } from './large'
 import { drawLegend, writeAxes } from './legend'
 import { ARROW_WIDTH, drawArrow, drawDots, drawObjects, drawParallelogram, LINE_WIDTH, textsBehind, traceArrows, traceCurve, tracePoints, tracePolygon, type Dots } from './objects'
+import type { Stamps } from './stamps'
 import { drawText, NOTHING, type FrameTexts } from './texts'
 
 export interface Picture {
@@ -44,6 +45,8 @@ export interface Picture {
   hasOnlyStrokes?: boolean
   /** Builds the frames with many points one part after the other, when there is no graphics card. Without it they are ready at once. */
   slowly?: Builder
+  /** Keeps painted formulas for the next picture. */
+  stamps?: Stamps
 }
 
 type Context = CanvasRenderingContext2D
@@ -87,7 +90,7 @@ export function measureIn(ctx: Context) {
 }
 
 /** Gives everything with a text that it drew. */
-export function paint(ctx: Context, { layout, scenes, spaces, pictures, texts, gridStep, selectedId, outline, colours, look, pixelRatio, within, isFixed = false, hasOnlyStrokes = false, slowly }: Picture): DrawnText[] {
+export function paint(ctx: Context, { layout, scenes, spaces, pictures, texts, gridStep, selectedId, outline, colours, look, pixelRatio, within, isFixed = false, hasOnlyStrokes = false, slowly, stamps }: Picture): DrawnText[] {
   const { size, board, frames } = layout
   const pixel = 1 / pixelRatio
   const all: Box<Vec2> = { min: [0, 0], max: [size.width, size.height] }
@@ -104,6 +107,7 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, texts, g
   const shown = frames.filter(({ clip }) => clip !== null)
   const drawn: DrawnText[] = []
   const textsIn = (placed: PlacedFrame) => texts.get(placed) ?? NOTHING
+  stamps?.begin()
   slowly?.begin(new Set(shown.map(({ frame }) => frame.id)))
   const curves = hasOnlyStrokes ? new Map<PlacedFrame, Aside>() : drawCurvesAside(shown, scenes, size, pixelRatio)
   /** The numbers of the board itself are places and no angles. */
@@ -320,7 +324,7 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, texts, g
       drawNumbers(placed, colourOfAxis, ground)
       copySpace(placed)
       // The others are in the picture
-      for (const text of textsIn(placed).texts) if (!text.inSpace) drawText(ctx, text, text.middle, { ...colours, panel: ground }, pixel)
+      for (const text of textsIn(placed).texts) if (!text.inSpace) drawText(ctx, text, text.middle, { ...colours, panel: ground }, pixel, stamps)
     }
     const { legends, names } = textsIn(placed)
     ctx.font = LABEL_FONT
@@ -351,7 +355,7 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, texts, g
       behind: textsBehind(scene, placed.toScreen, object => byObject.get(object)?.box),
       write: (object: TextObject) => {
         const text = byObject.get(object)
-        if (text) drawText(ctx, text, text.middle, { ...colours, panel: ground }, pixel)
+        if (text) drawText(ctx, text, text.middle, { ...colours, panel: ground }, pixel, stamps)
       },
     }
   }

@@ -11,6 +11,7 @@ import type { ScreenSpace } from '../render3d/screen'
 import { formulaBlock, wordsBlock, type Block } from '../text/blocks'
 import { formulaNow } from '../text/formulas'
 import type { Colours } from './colours'
+import type { Stamps } from './stamps'
 import { axisNamesOf, coveredIn, sizeOfLegend, type AxisName, type WidthOf } from './legend'
 
 /**
@@ -280,15 +281,19 @@ export class TextPlacer {
     const objects = [...inChart.keys()]
     const boxesNow = () => objects.map(object => found.get(object)!.box)
     const boxes = boxesNow()
-    const pairs = overlaps(boxes)
-    if (pairs.length === 0) return
     const size = Math.min(...objects.map(object => found.get(object)!.size))
     // Their points stay, so the room between two of them is that between their middles
     const room = (axis: 0 | 1, [a, b]: [number, number]) => {
       const [first, second] = [boxes[a], boxes[b]]
       return Math.abs(first.min[axis] + first.max[axis] - second.min[axis] - second.max[axis]) / (first.max[axis] - first.min[axis] + second.max[axis] - second.min[axis])
     }
-    const part = Math.max(Math.min(1, SMALLEST_IN_CHART / size), Math.min(...pairs.map(pair => 0.97 * Math.max(room(0, pair), room(1, pair)))))
+    const least = Math.min(1, SMALLEST_IN_CHART / size)
+    let part = Infinity
+    for (const pair of overlaps(boxes)) {
+      part = Math.max(least, Math.min(part, 0.97 * Math.max(room(0, pair), room(1, pair))))
+      if (part === least) break
+    }
+    if (part === Infinity) return
     for (const object of objects) {
       const smaller = remake(object, part)
       if (smaller) found.set(object, smaller)
@@ -375,8 +380,8 @@ export class TextPlacer {
 
 export const NOTHING: FrameTexts = { texts: [], legends: [], names: [], taken: [] }
 
-/** Draws a text with everything that belongs to it, around the middle of its place. `colours` are those of the theme. */
-export function drawText(ctx: CanvasRenderingContext2D, { object, block, size, whole: [width, height], padding, turn }: Omit<PlacedText, 'middle' | 'box'>, [x, y]: Vec2, colours: Pick<Colours, 'text' | 'panel' | 'border'>, pixel: number): void {
+/** Draws a text with everything that belongs to it, around the middle of its place. `colours` are those of the theme. With `stamps` a formula is copied from there. */
+export function drawText(ctx: CanvasRenderingContext2D, { object, block, size, whole: [width, height], padding, turn }: Omit<PlacedText, 'middle' | 'box'>, [x, y]: Vec2, colours: Pick<Colours, 'text' | 'panel' | 'border'>, pixel: number, stamps?: Stamps): void {
   const { color, background, border, opacity = 1 } = object
   ctx.save()
   // On whole pixels a line of text is sharp
@@ -402,7 +407,8 @@ export function drawText(ctx: CanvasRenderingContext2D, { object, block, size, w
     }
   }
   const baseline = whole(y - height / 2 + padding[1] + block.ascent * size) - y
-  ctx.translate(left + padding[0], baseline)
-  block.draw(ctx, size, color ?? colours.text)
+  ctx.translate(whole(x - width / 2 + padding[0]) - x, baseline)
+  const colour = color ?? colours.text
+  if (turn !== 0 || !block.isOutline || !stamps?.draw(ctx, block, size, colour, pixel)) block.draw(ctx, size, colour)
   ctx.restore()
 }

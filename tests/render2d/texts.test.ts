@@ -40,6 +40,12 @@ describe('the places of texts', () => {
     expect(at({ side: 'center', size: 1, units: true }).size).toBeCloseTo(20, 9)
   })
 
+  it('are found for a chart with a thousand long names', () => {
+    // Each of them lies on all others: half a million pairs
+    const names = Array.from({ length: 1000 }, (_, index) => words('a long name for one bar', { position: [index / 1000, 0], side: 'below', size: 14, yields: true }))
+    expect(placerOf()(names).texts).toHaveLength(1)
+  })
+
   it('hide as much of what is behind them as the code says', () => {
     const paintOf = (background: WordsObject['background'], opacity?: number) => {
       const [text] = placerOf()([words('a', { corner: 'top left', background, ...(opacity !== undefined && { opacity }) })]).texts

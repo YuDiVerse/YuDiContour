@@ -1,3 +1,4 @@
+import { parseColour } from '../board/colour'
 import type { Mode } from '../board/schema'
 import { CORNERS, FONTS, SIDES } from '../board/text'
 import { partsOf, pythonText, rawText, readCall, writeCall, type Argument, type Call } from './call'
@@ -263,8 +264,10 @@ function readLook(way: string, named: Readonly<Record<string, Argument>>, read: 
     else if (value === true && LOOK_SWITCHES.includes(name)) values[name] = 'True'
     else {
       const known: Partial<Record<string, readonly string[]>> = { side: FORM_SIDES, plane: PLANES, font: FONTS }
-      if (typeof value !== 'string' || !(known[name]?.includes(value) ?? (['background', 'border'].includes(name) && /^#[0-9a-f]{3,8}$/i.test(value)))) return null
-      values[name] = value
+      if (typeof value !== 'string') return null
+      const read = name === 'background' || name === 'border' ? parseColour(value) : known[name]?.includes(value) ? value : null
+      if (read === null) return null
+      values[name] = read
     }
   }
   return values
