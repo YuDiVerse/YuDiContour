@@ -20,8 +20,8 @@
 | Boundary | What crosses it | Control |
 |---|---|---|
 | Board to app | Data only | Schema with limits. No evaluation, no HTML |
-| App to sandbox | Code, parameters, view | A private channel, opened by a message with a checked origin. No keys, no tokens |
-| Sandbox to app | Scene data | Schema with limits. A wrong or unexpected message ends the worker |
+| App to sandbox | Code, parameters, view, questions of the editor | A private channel, opened by a message with a checked origin. No keys, no tokens |
+| Sandbox to app | Scene data, what the variables are, answers for the editor | Schema with limits. A wrong or unexpected message ends the worker |
 | Sandbox to network | Nothing except its own files | Content policy with `connect-src 'self'` on the sandbox origin |
 | App to AI provider | Key, question, current board, what its code prints | Fixed addresses. The user types and confirms any other one |
 | AI provider to app | Text and calls of tools | Text is never HTML or a link. Tools have schemas, and all of them together only make a proposal |
@@ -51,6 +51,14 @@ Assume that code in the worker can run any JavaScript there, because Python can 
 5. **Fewer functions.** `sandbox/doors.ts` deletes what the code does not need, such as storage, `fetch` and new workers. This layer alone is not a border.
 
 What stays possible: code can use the processor for up to 10 seconds for each run, and it can change Python for the other frames of its own board.
+
+**The help of the editor** reads code that nobody has trusted yet, so it runs nothing of it:
+
+- The worker that waits answers. No code of a board has ever run in it, so nobody can have changed what it says or does.
+- Jedi reads the text. It never imports a module because its name is in the text: `sandbox/editor/_help.py` gives it only what is loaded already, and asks 16 modules that we chose directly.
+- Names, arguments and descriptions of a stranger are plain text in the page, never HTML, and have limits: 1,000 names, 50 arguments, 500 characters for a description. The app checks each answer.
+- Only our short questions go to that worker, and it loads the help in steps of less than half a second, none of them during a run. So the next run after Stop does not wait for it. A question that takes longer than 5 seconds ends the worker. After two of them the editor goes without help for five minutes.
+- When another board opens, the helper forgets the text of the last one, because the same worker can run the code of the next board. Single names can stay in a table of Python itself, and parts of the text in memory that is free again. The code there has no way to send them anywhere.
 
 `e2e/sandbox.spec.ts` attacks from Python and with plain JavaScript in the worker. Add each new idea for an attack there.
 

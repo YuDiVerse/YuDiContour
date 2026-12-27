@@ -11,6 +11,7 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 
 ## New
 
+- Arguments and descriptions for SciPy, SymPy, pandas and scikit-learn in the editor. The app could carry a small file with them, made when it is built, so that the browser does not load these packages for a question
 - Boards of an account that was deleted on another device. A browser that was offline still has them, hidden, because they belong to an account that nobody can sign in to again. The list says how many there are, and there is no way to take them over
 - Editing one board together at the same time. Needs Durable Objects and changes the cost model
 - Sharing with named people or a class

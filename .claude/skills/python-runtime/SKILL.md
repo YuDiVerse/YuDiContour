@@ -18,6 +18,12 @@ description: Running user Python in the browser for YuDiMath with Pyodide in a W
 - Never read the source of a lambda. `inspect.getsource` returns whole lines and breaks on closures.
 - Adaptive plotting needs more samples after a zoom, so the worker keeps the function until the next run. It gets a new copy of its arguments each time, because some functions change them.
 
+## Help of the editor
+
+- The spare worker answers it (`src/runtime/help.ts`), and only with Jedi and `sandbox/editor/_help.py`. It reads code and never runs it, because the code can come from a stranger.
+- A question must never go to the worker that runs code. A run says what its variables are (`_values.py`), and the helper makes stand-ins without the values.
+- Answers can be late or missing. The editor always has its own short list.
+
 ## Parameters
 
 - A slider change runs the same code with new values. Keep only the newest request. While dragging, plots are less exact but keep their resolution (`draft`), and full quality follows on release.
