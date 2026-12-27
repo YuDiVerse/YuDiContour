@@ -2,9 +2,9 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { loadPyodide } from 'pyodide'
 import { createSession } from '../../sandbox/session'
 import type { SeenIn } from '../../src/runtime/protocol'
-import { preparePython, pythonFolder } from '../../scripts/python-files'
+import { preparePython, pythonFolder, withoutComments } from '../../scripts/python-files'
 
-/** The real Python with the real package, in Node. */
+/** The real Python with the real package, in Node, and without its comments, as visitors get it. */
 
 const SOURCES = new URL('../../sandbox/python/yudimath/', import.meta.url)
 const DATASETS = new URL('../../sandbox/datasets/', import.meta.url)
@@ -14,7 +14,7 @@ export async function startPython() {
   const python = await loadPyodide({ indexURL: pythonFolder, packageBaseUrl: pythonFolder })
   await python.loadPackage('numpy', { messageCallback: () => {} })
   const names = readdirSync(SOURCES).filter(name => name.endsWith('.py'))
-  const files = Object.fromEntries(names.map(name => [name, readFileSync(new URL(name, SOURCES), 'utf8')]))
+  const files = Object.fromEntries(names.map(name => [name, withoutComments(readFileSync(new URL(name, SOURCES), 'utf8'))]))
   const datasets = Object.fromEntries(readdirSync(DATASETS).map(name => [name.replace('.csv', ''), readFileSync(new URL(name, DATASETS), 'utf8')]))
   return { python, session: createSession(python, files, datasets) }
 }

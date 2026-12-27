@@ -34,7 +34,7 @@ function serve(folder: string, port: number): Promise<Server> {
     }
     response.writeHead(200, {
       ...headers, ...extname(file) !== '.html' && FOR_ALL, 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'Content-Length': statSync(file).size,
-      // The version is in the path, so these never change
+      // The version is in the path, and the hash of the list of packages in its address, so these never change
       'Cache-Control': isPython ? 'public, max-age=31536000, immutable' : 'no-cache',
     })
     createReadStream(file).pipe(response)

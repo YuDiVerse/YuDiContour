@@ -21,7 +21,30 @@ const source = dirname(createRequire(import.meta.url).resolve('pyodide/package.j
 export const PYODIDE_VERSION: string = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8')).version
 export const pythonFolder = join(source, '..', '.cache', `yudimath-python-${PYODIDE_VERSION}`)
 
+/** Python for the browser, without the lines that only have a comment. All others keep their number, for the place of a mistake. */
+export const withoutComments = (code: string) => code.replace(/^[ \t]*#.*$/gm, '')
+
 const hashOf = (data: Uint8Array) => createHash('sha256').update(data).digest('hex')
+
+/** The packages with everything that they need, and a list of only these. With the whole one, Pyodide looks for packages that are not here. */
+function ownPackages(): { packages: Lock['packages']; text: string } {
+  const lock: Lock = JSON.parse(readFileSync(join(source, 'pyodide-lock.json'), 'utf8'))
+  const wanted = new Set<string>()
+  const add = (name: string) => {
+    if (wanted.has(name)) return
+    wanted.add(name)
+    lock.packages[name].depends.forEach(add)
+  }
+  OFFERED.forEach(add)
+  const packages = Object.fromEntries([...wanted].map(name => [name, lock.packages[name]]))
+  return { packages, text: JSON.stringify({ ...lock, packages }) }
+}
+
+/**
+ * The address of the list. Browsers keep these files for a year, and all others change only together with the version. This one
+ * has its hash, because a browser with an older list would not find a package that was added since.
+ */
+export const lockAddress = (): string => `pyodide-lock.json?${hashOf(Buffer.from(ownPackages().text)).slice(0, 12)}`
 
 /** Other processes can do the same at this moment, so a file appears only when it is complete. */
 function put(name: string, data: Uint8Array) {
@@ -33,18 +56,7 @@ function put(name: string, data: Uint8Array) {
 
 /** Gives the folder with all files. After the first time this takes a few milliseconds. */
 export async function preparePython(): Promise<string> {
-  const lock: Lock = JSON.parse(readFileSync(join(source, 'pyodide-lock.json'), 'utf8'))
-  const wanted = new Set<string>()
-  const add = (name: string) => {
-    if (wanted.has(name)) return
-    wanted.add(name)
-    lock.packages[name].depends.forEach(add)
-  }
-  OFFERED.forEach(add)
-  // A shorter list, so that Pyodide does not look for packages that are not here
-  const packages = Object.fromEntries([...wanted].map(name => [name, lock.packages[name]]))
-  const ownLock = JSON.stringify({ ...lock, packages })
-
+  const { packages, text: ownLock } = ownPackages()
   const lockPath = join(pythonFolder, 'pyodide-lock.json')
   // It is written last, so it says that everything else is there
   if (existsSync(lockPath) && readFileSync(lockPath, 'utf8') === ownLock) return pythonFolder

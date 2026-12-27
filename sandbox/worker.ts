@@ -7,6 +7,8 @@ import { createSession, type Session } from './session'
 /** The worker: loads Python and answers the messages of the app, one after the other. */
 
 declare const __PYTHON_PATH__: string
+/** The address of the list of packages, from there. */
+declare const __PYTHON_LIST__: string
 
 const sources = import.meta.glob<string>('./python/yudimath/*.py', { query: '?raw', import: 'default', eager: true })
 const files = Object.fromEntries(Object.entries(sources).map(([path, source]) => [path.split('/').pop()!, source]))
@@ -41,7 +43,7 @@ async function load(): Promise<{ session: Session; loadImports(id: number, code:
   step(0, 'Loading Python')
   const { loadPyodide } = await import(/* @vite-ignore */ `${base}pyodide.mjs`) as typeof import('pyodide')
   const python: PyodideAPI = await loadPyodide({
-    indexURL: base, packageBaseUrl: base, jsglobals: allowedGlobals(globalThis), stdout: () => {}, stderr: () => {},
+    indexURL: base, packageBaseUrl: base, lockFileURL: base + __PYTHON_LIST__, jsglobals: allowedGlobals(globalThis), stdout: () => {}, stderr: () => {},
   })
   step(1, 'Loading NumPy')
   await python.loadPackage('numpy', { messageCallback: () => {} })
