@@ -4,7 +4,7 @@ import { LARGEST_CONTENT, packContent } from '../../src/core/board/content'
 import { MOST_WORK, WORK_TO_TAKE_BACK } from '../../worker/budget'
 import { ACCOUNT_BYTES, OLD_VERSIONS } from '../../worker/platform/boards'
 import { storeTable } from '../../worker/platform/tables'
-import { askFor, call, codeOf, contentOf, list, patch, picture, put, server, share, shareOf } from './boardCalls'
+import { askFor, beginAt, call, codeOf, contentOf, list, patch, picture, put, server, share, shareOf } from './boardCalls'
 import { runTool, connect } from './connecting'
 
 /** What one account can use up. The free amounts are for all of us together. */
@@ -14,7 +14,7 @@ const files = async () => (await server.pictures.list()).objects.map(({ key }) =
 const idOf = async (name: string) => (await server.db.prepare('SELECT id FROM users WHERE firebase_uid = ?').bind(name).first<string>('id'))!
 const setBytes = (id: string, bytes: number) => server.db.prepare('UPDATE boards SET bytes = ? WHERE id = ?').bind(bytes, id).run()
 const bytesOf = (id: string) => server.db.prepare('SELECT bytes, (SELECT SUM(length(content)) FROM board_content WHERE board = id AND board_content.owner = boards.owner) AS real FROM boards WHERE id = ?').bind(id).first<{ bytes: number; real: number }>()
-const workOf = async () => await server.db.prepare('SELECT work FROM day_counts').first<number>('work') ?? 0
+const workOf = async () => await server.db.prepare('SELECT work FROM day_counts WHERE owner = ?').bind(await idOf('ada')).first<number>('work') ?? 0
 const setWork = async (work: number) => server.db.prepare('INSERT OR REPLACE INTO day_counts (owner, day, work) VALUES (?, ?, ?)').bind(await idOf('ada'), Math.floor(Date.now() / DAY), work).run()
 
 beforeEach(() => { vi.spyOn(console, 'error').mockImplementation(() => {}) })
@@ -88,7 +88,10 @@ describe('what an account can write on one day', () => {
     }
     expect(await files()).toEqual([])
     expect(await codeOf('one')).toBe('before')
+    // One of the saves that count
+    beginAt(0)
     expect((await put('eve', 'one', 0, 's', 'x')).status).toBe(201)
+    vi.useRealTimers()
 
     vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + DAY })
     const token2 = await server.tokenOf('ada')
