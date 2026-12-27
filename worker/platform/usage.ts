@@ -32,7 +32,7 @@ export async function countAll(db: D1Database, now: number, mostWork: number): P
 export interface Kept { id: string; uid: string; name: string; database: number; files: number }
 
 /** The page shows them all at once, so there is an end. */
-export const MOST_ACCOUNTS = 1000
+const MOST_ACCOUNTS = 1000
 
 /**
  * All accounts, first those that use most of the free 500 MB or of the free 10 GB, and how large the database is.
