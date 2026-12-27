@@ -74,8 +74,9 @@ _CHAIN = re.compile(rf"(?<![\w.)\]}}'\"])({_NAME}(?:\.{_NAME})*)$")
 _UNKNOWN = "nump_"
 
 _missing = object()
-#: What the last list had, for the description of one of its names
+#: What the last list had, for the description of one of its names, and how much of it is true, see `_Known`
 _offered = {}
+_exact = "all"
 
 
 def ask(question):
@@ -106,18 +107,56 @@ def forget():
 # Looking up names
 
 
-def _is_inside(name, code):
-    """It is the name of a function, a class, an argument or the variable of a loop. Then only Jedi can tell what it is."""
-    word = rf"(?<![\w.]){re.escape(name)}\b"
-    argument = rf"\s*\*{{0,2}}{word}\s*[,)=:]"
-    return re.search(
-        rf"\b(?:def|class)\s+{word}|\bdef\s+\w+\s*\((?:[^\n]*,)?{argument}|\blambda\b(?:[^:\n]*,)?{argument}"
-        rf"|\bfor\b(?:(?!\bin\b)[^:\n])*{word}", code) is not None
+_TEXTS = re.compile(r"""(\"{3}|'{3})[\s\S]*?\1|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|#[^\n]*""")
 
 
-def _is_hidden(name, code):
-    """The code gives this name to something else."""
-    return re.search(rf"(?<![\w.]){re.escape(name)}\s*:?=(?!=)", code) is not None or _is_inside(name, code)
+def _first_names(text):
+    """The names of the arguments in `a, *b, c=(1, 2)`, up to the bracket that closes them."""
+    names, depth, start = [], 0, 0
+    for place, sign in enumerate(text[:5000] + ")"):
+        depth += (sign in "([{") - (sign in ")]}")
+        if depth < 0 or (sign == "," and depth == 0):
+            if match := re.match(rf"\s*\*{{0,2}}\s*({_NAME})", text[start:place]):
+                names.append(match[1])
+            start = place + 1
+        if depth < 0:
+            break
+    return names
+
+
+def _names_in(code, line):
+    """What the code gives names to, apart from `=`: functions and classes, the arguments around this line, and the variables of loops."""
+    defined, arguments, loops = set(), set(), set()
+    lines = code.split("\n")
+    for number, text in enumerate(lines, 1):
+        if match := re.match(rf"(\s*)(?:async\s+)?(def|class)\s+({_NAME})\s*(\(?)", text):
+            defined.add(match[3])
+            if match[2] == "def" and match[4] and number <= line:
+                depth = len(match[1])
+                inside = (one for one in lines[number:line] if one.strip())
+                if all(len(one) - len(one.lstrip()) > depth or one.lstrip()[0] in ")]}" for one in inside):
+                    arguments.update(_first_names("\n".join([text[match.end() :], *lines[number : number + 50]])))
+        if number == line:
+            for match in re.finditer(r"\blambda\b([^:]*)", text):
+                arguments.update(_first_names(match[1]))
+        for match in re.finditer(r"\bfor\b([^:]*?)\bin\b", text):
+            loops.update(re.findall(rf"(?<![\w.]){_NAME}", match[1]))
+    return defined, arguments, loops
+
+
+def _is_literal(text):
+    """All of the right side is a number, a text, a list or the like, and so no array."""
+    if _is_deep(text):
+        return False
+    try:
+        value = ast.parse(text.strip(), mode="eval").body
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        # It goes on in the next line
+        return text.strip()[:1] in ("[", "{", "'", '"')
+    if isinstance(value, ast.UnaryOp):
+        value = value.operand
+    return isinstance(value, (
+        ast.Constant, ast.List, ast.Tuple, ast.Dict, ast.Set, ast.JoinedStr, ast.ListComp, ast.DictComp, ast.SetComp, ast.GeneratorExp, ast.Lambda))
 
 
 def _import(name):
@@ -152,12 +191,18 @@ def _imported(code):
 
 def _step(value, name):
     """An attribute of something that we made or imported ourselves, so reading it runs nothing of the code."""
+    if value is np and name in _NUMPY_PARTS:
+        # NumPy loads some of them only when they are used
+        return _import(f"numpy.{name}")
     if isinstance(value, ModuleType):
         found = vars(value).get(name, _missing)
         # `random.os` is there, but nobody means it
         if isinstance(found, ModuleType) and not found.__name__.startswith(value.__name__):
             return _missing
         return found
+    if isinstance(value, np.ndarray) and name == "imag":
+        # NumPy would make a new array here, as large as the one of the user
+        name = "real"
     try:
         return getattr(value, name)
     except Exception:
@@ -196,27 +241,45 @@ class _Known:
         names = question["names"]
         self.about = {one["name"]: one["about"] for one in names}
         self.members = {one["name"]: one["members"] for one in names if one.get("members")}
+        # Names in a text or a comment mean nothing. The lines stay where they are
+        plain = _TEXTS.sub(lambda text: "" if text[0][0] == "#" else '""' + "\n" * text[0].count("\n"), code)
+        self.defined, self.arguments, self.loops = _names_in(plain, question["line"])
+        self.assigned = set(re.findall(rf"(?<![\w.])({_NAME})\s*:?=(?!=)", plain))
+        #: `all`: it is the thing itself. `shape`: an empty array of the same shape. `type`: only the type is right
+        self.exact = "all"
         self.samples = {}
         for match in re.finditer(rf"^\s*({_NAME})\s*=\s*np\.(?:{_ARRAYS})\(", code, re.MULTILINE):
-            self.samples[match[1]] = np.zeros(1)
+            if match[1] not in self.loops:
+                self.samples[match[1]] = np.zeros(1)
+        self.run = set()
         for one in names:
             sample = _sample(one["like"]) if one.get("like") else _missing
             if sample is not _missing:
                 self.samples[one["name"]] = sample
+                self.run.add(one["name"])
         self.modules = {"np": np, "math": math, **_imported(code)}
+
+    def is_hidden(self, name):
+        """The code gives this name to something else."""
+        return name in self.assigned or name in self.defined or name in self.arguments or name in self.loops
 
     def is_changed(self, name):
         """The text says by itself that this is something else than an array, or than after the last run."""
-        return re.search(rf"(?<![\w.]){re.escape(name)}\s*:?=\s*[\[({{'\"\d]", self.code) is not None or _is_inside(name, self.code)
+        if name in self.defined or name in self.arguments:
+            return True
+        last = re.findall(rf"^\s*{re.escape(name)}\s*(?::[^=\n]*)?=(?!=)(.*)$", self.code, re.MULTILINE)[-1:]
+        return any(map(_is_literal, last))
 
     def find(self, chain):
-        """What `np.linalg` or `a.T` is, or `_missing`."""
+        """What `np.linalg` or `a.T` is, or `_missing`. `exact` says how much of it is true."""
         root, *steps = chain.split(".")
-        if root in self.modules and not _is_hidden(root, self.code):
+        self.exact = "all"
+        if root in self.modules and not self.is_hidden(root):
             value = self.modules[root]
         elif _is_ours(self.samples.get(root)) and not self.is_changed(root):
             value = self.samples[root]
-        elif hasattr(builtins, root) and not _is_hidden(root, self.code):
+            self.exact = "shape" if root in self.run and isinstance(value, np.ndarray) else "type"
+        elif hasattr(builtins, root) and not self.is_hidden(root):
             value = getattr(builtins, root)
         else:
             return _missing
@@ -270,15 +333,17 @@ _KINDS = {"function": "function", "class": "class", "module": "module", "keyword
 
 def _complete(question):
     """The names that fit at the start of a word. `is_private`: the word begins with `_`."""
-    global _offered
+    global _offered, _exact
     known = _Known(question)
     before = _before(question)
     chain = _chain(before[:-1]) if before.endswith(".") else None
     is_import = re.match(r"\s*(?:import|from)\s", before) is not None
     names = []
     _offered = {}
+    _exact = "all"
     if chain and not is_import:
         value = known.find(chain)
+        _exact = known.exact
         if value is not _missing:
             _offered = _members(value)
             names = [(name, _kind(one)) for name, one in _offered.items()]
@@ -294,8 +359,8 @@ def _complete(question):
             known.code = "\n".join(lines)
             column += 2
         found = known.jedi(line, column).complete(line, column)
-        _offered = {one.name: one for one in found}
-        names = [(one.name, _KINDS.get(one.type, "value")) for one in found]
+        _offered = {_back(one.name): one for one in found}
+        names = [(_back(one.name), _KINDS.get(one.type, "value")) for one in found]
         if starts_line:
             names += [(word, "keyword") for word in keyword.kwlist if word not in _offered]
     wanted = [one for one in names if one[0].startswith("_") == question["is_private"] and len(one[0]) <= 100]
@@ -305,8 +370,13 @@ def _complete(question):
 # Descriptions
 
 
+def _back(text):
+    """Jedi has read another name for `numpy`."""
+    return re.sub(rf"(?<!\w){_UNKNOWN}(?!\w)", "numpy", text)
+
+
 def _short(text, most=MOST_TEXT):
-    text = " ".join(text.split())
+    text = _back(" ".join(text.split()))
     # The marks of reStructuredText
     text = re.sub(r":\w+:`([^`]*)`", r"\1", text).replace("``", "").replace("`", "")
     return text if len(text) <= most else text[: most - 1].rstrip() + "…"
@@ -388,15 +458,18 @@ def _read_arguments(signature, doc):
     ]
 
 
-def _describe(name, value):
+def _describe(name, value, exact="all"):
     doc = getattr(value, "__doc__", None)
     if isinstance(value, (ModuleType, type)) or callable(value):
         first = re.match(r"\s*([\w.]+\([^\n]*)", doc) if isinstance(doc, str) else None
         arguments = _arguments(value)
         title = _short(first[1], 200) if arguments is None and first else name
         return {"title": title, "arguments": arguments, "about": _summary(doc)}
-    text = f"array, {' × '.join(map(str, value.shape))}" if isinstance(value, np.ndarray) else type(value).__name__
-    if isinstance(value, (int, float)):
+    if isinstance(value, np.ndarray):
+        text = f"array, {' × '.join(map(str, value.shape))}" if exact != "type" else "array"
+    else:
+        text = type(value).__name__
+    if isinstance(value, (int, float)) and (exact == "all" or (exact == "shape" and name.split(".")[-1] in ("ndim", "size"))):
         text += f", {value!r}"
     return {"title": name, "arguments": None, "about": text}
 
@@ -420,7 +493,7 @@ def _item(question):
     value = _offered.get(name)
     if value is None:
         return None
-    return _describe_read(value) if hasattr(value, "docstring") and hasattr(value, "infer") else _describe(name, value)
+    return _describe_read(value) if hasattr(value, "docstring") and hasattr(value, "infer") else _describe(name, value, _exact)
 
 
 def _call(question):
@@ -429,7 +502,7 @@ def _call(question):
     chain = _chain(_before(question).removesuffix("(").rstrip())
     value = known.find(chain) if chain else _missing
     if value is not _missing:
-        return _describe(chain, value) if callable(value) else None
+        return _describe(chain, value, known.exact) if callable(value) else None
     signatures = known.jedi(question["line"], question["column"]).get_signatures(question["line"], question["column"])
     if not signatures:
         return None
@@ -441,11 +514,11 @@ def _about(question):
     """What the name means that ends at the place."""
     known = _Known(question)
     chain = _chain(_before(question))
-    if chain in known.about and not _is_inside(chain, known.code):
+    if chain in known.about and not known.is_changed(chain):
         return {"title": chain, "arguments": None, "about": known.about[chain]}
     value = known.find(chain) if chain else _missing
     if value is not _missing:
-        return _describe(chain, value)
+        return _describe(chain, value, known.exact)
     found = known.jedi(question["line"], question["column"]).help(question["line"], question["column"])
     return _describe_read(found[0]) if found else None
 
@@ -533,6 +606,7 @@ _STEPS = (
     lambda: _complete({**_EXAMPLE, "line": 6, "column": 2}),
     lambda: _call({**_EXAMPLE, "line": 7, "column": 2}),
     lambda: _about({**_EXAMPLE, "line": 2, "column": 5}),
+    lambda: [_import(f"numpy.{name}") for name in _NUMPY_PARTS],
 )
 
 

@@ -10,11 +10,10 @@ import { tags } from '@lezer/highlight'
 import { useEffect, useRef, type RefObject } from 'react'
 import { callAt, type CallAtCursor } from '../../../core/code/cursor'
 import { DRAWING_FUNCTIONS } from '../../../core/code/drawing'
-import type { KnownName } from '../../../runtime/protocol'
 import { fits, TOUCH } from '../../../store/screen'
 import { makeRoomToWrite } from '../../../store/ui'
 import Icon from '../../../ui/Icon'
-import { knownNames } from './knownNames'
+import { givenNames, knownNames } from './knownNames'
 import { mark, pythonHelp } from './pythonHelp'
 
 export interface EditorProps {
@@ -134,8 +133,9 @@ export default function Editor(props: EditorProps) {
     const { code, size, label: text, isReadOnly } = latest.current
     const isAllowed = (transaction: Transaction) => !transaction.docChanged || transaction.annotation(fromApp) === true || latest.current.mayChange()
     const call = (action: 'onRun' | 'onUndo' | 'onRedo') => () => { latest.current[action](); return true }
-    const names = (): readonly KnownName[] => knownNames(latest.current.id)
-    const help = pythonHelp({ names, sliders: () => latest.current.sliders, isTouch: fits(TOUCH) })
+    const help = pythonHelp({
+      names: () => knownNames(latest.current.id), given: () => givenNames(latest.current.id), sliders: () => latest.current.sliders, isTouch: fits(TOUCH),
+    })
     const view = new EditorView({
       parent: parent.current!,
       state: EditorState.create({

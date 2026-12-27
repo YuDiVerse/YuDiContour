@@ -44,6 +44,8 @@ export interface PythonWorker {
   isAsked: boolean
   /** Since when it works on a question of the editor, see `help.ts`. */
   helpingSince?: number
+  /** It downloads the help, and nobody knows for how long. */
+  isFetching?: boolean
   /** It has read the code of the open board for that. */
   hasRead?: boolean
 }
@@ -172,7 +174,8 @@ function changeStatus(worker: PythonWorker, next: PythonStatus) {
 function end(worker: PythonWorker, reason: Extract<RunResult, { type: 'stopped' }>) {
   if (!workers.includes(worker)) return
   // A spare that could not load is of no use. The connection can be back now, so a new one tries again
-  const useless = workers.filter(one => one === worker || one.status.state === 'failed' || Date.now() - (one.helpingSince ?? Infinity) > LONG_HELP_MS)
+  // One that has to finish something first would let the next run wait, and the run has a time limit
+  const useless = workers.filter(one => one === worker || one.status.state === 'failed' || one.isFetching || Date.now() - (one.helpingSince ?? Infinity) > LONG_HELP_MS)
   workers = workers.filter(one => !useless.includes(one))
   useless.forEach(close)
   if (workers.length === 0) addWorker()

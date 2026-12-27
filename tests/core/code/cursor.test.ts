@@ -20,7 +20,7 @@ describe('the call at the cursor', () => {
     ['plot(np.sin(|1), 2)', { name: 'plot', argument: 0 }],
   ])('%s', (text, call) => expect(at(text)).toEqual(call))
 
-  it.each(['x = |1', 'plot(1, 2)|', 'other(|1)', 'ax.plot(|1)', "'''\ndraw(\n'''\n|"])('%s has none', text => expect(at(text)).toBeNull())
+  it.each(['x = |1', 'plot(1, 2)|', 'other(|1)', 'ax.plot(|1)', "df['a'].plot(|1)", 'f(1).draw(|)', "'''\ndraw(\n'''\n|"])('%s has none', text => expect(at(text)).toBeNull())
 })
 
 describe('the calls around the cursor', () => {
@@ -29,7 +29,8 @@ describe('the calls around the cursor', () => {
     ['plot(np.linspace(0, |1), 2)', [['plot', 0], ['np.linspace', 1]]],
     ['np.zeros((3, |2), dtype=int)', [['np.zeros', 0]]],
     ['a.reshape(order=|', [['a.reshape', 'order']]],
-    ['f(1).mean(|', [['mean', 0]]],
+    ['f(1).mean(|', [['.mean', 0]]],
+    ["df['a'].plot(|", [['.plot', 0]]],
     ['größe(1, |', [['größe', 1]]],
     ['def area(width, |', []],
     ['class Own(|', []],

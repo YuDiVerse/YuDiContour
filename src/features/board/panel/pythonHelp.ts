@@ -280,11 +280,16 @@ async function meaningAt(state: EditorState, place: number, names: () => readonl
   return description && { ...word, description }
 }
 
+type Meaning = Awaited<ReturnType<typeof meaningAt>>
+const meaningTooltip = (found: NonNullable<Meaning>): Tooltip => ({ pos: found.from, end: found.to, above: true, create: () => ({ dom: descriptionElement(found.description) }) })
+
 function meanings(names: () => readonly KnownName[]) {
-  const hover = hoverTooltip(async (view, place): Promise<Tooltip | null> => {
+  /** What the key has found. */
+  let found: Meaning = null
+  const hover = hoverTooltip((view, place) => {
+    if (found) return meaningTooltip(found)
     const { state } = view
-    const found = await meaningAt(state, place, names)
-    return found && view.state.doc === state.doc ? { pos: found.from, end: found.to, above: true, create: () => ({ dom: descriptionElement(found.description) }) } : null
+    return meaningAt(state, place, names).then(one => (one && view.state.doc === state.doc ? meaningTooltip(one) : null))
   })
   return {
     hover,
@@ -293,9 +298,13 @@ function meanings(names: () => readonly KnownName[]) {
       const { state } = view
       const place = state.selection.main.head
       if (!nameAt(state, place)) return true
-      activateHover(view, place, 1, { tooltip: hover, until: transaction => transaction.docChanged || transaction.selection !== undefined })
-      void meaningAt(state, place, names).then(found => {
-        const { title, arguments: list, about } = found?.description ?? { title: 'Nothing is known about this name', arguments: null, about: '' }
+      void meaningAt(state, place, names).then(one => {
+        if (!view.dom.isConnected || view.state.doc !== state.doc || view.state.selection.main.head !== place) return
+        // Only now, because every change of the editor cancels a tooltip that still waits for its text
+        found = one
+        if (found) activateHover(view, place, 1, { tooltip: hover, until: transaction => transaction.docChanged || transaction.selection !== undefined })
+        found = null
+        const { title, arguments: list, about } = one?.description ?? { title: 'Nothing is known about this name', arguments: null, about: '' }
         view.dispatch({ effects: EditorView.announce.of(`${title}${list ? `(${list.map(({ label }) => label).join(', ')})` : ''}. ${about}`) })
       })
       return true
@@ -331,7 +340,8 @@ export function mark(view: EditorView, source: 'run' | 'check', diagnostics: rea
   view.dispatch(setDiagnostics(view.state, [...others, ...diagnostics.map(one => ({ ...one, source }))]))
 }
 
-const checks = (names: () => readonly KnownName[]) => ViewPlugin.fromClass(class {
+/** `given`: not what the last run has left, because the next run begins without it. */
+const checks = (given: () => readonly KnownName[]) => ViewPlugin.fromClass(class {
   view: EditorView
   timer: ReturnType<typeof setTimeout> | undefined
   forget: () => void
@@ -349,7 +359,7 @@ const checks = (names: () => readonly KnownName[]) => ViewPlugin.fromClass(class
 
   async check() {
     const { doc } = this.view.state
-    const found: Mistakes | null = await askMistakes({ code: doc.toString(), names: names() })
+    const found: Mistakes | null = await askMistakes({ code: doc.toString(), names: given() })
     if (!found || !this.view.state.doc.eq(doc)) return
     mark(this.view, 'check', [...(found.problem ? placed(doc, found.problem, 'error') : []), ...found.unknown.flatMap(one => placed(doc, one, 'hint'))])
   }
@@ -385,13 +395,13 @@ const belowRun = tooltips({
 /** Above a keyboard, the text beside the list would cover the code. The arguments have their line. */
 const noRoom = EditorView.theme({ '.cm-tooltip.cm-completionInfo': { display: 'none' } })
 
-interface Sources { names(): readonly KnownName[]; sliders(): readonly string[]; /** Fingers, and so little room. */ isTouch: boolean }
+interface Sources { names(): readonly KnownName[]; /** Those without a run. */ given(): readonly KnownName[]; sliders(): readonly string[]; /** Fingers, and so little room. */ isTouch: boolean }
 
-export function pythonHelp({ names, sliders, isTouch }: Sources) {
+export function pythonHelp({ names, given, sliders, isTouch }: Sources) {
   const { hover, show } = meanings(names)
   return {
     extension: [
-      completions(names, sliders), callHelp(names, isTouch), hover, checks(names), look, belowRun, ...(isTouch ? [noRoom] : []), EditorView.domEventHandlers({ focus: () => { wantHelp() } }),
+      completions(names, sliders), callHelp(names, isTouch), hover, checks(given), look, belowRun, ...(isTouch ? [noRoom] : []), EditorView.domEventHandlers({ focus: () => { wantHelp() } }),
     ] satisfies Extension,
     showMeaning: show,
     /** For Escape. Gives false, because Escape has more to do. */

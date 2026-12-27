@@ -32,6 +32,8 @@ const ORDER: readonly Ask[] = ['prepare', 'complete', 'item', 'call', 'about', '
 let isWanted = false
 /** The worker that has loaded the help. */
 let prepared: PythonWorker | null = null
+/** The worker that has downloaded it, which is the first step. */
+let fetched: PythonWorker | null = null
 let current: (Asked & { worker: PythonWorker; id: number; timer: ReturnType<typeof setTimeout> }) | null = null
 /** One of each kind. A newer one takes its place, because the text has changed. */
 const waiting = new Map<Ask, Asked>()
@@ -59,6 +61,7 @@ function done(answer: unknown) {
   const { timer, worker, resolve } = current!
   clearTimeout(timer)
   worker.helpingSince = undefined
+  worker.isFetching = false
   current = null
   resolve(answer)
 }
@@ -86,9 +89,11 @@ function send(worker: PythonWorker, asked: Asked) {
 }
 
 function prepare(worker: PythonWorker) {
+  worker.isFetching = fetched !== worker
   send(worker, {
     question: { ask: 'prepare' },
     resolve(isMore) {
+      fetched = typeof isMore === 'boolean' ? worker : null
       if (isMore === true) return
       if (isMore !== false) {
         // Without a connection. Not at once again

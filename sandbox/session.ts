@@ -51,8 +51,8 @@ function farthestSeen(view: SeenIn): number {
   return Math.min(LIMITS.coordinate, Math.max(...all))
 }
 
-/** What `describe` in `sandbox/python/yudimath/_values.py` gives. `members` is the name of a list. */
-interface Values { names: (Omit<KnownName, 'members'> & { members?: string })[]; members: Record<string, string[]> }
+/** What `describe` in `sandbox/python/yudimath/_values.py` gives. `members` is the name of a list, and `own` comes on top of it. */
+interface Values { names: (Omit<KnownName, 'members'> & { members?: string; own?: string[] })[]; members: Record<string, string[]> }
 
 /** What a frame has after its run. */
 interface FrameState {
@@ -292,7 +292,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
         if (tooMuch) forget(frame)
         return {
           type: 'result', id, scene: tooMuch ? [] : scene, warnings: tooMuch ? [] : textsOf(state), output, error: tooMuch, rounds,
-          ...(values && !tooMuch && { names: values.names.map(({ members, ...one }) => ({ ...one, ...(members !== undefined && { members: values.members[members] }) })) }),
+          ...(values && !tooMuch && { names: values.names.map(({ members, own = [], ...one }) => ({ ...one, ...(members !== undefined && { members: [...own, ...values.members[members]] }) })) }),
         }
       } finally {
         current = null

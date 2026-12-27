@@ -18,13 +18,15 @@ const pause = (ms = 15) => new Promise(resolve => setTimeout(resolve, ms))
 
 let say: (data: unknown, origin?: string) => void
 function openPage(origin = SANDBOX) {
+  // A worker of an earlier test can end while the next one runs
+  const mine = { started, ended }
   const page = {
     postMessage({ type, worker }: PageRequest, target: string, [port]: MessagePort[] = []) {
       expect(target).toBe(self.origin === 'null' ? '*' : SANDBOX)
-      if (type === 'end') return void ended.push(worker)
+      if (type === 'end') return void mine.ended.push(worker)
       const one = { number: worker, port, got: [] as unknown[] }
       port.onmessage = ({ data }) => one.got.push(data)
-      started.push(one)
+      mine.started.push(one)
     },
   }
   Object.defineProperty(document.querySelector('iframe')!, 'contentWindow', { value: page, configurable: true })
@@ -453,6 +455,31 @@ describe('questions of the editor', () => {
     expect(await names()).toBeNull()
     await settle()
     expect(questions(3)).toHaveLength(1)
+  })
+
+  it('lets no run wait for the download of the help', async () => {
+    for (const isLoaded of [false, true]) {
+      vi.resetModules()
+      ;[started, ended] = [[], []]
+      document.body.replaceChildren()
+      app = await import('../../src/runtime/python')
+      help = await import('../../src/runtime/help')
+      await ready()
+      answer(1, { type: 'ready' })
+      await pause()
+      help.wantHelp()
+      await vi.waitFor(() => expect(questions(1)).toHaveLength(1))
+      if (isLoaded) {
+        helped(1, true)
+        await vi.waitFor(() => expect(questions(1)).toHaveLength(2))
+      }
+      const running = app.runPython(request)
+      app.stopPython()
+      await running
+      await pause()
+      expect(ended).toHaveLength(isLoaded ? 1 : 2)
+      expect(status()).toBe(isLoaded ? 'ready' : 'loading')
+    }
   })
 
   it('takes a worker for the runs that still works on a short question, and not one that is stuck in a long one', async () => {

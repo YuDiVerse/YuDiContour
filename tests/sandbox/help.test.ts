@@ -79,6 +79,37 @@ describe('names', () => {
     expect(complete('def f(a):\n    a.|', names)).not.toHaveProperty('mean')
   })
 
+  it('believes the last run as long as the text says nothing else', () => {
+    const names: KnownName[] = [{ name: 'a', about: 'array, 5 values', like: { type: 'ndarray', shape: [5] } }]
+    for (const code of [
+      'a = 2 * np.arange(5)', 'a = (b + c) / 2', 'a = 0.5 * x**2', 'a = -b', 'a = [1]\na = np.array(a)', '# for the matrix a in 3D\na = b @ b', 'def f(x): return np.dot(x, a)',
+      'def f(a, b=(1, 2)):\n    return a\na = f(1)', 'x = "for a in b"', 'for a in b: pass', '"""\ndef a(): ...\n"""',
+    ]) expect(complete(`${code}\na.|`, names), code).toHaveProperty('mean')
+    for (const code of ['a = 5', 'a = -5', 'a = (1, 2)', 'a = [', 'a = b\na = "x"', 'def a(): ...', 'class a: ...', 'def f(b, a):\n    x = 1\n']) expect(complete(`${code}\n    a.|`, names), code).not.toHaveProperty('mean')
+  })
+
+  it('knows the parts that NumPy loads when they are used', () => {
+    for (const [part, name] of [['fft', 'ifft'], ['polynomial', 'Polynomial'], ['ma', 'masked_array']]) expect(complete(`np.${part}.|`)).toHaveProperty(name)
+    expect(complete('np.|')).toMatchObject({ fft: 'module', ma: 'module' })
+    expect(call('np.fft.fft(|')!.arguments![0]).toMatchObject({ name: 'a' })
+  })
+
+  it('shows numpy under its own name', () => {
+    expect(complete('import numpy\n|')).toHaveProperty('numpy')
+    expect(complete('import numpy\n|')).not.toHaveProperty('nump_')
+    expect(about('def f():\n    """Uses numpy for it."""\nf|')!.about).toBe('Uses numpy for it.')
+  })
+
+  it('needs no memory for the members of a large array', () => {
+    const size = () => python.runPython('import tracemalloc; tracemalloc.get_traced_memory()[1]') as number
+    python.runPython('import tracemalloc; tracemalloc.start()')
+    const names: KnownName[] = [{ name: 'a', about: 'array', like: { type: 'ndarray', shape: [5000, 5000] } }]
+    expect(complete('a.|', names)).toHaveProperty('imag')
+    expect(help.ask({ ask: 'item', name: 'imag' })).toMatchObject({ about: 'array, 5000 × 5000' })
+    expect(size()).toBeLessThan(20e6)
+    python.runPython('tracemalloc.stop()')
+  })
+
   it('lists what belongs to a large package only after a run, because this worker does not load it', () => {
     const names: KnownName[] = [{ name: 'sp', about: 'module sympy', members: ['diff()', 'pi'] }]
     expect(complete('import sympy as sp\nsp.|')).toEqual({})
@@ -129,6 +160,18 @@ describe('descriptions', () => {
     expect(about('def area(width):\n    """Says how large."""\narea|(2)')).toMatchObject({ title: 'area', about: 'Says how large.' })
     expect(about('n = 3\nn|')).toMatchObject({ title: 'n', about: 'int' })
     expect(about('nothing|')).toBeNull()
+  })
+
+  it('says nothing about a size or a value that only a run can know', () => {
+    expect(about('a = np.zeros((3, 2))\na|')).toMatchObject({ title: 'a', about: 'array' })
+    expect(about('a = np.zeros((3, 2))\na.size|')).toMatchObject({ about: 'int' })
+    const { names } = run('a = np.zeros((3, 2))\nx = np.float64(2.5)')
+    expect(about('a|', names)).toMatchObject({ about: 'array, 3 × 2' })
+    expect(about('a.T|', names)).toMatchObject({ about: 'array, 2 × 3' })
+    expect(about('a.size|', names)).toMatchObject({ about: 'int, 6' })
+    expect(about('a.itemsize|', names)).toMatchObject({ about: 'int' })
+    expect(about('x|', names)).toMatchObject({ about: 'float64, 2.5' })
+    expect(about('x.real|', names)).toMatchObject({ about: 'float64' })
   })
 })
 

@@ -7,7 +7,8 @@ import numpy as np
 MOST_NAMES = 200
 #: Types and modules whose members are listed
 MOST_LISTS = 20
-MOST_MEMBERS = 1000
+MOST_MEMBERS = 900
+MOST_OWN = 100
 #: The type of an array can have a long name, and the app refuses what is longer than 200
 MOST_ABOUT = 100
 
@@ -25,18 +26,28 @@ def _of_array(value):
     return text if value.dtype in (np.float64, np.int64) else f"{text}, {value.dtype}"
 
 
-def _members(value):
-    """`diff()` for a function, and `pi` for everything else."""
-    names = [name for name in dir(value) if not name.startswith("_") and len(name) <= 100][:MOST_MEMBERS]
-    # Not of the value, because a property could calculate for a long time
-    owner = value if isinstance(value, ModuleType) else type(value)
-    return [f"{name}()" if callable(getattr(owner, name, None)) else name for name in names]
+def _is_public(name):
+    return not name.startswith("_") and len(name) <= 100
+
+
+def _members(owner):
+    """Those of a module or a type: `diff()` for a function, and `pi` for everything else."""
+    # Asking SciPy for a part that nobody has used would import it, and that takes seconds
+    find = vars(owner).get if isinstance(owner, ModuleType) else lambda name: getattr(owner, name, None)
+    return [f"{name}()" if callable(find(name)) else name for name in filter(_is_public, dir(owner))][:MOST_MEMBERS]
+
+
+def _own_members(value):
+    """What this value has beside its type, such as the columns of a table. Nothing is read, because a property could calculate."""
+    of_type = set(dir(type(value)))
+    return [name for name in dir(value) if type(name) is str and _is_public(name) and name not in of_type][:MOST_OWN]
 
 
 def describe(variables, before):
     """The names that the code has made. Members come apart from them, because many values can share a type."""
     names, members = [], {}
-    for name, value in variables.items():
+    # The newest first, because `from sympy import *` stands at the start and could fill the list alone
+    for name, value in reversed(variables.items()):
         # `globals()[5] = 1` is possible
         if type(name) is not str or name.startswith("_") or len(name) > 100 or before.get(name) is value:
             continue
@@ -49,7 +60,7 @@ def describe(variables, before):
             continue
         if one:
             names.append({"name": name, **one, "about": one["about"][:MOST_ABOUT]})
-    return {"names": names, "members": members}
+    return {"names": names[::-1], "members": members}
 
 
 def _describe(value, members):
@@ -69,7 +80,8 @@ def _describe(value, members):
     if key not in members:
         if len(members) == MOST_LISTS:
             return None
-        members[key] = _members(value)
+        members[key] = _members(value if kind is ModuleType else kind)
     shape = getattr(value, "shape", None) if owner.startswith("pandas") else None
     size = f", {' × '.join(map(str, shape))}" if isinstance(shape, tuple) else ""
-    return {"about": f"module {key}" if kind is ModuleType else f"{kind.__name__}{size}", "members": key}
+    own = [] if kind is ModuleType else _own_members(value)
+    return {"about": f"module {key}" if kind is ModuleType else f"{kind.__name__}{size}", "members": key, "own": own}

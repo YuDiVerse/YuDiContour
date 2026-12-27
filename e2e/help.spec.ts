@@ -111,6 +111,10 @@ test('says what a name means, with the mouse and with a key', async ({ board, pa
   await expect(page.locator('.cm-announced')).toContainText('matrix. array, 3 × 2')
   await page.keyboard.press('Escape')
   await expect(page.locator('.cm-tooltip-hover')).toBeHidden()
+  // At once, while Python still looks for names
+  await page.keyboard.type(' @ matrix.reshape')
+  await page.keyboard.press('Control+I')
+  await expect(page.locator('.cm-tooltip-hover')).toContainText('reshape')
 })
 
 test('marks what Python cannot read, before a run', async ({ board, page }) => {
@@ -122,6 +126,13 @@ test('marks what Python cannot read, before a run', async ({ board, page }) => {
   for (let index = 0; index < 4; index++) await page.keyboard.press('Backspace')
   await page.keyboard.type('1')
   await expect(board.editor.locator('.cm-lintRange-error')).toBeHidden()
+
+  // The last run knows the old name, and the next one will not
+  await board.run('speed = 3\ndraw([speed, 1])')
+  await board.done()
+  await expect(board.editor.locator('.cm-lintRange-hint')).toHaveCount(0)
+  await board.editor.fill('velocity = 3\ndraw([speed, 1])')
+  await expect(board.editor.locator('.cm-lintRange-hint')).toHaveText('speed')
 })
 
 test('loads the help with the editor only, and has contrast in both themes', async ({ board, page }) => {

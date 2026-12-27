@@ -8,7 +8,7 @@ export interface CallAtCursor {
 
 /** A call around the cursor, of whatever function. */
 export interface CallAround extends CallAtCursor {
-  /** `np.linspace`, or only the last part when something else than names stands before it, as in `f(1).mean(`. */
+  /** `np.linspace`, or `.mean` when something else than names stands before the point, as in `f(1).mean(`. */
   name: string
   argument: number | string
   /** Right after the bracket. */
@@ -50,7 +50,9 @@ function skip(code: string, at: number, end: number): number {
 function nameBefore(code: string, at: number): string | null {
   const text = code.slice(Math.max(0, at - 120), at)
   const name = NAME_BEFORE.exec(text)
-  return name && !NO_CALL.test(name[1]) && !/\b(def|class)[ \t]+$/.test(text.slice(0, name.index)) ? name[1] : null
+  if (!name || NO_CALL.test(name[1]) || /\b(def|class)[ \t]+$/.test(text.slice(0, name.index))) return null
+  // A method, and not our function with the same name
+  return /\.\s*$/.test(text.slice(0, name.index)) ? `.${name[1]}` : name[1]
 }
 
 /** The brackets that are open at the cursor, from the outside in. */
