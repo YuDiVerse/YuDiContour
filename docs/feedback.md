@@ -23,7 +23,7 @@ The owner tested the preview and wrote ten wishes into the notebook, space "YuDi
 - **Coordinates**: polar, cylindrical, spherical, logarithmic, and a mapping of one's own.
 - **Texts** have to be real objects that can be behind others, with another font and more control, also in 3D.
 - **Guests** have 2 boards of their own. They can play with a lesson and read its code, but not change it.
-- **Accounts** have 25 boards. A changed lesson counts as one. When the account is full, lessons are read-only.
+- **Accounts** have 25 boards. A changed lesson counts as one. When the account is full, lessons are read-only. They can share 3 boards at a time, until there are subscriptions.
 - **Animation** gets functions of our own in the style of Manim. Code of Manim itself does not run.
 
 ## What was found out

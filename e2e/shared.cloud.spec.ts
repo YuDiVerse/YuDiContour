@@ -73,7 +73,7 @@ test('shows a shared board without Python, and runs it when a slider moves', asy
 })
 
 test('leads through a shared lesson, and turns a shared space', async ({ page }) => {
-  const owner = await Owner.signIn('shares@example.com')
+  const owner = await Owner.signIn('shared-lesson@example.com')
   const lesson = { at: 0, steps: [{ title: 'Up', text: 'It opens up.', sliders: { a: 1 } }, { title: 'Down', text: 'Now it opens down.', sliders: { a: -1 } }] }
   const { link } = await owner.share(sharedBoard('Two steps', [wave, { name: 'Space', mode: '3d', scene: [{ type: 'vector', start: [0, 0, 0], end: [1, 2, 3], color: '#3b82f6' }] }], { lesson }))
   const asked = askedForPython(page)
@@ -88,7 +88,7 @@ test('leads through a shared lesson, and turns a shared space', async ({ page })
 })
 
 test('shows a million points, and goes on answering while it draws them', async ({ page }) => {
-  const owner = await Owner.signIn('shares@example.com')
+  const owner = await Owner.signIn('million@example.com')
   // A square that is full of points, so the picture is known
   const cloud = (left: number): SharedFrame => ({ x: left, scene: [{ type: 'points', dimension: 2, size: 4, color: '#0000ff', points: Float64Array.from({ length: 1_000_000 }, (_, index) => (index % 2 === 0 ? (Math.floor(index / 2) % 700) / 100 - 3.5 : Math.floor(index / 1400) / 102 - 3.5)) }] })
   const { link } = await owner.share(sharedBoard('A million', [cloud(-6), cloud(6)]))
@@ -105,7 +105,7 @@ test('shows a million points, and goes on answering while it draws them', async 
 })
 
 test('ends with the picture of the last number, also when it moved during the first run', async ({ page }) => {
-  const owner = await Owner.signIn('shares@example.com')
+  const owner = await Owner.signIn('slow-slider@example.com')
   const { link } = await owner.share(sharedBoard('Slow', [{ name: 'Slow', code: 'import time\ntime.sleep(2)\ndraw([a, 1])', parameters: [slider] }]))
   await page.goto(`/s/${link}`)
   await run(page).click()
@@ -266,7 +266,7 @@ test('damaged and huge pictures of a stranger do no harm', async ({ page }) => {
   const count = 100_000
   const many = Float64Array.from({ length: 2 * count }, (_, index) => (index % 2 === 0 ? (5 * index) / count - 5 : 4 * Math.sin(index % 777)))
   const frames = [0, 1].map(index => ({ name: `Many ${index}`, scene: [{ ...curve, points: many, ends: Uint32Array.of(count) }] }))
-  const { link } = await owner.share(sharedBoard('Many points', frames))
+  const { link } = await (await Owner.signIn('many-points@example.com')).share(sharedBoard('Many points', frames))
   await page.goto(`/s/${link}`)
   await expect(canvas(page)).toBeVisible(SLOW)
   await page.getByRole('button', { name: 'Zoom in' }).click()

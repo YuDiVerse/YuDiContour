@@ -29,7 +29,7 @@ const countOf = async (owner: Owner) => {
 
 test('asks before the 26th board of an account, for every way to one, and goes on after one went into the trash', async ({ page }) => {
   const owner = await fill(page, 'full@example.com', FULL)
-  const other = await Owner.signIn('shares@example.com')
+  const other = await Owner.signIn('shared-one@example.com')
   const { link } = await other.share(sharedBoard('Of somebody else', [{ code: 'draw([1, 1])' }]))
   const board = new Board(page)
   const start = (name: string) => () => page.getByRole('list').getByRole('link', { name, exact: true }).click()
@@ -83,7 +83,7 @@ test('asks before the 26th board of an account, for every way to one, and goes o
 })
 
 test('a guest with two boards cannot copy a shared one, and is told why', async ({ page }) => {
-  const owner = await Owner.signIn('shares@example.com')
+  const owner = await Owner.signIn('to-copy@example.com')
   const { link } = await owner.share(sharedBoard('To copy', [{ code: 'draw([1, 1])' }]))
   const board = new Board(page)
   for (let count = 1; count <= 2; count++) {

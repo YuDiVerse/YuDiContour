@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import { shownPicture, type ShareRow, type Visibility } from '../../cloud/api'
 import { nameOfFrame } from '../../core/code/describe'
+import { LIMITS } from '../../core/board/limits'
 import { warningsOf } from '../../core/board/secrets'
 import { CARD_SIZE, EMBED_SIZE, embedCode, LONGEST_ABOUT, NO_ABOUT, SUBJECTS, type Subject } from '../../core/board/shareFile'
+import { useBoardList, type ListedBoard } from '../../store/boardList'
 import { loadSync } from '../../store/cloud'
 import { useOpenRecord } from '../../store/saveStatus'
 import { markForOthers, shareOpenBoard } from '../../store/sharing'
@@ -96,11 +98,36 @@ function Shared({ share, isChanged }: { share: ShareRow; isChanged: boolean }) {
   )
 }
 
+/** How many boards the account shares already, before the user has written anything for one more. */
+function SharedAlready({ boards }: { boards: readonly ListedBoard[] }) {
+  const { isBusy, problem, run } = useTask()
+  const isFull = boards.length >= LIMITS.sharedBoards
+  return (
+    <div className={isFull ? 'message tone-warning' : ''}>
+      <p role="status" className="text-sm">An account can share {LIMITS.sharedBoards} boards at a time, and you share {boards.length || 'none'} now.{isFull && ' Make one of them private to share this one. Its link stops working within a minute.'}</p>
+      {isFull && (
+        <ul aria-label="Boards that you share" className="mt-2 space-y-1.5">
+          {boards.map(({ id, name, deletedAt, share }) => (
+            <li key={id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span className="flex-1 min-w-40 truncate">{name}{deletedAt !== null && ' (in the trash)'}</span>
+              {share?.review === 'hidden'
+                ? <span className="text-sm">Hidden by an administrator</span>
+                : <button className="key" disabled={isBusy} aria-label={`Make it private: ${name}`} onClick={() => void run(async () => (await loadSync()).makePrivate(id))}>Make it private</button>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {problem && <p role="alert" className="mt-2 text-error">{problem}</p>}
+    </div>
+  )
+}
+
 /** Who can see the open board. Nothing changes before the user presses the button for it. */
 export default function ShareLink() {
   const isSignedIn = useSignedIn(state => state.accountId !== null)
   const isEmpty = useApp(state => state.history.board.frames.length === 0)
   const share = useOpenRecord()?.share ?? null
+  const { boards, trash } = useBoardList()
   const [chosen, setChosen] = useState<Wanted | null>(null)
   const [about, setAbout] = useState<string | null>(null)
   const [subject, setSubject] = useState<Subject | null>(null)
@@ -136,6 +163,10 @@ export default function ShareLink() {
   const isSame = wanted === present && !isChanged
   const action = wanted === 'private' ? 'Make it private' : present === wanted ? 'Update shared version' : wanted === 'public' ? 'Make it public' : 'Share with a link'
 
+  // One that is shared already can always get an update
+  const others = share ? [] : [...boards, ...trash].filter(one => one.share !== null)
+  const hasNoRoom = wanted !== 'private' && others.length >= LIMITS.sharedBoards
+
   const act = async () => {
     const isDone = await run(async () => {
       if (wanted === 'private') return (await loadSync()).makePrivate(share!.board)
@@ -158,6 +189,7 @@ export default function ShareLink() {
       <div className="space-y-4">
         {share && wanted === present && <Shared share={share} isChanged={isChanged} />}
         {share && wanted === 'private' && <p className="text-sm">The link, and every page that shows the board with it, stops working within a minute.</p>}
+        {wanted !== 'private' && !share && <SharedAlready boards={others} />}
         {wanted !== 'private' && (
           <>
             <label className="block text-sm font-medium">
@@ -185,7 +217,7 @@ export default function ShareLink() {
           </div>
         )}
         {problem && <p role="alert" className="message tone-error">{problem}</p>}
-        {!(isSame && present === 'private') && <button className={`key ${wanted === 'private' ? 'key-danger' : isSame ? '' : 'key-main'}`} disabled={isBusy || (mustAgree && !isSure)} onClick={() => void act()}>{isBusy ? 'One moment…' : action}</button>}
+        {!(isSame && present === 'private') && <button className={`key ${wanted === 'private' ? 'key-danger' : isSame ? '' : 'key-main'}`} disabled={isBusy || hasNoRoom || (mustAgree && !isSure)} onClick={() => void act()}>{isBusy ? 'One moment…' : action}</button>}
       </div>
     </section>
   )

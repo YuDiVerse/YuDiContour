@@ -66,6 +66,7 @@ export default function HelpPage() {
           </Question>
           <Question id="share" question="How do I show a board to my class or my readers?">
             <p>Choose <Name>Share</Name> on the board. You get a link that everybody can open without an account, and code that puts the living board into your own page. It is a copy: what you change later stays private until you update it.</p>
+            <p>An account can share {LIMITS.sharedBoards} boards at a time. When you make one private, its link stops working and you can share another one.</p>
             <p>The same window saves the board as a picture (PNG or SVG) or as a file.</p>
           </Question>
           <Question question="What does “Server at its limit” mean?">

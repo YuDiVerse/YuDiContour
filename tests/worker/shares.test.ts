@@ -4,7 +4,7 @@ import { joinShare, LARGEST_SHARE, splitShown, type ShareFile } from '../../src/
 import { unpackScenes } from '../../src/core/board/snapshot'
 import { clean } from '../../worker/boards'
 import { TRASH_MS } from '../../worker/platform/boards'
-import { MOST_SHARED, MOST_SHARED_BYTES } from '../../worker/platform/shares'
+import { MOST_SHARED_BYTES } from '../../worker/platform/shares'
 import { jpeg, png, webpOf } from '../core/board/images'
 import { beginAt, askFor, call, contentOf, list, patch, picture, put, server, share, shareOf } from './boardCalls'
 import { MARK } from './shareFile'
@@ -107,14 +107,31 @@ describe('sharing a board', () => {
   it('has a limit for each account, and says so', async () => {
     const [{ id }] = (await server.db.prepare("SELECT id FROM users WHERE firebase_uid = 'ada'").all<{ id: string }>()).results
     await put('ada', 'last', 0, 's', 'x')
-    for (let index = 0; index < MOST_SHARED; index++) {
+    const shareMore = async (index: number) => {
       await server.db.prepare("INSERT INTO boards (owner, id, title, version, content_version, session, created_at, updated_at) VALUES (?, ?, '', 1, 1, 's', 1, 1)").bind(id, `b${index}`).run()
       await server.db.prepare("INSERT INTO shares (owner, board, link, visibility, title, search, about, subject, mark, files, shared_at) VALUES (?, ?, ?, 'link', '', '', '', 'AI', '', '', 1)").bind(id, `b${index}`, `link${index}`).run()
     }
+    for (const index of [0, 1, 2]) await shareMore(index)
     expect((await update('last', 'link')).data.error?.code).toBe('too-many-shared')
     expect(await files()).toEqual([])
-    // One that is shared can still get its update
+    // One that is shared can still get its update, also when the account shares more than it could now
     expect((await update('b1', 'link')).status).toBe(200)
+    for (const index of [3, 4]) await shareMore(index)
+    expect((await update('b1', 'link')).status).toBe(200)
+    for (const board of ['b0', 'b2']) expect((await call('ada', 'DELETE', `/api/boards/${board}/share`)).status).toBe(200)
+    expect((await update('last', 'link')).data.error?.code).toBe('too-many-shared')
+    // A board in the trash keeps its place, because its link works again as soon as it is taken out
+    await patch('ada', 'b3', { isDeleted: true })
+    expect((await update('last', 'link')).data.error?.code).toBe('too-many-shared')
+    expect((await call('ada', 'DELETE', '/api/boards/b3/share')).status).toBe(200)
+    expect((await update('last', 'link')).status).toBe(200)
+  })
+
+  it('has room for three boards also when they are shared at the same moment', async () => {
+    const names = ['one', 'two', 'three', 'four', 'five']
+    for (const name of names) await put('ada', name, 0, 's', 'x')
+    const answers = await Promise.all(names.map(name => update(name, 'link')))
+    expect(answers.map(({ status }) => status).sort()).toEqual([200, 200, 200, 409, 409])
   })
 
   it('counts the bytes of all copies of an account, and refuses what is too much', async () => {

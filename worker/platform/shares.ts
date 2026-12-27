@@ -1,4 +1,5 @@
 import type { D1Database } from '@cloudflare/workers-types'
+import { LIMITS } from '../../src/core/board/limits'
 import { LINK } from '../../src/core/board/schema'
 
 /** The table of the shared boards, for their owners and for visitors. `admin.ts` has the questions of the administrators. */
@@ -23,9 +24,7 @@ export interface ShareRow {
 }
 const COLUMNS = 'board, link, visibility, review, title, about, subject, mark, shared_at AS sharedAt, has_data AS hasData'
 
-/** Of one account. */
-export const MOST_SHARED = 50
-/** Of one account, in R2. One copy can have 23 MB, and 10 GB are free for all accounts together. */
+/** Of one account, in R2. One copy can have 23 MB, so three boards never reach this. It counts again when an account can share more. */
 export const MOST_SHARED_BYTES = 200 * 1024 * 1024
 
 /** Capital letters and accents make no difference to somebody who searches. */
@@ -41,10 +40,12 @@ export const isLink = (text: string) => LINK.test(text)
 export const sharesOf = async (db: D1Database, owner: string) =>
   (await db.prepare(`SELECT ${COLUMNS} FROM shares WHERE owner = ?`).bind(owner).all<ShareRow>()).results
 
-/** Whether an account has no room for a copy with so many bytes, beside those of its other boards. */
+/** Whether an account has no room for a copy with so many bytes, beside those of its other boards. What is shared already can always get an update, also above the number. */
 export async function isSharedFull(db: D1Database, owner: string, board: string, bytes: number): Promise<boolean> {
-  const others = await db.prepare('SELECT COUNT(*) AS count, COALESCE(SUM(bytes), 0) AS bytes FROM shares WHERE owner = ? AND board <> ?').bind(owner, board).first<{ count: number; bytes: number }>()
-  return others !== null && (others.count >= MOST_SHARED || others.bytes + bytes > MOST_SHARED_BYTES)
+  const { results } = await db.prepare('SELECT board, bytes FROM shares WHERE owner = ?').bind(owner).all<{ board: string; bytes: number }>()
+  const others = results.filter(one => one.board !== board)
+  const isShared = others.length < results.length
+  return (!isShared && others.length >= LIMITS.sharedBoards) || others.reduce((sum, one) => sum + one.bytes, bytes) > MOST_SHARED_BYTES
 }
 
 export const findShare = (db: D1Database, owner: string, board: string) =>
@@ -60,7 +61,8 @@ export interface Share { visibility: Visibility; title: string; about: string; s
 export const putShare = (db: D1Database, owner: string, board: string, { visibility, title, about, subject, mark, files, hasData, bytes, now }: Share, before: string | null) =>
   db.prepare(`INSERT INTO shares (owner, board, link, visibility, title, search, about, subject, mark, files, shared_at, has_data, bytes)
     SELECT owner, id, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?14 FROM boards WHERE owner = ?1 AND id = ?2 AND deleted_at IS NULL
-      AND (SELECT COUNT(*) < ${MOST_SHARED} AND COALESCE(SUM(bytes), 0) + ?14 <= ${MOST_SHARED_BYTES} FROM shares WHERE owner = ?1 AND board <> ?2)
+      AND (SELECT (COUNT(*) < ${LIMITS.sharedBoards} OR EXISTS (SELECT 1 FROM shares WHERE owner = ?1 AND board = ?2)) AND COALESCE(SUM(bytes), 0) + ?14 <= ${MOST_SHARED_BYTES}
+        FROM shares WHERE owner = ?1 AND board <> ?2)
     ON CONFLICT (owner, board) DO UPDATE SET visibility = ?4, review = 'waiting', title = ?5, search = ?6, about = ?7, subject = ?8, mark = ?9, files = ?10, shared_at = ?11, has_data = ?12, bytes = ?14
       WHERE review <> 'hidden' AND files = ?13
     RETURNING ${COLUMNS}`).bind(owner, board, newLink(), visibility, title, searchable(title), about, subject, mark, files, now, hasData ? 1 : 0, before, bytes).first<ShareRow>()

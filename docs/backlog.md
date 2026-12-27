@@ -40,7 +40,7 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 - Use without a connection, as an installed app
 - Import from Desmos or GeoGebra
 - Import and export of Jupyter notebooks
-- A paid plan, once the costs and the demand are known
+- Subscriptions, once the costs and the demand are known. The owner wants them to allow more than 3 shared boards
 - Autocorrection of formulas: `2x` to `2*x` and `^` to `**`, with a hint
 - A legend for the height colours of a surface
 - `plot` in a 3D frame, as a curve in the plane y = 0

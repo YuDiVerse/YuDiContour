@@ -4,6 +4,8 @@ export const LIMITS = {
   guestBoards: 2,
   /** Of an account, and as many again in its trash. The server counts them with the number that the account has */
   accountBoards: 25,
+  /** Of an account, at the same time. The server counts them */
+  sharedBoards: 3,
   frames: 100,
   /** Frames inside each other */
   depth: 10,

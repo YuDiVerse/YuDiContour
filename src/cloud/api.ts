@@ -6,6 +6,7 @@ import type { UsedName } from '../../worker/platform/usage'
 import type { ReviewRow } from '../../worker/platform/admin'
 import type { Connection } from '../../worker/platform/connections'
 import type { GalleryRow, Review, ShareRow, Visibility } from '../../worker/platform/shares'
+import { LIMITS } from '../core/board/limits'
 import type { Reason, Subject } from '../core/board/shareFile'
 
 /** Asks our API. It never throws anything but an `ApiProblem`, also when nobody answers. */
@@ -33,7 +34,7 @@ const TEXTS: Partial<Record<ApiProblemCode, string>> = {
   'too-large': 'This is too large for the server.',
   'data-missing': 'The data of this board is not in your account yet. Try again in a moment.',
   'no-room': 'There is no room for this data in your account. Remove data from other boards, or delete boards for ever.',
-  'too-many-shared': 'You share as much as an account can: 50 boards, and 200 MB together. Make another one private first, or draw fewer points in this one.',
+  'too-many-shared': `An account can share ${LIMITS.sharedBoards} boards at a time, and yours does already. Make another one private first.`,
   hidden: 'An administrator has hidden this board, so you cannot change how it is shared.',
   'app-unknown': 'We could not check which app this is, so it cannot be connected. Go back to the app and try again. If it does not work, the app does not support this way to connect.',
   'app-mistake': 'The app asked in a way that does not work here. Go back to it and start again.',

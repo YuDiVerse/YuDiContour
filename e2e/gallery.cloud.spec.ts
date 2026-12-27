@@ -19,7 +19,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const { link } = await owner.publish(sharedBoard(`${mine} one`, [frame]), { subject: 'Geometry', about: 'An arrow in the plane' })
     await owner.publish(sharedBoard(`${mine} two`, [frame]), { subject: 'Physics' })
     await owner.share(sharedBoard(`${mine} waits`, [frame]), { visibility: 'public' })
-    await owner.share(sharedBoard(`${mine} by link`, [frame]))
+    // An account can share three
+    const other = await Owner.signIn(`gallery-link-${colorScheme}@example.com`)
+    await other.share(sharedBoard(`${mine} by link`, [frame]))
 
     await page.goto('/')
     await page.getByRole('navigation', { name: 'Pages' }).getByRole('link', { name: 'Gallery' }).click()

@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test'
 import { expectNoProblems } from './access'
 import { button, newUser, newVisitor } from './account'
 import { Board, SLOW } from './fixtures'
+import { Owner, sharedBoard } from './shares'
 
 /** Sharing a board with the window of the app. What others can do with it is in `shared.cloud.spec.ts`. */
 
@@ -156,6 +157,39 @@ test('opens the window for the board that was chosen in the list', async ({ page
   await expect(window(page).getByRole('radio', { name: 'Only me' })).toBeChecked()
   await expect(page.getByLabel('Name of the board')).toHaveValue('Not shared')
   await expect(linkIn(page)).toHaveCount(0)
+})
+
+test('says before the fourth shared board that three are the most, and makes room in the window', async ({ page, browser }) => {
+  const email = `sharer-${Date.now()}@example.com`
+  await newUser(page, email)
+  const owner = await Owner.signIn(email)
+  const links: string[] = []
+  for (const name of ['First', 'Second', 'Third']) links.push((await owner.share(sharedBoard(name, [{ code: 'draw([1, 1])' }]))).link)
+  const { boards } = await owner.must<{ boards: { id: string; title: string }[] }>('GET', '/boards')
+  await owner.must('PATCH', `/boards/${boards.find(({ title }) => title === 'Second')!.id}`, { isDeleted: true })
+
+  await page.goto('/board/new')
+  await new Board(page).drawFrame()
+  await page.getByLabel('Name of the board').fill('Fourth')
+  await expect(page.getByRole('banner').getByRole('status')).toHaveText('Saved in your account', SLOW)
+  await openWindow(page)
+  await choose(page, 'With the link')
+  await expect(window(page).getByText('An account can share 3 boards at a time, and you share 3 now.')).toBeVisible()
+  const list = window(page).getByRole('list', { name: 'Boards that you share' })
+  await expect(list.getByRole('listitem')).toHaveCount(3)
+  await expect(button(page, 'Share with a link')).toBeDisabled()
+  await expectNoProblems(page, 'the window without room')
+  await page.screenshot({ path: test.info().outputPath('no-room.png') })
+
+  // One in the trash takes a place too
+  await expect(list).toContainText('Second (in the trash)')
+  await button(page, 'Make it private: Second').click()
+  await expect(window(page).getByText('and you share 2 now.')).toBeVisible()
+  await button(page, 'Share with a link').click()
+  await expect(linkIn(page)).toHaveValue(/\/s\//, SLOW)
+  const visitor = await newVisitor(browser, page)
+  expect((await visitor.request.get(`/api/public/boards/${links[0]}`)).status()).toBe(200)
+  expect((await visitor.request.get(`/api/public/boards/${links[1]}`)).status()).toBe(404)
 })
 
 test('without an account the window says what one is for', async ({ page }) => {
