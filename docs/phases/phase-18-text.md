@@ -28,9 +28,9 @@ Dragging texts (phase 20) and changing one formula into another (phase 22).
 
 ## Done when
 
-- [ ] A browser test shows a formula behind a surface in 3D and behind an area in 2D, and in front after the camera turns.
-- [ ] In no lesson or example does a number, label or legend lie on another one. A test compares their boxes in all steps, on a laptop and on a phone.
-- [ ] New cases in `docs/speed.md`: panning 200 formulas and turning 200 formulas in 3D, at most 16 ms for each picture. No old case is more than 25% slower.
-- [ ] The hostile formulas do no harm, and the slowest one needs at most half a second.
-- [ ] The owner has chosen the font and has seen five lessons before and after.
-- [ ] KaTeX is gone from `package.json`, and the board still gets 90 in Lighthouse on the phone.
+- [x] A browser test shows a formula behind a surface in 3D and behind an area in 2D, and in front after the camera turns.
+- [x] In no lesson or example does a number, label or legend lie on another one. A test compares their boxes in all steps, on a laptop and on a phone.
+- [x] New cases in `docs/speed.md`: panning 200 formulas and turning 200 formulas in 3D, at most 16 ms for each picture. No old case is more than 25% slower.
+- [x] The hostile formulas do no harm, and the slowest one needs at most half a second.
+- [x] The owner has chosen the font and has seen five lessons before and after.
+- [x] KaTeX is gone from `package.json`, and the board still gets 90 in Lighthouse on the phone.
