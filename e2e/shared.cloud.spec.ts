@@ -87,6 +87,23 @@ test('leads through a shared lesson, and turns a shared space', async ({ page })
   await expect(said(page)).toContainText('Curve: done', SLOW)
 })
 
+test('shows a million points, and goes on answering while it draws them', async ({ page }) => {
+  const owner = await Owner.signIn('shares@example.com')
+  // A square that is full of points, so the picture is known
+  const cloud = (left: number): SharedFrame => ({ x: left, scene: [{ type: 'points', dimension: 2, size: 4, color: '#0000ff', points: Float64Array.from({ length: 1_000_000 }, (_, index) => (index % 2 === 0 ? (Math.floor(index / 2) % 700) / 100 - 3.5 : Math.floor(index / 1400) / 102 - 3.5)) }] })
+  const { link } = await owner.share(sharedBoard('A million', [cloud(-6), cloud(6)]))
+  await page.goto(`/s/${link}`)
+  await expect(canvas(page)).toBeVisible(SLOW)
+  await expect.poll(() => canvas(page).evaluate((element: HTMLCanvasElement) => {
+    const { data } = element.getContext('2d')!.getImageData(0, 0, element.width, element.height)
+    let blue = 0
+    for (let at = 0; at < data.length; at += 4) if (data[at] < 40 && data[at + 1] < 40 && data[at + 2] > 220) blue++
+    return blue / (element.width * element.height)
+  }), SLOW).toBeGreaterThan(0.25)
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await expect(page.getByText('128%')).toBeVisible()
+})
+
 test('ends with the picture of the last number, also when it moved during the first run', async ({ page }) => {
   const owner = await Owner.signIn('shares@example.com')
   const { link } = await owner.share(sharedBoard('Slow', [{ name: 'Slow', code: 'import time\ntime.sleep(2)\ndraw([a, 1])', parameters: [slider] }]))

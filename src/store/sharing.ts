@@ -53,7 +53,7 @@ export async function shareOpenBoard({ hasData, ...text }: { visibility: Visibil
   const ofBoard = (scenes: typeof drawn) => Object.fromEntries(board.frames.filter(frame => scenes[frame.id]).map(frame => [frame.id, scenes[frame.id]]))
   // Those of the screen are shorter
   const scenes = await packScenes(ofBoard(drawn)) ?? await packScenes(ofBoard(useApp.getState().scenes))
-  if (!scenes) throw new Error('This board draws too much for a shared one. Others see it before any code runs, so it can have 200,000 points and surfaces with a million. Draw fewer points and run it again.')
+  if (!scenes) throw new Error('This board draws too much for a shared one. Draw fewer points and run it again.')
   let cards = await makeCards()
   // Safari makes PNG in place of WebP, and that can be too large
   if (cards && Math.max(cards.light.size, cards.dark.size) > LARGEST_IMAGE) cards = await makeCards('jpeg')

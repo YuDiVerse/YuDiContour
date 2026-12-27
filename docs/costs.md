@@ -124,11 +124,26 @@ Counted in the same way. `tests/worker/shares.test.ts` fails when one of these n
 - **A shared board that many people open** is the first thing that can use up a day. 100,000 requests are about 33,000 views. After that the API and the shared pages stop until midnight UTC, and the app itself and its boards go on, because they are static files and in the browser. The paid plan has no such limit, and a million views cost about $0.90 there.
 - **Every view asks the Worker**, so that a link that is off is off at once. The files behind it are kept by the data centre of the visitor for a day, which saves reads from R2. They have a random name for each copy, so nobody gets an old one.
 - **A search reads all approved boards**, because it looks for a part of the title. With 1,000 of them 5,000 searches a day are free. Then it needs another kind of index.
-- **The worst case for storage.** An account can share 50 boards of at most 6.6 MB, and 11.6 MB with their data, so 580 MB. Sixteen accounts that want to do harm fill the free 10 GB, and each further one costs about one cent a month. An administrator can block them.
+- **The worst case for storage.** An account can share 50 boards, and 200 MB together. One can have at most 18.6 MB, and 23.6 MB with its data. So 48 accounts that want to do harm fill the free 10 GB, and each further one costs less than half a cent a month. An administrator can block them.
 - **One visitor** gets at most 900 requests a minute for shared boards, because a whole school can have one address. This limit is counted inside the Worker, so refused requests use up the free 100,000 too. One computer can use up the day in less than an hour, and the API stops then. It costs nothing, and the boards in the browsers go on. A rule of the Cloudflare firewall stops it earlier, see step 14 in [accounts.md](accounts.md).
 - **Reports** are limited to 5 a minute for one address and 20 for one board.
 
 Cost: **$0** up to about 3,000 active users, as before.
+
+### How much storage a shared board takes (phase 16)
+
+Measured with `packScenes` on random points, which cannot be compressed well. Each copy also has three pictures of about 0.1 to 0.2 MB together. "Fit" is how many of them the free 10 GB of R2 hold when there is nothing else, and the last column is what 1,000 more of them cost at $0.0185 per GB, the price from 1 January 2027.
+
+| Shared board | Its drawing | With pictures | Fit into the free 10 GB | 1,000 more, each month |
+|---|---|---|---|---|
+| A usual one: some curves, 1,000 points | 0.006 MB | about 0.2 MB | 47,000 | $0.004 |
+| A cloud of 200,000 points, the most until phase 16 | 1.4 MB | 1.6 MB | 5,900 | $0.03 |
+| Curves with 1,000,000 points | 5.4 MB | 5.6 MB | 1,700 | $0.11 |
+| A flat cloud of 1,000,000 points | 7.1 MB | 7.3 MB | 1,300 | $0.14 |
+| The same in 3D | 10.6 MB | 10.8 MB | 880 | $0.21 |
+| In 3D with a colour for each point, the largest there is | 14.4 MB | 14.6 MB | 650 | $0.28 |
+
+What a board draws is only stored when it is shared. A private board is its code and its sliders, 2 KB in D1, and Python draws it again. So the size of the drawing costs nothing for the boards of an account. Reading and sending the copies to visitors is free on Cloudflare, whatever their size.
 
 ## Connected apps (phase 13)
 

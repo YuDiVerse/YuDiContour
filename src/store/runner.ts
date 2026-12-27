@@ -1,3 +1,4 @@
+import { whyTooMuch } from '../core/board/amount'
 import { axesOf, slidersOf, usesData } from '../core/board/inputs'
 import type { CurveObject, Scene } from '../core/board/scene'
 import type { Frame, Parameter } from '../core/board/schema'
@@ -242,6 +243,18 @@ function orderFor(frame: Frame, view: SeenIn, isDraft = false) {
   return { id: ++lastId, frame: frame.id, code: (preview ?? frame).code, sliders: slidersOf({ parameters }), axes: axesOf(frame), view, draft: isDraft }
 }
 
+/** Why the board has no room for this picture of a frame, or null. */
+function whyNoRoom(id: string, next: Scene): string | null {
+  const { scenes, history: { board: { frames } } } = useApp.getState()
+  return whyTooMuch(frames.filter(frame => frame.id !== id).map(frame => scenes[frame.id] ?? []), next, scenes[id] ?? [])
+}
+
+/** A picture that is too much for the board is a mistake like any other, so the last one stays. */
+function withinBoard(id: string, result: RunResult): RunResult {
+  const problem = result.type === 'result' && result.error === null ? whyNoRoom(id, result.scene) : null
+  return problem !== null && result.type === 'result' ? { ...result, error: { message: problem, line: null, details: '' } } : result
+}
+
 async function runFor(id: string, { isByUser, isDraft }: Wanted) {
   const state = useApp.getState()
   const frame = findFrame(state, id)
@@ -257,12 +270,13 @@ async function runFor(id: string, { isByUser, isDraft }: Wanted) {
   const timer = setTimeout(() => { isMentioned = true; mention() }, MENTION_AFTER_MS)
 
   running = { id, isPreview: preview !== undefined }
-  const result = await runWithData(orderFor(frame, view, isDraft), text => { if (text !== null || isMentioned) mention(text ?? undefined) }).finally(() => {
+  const answer = await runWithData(orderFor(frame, view, isDraft), text => { if (text !== null || isMentioned) mention(text ?? undefined) }).finally(() => {
     running = null
     clearTimeout(timer)
   })
   if (!isWanted(id, startedIn)) return
 
+  const result = withinBoard(id, answer)
   const isGood = result.type === 'result' && result.error === null
   if (isGood) {
     if (preview) finishedCodes.add(code)
@@ -320,11 +334,13 @@ async function sampleFrame(id: string) {
   }
   sampledFor.set(id, view)
   if (result.curves.length === 0) return
-  const next = withCurves(scene, result.curves)
+  const finer = withCurves(scene, result.curves)
+  const problem = whyNoRoom(id, finer)
+  const next = problem === null ? finer : scene
   useApp.setState(({ scenes }) => ({ scenes: { ...scenes, [id]: next } }))
   if (useApp.getState().runs[id]?.status === 'done') {
     const { output } = useApp.getState().runs[id] as Extract<Run, { status: 'done' }>
-    setRun(id, { status: 'done', output, warnings: warningsOf(next, result.warnings) })
+    setRun(id, { status: 'done', output, warnings: warningsOf(next, problem === null ? result.warnings : [...result.warnings, `Its curves are as they were before you moved. ${problem}`]) })
   }
 }
 

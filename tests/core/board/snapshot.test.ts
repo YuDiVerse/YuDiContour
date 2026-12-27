@@ -59,14 +59,22 @@ describe('a scene that is shared', () => {
     const surface: Scene = [{ type: 'mesh', source: 'drawn', grid: false, positions: half, normals: half, triangles: Uint32Array.of(0, 1, 2) }]
     expect(await packScenes({ a: surface, b: surface })).not.toBeNull()
     expect(await packScenes({ a: surface, b: surface, c: surface })).toBeNull()
-    // They are drawn again for each picture, so fewer of them are allowed
-    const dots: Scene = [{ type: 'points', color: '#000000', dimension: 2, points: new Float64Array(2 * 80_000), size: 1 }]
-    expect(await packScenes({ a: dots, b: dots, c: surface })).not.toBeNull()
-    expect(await packScenes({ a: dots, b: dots, c: dots })).toBeNull()
     const texts: Scene = Array.from({ length: 9 }, () => ({ type: 'formula', formula: 'x'.repeat(4000), position: [0, 0] }))
     expect(await packScenes({ a: texts })).not.toBeNull()
     expect(await packScenes({ a: texts, b: texts })).toBeNull()
   })
+
+  it('holds the largest picture that a board can have', async () => {
+    // Random numbers cannot be compressed, so nothing is larger
+    let seed = 1
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647
+    const cloud = (): Scene => [{
+      type: 'points', color: '#000000', dimension: 3, size: 4, points: Float64Array.from({ length: 3 * 500_000 }, random), colors: Uint8Array.from({ length: 4 * 500_000 }, () => 256 * random()),
+    }]
+    const bytes = await packScenes({ a: cloud(), b: cloud() })
+    expect(bytes!.length).toBeLessThan(SHARED.bytes)
+    expect((await unpackScenes(bytes!))!.b).toHaveLength(1)
+  }, 30_000)
 })
 
 describe('a file of an attacker', () => {

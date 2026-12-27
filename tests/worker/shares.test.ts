@@ -4,7 +4,7 @@ import { joinShare, LARGEST_SHARE, splitShown, type ShareFile } from '../../src/
 import { unpackScenes } from '../../src/core/board/snapshot'
 import { clean } from '../../worker/boards'
 import { TRASH_MS } from '../../worker/platform/boards'
-import { MOST_SHARED } from '../../worker/platform/shares'
+import { MOST_SHARED, MOST_SHARED_BYTES } from '../../worker/platform/shares'
 import { jpeg, png, webpOf } from '../core/board/images'
 import { beginAt, askFor, call, contentOf, list, patch, picture, put, server, share, shareOf } from './boardCalls'
 import { MARK } from './shareFile'
@@ -114,6 +114,27 @@ describe('sharing a board', () => {
     expect(await files()).toEqual([])
     // One that is shared can still get its update
     expect((await update('b1', 'link')).status).toBe(200)
+  })
+
+  it('counts the bytes of all copies of an account, and refuses what is too much', async () => {
+    await share('ada', 'one')
+    const sizes = async () => (await server.db.prepare('SELECT board, bytes FROM shares ORDER BY board').all<{ board: string; bytes: number }>()).results
+    const [{ bytes }] = await sizes()
+    const stored = await Promise.all((await files()).map(async name => (await server.pictures.get(name))!.size))
+    expect(bytes).toBe(stored.reduce((sum, one) => sum + one, 0))
+
+    // Compressing gives some bytes more or less for another board
+    const about = bytes + 100
+    await put('ada', 'two', 0, 's', 'x')
+    await server.db.prepare('UPDATE shares SET bytes = ?').bind(MOST_SHARED_BYTES - bytes + 100).run()
+    const before = await files()
+    expect((await update('two', 'link')).data.error?.code).toBe('too-many-shared')
+    expect(await files()).toEqual(before)
+    await server.db.prepare('UPDATE shares SET bytes = ?').bind(MOST_SHARED_BYTES - about).run()
+    expect((await update('two', 'link')).status).toBe(200)
+    // A new copy of the large one counts in place of the old one
+    expect((await update('one', 'link')).status).toBe(200)
+    for (const one of await sizes()) expect(Math.abs(one.bytes - bytes)).toBeLessThan(100)
   })
 })
 

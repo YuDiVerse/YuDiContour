@@ -325,11 +325,23 @@ function programOf(gl: WebGL2RenderingContext, vertex: string, fragment: string)
   }
 }
 
+/** Programs that do the work of a graphics card on the processor. Chrome gives them also to who asks for none of them. */
+const SOFTWARE = /swiftshader|llvmpipe|softpipe|basic render/i
+
+function isSoftware(gl: WebGL2RenderingContext): boolean {
+  const names = gl.getExtension('WEBGL_debug_renderer_info')
+  return SOFTWARE.test(String(gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER)))
+}
+
 function create(): LineLayer | null {
   const canvas = document.createElement('canvas')
-  // When the processor has to do the work of the graphics card, strokes are faster
+  // When the processor has to do the work of the graphics card, strokes are six times as fast
   const gl = canvas.getContext('webgl2', { antialias: false, depth: false, stencil: false, failIfMajorPerformanceCaveat: true })
   if (!gl) return null
+  if (isSoftware(gl)) {
+    gl.getExtension('WEBGL_lose_context')?.loseContext()
+    return null
+  }
   const [lineProgram, arrowProgram, pointProgram] = [programOf(gl, VERTEX, FRAGMENT), programOf(gl, ARROW_VERTEX, ARROW_FRAGMENT), programOf(gl, POINT_VERTEX, POINT_FRAGMENT)]
   if (!lineProgram || !arrowProgram || !pointProgram) return null
   ;['before', 'a', 'b', 'after'].forEach((name, point) => lineProgram.input(name, 2, NUMBERS, point * NUMBERS))

@@ -9,6 +9,7 @@ import type { Vec2 } from '../core/math/vec'
 import { coloursOf, readColours, type Colours } from '../render2d/colours'
 import { createFormulaLayer } from '../render2d/formulas'
 import { paint, visiblePart } from '../render2d/paint'
+import { SlowPictures } from '../render2d/slowly'
 import { createSpaceLayer } from '../render3d/layer'
 import { screenSpace } from '../render3d/screen'
 import { upAxis, usePreferences, type Preferences } from '../store/preferences'
@@ -183,10 +184,18 @@ async function draw(layout: Layout, scenes: Scenes, { format, pixelRatio, colour
     const svg = format === 'svg' ? new SvgContext({ width, height }, ctx) : null
     const surface: Surface = svg ?? ctx
     // Nothing waits between the 3D picture and its copy, because the board uses the same graphics card
-    pictures = drawSpaces()
-    paint(surface as CanvasRenderingContext2D, {
-      layout, scenes, spaces, pictures, selectedId: null, colours, pixelRatio, gridStep: settings.gridStep, look, outline: null, hasOnlyStrokes: true,
-    })
+    let isBuilding: boolean
+    const pieces = new SlowPictures(() => { isBuilding = true })
+    const slowly = svg ? undefined : { begin: pieces.begin.bind(pieces), draw: (...all: Parameters<SlowPictures['draw']>) => { pieces.draw(...all); return true } }
+    do {
+      isBuilding = false
+      pictures = drawSpaces()
+      paint(surface as CanvasRenderingContext2D, {
+        layout, scenes, spaces, pictures, selectedId: null, colours, pixelRatio, gridStep: settings.gridStep, look, outline: null, hasOnlyStrokes: true, slowly,
+      })
+      // Many points take long, and the user goes on working meanwhile
+      if (isBuilding) await new Promise(resolve => setTimeout(resolve))
+    } while (isBuilding)
     const fonts = drawFormulas(surface, container, pixelRatio)
     if (svg) {
       return new Blob([svg.finish(title, await fontStyles(fonts), size.width, size.height)], { type: 'image/svg+xml' })

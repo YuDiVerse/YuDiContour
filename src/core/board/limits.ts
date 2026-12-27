@@ -27,7 +27,10 @@ export const LIMITS = {
   gridStep: [0.25, 20],
   objectsPerRun: 2000,
   pointsPerRun: 500_000,
-  /** Of LaTeX in all formulas of a run. Showing 10,000 can take almost a second, a part of it for each picture */
+  /** Of all frames together, see `amount.ts` */
+  objectsPerBoard: 4000,
+  pointsPerBoard: 1_000_000,
+  /** Of LaTeX in all formulas of a run, and of a board. Showing 10,000 can take almost a second, a part of it for each picture */
   formulaCharacters: 50_000,
   /** Of LaTeX in one formula */
   formulaLength: 5_000,

@@ -1,6 +1,7 @@
+import { amountOf, isWithinBoard } from './amount'
 import { pack, unpack } from './gzip'
 import { LIMITS } from './limits'
-import { formulaLength, isScene, pointCount, type Scene, type SceneObject } from './scene'
+import { isScene, type Scene, type SceneObject } from './scene'
 
 /**
  * What the frames of a shared board draw, so that a visitor sees it without Python. The browser of the owner makes
@@ -11,17 +12,12 @@ import { formulaLength, isScene, pointCount, type Scene, type SceneObject } from
 
 export type Scenes = Readonly<Record<string, Scene>>
 
-/** Of all frames together. One frame may have a half of the points, see `LIMITS`. */
+/** For what every board can draw, see `amount.ts`. A million points with a colour for each in 3D take 14.4 MB. */
 export const SHARED = {
   /** Compressed. The Worker refuses more. */
-  bytes: 4 * 1024 * 1024,
+  bytes: 16 * 1024 * 1024,
   unpackedBytes: 32 * 1024 * 1024,
   jsonBytes: 4 * 1024 * 1024,
-  objects: 4_000,
-  points: 1_000_000,
-  /** Of everything but surfaces. Nobody has pressed Run when a visitor sees them, and without a graphics card 100,000 can take seconds. */
-  flatPoints: 200_000,
-  formulaCharacters: LIMITS.formulaCharacters,
 } as const
 
 /**
@@ -125,19 +121,9 @@ const READ: Record<Kind, (bytes: Uint8Array<ArrayBuffer>, length: number, from: 
   decimal: readDecimals, direction: readDirections, count: readCounts, bytes: (bytes, length) => (bytes.length === length ? bytes.slice() : null),
 }
 
-const sizesOf = (scenes: Scenes) => {
-  const objects = Object.values(scenes).flat()
-  const sum = (count: (object: SceneObject) => number) => objects.reduce((all, object) => all + count(object), 0)
-  return { objects: objects.length, points: sum(pointCount), flatPoints: sum(object => (object.type === 'mesh' ? 0 : pointCount(object))), formulas: sum(formulaLength) }
-}
-const isSmall = (scenes: Scenes) => {
-  const { objects, points, flatPoints, formulas } = sizesOf(scenes)
-  return objects <= SHARED.objects && points <= SHARED.points && flatPoints <= SHARED.flatPoints && formulas <= SHARED.formulaCharacters
-}
-
 /** Null when that is too much for one shared board. */
 export async function packScenes(scenes: Scenes): Promise<Uint8Array<ArrayBuffer> | null> {
-  if (!isSmall(scenes)) return null
+  if (!isWithinBoard(amountOf(Object.values(scenes)))) return null
   const arrays: Uint8Array[] = []
   const packed = Object.fromEntries(Object.entries(scenes).map(([id, scene]) => [id, scene.map((object): Packed => {
     const next: Packed = { ...object }
@@ -202,12 +188,12 @@ export async function unpackScenes(bytes: Uint8Array<ArrayBuffer>): Promise<Scen
   }
 
   const scenes: Record<string, Scene> = {}
-  let left: number = SHARED.objects
+  let left: number = LIMITS.objectsPerBoard
   for (const [id, scene] of Object.entries(data)) {
     if (id in scenes || !Array.isArray(scene) || (left -= scene.length) < 0) return null
     for (const object of scene) if (typeof object !== 'object' || object === null || !fill(object as Packed)) return null
     if (!isScene(scene)) return null
     scenes[id] = scene
   }
-  return at === all.length && isSmall(scenes) ? scenes : null
+  return at === all.length && isWithinBoard(amountOf(Object.values(scenes))) ? scenes : null
 }

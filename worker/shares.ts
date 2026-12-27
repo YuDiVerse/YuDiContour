@@ -7,7 +7,7 @@ import { WORK_OF_SHARE } from './budget'
 import { Problem } from './errors'
 import { findBoard } from './platform/boards'
 import { removeAllShared, removeShared, storeShared } from './platform/sharedFiles'
-import { endShare, findShare, MOST_SHARED, putShare, replaceLink, sharesOf, showTo, type ShareRow, type Visibility } from './platform/shares'
+import { endShare, findShare, isSharedFull, putShare, replaceLink, showTo, type ShareRow, type Visibility } from './platform/shares'
 import { bodyOf, textOf } from './request'
 
 /** So many times others can share the same board in the moment in which this one does. */
@@ -53,10 +53,12 @@ export function addShareRoutes(app: Hono<Env>): void {
 
     // The new copy first. Until the row names it, everybody sees the old one
     const files = crypto.randomUUID()
+    const shown = joinShown(parts.content, parts.scenes)
+    const bytes = [parts.light, parts.dark, parts.card, shown, parts.data].reduce((sum, part) => sum + (part?.length ?? 0), 0)
     const place = { owner, board, files }
-    await storeShared(PICTURES, place, { light: parts.light, dark: parts.dark, card: parts.card, board: joinShown(parts.content, parts.scenes), data: parts.data })
+    await storeShared(PICTURES, place, { light: parts.light, dark: parts.dark, card: parts.card, board: shown, data: parts.data })
     context.set('work', WORK_OF_SHARE)
-    const share = { visibility, about, subject, mark, files, hasData: count > 0, title: textOf(read.content.board.settings.name, 100), now: Date.now() }
+    const share = { visibility, about, subject, mark, files, hasData: count > 0, bytes, title: textOf(read.content.board.settings.name, 100), now: Date.now() }
     let row: ShareRow | null = null
     try {
       // Only on top of the copy that we know, or two at the same moment would leave files that nobody ever finds
@@ -74,7 +76,7 @@ export function addShareRoutes(app: Hono<Env>): void {
       throw error
     }
     if (!row) await removeShared(PICTURES, place)
-    if (!row) throw new Problem((await sharesOf(db, owner)).length >= MOST_SHARED ? 'too-many-shared' : 'not-found')
+    if (!row) throw new Problem(await isSharedFull(db, owner, board, bytes) ? 'too-many-shared' : 'not-found')
     if (before) await removeShared(PICTURES, { ...place, files: before.files })
     return context.json(row)
   })

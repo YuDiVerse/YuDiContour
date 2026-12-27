@@ -21,7 +21,7 @@ const ANSWERS: Record<ProblemCode, readonly [status: 400 | 401 | 403 | 404 | 409
   conflict: [409, 'Another version was saved meanwhile'],
   'in-trash': [409, 'This board is in the trash'],
   full: [409, 'There is no room for another board'],
-  'too-many-shared': [409, 'There is no room for another shared board'],
+  'too-many-shared': [409, 'The account shares 50 boards or 200 MB already'],
   hidden: [403, 'An administrator has hidden this board'],
   'data-missing': [409, 'The board uses data that is not here yet'],
   'no-room': [409, 'There is no room for this data'],

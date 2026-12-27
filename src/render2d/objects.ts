@@ -153,10 +153,13 @@ export function tracePoints({ points, dimension, size }: SceneObjectOf<'points'>
 const twoDigits = (value: number) => value.toString(16).padStart(2, '0')
 const colourAt = (colors: Uint8Array, index: number) => `#${Array.from(colors.subarray(4 * index, 4 * index + 4), twoDigits).join('')}`
 
-/** Points of one colour that nothing shines through are one path. All others are drawn one after another, so that many on each other are darker. */
-function drawPoints(ctx: Context, object: SceneObjectOf<'points'>, place: Place): void {
+/**
+ * One after another, so that many on each other are darker when something shines through them. Without a graphics card that is also
+ * eight times as fast as one path. Only a picture that is no canvas gets one path when it can, because its file is smaller.
+ */
+function drawPoints(ctx: Context | (Context & PixelContext), object: SceneObjectOf<'points'>, place: Place): void {
   const { colors, color, sign, size } = object
-  const isOnePath = !colors && color.length === 7
+  const isOnePath = 'drawPixels' in ctx && !colors && color.length === 7
   ctx.fillStyle = color
   if (isOnePath) ctx.beginPath()
   tracePoints(object, place, (x, y, index) => {

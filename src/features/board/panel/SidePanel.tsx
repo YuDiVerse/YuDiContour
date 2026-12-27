@@ -3,12 +3,11 @@ import { openPanel, toggleLarge, togglePanel, useUi, type PanelTab } from '../..
 import Icon, { type IconName } from '../../../ui/Icon'
 import { useOpenTool } from '../tools'
 import { lazyPart } from '../../../ui/lazyPart'
+import BuilderForm from './BuilderForm'
 import CodeTab from './CodeTab'
 import FrameForm from './FrameForm'
 import ObjectsTab from './ObjectsTab'
-import PropertiesTab from './PropertiesTab'
 import SliderForm from './SliderForm'
-import BuilderForm from './BuilderForm'
 
 const TABS: readonly { name: PanelTab; label: string; icon: IconName }[] = [
   { name: 'objects', label: 'Objects', icon: 'objects' },
@@ -18,6 +17,7 @@ const TABS: readonly { name: PanelTab; label: string; icon: IconName }[] = [
 ]
 
 const AssistantTab = lazyPart('assistant', () => import('./AssistantTab'))
+const PropertiesTab = lazyPart('properties', () => import('./PropertiesTab'))
 
 /** On a wide screen at the right side, and on a phone a sheet at the bottom. The form of a tool takes the place of the tabs. */
 export default function SidePanel() {

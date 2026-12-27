@@ -12,6 +12,7 @@ import type { Preferences } from '../store/preferences'
 import type { Colours } from './colours'
 import { axisLine, gridLinesOf, labelsOf, TakenPlaces, type GridPlace, type Label } from './grid'
 import { lineLayer, type Cell } from './lines'
+import { isSlow, type Builder } from './large'
 import { axisNamesOf, besideNames, drawLegends } from './legend'
 import { ARROW_WIDTH, drawArrow, drawDots, drawObjects, drawParallelogram, LINE_WIDTH, traceArrows, traceCurve, tracePoints, tracePolygon, type Dots } from './objects'
 
@@ -37,6 +38,8 @@ export interface Picture {
   isFixed?: boolean
   /** Draws the curves with strokes, for a picture that is no canvas. */
   hasOnlyStrokes?: boolean
+  /** Builds the frames with many points one part after the other, when there is no graphics card. Without it they are ready at once. */
+  slowly?: Builder
 }
 
 type Context = CanvasRenderingContext2D
@@ -75,7 +78,7 @@ function measureIn(ctx: Context) {
   }
 }
 
-export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep, selectedId, outline, colours, look, pixelRatio, within, isFixed = false, hasOnlyStrokes = false }: Picture): void {
+export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep, selectedId, outline, colours, look, pixelRatio, within, isFixed = false, hasOnlyStrokes = false, slowly }: Picture): void {
   const { size, board, frames } = layout
   const pixel = 1 / pixelRatio
   const all: Box<Vec2> = { min: [0, 0], max: [size.width, size.height] }
@@ -90,6 +93,7 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
   ctx.lineCap = 'butt'
 
   const shown = frames.filter(({ clip }) => clip !== null)
+  slowly?.begin(new Set(shown.map(({ frame }) => frame.id)))
   const curves = hasOnlyStrokes ? new Map<PlacedFrame, Aside>() : drawCurvesAside(shown, scenes, size, pixelRatio)
   /** The numbers of the board itself are places and no angles. */
   const placeOf = ({ frame, toScreen, clip }: PlacedFrame): GridPlace =>
@@ -257,7 +261,7 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, gridStep
       }
       const aside = curves.get(placed)
       if (aside) copyCurves(ctx, aside, pixelRatio)
-      else {
+      else if (!slowly || !isSlow(scene) || !slowly.draw(ctx, frame.id, scene, { toScreen, visible, pixel }, pixelRatio, { text: colours.text, panel: colours.panel, line: colours.primary })) {
         drawObjects(ctx, scene, 'curves', { toScreen, visible, pixel })
         drawObjects(ctx, scene, 'arrows', { toScreen, visible, pixel })
         drawObjects(ctx, scene, 'points', { toScreen, visible, pixel })

@@ -92,6 +92,28 @@ describe('a run', () => {
     expect(getState().scenes.a).toEqual([vector])
   })
 
+  it('keeps the last picture when the board would draw too much, and says so', async () => {
+    startWith(frameOf('a'), frameOf('b'))
+    const dots = (count: number): Scene => [{ type: 'points', color: '#000000', dimension: 2, size: 1, points: new Float64Array(2 * count) }]
+    const run = async (id: string, count: number) => {
+      const scene = dots(count)
+      runs.mockResolvedValueOnce(done(scene))
+      runByUser(id)
+      await vi.waitFor(() => expect(['done', 'failed']).toContain(status(id)))
+      return scene
+    }
+    const first = await run('a', 400_000)
+    const kept = await run('b', 500_000)
+    await run('b', 600_001)
+    expect(getState().runs.b).toMatchObject({ status: 'failed', error: { message: expect.stringMatching(/together can draw 1,000,000 points.*1,000,001/), line: null } })
+    expect(getState().scenes.a).toBe(first)
+    expect(getState().scenes.b).toBe(kept)
+    // Without the other frame there is room
+    dispatch({ type: 'deleteFrames', ids: ['a'] })
+    const next = await run('b', 600_001)
+    expect(getState().scenes.b).toBe(next)
+  })
+
   it('tells which package is loading, and shows a long run that the user did not start', async () => {
     await ranOnce()
     const finish = hold()

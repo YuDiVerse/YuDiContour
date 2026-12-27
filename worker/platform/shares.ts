@@ -21,8 +21,10 @@ export interface ShareRow {
 }
 const COLUMNS = 'board, link, visibility, review, about, subject, mark, shared_at AS sharedAt, has_data AS hasData'
 
-/** Of one account. Each one can have some megabytes in R2. */
+/** Of one account. */
 export const MOST_SHARED = 50
+/** Of one account, in R2. One copy can have 23 MB, and 10 GB are free for all accounts together. */
+export const MOST_SHARED_BYTES = 200 * 1024 * 1024
 
 /** Capital letters and accents make no difference to somebody who searches. */
 const searchable = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()
@@ -37,23 +39,29 @@ export const isLink = (text: string) => LINK.test(text)
 export const sharesOf = async (db: D1Database, owner: string) =>
   (await db.prepare(`SELECT ${COLUMNS} FROM shares WHERE owner = ?`).bind(owner).all<ShareRow>()).results
 
+/** Whether an account has no room for a copy with so many bytes, beside those of its other boards. */
+export async function isSharedFull(db: D1Database, owner: string, board: string, bytes: number): Promise<boolean> {
+  const others = await db.prepare('SELECT COUNT(*) AS count, COALESCE(SUM(bytes), 0) AS bytes FROM shares WHERE owner = ? AND board <> ?').bind(owner, board).first<{ count: number; bytes: number }>()
+  return others !== null && (others.count >= MOST_SHARED || others.bytes + bytes > MOST_SHARED_BYTES)
+}
+
 export const findShare = (db: D1Database, owner: string, board: string) =>
   db.prepare(`SELECT ${COLUMNS}, files FROM shares WHERE owner = ? AND board = ?`).bind(owner, board).first<ShareRow & { files: string }>()
 
-export interface Share { visibility: Visibility; title: string; about: string; subject: string; mark: string; files: string; hasData: boolean; now: number }
+export interface Share { visibility: Visibility; title: string; about: string; subject: string; mark: string; files: string; hasData: boolean; bytes: number; now: number }
 
 /**
  * Shares a board, or puts a new copy in place of the one that is shared. Its link stays. An administrator has to look at the
- * new copy. Null when the board is not there or in the trash, when there are too many, when it is hidden, or when another copy
+ * new copy. Null when the board is not there or in the trash, when there are too many or too large ones, when it is hidden, or when another copy
  * is there than `before`. That one belongs to somebody who was faster.
  */
-export const putShare = (db: D1Database, owner: string, board: string, { visibility, title, about, subject, mark, files, hasData, now }: Share, before: string | null) =>
-  db.prepare(`INSERT INTO shares (owner, board, link, visibility, title, search, about, subject, mark, files, shared_at, has_data)
-    SELECT owner, id, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12 FROM boards WHERE owner = ?1 AND id = ?2 AND deleted_at IS NULL
-      AND (SELECT COUNT(*) FROM shares WHERE owner = ?1 AND board <> ?2) < ${MOST_SHARED}
-    ON CONFLICT (owner, board) DO UPDATE SET visibility = ?4, review = 'waiting', title = ?5, search = ?6, about = ?7, subject = ?8, mark = ?9, files = ?10, shared_at = ?11, has_data = ?12
+export const putShare = (db: D1Database, owner: string, board: string, { visibility, title, about, subject, mark, files, hasData, bytes, now }: Share, before: string | null) =>
+  db.prepare(`INSERT INTO shares (owner, board, link, visibility, title, search, about, subject, mark, files, shared_at, has_data, bytes)
+    SELECT owner, id, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?14 FROM boards WHERE owner = ?1 AND id = ?2 AND deleted_at IS NULL
+      AND (SELECT COUNT(*) < ${MOST_SHARED} AND COALESCE(SUM(bytes), 0) + ?14 <= ${MOST_SHARED_BYTES} FROM shares WHERE owner = ?1 AND board <> ?2)
+    ON CONFLICT (owner, board) DO UPDATE SET visibility = ?4, review = 'waiting', title = ?5, search = ?6, about = ?7, subject = ?8, mark = ?9, files = ?10, shared_at = ?11, has_data = ?12, bytes = ?14
       WHERE review <> 'hidden' AND files = ?13
-    RETURNING ${COLUMNS}`).bind(owner, board, newLink(), visibility, title, searchable(title), about, subject, mark, files, now, hasData ? 1 : 0, before).first<ShareRow>()
+    RETURNING ${COLUMNS}`).bind(owner, board, newLink(), visibility, title, searchable(title), about, subject, mark, files, now, hasData ? 1 : 0, before, bytes).first<ShareRow>()
 
 /** A board that becomes public has to wait for an administrator, also when it was public before. */
 export const showTo = (db: D1Database, owner: string, board: string, visibility: Visibility) =>

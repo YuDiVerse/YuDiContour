@@ -167,6 +167,9 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 108 | `npm run deploy` for visitors refuses to start until the legal texts have a contact, an operator and a day | They are drafts, and nobody should publish them by mistake | – |
 | 109 | A guest has 2 boards and an account 25. The app asks before a new board is made, and never after somebody has worked on it. What is there above a limit always opens, changes and saves | Boards of guests are the ones that get lost, and an account costs little. A limit must never cost work | The app counts the boards of a guest, so whoever wants more can have them, in their own browser |
 | 110 | Lessons and examples are read-only for guests and for full accounts. With room, the first change makes a board of one's own | Otherwise a guest with two boards could not try a lesson | Moving a slider in a lesson makes a board too, when somebody is signed in |
+| 111 | All frames of a board together draw at most 4,000 objects and 1,000,000 points. A frame that would draw more fails, says so and keeps its last picture | Before, a board with too much was only refused when it was shared, or stopped a phone | Four large clouds side by side need fewer points each |
+| 112 | What a frame draws from 20,000 points on is built in parts of 30 ms where there is no graphics card, with an outline of the object and how much of it is done | A million points took 15 seconds, in which the page did not answer. The owner prefers to wait and see what is happening | The picture before a zoom stays, a little blurred, until the new one is ready |
+| 113 | An account can share 200 MB, beside its 50 boards | One board with a million points in 3D takes up to 15 MB, and 50 of them would be 730 MB | Whoever shares many large clouds has to end one first |
 
 ## Limits
 
@@ -202,8 +205,8 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | Data shared with a board | 5 MB when it is compressed |
 | Parameters per frame | 50 |
 | Largest coordinate | 1e12 |
-| Shared boards per account | 50 |
-| What a shared board draws | 4 MB compressed, 200,000 points outside of surfaces, a million points in surfaces |
+| Shared boards per account | 50, and 200 MB together |
+| What a board draws, all frames together | 4,000 objects, 1,000,000 points, 50,000 characters in formulas. The same for a shared one, whose copy has at most 16 MB when it is compressed |
 | Each picture of a shared board | 700 KB, 2,000 pixels a side |
 | Text about a shared board | 300 characters |
 | Reports | 500 characters, 5 a minute for one address, 20 for one board |

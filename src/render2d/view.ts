@@ -16,6 +16,7 @@ import { upAxis, usePreferences } from '../store/preferences'
 import { readColours, type Colours } from './colours'
 import { createFormulaLayer } from './formulas'
 import { listenToPointers, type Preview } from './input'
+import { buildWhenNeeded } from './large'
 import { forgetTextWidths, paint, visiblePart } from './paint'
 
 /**
@@ -66,6 +67,7 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
 
   const layer = createFormulaLayer(formulas, redraw)
   const space = createSpaceLayer(redraw)
+  const slowly = buildWhenNeeded(redraw)
 
   /** Above the selected frame, or in it when there is no room. */
   function placeTools({ board, frames }: Layout, selectedId: string | null) {
@@ -94,7 +96,7 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
     })), { frames, scenes, selectedId, colours, up: upAxis(), pixelRatio })
     paint(ctx, {
       layout: now, scenes, spaces, pictures, selectedId, colours, pixelRatio, gridStep: settings.gridStep, look: usePreferences.getState(),
-      outline: preview?.kind === 'outline' ? preview.border : null, within, isFixed: useUi.getState().isViewer,
+      outline: preview?.kind === 'outline' ? preview.border : null, within, isFixed: useUi.getState().isViewer, slowly,
     })
     layer.update(now, spaces, scenes)
     placeTools(now, selectedId)
