@@ -87,8 +87,13 @@ test('replaces the link of a board, and takes it away', async ({ page, browser }
   const visitor = await newVisitor(browser, page)
   expect((await visitor.goto(address))!.status()).toBe(200)
 
-  await window(page).getByText('Put it into your own page, or replace the link').click()
-  await expect(window(page).getByRole('textbox', { name: 'Code for your page' })).toHaveValue(/^<iframe src="[^"]+\/embed\/[\w-]{24}" title="My curve"/)
+  // Without a click. The picture is the one that a messenger gets
+  await expect(window(page).getByRole('textbox', { name: 'Code for your own page' })).toHaveValue(/^<iframe src="[^"]+\/embed\/[\w-]{24}" title="My curve"/)
+  const preview = window(page).getByRole('figure', { name: 'In a messenger it looks like this' })
+  await expect(preview).toContainText('My curve')
+  await expect.poll(() => preview.getByRole('img').evaluate((image: HTMLImageElement) => [image.complete, image.naturalWidth, image.naturalHeight])).toEqual([true, 1200, 630])
+  await expectNoProblems(page, 'the window of a shared board')
+  await window(page).getByText('Replace the link', { exact: true }).click()
   await button(page, 'Make a new link').click()
   await expect(linkIn(page)).not.toHaveValue(address)
   const next = await linkIn(page).inputValue()

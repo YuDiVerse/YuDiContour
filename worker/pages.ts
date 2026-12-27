@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { viewerHeaders } from '../sandbox/headers'
-import { CARD_SIZE, inHtml } from '../src/core/board/shareFile'
+import { CARD_SIZE, inHtml, NO_ABOUT } from '../src/core/board/shareFile'
 import type { Env } from './app'
 import type { ProblemCode } from './errors'
 import { openShare, type Shown } from './platform/shares'
@@ -11,11 +11,9 @@ import { openShare, type Shown } from './platform/shares'
  * picture is there before any script. All other pages of the app are files.
  */
 
-const ABOUT = 'An interactive board for maths. Move it, turn it, and change its numbers.'
-
 /** What the page of a board has in its head, and before its first script has run. */
 function pageOf(template: string, { title, about, isInGallery }: Shown, link: string, origin: string): string {
-  const [name, text] = [inHtml(title), inHtml(about || ABOUT)]
+  const [name, text] = [inHtml(title), inHtml(about || NO_ABOUT)]
   const picture = `/api/public/boards/${link}`
   // The picture is the first thing to load, before the scripts take all connections
   const [light, dark] = ['(prefers-color-scheme: light)', 'not (prefers-color-scheme: light)']

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import type { ShareRow, Visibility } from '../../cloud/api'
+import { shownPicture, type ShareRow, type Visibility } from '../../cloud/api'
 import { nameOfFrame } from '../../core/code/describe'
 import { warningsOf } from '../../core/board/secrets'
-import { LONGEST_ABOUT, SUBJECTS, type Subject } from '../../core/board/shareFile'
+import { CARD_SIZE, EMBED_SIZE, embedCode, LONGEST_ABOUT, NO_ABOUT, SUBJECTS, type Subject } from '../../core/board/shareFile'
 import { loadSync } from '../../store/cloud'
 import { useOpenRecord } from '../../store/saveStatus'
 import { markForOthers, shareOpenBoard } from '../../store/sharing'
@@ -22,8 +22,6 @@ const EXPLAINED: Record<Wanted, string> = {
   link: 'Everybody who has the link can look at it, move its sliders and copy it with its code. Search engines leave it out.',
   public: 'Everybody can find it in the gallery, after an administrator has looked at it. Search engines can show it too.',
 }
-
-const inHtml = (text: string) => text.replace(/[&<>"]/g, sign => `&#${sign.charCodeAt(0)};`)
 
 /** What the user should know before others see the board. */
 function useWarnings(): string[] {
@@ -52,6 +50,24 @@ function useMark(hasData: boolean): string | null {
   return mark
 }
 
+/** As a messenger shows the link. The picture is the one that it gets. */
+function LinkCard({ name, share: { link, about, sharedAt } }: { name: string; share: ShareRow }) {
+  return (
+    <figure>
+      <figcaption className="mb-1 text-sm font-medium">In a messenger it looks like this</figcaption>
+      <div className="flex max-w-md rounded-xl overflow-hidden border border-(--ring) bg-board">
+        {/* The address stays the same after an update, so the browser would keep the old picture */}
+        <img src={`${shownPicture(link, 'card')}?${sharedAt}`} alt="The picture of the board" {...CARD_SIZE} className="w-44 max-sm:w-32 h-auto self-center aspect-1200/630 object-cover" />
+        <div className="flex-1 min-w-0 px-3 py-2 self-center text-sm">
+          <p className="truncate font-medium">{name}</p>
+          <p className="line-clamp-2 text-text-secondary">{about || NO_ABOUT}</p>
+          <p className="truncate text-xs text-text-secondary">{location.host}</p>
+        </div>
+      </div>
+    </figure>
+  )
+}
+
 function Shared({ share, isChanged }: { share: ShareRow; isChanged: boolean }) {
   const name = useApp(state => state.history.board.settings.name)
   const [now] = useState(() => Date.now())
@@ -60,12 +76,16 @@ function Shared({ share, isChanged }: { share: ShareRow; isChanged: boolean }) {
   return (
     <div className="space-y-4">
       <Copied label="Link" text={`${location.origin}/s/${link}`} />
+      <LinkCard name={name} share={share} />
       {visibility === 'public' && <p className="message">{review === 'approved' ? 'It is in the gallery.' : 'It waits until an administrator has looked at it. Until then only people with the link see it.'}</p>}
       <p className="text-sm text-text-secondary">Others see the board as it was {timeText(sharedAt, now)}{isChanged ? ', without your later changes.' : ', and it has not changed since then. Update it if you want another view or a newer picture.'}</p>
+      <div>
+        <Copied label="Code for your own page" text={embedCode(location.origin, link, name, { width: '100%', height: EMBED_SIZE.height })} />
+        <p className="text-sm text-text-secondary">It shows the board itself, which readers can move. In WordPress and in other places that know oEmbed the link alone does the same.</p>
+      </div>
       <details className="[&>summary]:font-medium text-sm">
-        <summary className="min-h-7">Put it into your own page, or replace the link</summary>
+        <summary className="min-h-7">Replace the link</summary>
         <div className="mt-2 space-y-4">
-          <Copied label="Code for your page" text={`<iframe src="${location.origin}/embed/${link}" title="${inHtml(name)}" width="100%" height="480" style="border:0" loading="lazy" allowfullscreen></iframe>`} />
           <p className="flex flex-wrap items-center gap-3">
             <button className="key" disabled={isBusy} onClick={() => void run(async () => (await loadSync()).renewLink(id))}>Make a new link</button>
             <span className="flex-1 min-w-48 text-text-secondary">The present link, and every page that shows the board with it, stops working within a minute.</span>

@@ -8,6 +8,8 @@ import { SHARED } from './snapshot'
 export const SUBJECTS = ['Algebra', 'Linear algebra', 'Functions', 'Calculus', 'Geometry', 'Statistics', 'Physics', 'AI', 'Other'] as const
 export type Subject = typeof SUBJECTS[number]
 export const LONGEST_ABOUT = 300
+/** What messengers and search engines show when the owner wrote nothing. */
+export const NO_ABOUT = 'An interactive board for maths. Move it, turn it, and change its numbers.'
 
 /** What a visitor can report, and what it is called on the pages. */
 export const REASONS = {
