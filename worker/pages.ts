@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { viewerHeaders } from '../sandbox/headers'
-import { CARD_SIZE } from '../src/core/board/shareFile'
+import { CARD_SIZE, inHtml } from '../src/core/board/shareFile'
 import type { Env } from './app'
 import type { ProblemCode } from './errors'
 import { openShare, type Shown } from './platform/shares'
@@ -11,14 +11,11 @@ import { openShare, type Shown } from './platform/shares'
  * picture is there before any script. All other pages of the app are files.
  */
 
-/** Text for a page. Everything that comes from a board goes through this. */
-const escapeText = (text: string) => text.replace(/[&<>"'`]/g, sign => `&#${sign.charCodeAt(0)};`)
-
 const ABOUT = 'An interactive board for maths. Move it, turn it, and change its numbers.'
 
 /** What the page of a board has in its head, and before its first script has run. */
 function pageOf(template: string, { title, about, isInGallery }: Shown, link: string, origin: string): string {
-  const [name, text] = [escapeText(title), escapeText(about || ABOUT)]
+  const [name, text] = [inHtml(title), inHtml(about || ABOUT)]
   const picture = `/api/public/boards/${link}`
   // The picture is the first thing to load, before the scripts take all connections
   const [light, dark] = ['(prefers-color-scheme: light)', 'not (prefers-color-scheme: light)']
@@ -26,6 +23,8 @@ function pageOf(template: string, { title, about, isInGallery }: Shown, link: st
     `<link rel="preload" as="image" fetchpriority="high" media="${light}" href="${picture}/light"><link rel="preload" as="image" fetchpriority="high" media="${dark}" href="${picture}/dark">`,
     `<link rel="preload" as="fetch" crossorigin href="${picture}">`,
     `<meta name="description" content="${text}">`,
+    // WordPress and others ask there for the code that shows the board, see worker/public.ts
+    `<link rel="alternate" type="application/json+oembed" title="${name}" href="${origin}/api/public/oembed?url=${encodeURIComponent(`${origin}/s/${link}`)}&amp;format=json">`,
     ...isInGallery ? [`<link rel="canonical" href="${origin}/s/${link}">`] : ['<meta name="robots" content="noindex">'],
     `<meta property="og:type" content="website"><meta property="og:site_name" content="Contour">`,
     `<meta property="og:title" content="${name}"><meta property="og:description" content="${text}"><meta property="og:url" content="${origin}/s/${link}">`,
@@ -60,7 +59,7 @@ async function show(context: Context<Env>, isEmbedded: boolean): Promise<Respons
     status: shown ? 200 : 404,
     headers: {
       'Content-Type': 'text/html; charset=utf-8',
-      ...viewerHeaders(context.env.SANDBOX, isEmbedded ? '*' : "'none'"),
+      ...viewerHeaders(context.env.SANDBOX, isEmbedded ? origin : null),
       ...!shown?.isInGallery && { 'X-Robots-Tag': 'noindex' },
     },
   })
@@ -74,15 +73,16 @@ const TROUBLES: Partial<Record<ProblemCode, readonly [title: string, text: strin
 }
 
 /** People see this one, so an error is a page too. Null for the addresses of the API. */
-export function troublePage(path: string, code: ProblemCode, status: number, sandbox: string): Response | null {
-  if (!isPage(path)) return null
+export function troublePage(address: string, code: ProblemCode, status: number, sandbox: string): Response | null {
+  const { pathname, origin } = new URL(address)
+  if (!isPage(pathname)) return null
   const [title, text] = TROUBLES[code] ?? ['This did not work', 'Something went wrong on our side. Try it again in a minute.']
   return new Response(`<!doctype html>
 <html lang="en">
   <head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light"><meta name="robots" content="noindex"><title>${title} · Contour</title></head>
   <body style="max-width: 30rem; margin: 20vh auto; padding: 0 1.5rem; font: 1rem/1.5 system-ui, sans-serif"><h1>${title}</h1><p>${text}</p><p><a href="">Try again</a></p></body>
 </html>
-`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '60', ...viewerHeaders(sandbox, path.startsWith('/embed/') ? '*' : "'none'") } })
+`, { status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '60', ...viewerHeaders(sandbox, pathname.startsWith('/embed/') ? origin : null) } })
 }
 
 export function pageRoutes() {

@@ -3,9 +3,9 @@ export type ProblemCode =
   | 'not-found' | 'signed-out' | 'no-account' | 'not-adult' | 'blocked' | 'sign-in-again'
   | 'bad-request' | 'too-large' | 'too-many' | 'resting' | 'unavailable' | 'internal'
   | 'conflict' | 'in-trash' | 'full' | 'too-many-shared' | 'hidden' | 'data-missing' | 'no-room'
-  | 'app-unknown' | 'app-mistake' | 'too-many-connections' | 'foreign-page'
+  | 'app-unknown' | 'app-mistake' | 'too-many-connections' | 'foreign-page' | 'only-json'
 
-const ANSWERS: Record<ProblemCode, readonly [status: 400 | 401 | 403 | 404 | 409 | 413 | 429 | 500 | 503, message: string]> = {
+const ANSWERS: Record<ProblemCode, readonly [status: 400 | 401 | 403 | 404 | 409 | 413 | 429 | 500 | 501 | 503, message: string]> = {
   'not-found': [404, 'There is nothing here'],
   'signed-out': [401, 'Sign in first'],
   'no-account': [404, 'There is no account yet'],
@@ -29,6 +29,7 @@ const ANSWERS: Record<ProblemCode, readonly [status: 400 | 401 | 403 | 404 | 409
   'app-mistake': [400, 'The app did not ask in the right way'],
   'too-many-connections': [429, 'Too many connections today'],
   'foreign-page': [403, 'Another page cannot ask here'],
+  'only-json': [501, 'The answer is only there as JSON'],
 }
 
 /** Ends a request with an answer that says what is wrong, and nothing about how the server works. */

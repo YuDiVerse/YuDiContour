@@ -170,6 +170,7 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 111 | All frames of a board together draw at most 4,000 objects and 1,000,000 points. A frame that would draw more fails, says so and keeps its last picture | Before, a board with too much was only refused when it was shared, or stopped a phone | Four large clouds side by side need fewer points each |
 | 112 | What a frame draws from 20,000 points on is built in parts of 30 ms where there is no graphics card, with an outline of the object and how much of it is done | A million points took 15 seconds, in which the page did not answer. The owner prefers to wait and see what is happening | The picture before a zoom stays, a little blurred, until the new one is ready |
 | 113 | An account can share 200 MB, beside its 50 boards | One board with a million points in 3D takes up to 15 MB, and 50 of them would be 730 MB | Whoever shares many large clouds has to end one first |
+| 114 | A shared board also works in a frame without an origin of its own, and its page names an address of oEmbed. So a pasted link becomes the board in WordPress | People paste links and do not write HTML. The frame that WordPress makes has `sandbox="allow-scripts"`, and there a page may only load what says that everybody may | Our scripts, the files of Python and the shared boards can be loaded by every page. Links out of the board do nothing in such a frame |
 
 ## Limits
 

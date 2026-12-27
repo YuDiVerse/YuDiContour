@@ -53,8 +53,8 @@ export function createApp({ readToken, firebase }: Outside) {
 
   app.use(async (context, next) => {
     const address = visitorOf(context.req.header('CF-Connecting-IP') ?? 'unknown')
-    // A whole school can have one address, and each view of a shared board is three requests. Everybody who uses Claude comes from the same few
-    const limit = /^\/((s|embed|api\/public\/boards|oauth|\.well-known)\/.|mcp$)/.test(context.req.path) ? context.env.VIEW_LIMIT : context.env.VISITOR_LIMIT
+    // A whole school can have one address, and each view of a shared board is three requests. Everybody who uses Claude comes from the same few, and so do the servers that ask how to show a link
+    const limit = /^\/((s|embed|api\/public\/boards|oauth|\.well-known)\/.|mcp$|api\/public\/oembed$)/.test(context.req.path) ? context.env.VIEW_LIMIT : context.env.VISITOR_LIMIT
     if (!(await limit.limit({ key: address })).success) throw new Problem('too-many')
     context.set('visitor', address)
     await next()
@@ -169,7 +169,7 @@ export function createApp({ readToken, firebase }: Outside) {
     // The log has the cause, and the answer does not
     if (code === 'internal' || code === 'unavailable' || code === 'resting') console.error(code, error.message, error.cause ?? error.stack)
     const { status, body } = answerOf(code, error instanceof Problem ? error : undefined)
-    return troublePage(context.req.path, code, status, context.env.SANDBOX) ?? context.json(body, status)
+    return troublePage(context.req.url, code, status, context.env.SANDBOX) ?? context.json(body, status)
   })
 
   // Around everything, also around the errors

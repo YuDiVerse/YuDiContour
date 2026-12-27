@@ -34,7 +34,8 @@ const send = (reply: Reply, transfer: ArrayBuffer[] = []) => port.postMessage(re
 const checkedImports = new Set<string>()
 
 async function load(): Promise<{ session: Session; loadImports(id: number, code: string): Promise<string | null> }> {
-  const base = new URL(__PYTHON_PATH__, self.location.href).href
+  // Not the address of the worker, which can be one without a place, see page.ts
+  const base = new URL(__PYTHON_PATH__, import.meta.url).href
   const step = (number: number, text: string) => send({ type: 'progress', step: number, of: 3, text })
 
   step(0, 'Loading Python')

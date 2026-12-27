@@ -30,11 +30,13 @@
 
 ## Headers
 
-App origin: `script-src 'self'` plus the two paths of `apis.google.com` that Firebase sign-in needs, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` except on the embed page, `nosniff`, a strict referrer policy.
+App origin: `script-src 'self'` plus the two paths of `apis.google.com` that Firebase sign-in needs, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'` except on the embed page, which has no such rule, `nosniff`, a strict referrer policy.
 
 The app page has a wide `connect-src` (`https:` and this computer), because the user can type the address of an AI provider. That lets injected script send data anywhere, which is why script injection itself must be impossible: no inline scripts and no HTML from boards or from a model. The pages of shared boards reach only our own files.
 
-Sandbox origin: `default-src 'none'`, scripts, workers and WebAssembly from itself, `connect-src 'self'`, and `frame-ancestors` set to the app.
+Sandbox origin: `default-src 'none'`, scripts, workers and WebAssembly from itself, `connect-src 'self'`, and `frame-ancestors` set to the app. Its page `/embed` has no such rule, because a page around it can be without an origin, and no rule can name that.
+
+Some files say that every page may load them (`Access-Control-Allow-Origin: *`): the scripts, styles and fonts of both origins, the files of Python, and below `/api/public` the board, the pictures and the data of one link and the answer of oEmbed. All of them are the same for everybody and need no sign-in. Nothing else says it, and least of all something of an account.
 
 Both are in `sandbox/headers.ts`. The development server, the tests and the deployment use the same ones. Nobody sets a cookie: the app and the sandbox share the domain `yudiverse.tech`, and a cookie for all of it would reach both.
 
@@ -144,6 +146,8 @@ Assume that every shared board was made by an attacker, and not with our app: th
 - Pictures are checked by their first bytes and by their size in pixels, and are always sent as pictures. Those that move are refused. An administrator sees all three before approving, because each can show something else: one for each theme, and one for messengers.
 - What its picture or its text shows can be false or offensive. For that there are reports and administrators.
 - Only `/embed/` may be in the page of somebody else, together with the page `/embed` of the sandbox. There is nothing to click that changes something: no account, no copying, no reports. A page around it could cover the buttons, but they only run the code of the board.
+- **In a sandbox without an origin**, which WordPress puts around every board, our page and the page of the sandbox both have the origin `null`. They have no storage and no cookies there, so there is less to steal than elsewhere. Python runs in a worker with an origin of its own that nobody else has, and the policy of the page around it still lets it reach only our own files. The two pages cannot name each other, so they check that a message comes from the right window. Whoever has the page around them could put a page of their own in place of Python. It would get the code of the shared board, which everybody can open, and its answers go through the same checks as the drawings of a stranger.
+- **oEmbed** gives the title of a board as text and in the code of the iframe, where it is escaped. The code comes from us and has nothing else from the board.
 - A copy in "My boards" keeps the code as foreign, so it does not run by itself. Code that the visitor has run on the page of the board counts as run. The note of the source is not in files and not in what is shared again.
 
 `e2e/shared.cloud.spec.ts` and `e2e/gallery.cloud.spec.ts` have the hostile boards. Add each new idea for an attack there.

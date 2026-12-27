@@ -58,6 +58,9 @@ interface Pending {
 const origin = (): string => import.meta.env.VITE_SANDBOX_ORIGIN as string | undefined ||
   `${location.protocol}//${location.hostname}:${Number(location.port || (location.protocol === 'https:' ? 443 : 80)) + 1}`
 
+/** The page of a board in a frame without an origin, as WordPress makes them. The sandbox has none there either, and both have the name `null`. */
+const hasOrigin = () => self.origin !== 'null'
+
 /** Only one page of the sandbox may be inside the page of somebody else, see `sandboxHeaders`. */
 const pagePath = () => (location.pathname.startsWith('/embed/') ? '/embed' : '/')
 
@@ -92,7 +95,7 @@ function openPage(): Promise<Window> {
       reject(new Error(`The Python page at ${origin()} does not answer`))
     }, PAGE_TIMEOUT_MS)
     const listen = (event: MessageEvent) => {
-      if (event.origin !== origin() || event.source !== frame.contentWindow) return
+      if (event.origin !== (hasOrigin() ? origin() : 'null') || event.source !== frame.contentWindow) return
       if (event.data === 'sandbox-ready') {
         clearTimeout(timer)
         resolve(frame.contentWindow!)
@@ -112,7 +115,8 @@ function openPage(): Promise<Window> {
 
 async function tell(request: PageRequest, transfer: MessagePort[] = []) {
   page ??= openPage()
-  ;(await page).postMessage(request, origin(), transfer)
+  // Without a name for the other side, the page around this one could put a page of its own there. It would get the code of a board that everybody can open
+  ;(await page).postMessage(request, hasOrigin() ? origin() : '*', transfer)
 }
 
 /** Ends a worker for good. Nothing is left to end when the page is gone. */

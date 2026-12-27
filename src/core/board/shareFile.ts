@@ -38,6 +38,16 @@ export const LARGEST_IMAGE = 700 * 1024
 const LONGEST_SIDE = 2000
 export const CARD_SIZE = { width: 1200, height: 630 } as const
 
+/** Text for a page. Everything that comes from a board goes through this. */
+export const inHtml = (text: string) => text.replace(/[&<>"'`]/g, sign => `&#${sign.charCodeAt(0)};`)
+
+/** How large a board is in the page of somebody else, when that page does not say it. */
+export const EMBED_SIZE = { width: 800, height: 480 } as const
+
+/** What shows a shared board in the page of somebody else. WordPress keeps the attributes and removes styles, so the border is one of them. */
+export const embedCode = (origin: string, link: string, title: string, { width, height }: { width: number | '100%'; height: number }) =>
+  `<iframe src="${origin}/embed/${link}" title="${inHtml(title)}" width="${width}" height="${height}" frameborder="0" loading="lazy" allowfullscreen></iframe>`
+
 export const LARGEST_SHARE = 20 + LARGEST_CONTENT + SHARED.bytes + 3 * LARGEST_IMAGE + LARGEST_SHARED_DATA
 
 function isImage(bytes: Bytes): boolean {

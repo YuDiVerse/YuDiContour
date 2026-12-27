@@ -15,7 +15,8 @@ const files = async () => (await server.pictures.list({ prefix: 'shared/' })).ob
 const update = async (id: string, visibility: string, code = 'new') => call('ada', 'PUT', `/api/boards/${id}/share${askFor(visibility)}`, await shareOf(code))
 const openShown = (link: string) => call(null, 'GET', `/api/public/boards/${link}`)
 /** All addresses that show something of a shared board. */
-const addressesOf = (link: string) => [`/api/public/boards/${link}`, ...['light', 'dark', 'card'].map(part => `/api/public/boards/${link}/${part}`), `/s/${link}`, `/embed/${link}`]
+const oembedOf = (path: string, more = '') => `/api/public/oembed?url=${encodeURIComponent(`https://contour.test${path}`)}${more}`
+const addressesOf = (link: string) => [`/api/public/boards/${link}`, ...['light', 'dark', 'card'].map(part => `/api/public/boards/${link}/${part}`), `/s/${link}`, `/embed/${link}`, oembedOf(`/s/${link}`)]
 const answersOf = (link: string) => Promise.all(addressesOf(link).map(async address => {
   const { status, bytes, headers } = await call(null, 'GET', address)
   return { status, text: new TextDecoder().decode(bytes), headers: [...headers] }
@@ -141,7 +142,7 @@ describe('sharing a board', () => {
 describe('a board that nobody may see', () => {
   it('gives the same answer for every reason, on every address', async () => {
     const unknown = await answersOf('A'.repeat(24))
-    expect(unknown.map(({ status }) => status)).toEqual(Array(6).fill(404))
+    expect(unknown.map(({ status }) => status)).toEqual(Array(7).fill(404))
 
     const { link: off } = await share('ada', 'off')
     await call('ada', 'DELETE', '/api/boards/off/share')
@@ -155,20 +156,20 @@ describe('a board that nobody may see', () => {
     await server.db.exec("UPDATE users SET blocked_at = 1 WHERE firebase_uid = 'eve'")
     await put('ada', 'private', 0, 's', 'x')
 
-    for (const link of [off, old, trash, hidden, blocked, 'private', '', '../account', `${off}/x`, "' OR 1=1 --", '%00', 'A'.repeat(5000)]) {
-      const answers = await answersOf(encodeURIComponent(link))
-      // An empty link is the gallery
-      expect(link === '' ? answers.slice(1) : answers, link).toEqual(link === '' ? unknown.slice(1) : unknown)
+    // An empty link is the gallery, and below it there is nothing that anybody could ask for
+    expect((await answersOf('')).slice(1).map(({ status }) => status)).toEqual(Array(6).fill(404))
+    for (const link of [off, old, trash, hidden, blocked, 'private', '../account', `${off}/x`, "' OR 1=1 --", '%00', 'A'.repeat(5000)]) {
+      expect(await answersOf(encodeURIComponent(link)), link).toEqual(unknown)
     }
   })
 
   it('is gone at once after it was turned off, with its picture and its files', async () => {
     const { link } = await share('ada', 'one', 'public')
     await approve(link)
-    expect((await answersOf(link)).map(({ status }) => status)).toEqual(Array(6).fill(200))
+    expect((await answersOf(link)).map(({ status }) => status)).toEqual(Array(7).fill(200))
     expect((await gallery()).boards).toHaveLength(1)
     expect((await call('ada', 'DELETE', '/api/boards/one/share')).status).toBe(200)
-    expect((await answersOf(link)).map(({ status }) => status)).toEqual(Array(6).fill(404))
+    expect((await answersOf(link)).map(({ status }) => status)).toEqual(Array(7).fill(404))
     expect((await gallery()).boards).toEqual([])
     expect(await files()).toEqual([])
     // The answer can get lost, and then the browser asks again
@@ -255,10 +256,11 @@ describe('the page of a shared board', () => {
     for (const address of [link, 'unknown']) {
       const [own, embedded] = [(await pageOf(`/s/${address}`)).headers.get('Content-Security-Policy')!, (await pageOf(`/embed/${address}`)).headers.get('Content-Security-Policy')!]
       expect(own).toContain("frame-ancestors 'none'")
-      expect(embedded).toContain('frame-ancestors *')
-      for (const policy of [own, embedded]) {
-        expect(policy).toContain("script-src 'self';")
-        expect(policy).toContain("connect-src 'self';")
+      // A page without an origin can only be allowed by saying nothing
+      expect(embedded).not.toContain('frame-ancestors')
+      for (const [policy, files] of [[own, "'self'"], [embedded, "'self' https://contour.test"]]) {
+        expect(policy).toContain(`script-src ${files};`)
+        expect(policy).toContain(`connect-src ${files};`)
         expect(policy).toContain('frame-src https://sandbox.test;')
       }
     }
@@ -275,10 +277,10 @@ describe('the page of a shared board', () => {
     server.limits.visitor = false
     expect((await openShown(link)).status).toBe(200)
     server.limits.view = false
-    for (const [path, parents] of [['s', "'none'"], ['embed', '*']]) {
+    for (const path of ['s', 'embed']) {
       const { status, headers, bytes } = await call(null, 'GET', `/${path}/${link}`)
       expect([status, headers.get('Content-Type'), headers.get('Retry-After')]).toEqual([429, 'text/html; charset=utf-8', '60'])
-      expect(headers.get('Content-Security-Policy')).toMatch(new RegExp(`frame-ancestors ${parents.replace('*', '\\*')}$`))
+      expect(headers.get('Content-Security-Policy')!.includes("frame-ancestors 'none'")).toBe(path === 's')
       expect(new TextDecoder().decode(bytes)).toContain('Wait a minute')
     }
     expect((await openShown(link)).data.error?.code).toBe('too-many')
@@ -375,6 +377,62 @@ describe('a report', () => {
     expect((await send('A'.repeat(24), { reason: 'other' })).status).toBe(404)
     server.limits.report = false
     expect((await send(link, { reason: 'other' })).status).toBe(429)
+  })
+})
+
+describe('a link that somebody pastes into another page', () => {
+  const ask = async (path: string, more = '') => {
+    const { status, data, headers } = await call(null, 'GET', oembedOf(path, more))
+    return { status, headers, data: data as unknown as Record<string, unknown> }
+  }
+
+  it('says how to show the board, as https://oembed.com wants it', async () => {
+    const { link } = await share('ada', 'one', 'link', 'A "good" <wave>')
+    for (const path of [`/s/${link}`, `/embed/${link}`, `/s/${link}/`, `/s/${link}?from=mail#top`]) {
+      const { status, data, headers } = await ask(path, '&format=json')
+      expect(status).toBe(200)
+      expect(headers.get('Content-Type')).toMatch(/^application\/json/)
+      expect(data).toEqual({
+        version: '1.0', type: 'rich', provider_name: 'Contour', provider_url: 'https://contour.test', title: 'A "good" <wave>', width: 800, height: 480,
+        html: `<iframe src="https://contour.test/embed/${link}" title="A &#34;good&#34; &#60;wave&#62;" width="800" height="480" frameborder="0" loading="lazy" allowfullscreen></iframe>`,
+        thumbnail_url: `https://contour.test/api/public/boards/${link}/card`, thumbnail_width: 1200, thumbnail_height: 630,
+      })
+    }
+  })
+
+  it('is named in the page of the board, and not in one that shows nothing', async () => {
+    const { link } = await share('ada', 'one', 'link', '"><script>')
+    const read = async (path: string) => new TextDecoder().decode((await call(null, 'GET', path)).bytes)
+    const [, address] = /<link rel="alternate" type="application\/json\+oembed" title="&#34;&#62;&#60;script&#62;" href="([^"]+)">/.exec(await read(`/s/${link}`))!
+    expect(address.replace('&amp;', '&')).toBe(`https://contour.test${oembedOf(`/s/${link}`, '&format=json')}`)
+    expect(await read(`/s/${'A'.repeat(24)}`)).not.toContain('oembed')
+  })
+
+  it('stays inside the room that the page has, with the picture only when it fits', async () => {
+    const { link } = await share('ada', 'one')
+    const small = (await ask(`/s/${link}`, '&maxwidth=500&maxheight=300')).data
+    expect(small).toMatchObject({ width: 500, height: 300, html: expect.stringContaining('width="500" height="300"') })
+    expect(Object.keys(small).filter(name => name.startsWith('thumbnail'))).toEqual([])
+    expect((await ask(`/s/${link}`, '&maxwidth=1200&maxheight=630')).data).toMatchObject({ width: 800, height: 480, thumbnail_width: 1200 })
+    for (const odd of ['0', '-5', 'x', '1e3', '']) expect((await ask(`/s/${link}`, `&maxwidth=${odd}`)).data).toMatchObject({ width: 800 })
+  })
+
+  it('has no answer for other addresses, and no other format', async () => {
+    const { link } = await share('ada', 'one')
+    for (const path of ['', '/', '/gallery', '/s/', `/board/${link}`, `/s/${link}/more`, `/s/${'A'.repeat(24)}`]) expect((await ask(path)).status, path).toBe(404)
+    for (const url of ['', 'x', `https://evil.test/s/${link}`, `javascript:/s/${link}`]) expect((await call(null, 'GET', `/api/public/oembed?url=${encodeURIComponent(url)}`)).status, url).toBe(404)
+    expect((await ask(`/s/${link}`, '&format=xml')).status).toBe(501)
+  })
+
+  it('can be loaded by a page without an origin, and nothing else can', async () => {
+    const { link } = await share('ada', 'one', 'public')
+    const openTo = async (path: string) => {
+      const { headers } = await call(null, 'GET', path)
+      return [headers.get('Access-Control-Allow-Origin'), headers.get('Cross-Origin-Resource-Policy')]
+    }
+    for (const one of [link, 'A'.repeat(24)]) for (const path of [`/api/public/boards/${one}`, `/api/public/boards/${one}/light`, `/api/public/boards/${one}/data`, oembedOf(`/s/${one}`)]) expect(await openTo(path), path).toEqual(['*', 'cross-origin'])
+    for (const path of ['/api/public/boards', '/api/boards', '/api/account', '/api/health', `/s/${link}`]) expect(await openTo(path), path).toEqual([null, 'same-origin'])
+    expect((await call(null, 'POST', `/api/public/boards/${link}/report`, '{"reason":"other"}')).headers.get('Access-Control-Allow-Origin')).toBeNull()
   })
 })
 

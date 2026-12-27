@@ -1,7 +1,7 @@
 // Adds the files with which Cloudflare serves the two builds: headers, addresses and the page for a wrong address.
 import { copyFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { appHeaders, EMBED_PAGE, sandboxHeaders } from '../sandbox/headers.ts'
+import { appHeaders, EMBED_PAGE, FOR_ALL, sandboxHeaders } from '../sandbox/headers.ts'
 import { PYODIDE_VERSION } from './python-files.ts'
 
 type Rules = Record<string, Record<string, string>>
@@ -31,17 +31,17 @@ export interface Origins { app: string; sandbox: string; signInPage: string; /**
 export function addHosting(root: string, { app, sandbox, signInPage, isHidden }: Origins): void {
   const https = { ...app.startsWith('https:') && HTTPS, ...isHidden && { 'X-Robots-Tag': 'noindex' } }
   const dist = join(root, 'dist')
-  const appRules = { '/*': { ...appHeaders(sandbox, signInPage), ...https }, '/assets/*': { 'Cache-Control': HASHED }, '/pictures/*': { 'Cache-Control': HASHED } }
+  const appRules = { '/*': { ...appHeaders(sandbox, signInPage), ...https }, '/assets/*': { 'Cache-Control': HASHED, ...FOR_ALL }, '/pictures/*': { 'Cache-Control': HASHED } }
   writeFileSync(join(dist, '_headers'), textOf(appRules))
   writeFileSync(join(dist, '_redirects'), PAGES.map(path => `${path} / 200\n`).join(''))
   copyFileSync(join(dist, 'index.html'), join(dist, '404.html'))
   const sandboxRules: Rules = {
-    '/*': { ...sandboxHeaders(app), ...https },
+    '/*': { ...sandboxHeaders({ app }), ...https },
     // Cloudflare joins the rules of an address, and a browser follows both policies then. The sign takes the first one away
-    [EMBED_PAGE]: { [`! ${POLICY}`]: '', [POLICY]: sandboxHeaders('*')[POLICY] },
-    '/assets/*': { 'Cache-Control': HASHED },
+    [EMBED_PAGE]: { [`! ${POLICY}`]: '', [POLICY]: sandboxHeaders({ embeddedAt: sandbox })[POLICY] },
+    '/assets/*': { 'Cache-Control': HASHED, ...FOR_ALL },
     // The version is in the path, so these never change
-    [`/python/${PYODIDE_VERSION}/*`]: { 'Cache-Control': FOR_EVER },
+    [`/python/${PYODIDE_VERSION}/*`]: { 'Cache-Control': FOR_EVER, ...FOR_ALL },
   }
   writeFileSync(join(root, 'dist-sandbox', '_headers'), textOf(sandboxRules))
 }

@@ -1,6 +1,6 @@
 import { Hono, type Context } from 'hono'
 import { sizeOf } from '../src/core/board/pictureFile'
-import { LONGEST_REPORT, REASONS, SUBJECTS } from '../src/core/board/shareFile'
+import { CARD_SIZE, EMBED_SIZE, embedCode, LONGEST_REPORT, REASONS, SUBJECTS } from '../src/core/board/shareFile'
 import type { Env } from './app'
 import { Problem } from './errors'
 import { readShared, type Part } from './platform/sharedFiles'
@@ -21,8 +21,8 @@ function later(context: Context<Env>, work: Promise<unknown>): void {
   }
 }
 
-async function shareOf(context: Context<Env>): Promise<Shown> {
-  const found = await openShare(context.env.DB, context.req.param('link') ?? '')
+async function shareOf(context: Context<Env>, link = context.req.param('link') ?? ''): Promise<Shown> {
+  const found = await openShare(context.env.DB, link)
   if (!found) throw new Problem('not-found')
   return found
 }
@@ -32,6 +32,15 @@ async function partOf(context: Context<Env>, part: Part): Promise<ArrayBuffer> {
   if (!bytes) throw new Problem('not-found')
   return bytes
 }
+
+/** The link of a board in the address that somebody pasted, or a text that is none. */
+function linkIn(address: string, host: string): string {
+  const url = URL.canParse(address) ? new URL(address) : null
+  return (url?.host === host && /^\/(?:s|embed)\/([^/]+)\/?$/.exec(url.pathname)?.[1]) || ''
+}
+
+/** The smaller one of what we would like and what the other page has room for. */
+const within = (wanted: number, most: string | undefined) => (most !== undefined && /^[1-9]\d{0,5}$/.test(most) ? Math.min(wanted, Number(most)) : wanted)
 
 /** `<time>.<link>` of the last board that the visitor has. */
 function afterOf(text: string | undefined): { at: number; link: string } | null {
@@ -43,6 +52,30 @@ function afterOf(text: string | undefined): { at: number; link: string } | null 
 
 export function publicRoutes() {
   const app = new Hono<Env>()
+
+  // Whoever has a link can get these anyway. The page of a board in a frame without an origin is a stranger here, see `FOR_ALL`.
+  // Before the work, so that an answer that says no has them too
+  app.on('GET', ['/boards/:link', '/boards/:link/*', '/oembed'], async (context, next) => {
+    context.header('Access-Control-Allow-Origin', '*')
+    context.header('Cross-Origin-Resource-Policy', 'cross-origin')
+    await next()
+  })
+
+  /** WordPress and others ask here how to show a link that somebody pasted, see https://oembed.com. The page of the board has the address. */
+  app.get('/oembed', async context => {
+    const { url = '', format = 'json', maxwidth, maxheight } = context.req.query()
+    if (format !== 'json') throw new Problem('only-json')
+    const { origin, host } = new URL(context.req.url)
+    const link = linkIn(url, host)
+    const { title } = await shareOf(context, link)
+    const size = { width: within(EMBED_SIZE.width, maxwidth), height: within(EMBED_SIZE.height, maxheight) }
+    // A picture may not be larger than the room either, and there is only one that everybody can show
+    const hasRoom = within(CARD_SIZE.width, maxwidth) === CARD_SIZE.width && within(CARD_SIZE.height, maxheight) === CARD_SIZE.height
+    return context.json({
+      version: '1.0', type: 'rich', provider_name: 'Contour', provider_url: origin, title, html: embedCode(origin, link, title, size), ...size,
+      ...hasRoom && { thumbnail_url: `${origin}/api/public/boards/${link}/card`, thumbnail_width: CARD_SIZE.width, thumbnail_height: CARD_SIZE.height },
+    })
+  })
 
   app.get('/boards', async context => {
     const { subject = null, q = '', after } = context.req.query()

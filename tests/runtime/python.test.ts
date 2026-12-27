@@ -19,7 +19,7 @@ let say: (data: unknown, origin?: string) => void
 function openPage(origin = SANDBOX) {
   const page = {
     postMessage({ type, worker }: PageRequest, target: string, [port]: MessagePort[] = []) {
-      expect(target).toBe(SANDBOX)
+      expect(target).toBe(self.origin === 'null' ? '*' : SANDBOX)
       if (type === 'end') return void ended.push(worker)
       const one = { number: worker, port, got: [] as unknown[] }
       port.onmessage = ({ data }) => one.got.push(data)
@@ -55,6 +55,7 @@ beforeEach(async () => {
 })
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllGlobals()
   document.body.replaceChildren()
   started.forEach(({ port }) => port.close())
 })
@@ -75,6 +76,25 @@ describe('loading', () => {
     answer(0, { type: 'ready' })
     await vi.waitFor(() => expect(started).toHaveLength(2))
     expect(status()).toBe('ready')
+  })
+
+  it('works in a frame without an origin, where the sandbox has none either', async () => {
+    vi.stubGlobal('origin', 'null')
+    app.loadPython()
+    openPage(SANDBOX)
+    await pause()
+    expect(started).toHaveLength(0)
+    openPage('null')
+    await vi.waitFor(() => expect(started).toHaveLength(1))
+    answer(0, { type: 'ready' })
+    await vi.waitFor(() => expect(status()).toBe('ready'))
+  })
+
+  it('takes no message without an origin when the page has one', async () => {
+    app.loadPython()
+    openPage('null')
+    await pause()
+    expect(started).toHaveLength(0)
   })
 
   it('says when the page does not answer, and tries again', async () => {

@@ -52,3 +52,4 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 - A copy of the pictures, tables of data and shared copies in R2. The weekly copy has the database only
 - Transparent points of one cloud, sorted by distance
 - A connected app sees whether the code that it wrote ran, and with which error, after the user has opened the board
+- "Open in Contour" inside of a frame that WordPress makes. The sandbox there stops new windows, but the page around it opens an address that it gets in a message

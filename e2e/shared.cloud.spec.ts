@@ -117,7 +117,7 @@ test('ends with the picture of the last number, also when it moved during the fi
   await expect(page.getByText(/\(2, 1\)/)).not.toHaveCount(0, SLOW)
 })
 
-test('every link that shows nothing gives the same page and the same answers', async ({ page, request }) => {
+test('every link that shows nothing gives the same page and the same answers', async ({ page, request, baseURL }) => {
   const owner = await Owner.signIn('gone@example.com')
   const off = await owner.share(sharedBoard('Was here', [wave]))
   const inTrash = await owner.share(sharedBoard('In the trash', [wave]))
@@ -136,7 +136,7 @@ test('every link that shows nothing gives the same page and the same answers', a
   const answers = new Set<string>()
   for (const link of [off.link, inTrash.link, replaced.link, 'A'.repeat(24), off.board, 'x']) {
     const all = []
-    for (const path of [`/s/${link}`, `/embed/${link}`, ...['', '/light', '/dark', '/card'].map(part => `/api/public/boards/${link}${part}`)]) {
+    for (const path of [`/s/${link}`, `/embed/${link}`, ...['', '/light', '/dark', '/card'].map(part => `/api/public/boards/${link}${part}`), `/api/public/oembed?url=${encodeURIComponent(`${baseURL}/s/${link}`)}`]) {
       const answer = await request.get(path)
       expect(answer.status(), path).toBe(404)
       const { date: _, 'cf-ray': __, ...headers } = answer.headers()
@@ -304,6 +304,41 @@ test('an embedded board works in the page of somebody else, and no other page do
   // The browser shows a page of its own in place of the others
   for (const name of ['page', 'app', 'sandbox']) expect(page.frame({ name })!.url()).toMatch(/^chrome-error:/)
 })
+
+/** What WordPress makes of the code: the frame gets no origin of its own, and a secret after its address. */
+const asWordPress = (html: string) => html.replace('<iframe ', '<iframe class="wp-embedded-content" sandbox="allow-scripts" security="restricted" ').replace(/ src="([^"]+)"/, ' src="$1#?secret=Ab3dE6gH1j" data-secret="Ab3dE6gH1j"')
+
+for (const [where, change] of [['in the page of somebody else', (html: string) => html], ['in a sandbox, as WordPress shows it', asWordPress]] as const) {
+  test(`a pasted link becomes the board ${where}`, async ({ page, request, elsewhere, baseURL }) => {
+    const owner = await Owner.signIn('oembed@example.com')
+    const { link } = await owner.share(sharedBoard('Say "hi" & wave', [{ ...wave, code: `${wave.code}\n${REACH(elsewhere.origin)}` }, { ...wave, name: 'Second' }]))
+    // The way of WordPress: it reads the page of the link, finds the address, and asks there with the room that it has
+    const head = (await (await request.get(`/s/${link}`)).text()).split('</head>')[0]
+    const address = /<link rel="alternate" type="application\/json\+oembed"[^>]* href="([^"]+)"/.exec(head)![1].replaceAll('&amp;', '&')
+    expect(new URL(address).origin).toBe(baseURL)
+    const answer = await (await request.get(`${address}&maxwidth=650`)).json() as { html: string; title: string; width: number }
+    expect(answer).toMatchObject({ version: '1.0', type: 'rich', title: 'Say "hi" & wave', width: 650 })
+
+    const problems: string[] = []
+    page.on('console', message => { if (message.type() === 'error') problems.push(message.text()) })
+    await page.goto(elsewhere.page(change(answer.html)))
+    const frame = page.locator('iframe')
+    await expect(frame).toHaveAttribute('title', 'Say "hi" & wave')
+    const board = page.frameLocator('iframe')
+    await expect(board.locator('.board-canvas[data-drawn]')).toBeVisible(SLOW)
+    await expect(board.getByRole('heading', { level: 1 })).toHaveText('Say "hi" & wave')
+    // All of it came: the pictures, the fonts and the board
+    expect(problems).toEqual([])
+    await board.getByRole('button', { name: 'Press to move the board' }).click()
+    await board.getByRole('button', { name: 'Run', exact: true }).click()
+    await expect(board.getByTestId('announcer')).toContainText('Second: done, 1 object', SLOW)
+    // The code of a stranger reaches nothing there either
+    await expect(board.getByTestId('run-news')).toContainText('It reached 0')
+    await board.getByRole('slider', { name: 'a' }).last().press('ArrowRight')
+    await expect(board.getByTestId('announcer')).toContainText('Second: done, 1 object', SLOW)
+    expect(elsewhere.hits).toEqual([])
+  })
+}
 
 test('shows its picture in less than 1.5 seconds on fast 4G, and loads no Python', async ({ browser, baseURL }) => {
   const owner = await Owner.signIn('fast@example.com')
