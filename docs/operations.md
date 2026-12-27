@@ -95,6 +95,7 @@ Open `/admin`.
 
 - **Hide**, next to a board: nobody can open its link any more, at once. Its owner sees that it was hidden, and can still work on it.
 - **Block the account**, next to a board: all of its shared boards are closed, and it cannot save, share or connect apps. The user can still read and download the own boards. Deleting the account and making it again does not help.
+- **Contact somebody**: under **Storage** is every account with its UID. Copy it, choose **in Firebase** there, and paste it into the search of the users. Firebase shows the email address.
 - **Turn off all shared boards**: the gallery and all shared boards, at once. For a flood or a problem that is not understood yet.
 
 A flood of requests from one address is stopped by the rule in [accounts.md](accounts.md), step 14. For a larger one, open the domain in the Cloudflare dashboard and turn on **Under Attack Mode**. Turn it off again soon, because connected apps cannot pass it.

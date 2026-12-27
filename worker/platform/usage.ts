@@ -28,19 +28,25 @@ export async function countAll(db: D1Database, now: number, mostWork: number): P
   return results[0]!
 }
 
-/** How much one account keeps. The small pictures in its list of boards are not in it. */
-export interface Kept { id: string; name: string; database: number; files: number }
+/** How much one account keeps. The small pictures in its list of boards are not in it. `uid`: finds the person in the console of Firebase. */
+export interface Kept { id: string; uid: string; name: string; database: number; files: number }
 
-/** The accounts that use most of the free 500 MB or of the free 10 GB, and how large the database is. This reads one row for each board, table and shared board. */
-export async function mostKept(db: D1Database): Promise<{ databaseBytes: number; accounts: Kept[] }> {
-  const { results, meta } = await db.prepare(`SELECT users.id, users.name, database, files FROM (
-      SELECT owner, SUM(kept) AS database, SUM(filed) AS files FROM (
+/** The page shows them all at once, so there is an end. */
+export const MOST_ACCOUNTS = 1000
+
+/**
+ * All accounts, first those that use most of the free 500 MB or of the free 10 GB, and how large the database is.
+ * This reads one row for each board, table and shared board, and two for each account.
+ */
+export async function listKept(db: D1Database, most = MOST_ACCOUNTS): Promise<{ databaseBytes: number; accounts: Kept[]; hasMore: boolean }> {
+  const { results, meta } = await db.prepare(`SELECT id, firebase_uid AS uid, name, COALESCE(kept, 0) AS database, COALESCE(filed, 0) AS files FROM users LEFT JOIN (
+      SELECT owner, SUM(kept) AS kept, SUM(filed) AS filed FROM (
         SELECT owner, SUM(bytes) AS kept, 0 AS filed FROM boards GROUP BY owner
         UNION ALL SELECT owner, 0, SUM(size) FROM tables GROUP BY owner
         UNION ALL SELECT owner, 0, SUM(bytes) FROM shares GROUP BY owner
-      ) GROUP BY owner ORDER BY MAX(20 * database, files) DESC, owner LIMIT 10
-    ) AS most JOIN users ON users.id = most.owner ORDER BY MAX(20 * database, files) DESC, users.id`).all<Kept>()
-  return { databaseBytes: meta.size_after ?? 0, accounts: results }
+      ) GROUP BY owner
+    ) AS uses ON uses.owner = users.id ORDER BY MAX(20 * COALESCE(kept, 0), COALESCE(filed, 0)) DESC, created_at DESC, id LIMIT ?`).bind(most + 1).all<Kept>()
+  return { databaseBytes: meta.size_after ?? 0, accounts: results.slice(0, most), hasMore: results.length > most }
 }
 
 /** The limits belong to the whole Cloudflare account, so these numbers do too. */

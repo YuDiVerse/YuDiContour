@@ -270,6 +270,11 @@
     .key:hover:not(:disabled) {
       background: color-mix(in srgb, var(--color-text-primary) 9%, var(--color-raised));
     }
+
+    /* Red words need a lighter ground to be read */
+    .key-danger:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--color-text-primary) 5%, var(--color-raised));
+    }
   }
 
   .key:active:not(:disabled) {

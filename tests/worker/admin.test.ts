@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { adminRoutes } from '../../worker/admin'
+import { listKept } from '../../worker/platform/usage'
 import { askFor, call, list, put, server, share, shareOf } from './boardCalls'
 
 /** What only an administrator may do. Root is one, by the settings of the Worker. */
@@ -82,7 +83,7 @@ describe('the numbers for an administrator', () => {
 })
 
 describe('the storage', () => {
-  type Answer = { databaseBytes: number; fileBytes: number | string; accounts: { id: string; name: string; database: number; files: number }[] }
+  type Answer = { databaseBytes: number; fileBytes: number | string; accounts: { id: string; uid: string; name: string; database: number; files: number }[]; hasMore: boolean }
   const storage = async () => (await call('root', 'GET', '/api/admin/storage')).data as unknown as Answer
   /** An account with one board and one table of these sizes. */
   const keep = async (name: string, database: number, files: number) => {
@@ -93,17 +94,23 @@ describe('the storage', () => {
     return id
   }
 
-  it('says how large the database is, and who uses most of the one or the other', async () => {
+  it('says how large the database is, and lists all accounts, first those that use most of the one or the other', async () => {
     // 20 times more files than database are the same part of what is free
     const ada = await keep('ada', 1000, 5000)
     const eve = await keep('eve', 10, 30_000)
     await share('eve', 'one')
     const shared = (await server.db.prepare('SELECT bytes FROM shares').first<number>('bytes'))!
     expect(shared).toBeGreaterThan(0)
-    const { databaseBytes, fileBytes, accounts } = await storage()
+    const { databaseBytes, fileBytes, accounts, hasMore } = await storage()
     expect(databaseBytes).toBeGreaterThan(10_000)
     expect(fileBytes).toBe('no-token')
-    expect(accounts).toEqual([{ id: eve, name: 'eve', database: expect.any(Number), files: 30_000 + shared }, { id: ada, name: 'ada', database: 1000, files: 5000 }])
+    expect(accounts).toEqual([
+      { id: eve, uid: 'eve', name: 'eve', database: expect.any(Number), files: 30_000 + shared }, { id: ada, uid: 'ada', name: 'ada', database: 1000, files: 5000 },
+      // Nothing saved yet
+      { id: await accountOf('root'), uid: 'root', name: 'root', database: 0, files: 0 },
+    ])
+    expect(hasMore).toBe(false)
+    expect(await listKept(server.db, 2)).toMatchObject({ accounts: [{ uid: 'eve' }, { uid: 'ada' }], hasMore: true })
   })
 
   it('has the files from Cloudflare, or says that it did not answer', async () => {
@@ -130,9 +137,11 @@ describe('the storage', () => {
     const id = await accountOf('ada')
     await server.db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300)
       INSERT INTO boards (owner, id, title, version, content_version, session, created_at, updated_at, bytes) SELECT ?, 'b' || i, '', 1, 1, 's', 1, 1, 10 FROM n`).bind(id).run()
+    await server.db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200)
+      INSERT INTO users (id, firebase_uid, name, adult_confirmed_at, created_at) SELECT 'u' || i, 'f' || i, 'x', 1, 1 FROM n`).run()
     const { rowsRead, rowsWritten } = await server.costOf(storage)
-    // One for each board, and some for the accounts
-    expect(rowsRead).toBeLessThanOrEqual(301 + 15)
+    // One for each board, two for each account, and some for who asks
+    expect(rowsRead).toBeLessThanOrEqual(301 + 2 * 203 + 15)
     expect(rowsWritten).toBe(0)
   })
 })

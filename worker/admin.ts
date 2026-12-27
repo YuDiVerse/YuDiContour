@@ -5,7 +5,7 @@ import { MOST_WORK } from './budget'
 import { Problem } from './errors'
 import { block, decide, dropReports, isPublicOff, listBlocked, listForReview, turnPublicOff } from './platform/admin'
 import { isLink } from './platform/shares'
-import { countAll, fileBytes, mostKept, usedToday, type Counts, type Kept, type Used } from './platform/usage'
+import { countAll, fileBytes, listKept, usedToday, type Counts, type Kept, type Used } from './platform/usage'
 import { bodyOf } from './request'
 
 /**
@@ -32,8 +32,10 @@ export interface Storage {
   databaseBytes: number
   /** `no-token`: the secret `STATS_TOKEN` is not set. `no-answer`: Cloudflare did not say it. */
   fileBytes: number | 'no-token' | 'no-answer'
-  /** The first ones use most. */
+  /** All of them. The first ones use most. */
   accounts: Kept[]
+  /** There are more than one answer has. */
+  hasMore: boolean
 }
 
 export function adminRoutes() {
@@ -53,7 +55,7 @@ export function adminRoutes() {
   /** How much room is left. The page of the administrators asks for it each time, see docs/costs.md for what that reads. */
   app.get('/storage', async context => {
     const { DB, ACCOUNT, STATS_TOKEN } = context.env
-    const [kept, files] = await Promise.all([mostKept(DB), STATS_TOKEN ? fileBytes(ACCOUNT, STATS_TOKEN, Date.now()) : 'no-token' as const])
+    const [kept, files] = await Promise.all([listKept(DB), STATS_TOKEN ? fileBytes(ACCOUNT, STATS_TOKEN, Date.now()) : 'no-token' as const])
     return context.json({ ...kept, fileBytes: files ?? 'no-answer' } satisfies Storage)
   })
 

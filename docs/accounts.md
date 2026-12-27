@@ -116,7 +116,7 @@ The next deploy needs this, also the one for the preview. Without it, the deploy
 3. Enter the payment details and confirm. The amount due now is $0. If it shows another amount, stop and ask.
 4. Create no bucket. The deploy makes `contour-preview-pictures` and later `contour-pictures`, both in the EU.
 
-If you want a warning: **Notifications > Add**, and look for the one about usage-based billing for R2.
+For a warning, see step 16.
 
 ## 11. The preview behind a login
 
@@ -190,7 +190,7 @@ It also counts for other apps on this domain that have addresses below `/api/`. 
 
 ## 15. Numbers of Cloudflare on the status page
 
-The page `/admin` shows how full the database is, the accounts that use most, and how many boards there are, all without this. With a token it also shows how full the storage for files is, and the requests and rows of today, for the whole Cloudflare account and against the free limits.
+The page `/admin` shows how full the database is, all accounts with what they use and their UID in Firebase, and how many boards there are, all without this. With a token it also shows how full the storage for files is, and the requests and rows of today, for the whole Cloudflare account and against the free limits.
 
 1. Open <https://dash.cloudflare.com/profile/api-tokens> and choose **Create Token**, then **Create Custom Token**.
 2. Name: `Contour status`. Permission: **Account**, **Account Analytics**, **Read**, and nothing else. Account Resources: only the account with `yudiverse.tech`.
@@ -207,5 +207,5 @@ The page `/admin` shows how full the database is, the accounts that use most, an
 | What | Alert |
 |---|---|
 | Requests, rows and storage of the free plan | Cloudflare sends no message below the paid plans. Nothing costs money there, and everything stops at the limit. The page `/admin` shows a warning from half of a limit on, so look at it once a week |
-| R2, the only service that costs money after its free amount | In the dashboard **Notifications > Add**, and look for **Usage Based Billing**. If your plan offers it, choose R2 storage at 8 GB. If not, `/admin` has the storage |
+| R2, the only service that costs money after its free amount | There is no notification for its storage on the free plan: **Usage Based Billing** needs the Professional plan ([list](https://developers.cloudflare.com/notifications/notification-available/), read on 27 December 2026). Look at the bar on `/admin`. What can work is a [budget alert](https://developers.cloudflare.com/billing/manage/budget-alerts/): **Manage Account > Billing > Billable Usage > Create budget alert**, with $1. It sends an email when something costs money, and stops nothing. It is for accounts with Pay-as-you-go, and Cloudflare does not say whether one with a card for R2 only is one |
 | Firebase | None is needed. Spark has no payment card and stops at its limits. With Blaze, set a budget alert of $1 on the same day |
