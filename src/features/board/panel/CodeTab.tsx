@@ -2,7 +2,6 @@ import { Suspense, useState } from 'react'
 import type { CallAtCursor } from '../../../core/code/cursor'
 import { nameOfFrame } from '../../../core/code/describe'
 import { DRAWING_FUNCTIONS } from '../../../core/code/drawing'
-import { isOptional } from '../../../core/code/reference'
 import { dispatch, redoChange, runByUser, select, undoChange } from '../../../store/actions'
 import { mayChange, openDialog, showPicture, useUi } from '../../../store/ui'
 import { usePreferences } from '../../../store/preferences'
@@ -18,23 +17,11 @@ import type { EditorProps } from './Editor'
 
 const Editor = lazyPart<EditorProps>('code editor', () => import('./Editor'))
 
-/** What the function at the cursor does, and the argument that the user writes now. */
+/** What the function at the cursor does. The editor itself shows the arguments. */
 function Help({ call }: { call: CallAtCursor | null }) {
   const one = call && DRAWING_FUNCTIONS.find(({ name }) => name === call.name)
-  if (!one) {
-    return <p>Type a name such as <code>plot</code> to see what it needs, or <Link to={{ page: 'docs' }} className="link">read about all functions</Link>.</p>
-  }
-  const active = typeof call.argument === 'number' ? one.arguments[call.argument] : one.arguments.find(({ name }) => name === call.argument)
-  return (
-    <>
-      <p className="font-mono break-words">
-        {one.name}({one.arguments.map((argument, index) => (
-          <span key={argument.name}>{index > 0 && ', '}<span className={argument === active ? 'font-bold text-link underline underline-offset-4' : ''}>{argument.name}{isOptional(argument) && '=…'}</span></span>
-        ))})
-      </p>
-      <p>{active?.text ? <><b>{active.name}:</b> {active.text}</> : one.summary}</p>
-    </>
-  )
+  if (one) return <p><code>{one.name}</code>: {one.summary}</p>
+  return <p>Type a name such as <code>plot</code> to see what it needs, or <Link to={{ page: 'docs' }} className="link">read about all functions</Link>.</p>
 }
 
 export default function CodeTab() {
@@ -83,7 +70,7 @@ export default function CodeTab() {
       <div className="flex-1 min-h-32">
         <Suspense fallback={<pre tabIndex={0} className="h-full p-3 overflow-auto bg-board font-mono whitespace-pre-wrap" style={{ fontSize: size }}>{code}</pre>}>
           <Editor
-            key={id} label={`Python code of ${nameOfFrame(frame)}`} code={code} size={size} sliders={parameters.map(({ name }) => name)}
+            key={id} id={id} label={`Python code of ${nameOfFrame(frame)}`} code={code} size={size} sliders={parameters.map(({ name }) => name)}
             error={error} goTo={goTo?.id === id ? goTo : null} onArrive={() => useUi.setState({ goTo: null })}
             onChange={next => dispatch({ type: 'setCode', id, code: next })} onCall={setCall}
             onRun={() => { if (python.state === 'ready') start() }} onUndo={undoChange} onRedo={redoChange} mayChange={mayChange} isReadOnly={isViewer}
@@ -92,7 +79,7 @@ export default function CodeTab() {
       </div>
       <div className="code-foot">
         {run && <Results run={run} id={id} />}
-        <div className={call ? '' : 'code-hint'}><Help call={call} /></div>
+        <div className="code-hint"><Help call={call} /></div>
       </div>
     </div>
   )

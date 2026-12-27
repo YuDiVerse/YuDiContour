@@ -19,7 +19,7 @@ import numpy as np
 
 import yudimath
 
-from . import _check, _host
+from . import _check, _host, _values
 
 #: Printed text beyond this many characters is dropped
 MOST_OUTPUT = 20_000
@@ -116,19 +116,23 @@ def run(code, frame):
     """Runs the code and gives JSON with the printed text and the error, if there is one.
 
     `frame` is JSON too: the parameters with their values, the origin, the base vectors and how far the visible coordinates go.
+    `isDraft`: a slider moves, so nobody asks what the variables are.
     """
     frame = json.loads(frame)
     sliders = frame["sliders"]
     names = {name: getattr(yudimath, name) for name in yudimath.__all__}
     variables = {"__name__": "__main__", "np": np, "math": math, **names, **_axes(frame["origin"], frame["basis"]), **sliders}
     _host.start(tuple(sliders), variables, len(frame["basis"]), frame["seen"])
+    given = dict(variables)
     _seed_all()
     before = sys.stdout, sys.stderr, np.geterr(), sys.getrecursionlimit()
     output = _Output()
     sys.stdout = sys.stderr = output
     error = None
+    is_done = False
     try:
         exec(compile(code, _check.CODE, "exec"), variables)
+        is_done = True
     except SystemExit:
         pass
     except BaseException as problem:
@@ -139,7 +143,9 @@ def run(code, frame):
         sys.setrecursionlimit(before[3])
         _restore_modules()
         _host.start((), {})
-    return json.dumps({"output": "".join(output.parts), "error": error})
+    # Only now, because the code can have changed `len` and everything else that this needs
+    values = _values.describe(variables, given) if is_done and not frame["isDraft"] else None
+    return json.dumps({"output": "".join(output.parts), "error": error, "values": values})
 
 
 #: Letters that people write for the variables of a formula

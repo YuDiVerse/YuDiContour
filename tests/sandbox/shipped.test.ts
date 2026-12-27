@@ -9,7 +9,8 @@ it('ships Python that means the same as the files, on the same lines', () => {
   const same = python.runPython(`
 import ast
 lambda full, short: ast.dump(ast.parse(full), include_attributes=True) == ast.dump(ast.parse(short), include_attributes=True)`) as (full: string, short: string) => boolean
-  const files = readdirSync('sandbox/python/yudimath').filter(name => name.endsWith('.py')).map(name => `sandbox/python/yudimath/${name}`)
+  const files = ['yudimath', '../editor'].flatMap(folder =>
+    readdirSync(`sandbox/python/${folder}`).filter(name => name.endsWith('.py')).map(name => `sandbox/python/${folder}/${name}`))
   expect(files.length).toBeGreaterThan(10)
   let shorter = 0
   for (const file of files) {

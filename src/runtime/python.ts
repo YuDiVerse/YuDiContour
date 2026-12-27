@@ -24,10 +24,12 @@ const PAGE_TIMEOUT_MS = 20_000
 const MOST_MESSAGES = 300
 /** Each package that begins to load gets time of its own, and all of them together get this. */
 const MOST_LOADING_MS = 5 * 60_000
+/** A question of the editor that takes longer than this has a text that is too hard. A run would have to wait for it. */
+const LONG_HELP_MS = 2000
 /** So often a worker that ran code has to say that it still answers. */
 const PING_MS = 1000 * LIMITS.runSeconds
 
-interface PythonWorker {
+export interface PythonWorker {
   number: number
   port: MessagePort
   status: PythonStatus
@@ -40,6 +42,10 @@ interface PythonWorker {
   /** The next question whether it still answers, or the end of the time for that. */
   watch?: ReturnType<typeof setTimeout>
   isAsked: boolean
+  /** Since when it works on a question of the editor, see `help.ts`. */
+  helpingSince?: number
+  /** It has read the code of the open board for that. */
+  hasRead?: boolean
 }
 
 interface Pending {
@@ -71,6 +77,22 @@ let pending: Pending | null = null
 let lastNumber = 0
 let status: PythonStatus = { state: 'loading', step: 0, of: 3, text: 'Loading Python' }
 const listeners = new Set<() => void>()
+
+/**
+ * The worker that waits answers the questions of the editor meanwhile, so they never stand before a run. No code of a board has
+ * ever run in it. `help.ts` fills this in. It loads with the editor, because most visitors never write code.
+ */
+export const spare = {
+  /** Null while it loads. */
+  ready: () => (workers[1]?.status.state === 'ready' ? workers[1] : null),
+  /** A run can be stopped, and the next one needs the worker that waits. Nothing long should begin there now. */
+  isRunning: () => pending !== null,
+  isThere: (worker: PythonWorker) => workers.includes(worker),
+  end: (worker: PythonWorker) => end(worker, { type: 'stopped', reason: 'broken', message: 'Python had to restart. Run the code again' }),
+  /** Gives false when nobody asked for this answer. */
+  onAnswer: (_worker: PythonWorker, _id: number, _answer: unknown): boolean => false,
+  onChange: () => {},
+}
 
 export const pythonStatus = () => status
 
@@ -139,17 +161,18 @@ function addWorker() {
 
 function changeStatus(worker: PythonWorker, next: PythonStatus) {
   worker.status = next
-  if (workers[0] !== worker) return
+  if (workers[0] !== worker) return spare.onChange()
   setStatus(next)
   // Not earlier, so that the first one has the whole connection
   if (next.state === 'ready' && workers.length === 1) addWorker()
+  spare.onChange()
 }
 
 /** Ends a worker, whatever it is doing. The next one takes its place. */
 function end(worker: PythonWorker, reason: Extract<RunResult, { type: 'stopped' }>) {
   if (!workers.includes(worker)) return
   // A spare that could not load is of no use. The connection can be back now, so a new one tries again
-  const useless = workers.filter(one => one === worker || one.status.state === 'failed')
+  const useless = workers.filter(one => one === worker || one.status.state === 'failed' || Date.now() - (one.helpingSince ?? Infinity) > LONG_HELP_MS)
   workers = workers.filter(one => !useless.includes(one))
   useless.forEach(close)
   if (workers.length === 0) addWorker()
@@ -164,6 +187,7 @@ function finish(reply: Parameters<Pending['finish']>[0]) {
   clearTimeout(done.timer)
   done.finish(reply)
   if (workers.includes(done.worker)) keepAsking(done.worker)
+  spare.onChange()
 }
 
 /** The code of a run can leave something behind that never ends. Without a run nobody else would notice, and it would use the processor for ever. */
@@ -199,6 +223,7 @@ function receive(worker: PythonWorker, data: unknown) {
     worker.isAsked = false
     return
   }
+  if (reply.type === 'helped') return spare.onAnswer(worker, reply.id, reply.answer) ? undefined : broken('The code sent messages that nobody asked for')
   if (pending?.worker !== worker || !('id' in reply) || reply.id !== pending.id || ++pending.messages > MOST_MESSAGES) {
     return broken('The code sent messages that nobody asked for')
   }
@@ -278,6 +303,12 @@ export function stopPython(): void {
 /** The next board gets another worker, so that nothing of this one is left. */
 export function renewPython(): void {
   if (workers[0]?.isUsed) end(workers[0], { type: 'stopped', reason: 'user', message: 'Another board was opened' })
+  // One that only read it can stay, and must not know it when the code of the next board runs there
+  for (const worker of workers) {
+    if (!worker.hasRead) continue
+    worker.hasRead = false
+    worker.port.postMessage({ type: 'forget', frame: null } satisfies Request)
+  }
 }
 
 /** Frees what Python kept for a frame that was deleted. */

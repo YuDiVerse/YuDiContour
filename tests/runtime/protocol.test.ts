@@ -20,6 +20,8 @@ describe('messages from the worker', () => {
     ['ready', { type: 'ready' }],
     ['a scene with everything', result([curve, mesh, { ...mesh, color: undefined }, vector, { ...vector, line: 3 }, determinant, formula, arrows, area, { ...mesh, source: 'drawn', about: '' }])],
     ['an error', result([], { error: { message: 'x', line: null, details: '' } })],
+    ['what a run left', result([], { names: [{ name: 'a', about: 'array, 3 × 2', like: { type: 'ndarray', shape: [3, 2] } }, { name: 'sp', about: 'module sympy', members: ['diff()'] }] })],
+    ['an answer for the editor', { type: 'helped', id: 1, answer: null }],
     ['new curves', { type: 'sampled', id: 1, curves: [{ index: 0, curve }], warnings: [] }],
   ])('accepts %s', (_, message) => expect(readReply(message)).toBe(message))
 
@@ -53,6 +55,11 @@ describe('messages from the worker', () => {
     ['many more triangles than a surface has', result([{ ...mesh, triangles: new Uint32Array(3000) }])],
     ['too much printed text', result([], { output: 'x'.repeat(40_000) })],
     ['a line that is no number', result([], { error: { message: 'x', line: '<b>', details: '' } })],
+    ['names that are no list', result([], { names: {} })],
+    ['too many names', result([], { names: Array(201).fill({ name: 'a', about: '' }) })],
+    ['a name with an object as its text', result([], { names: [{ name: 'a', about: { html: '<b>' } }] })],
+    ['too many members', result([], { names: [{ name: 'a', about: '', members: Array(1001).fill('b') }] })],
+    ['a shape that is no shape', result([], { names: [{ name: 'a', about: '', like: { type: 'ndarray', shape: [-1] } }] })],
     ['another object as a new curve', { type: 'sampled', id: 1, curves: [{ index: 0, curve: vector }], warnings: [] }],
   ])('refuses %s', (_, message) => expect(readReply(message)).toBeNull())
 })

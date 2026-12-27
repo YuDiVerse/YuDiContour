@@ -145,3 +145,36 @@ test('writes code above the keyboard, and sees the picture after Run', async ({ 
   await expect.poll(async () => (await board.canvas.boundingBox())!.height).toBeGreaterThan(200)
   expect((await panel.boundingBox())!.y).toBeGreaterThan(200)
 })
+
+test('has names and arguments above the keyboard', async ({ board, page }) => {
+  await page.goto('/boards')
+  await board.openFile(boardFile([{ code: 'a = np.ones((3, 2)) * 2\ndraw([1, 2])\n' }]))
+  await board.runAll()
+  await page.getByRole('button', { name: 'Panel', exact: true }).tap()
+  await page.getByRole('tab', { name: 'Code' }).tap()
+  await board.editor.tap()
+  // The keyboard takes the rest
+  await page.setViewportSize({ width: 390, height: 508 })
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type('nobody')
+  await expect(board.editor.locator('.cm-lintRange-hint')).toBeVisible(SLOW)
+  await page.keyboard.press('Shift+Home')
+  await page.keyboard.type('np.linspace(0, ')
+  const line = page.locator('.cm-help-line')
+  await expect(line.locator('.cm-help-active')).toHaveText('stop')
+  // One line, and nothing about it anywhere else
+  expect((await line.boundingBox())!.height).toBeLessThan(32)
+  await expect(page.locator('.cm-help-call')).toHaveCount(0)
+  await expectNoProblems(page, 'the arguments above the keyboard')
+
+  await page.keyboard.type('a.')
+  const list = page.locator('.cm-tooltip-autocomplete')
+  await expect(list.getByRole('option').filter({ hasText: /^all$/ })).toBeVisible()
+  const { x, y, width, height } = (await list.boundingBox())!
+  expect(Math.min(x, y)).toBeGreaterThanOrEqual(0)
+  expect(x + width).toBeLessThanOrEqual(390)
+  expect(y + height).toBeLessThanOrEqual(508)
+  await list.getByRole('option').filter({ hasText: /^argmax$/ }).tap()
+  await expect(board.editor).toContainText('np.linspace(0, a.argmax')
+  await expect(board.editor).toBeFocused()
+})

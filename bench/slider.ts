@@ -2,13 +2,14 @@ import { expect, type Browser } from '@playwright/test'
 import { Board, boardFile } from '../e2e/fixtures.ts'
 import { countResults } from './count.ts'
 import { WINDOW } from './draw.ts'
+import { keepAsking, openHelp } from './help.ts'
 
 /**
  * Drags a slider in the real app, and counts the pictures that arrive in a second. This includes the
  * way through the store, React and the drawing.
  */
 
-export interface SliderCase { name: string; mode: '2d' | '3d'; code: string }
+export interface SliderCase { name: string; mode: '2d' | '3d'; code: string; /** The editor asks Python for names all the time. */ isAsking?: true }
 
 export const SLIDER_CASES: SliderCase[] = [
   { name: 'y = tan(t1*x)', mode: '2d', code: "plot('tan(t1*x)', -10, 10)" },
@@ -25,6 +26,8 @@ export const SLIDER_CASES: SliderCase[] = [
   { name: '3D field of 1,000 arrows', mode: '3d', code: "plot_field(['-t1*y', 'x', 'z'], -4, 4, -4, 4, count=10, z=[-4, 4])" },
   { name: 'z = sin(t1*x)*cos(y)', mode: '3d', code: "plot_surface('sin(t1*x)*cos(y)', -5, 5, -5, 5)" },
   { name: 'z = tan(x + t1*y)', mode: '3d', code: "plot_surface('tan(x + t1*y)', -5, 5, -5, 5)" },
+  { name: 'y = tan(t1*x), and names', mode: '2d', code: "plot('tan(t1*x)', -10, 10)\n", isAsking: true },
+  { name: 'z = tan(x + t1*y), and names', mode: '3d', code: "plot_surface('tan(x + t1*y)', -5, 5, -5, 5)\n", isAsking: true },
 ]
 
 /** Pictures for each second. */
@@ -32,14 +35,18 @@ export const FEWEST_UPDATES = { '2d': 20, '3d': 10 }
 
 const SECONDS = 2
 
-export async function dragSlider(browser: Browser, url: string, { name, mode, code }: SliderCase): Promise<number> {
+export async function dragSlider(browser: Browser, url: string, { name, mode, code, isAsking }: SliderCase): Promise<number> {
   const page = await browser.newPage({ baseURL: url, viewport: WINDOW })
   try {
     await page.addInitScript(countResults)
-    await new Board(page).show(boardFile([{ mode, code, x: -4.5, y: -3.5, width: 9, height: 7, parameters: [{ name: 't1', value: 1, min: -10, max: 10, step: 0.1 }] }]))
+    const board = new Board(page)
+    await board.show(boardFile([{ mode, code, x: -4.5, y: -3.5, width: 9, height: 7, parameters: [{ name: 't1', value: 1, min: -10, max: 10, step: 0.1 }] }]))
     await expect(page.getByTestId('announcer')).toContainText('done')
     if (process.env.BENCH_PICTURES) await page.screenshot({ path: `${process.env.BENCH_PICTURES}/${name.replace(/\W+/g, '_')}.png` })
-    return await page.getByRole('slider', { name: 't1', exact: true }).evaluate(async (slider: HTMLInputElement, seconds) => {
+    if (isAsking) await openHelp(board, page)
+    let isOver = false
+    const asking = isAsking ? keepAsking(page, () => isOver) : null
+    const updates = await page.getByRole('slider', { name: 't1', exact: true }).evaluate(async (slider: HTMLInputElement, seconds) => {
       const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!
       // The slider has steps of 0.1, so a short way would have fewer values than pictures
       const [least, most] = [0.5, 6]
@@ -58,6 +65,10 @@ export async function dragSlider(browser: Browser, url: string, { name, mode, co
       const took = await drag(seconds * 1000)
       return ((globalThis as unknown as { results: number }).results - before) / took
     }, SECONDS)
+    isOver = true
+    const lists = await asking
+    if (lists !== null && lists < 5) throw new Error(`Only ${lists} lists of names while the slider moved`)
+    return updates
   } finally {
     await page.close()
   }

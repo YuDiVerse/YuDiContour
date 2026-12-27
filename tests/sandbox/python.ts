@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { loadPyodide } from 'pyodide'
+import { createHelp } from '../../sandbox/help'
 import { createSession } from '../../sandbox/session'
 import type { SeenIn } from '../../src/runtime/protocol'
 import { preparePython, pythonFolder, withoutComments } from '../../scripts/python-files'
@@ -18,6 +19,9 @@ export async function startPython() {
   const datasets = Object.fromEntries(readdirSync(DATASETS).map(name => [name.replace('.csv', ''), readFileSync(new URL(name, DATASETS), 'utf8')]))
   return { python, session: createSession(python, files, datasets) }
 }
+
+/** The help of the editor, in a Python of its own or in one that runs code too. */
+export const startHelp = (python: Awaited<ReturnType<typeof startPython>>['python']) => createHelp(python, task => task())
 
 /** A square frame of 1200 pixels that shows -10 to 10. */
 export const VIEW_2D: SeenIn = {

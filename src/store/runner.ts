@@ -2,7 +2,7 @@ import { whyTooMuch } from '../core/board/amount'
 import { axesOf, slidersOf, usesData } from '../core/board/inputs'
 import type { CurveObject, Scene } from '../core/board/scene'
 import type { Frame, Parameter } from '../core/board/schema'
-import type { RunRequest, SeenIn } from '../runtime/protocol'
+import type { KnownName, RunRequest, SeenIn } from '../runtime/protocol'
 import { forgetFrame, giveTable, hasTable, onPythonStatus, pythonStatus, renewPython, runPython, samplePython, stopPython, type RunResult } from '../runtime/python'
 import { onAreaChange } from './area'
 import { isShown, isStillGood, seenIn } from './seen'
@@ -60,6 +60,10 @@ const previews = new Map<string, Content & { before: Shown }>()
 const finished = new Map<string, string>()
 const finishedCodes = new Set<string>()
 
+/** What the last run of a frame left in its variables, for the help of the editor. */
+const values = new Map<string, readonly KnownName[]>()
+export const valuesOf = (id: string): readonly KnownName[] => values.get(id) ?? []
+
 const isBlank = (code: string) => code.trim() === ''
 
 export const hasFinished = ({ id, code }: Pick<Frame, 'id' | 'code'>) => finished.get(id) === code
@@ -74,7 +78,7 @@ export function rememberFinished({ id, code }: Pick<Frame, 'id' | 'code'>): void
 export function resetRunner(): void {
   session++
   for (const timer of fineTimers.values()) clearTimeout(timer)
-  for (const one of [waiting, waitingForView, fineTimers, sampledFor, finished, finishedCodes, previews]) one.clear()
+  for (const one of [waiting, waitingForView, fineTimers, sampledFor, finished, finishedCodes, previews, values]) one.clear()
   stopLoading?.()
   renewPython()
 }
@@ -134,6 +138,7 @@ function showWithoutRun(id: string, { scene, drawnBy, run }: Shown) {
 /** A frame without code has no picture. Python is not needed for that. */
 function clearPicture(id: string) {
   finished.delete(id)
+  values.delete(id)
   showWithoutRun(id, {})
 }
 
@@ -280,7 +285,11 @@ async function runFor(id: string, { isByUser, isDraft }: Wanted) {
   const isGood = result.type === 'result' && result.error === null
   if (isGood) {
     if (preview) finishedCodes.add(code)
-    else rememberFinished({ id, code })
+    else {
+      rememberFinished({ id, code })
+      // Not while a slider moves
+      if (result.names) values.set(id, result.names)
+    }
     sampledFor.set(id, view)
   } else {
     // The old picture does not follow the view, because that could start this code again
@@ -461,6 +470,7 @@ export function watchViews(): void {
     for (const id of sampledFor.keys()) {
       if (findFrame(state, id)) continue
       sampledFor.delete(id)
+      values.delete(id)
       forgetFrame(id)
     }
   })

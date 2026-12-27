@@ -10,6 +10,7 @@ const SANDBOX = 'http://localhost:3001'
 let started: { number: number; port: MessagePort; got: unknown[] }[]
 let ended: number[]
 let app: typeof import('../../src/runtime/python')
+let help: typeof import('../../src/runtime/help')
 
 const answer = (index: number, reply: object) => started[index].port.postMessage(reply)
 const status = () => app.pythonStatus().state
@@ -52,6 +53,7 @@ beforeEach(async () => {
   vi.stubEnv('VITE_SANDBOX_ORIGIN', SANDBOX)
   vi.resetModules()
   app = await import('../../src/runtime/python')
+  help = await import('../../src/runtime/help')
 })
 afterEach(() => {
   vi.useRealTimers()
@@ -274,5 +276,203 @@ describe('a run', () => {
     await running
     app.renewPython()
     await vi.waitFor(() => expect(ended).toEqual([started[0].number]))
+  })
+})
+
+describe('questions of the editor', () => {
+  interface Sent { type: string; id: number; question: { ask: string; code?: string; name?: string } }
+  const questions = (index: number) => (started[index].got as Sent[]).filter(({ type }) => type === 'help')
+  const helped = (index: number, answer: unknown, id = questions(index).at(-1)!.id) => started[index].port.postMessage({ type: 'helped', id, answer })
+  const names = (code = 'np.') => help.askNames({ code, names: [] }, code.length, false)
+  const list = { names: [['sin', 'function']], is_all: true }
+  const found = { names: [['sin', 'function']], isAll: true }
+
+  it('forgets the text when another board opens, before anything runs there', async () => {
+    await helpReady()
+    const kinds = (index: number) => (started[index].got as Sent[]).map(({ type }) => type)
+    const running = app.runPython(request)
+    answer(0, result)
+    await running
+    const asked = names('secret.')
+    await pause()
+    helped(1, list)
+    await asked
+    // Now this one runs the code of the next board
+    app.renewPython()
+    await pause()
+    expect(kinds(1)).toEqual(['help', 'help', 'forget'])
+    expect(started[1].got.at(-1)).toEqual({ type: 'forget', frame: null })
+    // It knows nothing now, so it stays when another board opens
+    app.renewPython()
+    await pause()
+    expect(kinds(1)).toHaveLength(3)
+    expect(ended).toEqual([started[0].number])
+  })
+
+  /** The second worker has loaded the help. */
+  async function helpReady() {
+    await ready()
+    answer(1, { type: 'ready' })
+    await pause()
+    help.wantHelp()
+    await vi.waitFor(() => expect(questions(1)).toHaveLength(1))
+    helped(1, false)
+    await vi.waitFor(() => expect(help.isHelpReady()).toBe(true))
+  }
+
+  it('loads the help only when somebody writes, and after Python', async () => {
+    await ready()
+    answer(1, { type: 'ready' })
+    await pause()
+    expect(await names()).toBeNull()
+    expect([...questions(0), ...questions(1)]).toEqual([])
+    const listener = vi.fn()
+    help.onHelpReady(listener)
+    help.wantHelp()
+    await vi.waitFor(() => expect(questions(1).map(one => one.question)).toEqual([{ ask: 'prepare' }]))
+    // Nobody waits for that
+    expect(await names()).toBeNull()
+    expect(listener).not.toHaveBeenCalled()
+    helped(1, false)
+    await vi.waitFor(() => expect(listener).toHaveBeenCalledOnce())
+  })
+
+  it('loads in short steps, and begins none during a run, because the next run can need this worker', async () => {
+    await ready()
+    answer(1, { type: 'ready' })
+    await pause()
+    help.wantHelp()
+    await vi.waitFor(() => expect(questions(1)).toHaveLength(1))
+    const running = app.runPython(request)
+    helped(1, true)
+    await pause()
+    expect(questions(1)).toHaveLength(1)
+    answer(0, result)
+    await running
+    await vi.waitFor(() => expect(questions(1)).toHaveLength(2))
+    helped(1, true)
+    await vi.waitFor(() => expect(questions(1)).toHaveLength(3))
+    expect(help.isHelpReady()).toBe(false)
+    helped(1, false)
+    await vi.waitFor(() => expect(help.isHelpReady()).toBe(true))
+  })
+
+  it('asks the worker that waits, also during a run, and never the one that runs', async () => {
+    await helpReady()
+    const running = app.runPython(request)
+    const asking = names()
+    await vi.waitFor(() => expect(questions(1)).toHaveLength(2))
+    expect(questions(1)[1].question).toEqual({ ask: 'complete', code: 'np.', line: 1, column: 3, names: [], is_private: false })
+    answer(0, result)
+    expect(await running).toEqual(result)
+    helped(1, list)
+    expect(await asking).toEqual(found)
+    expect(questions(0)).toEqual([])
+  })
+
+  it('has one question at a time. A newer one takes the place of one that waits, and a list comes before a check', async () => {
+    await helpReady()
+    const first = names('a.')
+    const checking = help.askMistakes({ code: 'b', names: [] })
+    const second = names('ab.')
+    const third = names('abc.')
+    expect(await second).toBeNull()
+    await pause()
+    expect(questions(1)).toHaveLength(2)
+    helped(1, list)
+    expect(await first).toEqual(found)
+    await vi.waitFor(() => expect(questions(1).at(-1)!.question.code).toBe('abc.'))
+    helped(1, list)
+    expect(await third).toEqual(found)
+    await vi.waitFor(() => expect(questions(1).at(-1)!.question.ask).toBe('check'))
+    helped(1, { problem: null, unknown: [] })
+    expect(await checking).toEqual({ problem: null, unknown: [] })
+  })
+
+  it.each([
+    ['a list that is none', { names: 'sin', is_all: true }], ['a name with a kind that is not there', { names: [['sin', 'html']] }],
+    ['a name without an end', { names: [['x'.repeat(101), 'value']] }], ['names without an end', { names: Array(1001).fill(['x', 'value']) }], ['nothing', null],
+  ])('takes no answer with %s', async (_, wrong) => {
+    await helpReady()
+    const asking = names()
+    await vi.waitFor(() => expect(questions(1)).toHaveLength(2))
+    helped(1, wrong)
+    expect(await asking).toBeNull()
+  })
+
+  it('takes no description that is too long or has something else in it', async () => {
+    await helpReady()
+    const good = { title: 'f', arguments: [{ name: 'a', label: 'a=1', place: 'any', about: '' }], about: 'x' }
+    let count = 1
+    for (const [wrong, isGood] of [[good, true], [{ ...good, about: 'x'.repeat(501) }, false], [{ ...good, arguments: [{ name: 'a' }] }, false], [{ ...good, title: { toString: 'x' } }, false], [{ ...good, arguments: Array(51).fill(good.arguments[0]) }, false]] as const) {
+      const asking = help.askCall({ code: 'f(', names: [] }, 2)
+      count++
+      await vi.waitFor(() => expect(questions(1)).toHaveLength(count))
+      helped(1, wrong)
+      expect(await asking).toEqual(isGood ? good : null)
+    }
+  })
+
+  it('ends a worker that answers what nobody asked, also the one with the code of a stranger', async () => {
+    await helpReady()
+    const running = app.runPython(request)
+    const asking = names()
+    await vi.waitFor(() => expect(questions(1)).toHaveLength(2))
+    helped(0, { names: [['forged', 'value']], is_all: true }, questions(1).at(-1)!.id)
+    expect(await running).toMatchObject({ type: 'stopped', reason: 'broken' })
+    helped(1, list)
+    expect(await asking).toEqual(found)
+  })
+
+  it('ends a worker that thinks too long, and gives up after two of them', async () => {
+    await helpReady()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const settle = async () => { for (let turn = 0; turn < 20; turn++) await new Promise(resolve => setImmediate(resolve)) }
+    for (const index of [1, 2]) {
+      const asking = names()
+      await settle()
+      await vi.advanceTimersByTimeAsync(5100)
+      expect(await asking).toBeNull()
+      await settle()
+      expect(ended).toContain(started[index].number)
+      expect(started).toHaveLength(index + 2)
+      // The first one still runs code
+      expect(status()).toBe('ready')
+      answer(index + 1, { type: 'ready' })
+      await settle()
+      if (index === 1) {
+        helped(2, false)
+        await settle()
+        expect(help.isHelpReady()).toBe(true)
+      }
+    }
+    expect(await names()).toBeNull()
+    expect(questions(3)).toEqual([])
+    // Later it tries again
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(await names()).toBeNull()
+    await settle()
+    expect(questions(3)).toHaveLength(1)
+  })
+
+  it('takes a worker for the runs that still works on a short question, and not one that is stuck in a long one', async () => {
+    for (const isStuck of [false, true]) {
+      vi.resetModules()
+      ;[started, ended] = [[], []]
+      document.body.replaceChildren()
+      app = await import('../../src/runtime/python')
+      help = await import('../../src/runtime/help')
+      await helpReady()
+      const asking = names()
+      if (isStuck) vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3000)
+      const running = app.runPython(request)
+      app.stopPython()
+      await running
+      await pause()
+      expect(status()).toBe(isStuck ? 'loading' : 'ready')
+      expect(ended).toHaveLength(isStuck ? 2 : 1)
+      if (isStuck) expect(await asking).toBeNull()
+      vi.restoreAllMocks()
+    }
   })
 })

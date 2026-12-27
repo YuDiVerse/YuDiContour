@@ -7,7 +7,7 @@ import { readKept, type ColumnAbout, type Table } from '../src/core/data/table'
 import { reverse } from '../src/core/math/affine'
 import { cornersOf } from '../src/core/math/clip'
 import { gridLines } from '../src/core/math/evaluate'
-import type { CodeError, Reply, RunRequest, SampleRequest, SeenIn } from '../src/runtime/protocol'
+import type { CodeError, KnownName, Reply, RunRequest, SampleRequest, SeenIn } from '../src/runtime/protocol'
 import { calculate, isEmpty, nameOf, tracedRanges, type Evaluate, type PlotOrder, type Plotted } from './plots'
 
 /**
@@ -50,6 +50,9 @@ function farthestSeen(view: SeenIn): number {
   const all = view.mode === '2d' && back ? cornersOf(view.seen.visible).flatMap(corner => back.point(corner)).map(Math.abs) : [0]
   return Math.min(LIMITS.coordinate, Math.max(...all))
 }
+
+/** What `describe` in `sandbox/python/yudimath/_values.py` gives. `members` is the name of a list. */
+interface Values { names: (Omit<KnownName, 'members'> & { members?: string })[]; members: Record<string, string[]> }
 
 /** What a frame has after its run. */
 interface FrameState {
@@ -281,7 +284,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
       current = { view, draft, data, scene: [], points: 0, characters: 0, state }
       frames.set(frame, state)
       try {
-        const { output, error } = JSON.parse(runModule.run(code, JSON.stringify({ sliders, ...axes, seen: farthestSeen(view) }))) as { output: string; error: CodeError | null }
+        const { output, error, values } = JSON.parse(runModule.run(code, JSON.stringify({ sliders, ...axes, seen: farthestSeen(view), isDraft: draft }))) as { output: string; error: CodeError | null; values: Values | null }
         const { scene, points, characters } = current
         // The code can catch the error of a limit, but the run still drew too much
         const isTooMuch = scene.length > LIMITS.objectsPerRun || points > LIMITS.pointsPerRun || characters > LIMITS.formulaCharacters
@@ -289,6 +292,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
         if (tooMuch) forget(frame)
         return {
           type: 'result', id, scene: tooMuch ? [] : scene, warnings: tooMuch ? [] : textsOf(state), output, error: tooMuch, rounds,
+          ...(values && !tooMuch && { names: values.names.map(({ members, ...one }) => ({ ...one, ...(members !== undefined && { members: values.members[members] }) })) }),
         }
       } finally {
         current = null
@@ -342,7 +346,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
   }
 }
 
-function install(python: PyodideAPI, files: Record<string, string>) {
+export function install(python: PyodideAPI, files: Record<string, string>) {
   const sites = python.runPython('import site; site.getsitepackages()[0]') as string
   python.FS.mkdirTree(`${sites}/yudimath`)
   for (const [name, source] of Object.entries(files)) python.FS.writeFile(`${sites}/yudimath/${name}`, source)

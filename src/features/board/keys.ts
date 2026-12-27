@@ -41,11 +41,17 @@ export const SHORTCUTS: readonly { title: string; keys: readonly { keys: readonl
     ],
   },
   {
+    title: 'Code', keys: [
+      { keys: ['Ctrl', 'Space'], text: 'Show the names that fit' },
+      { keys: ['Ctrl', 'I'], text: 'Say what the name at the cursor means' },
+      { keys: ['Ctrl', 'F'], text: 'Search' },
+    ],
+  },
+  {
     title: 'Windows', keys: [
       { keys: ['\\'], text: 'Open or close the panel' },
       { keys: ['?'], text: 'This list' },
       { keys: ['Esc', 'Tab'], text: 'Leave the code editor. Tab alone writes spaces there' },
-      { keys: ['Ctrl', 'F'], text: 'Search in the code editor' },
     ],
   },
 ]

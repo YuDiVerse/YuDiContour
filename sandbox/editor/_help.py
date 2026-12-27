@@ -1,0 +1,545 @@
+"""Answers the questions of the editor: which names fit, what a call needs, what a name means, and mistakes.
+
+The code is only read here and nothing of it runs, so the code of a stranger can be asked about too. The
+answers come from two places. NumPy and some modules of Python are imported and asked directly. Everything
+else is Jedi, which reads the text. It does not get NumPy: reading that takes seconds and 13 MB, and Jedi
+still does not learn from it that `np.zeros(3)` is an array.
+
+What a run has left is only described, see `_values.py`. An array gets an empty one of the same shape here.
+"""
+
+import ast
+import builtins
+import functools
+import gc
+import importlib
+import inspect
+import json
+import keyword
+import math
+import re
+import sys
+import warnings
+from types import ModuleType
+
+import numpy as np
+
+import yudimath
+
+from . import _run
+
+_limit = sys.getrecursionlimit()
+import jedi  # noqa: E402
+import jedi.cache  # noqa: E402
+import parso.cache  # noqa: E402
+from jedi.file_io import FileIO  # noqa: E402
+from jedi.inference.compiled import access as jedi_access  # noqa: E402
+from jedi.inference.gradual import typeshed  # noqa: E402
+
+# Jedi allows itself three times as much. The next run in this worker must not notice that
+sys.setrecursionlimit(_limit)
+
+
+def _load_module(state, dotted_name, sys_path):
+    """Jedi imports what is not written in Python, by the name in the text. Importing can run something, so only what is there already."""
+    module = sys.modules.get(dotted_name)
+    return None if module is None else jedi_access.create_access_path(state, module)
+
+
+jedi_access.load_module = _load_module
+# The files of this worker are in its memory, so the cache on the disk would only double it
+parso.cache._save_to_file_system = lambda *args, **options: None
+
+MOST_NAMES = 1000
+MOST_TEXT = 400
+MOST_MARKS = 20
+MOST_DEPTH = 200
+
+#: Importing them does nothing but define names
+MODULES = (
+    "numpy", "math", "cmath", "random", "statistics", "itertools", "functools", "collections", "fractions", "decimal",
+    "datetime", "re", "json", "string", "operator", "time",
+)
+_NUMPY_PARTS = ("linalg", "random", "fft", "polynomial", "ma")
+
+#: Functions of NumPy whose result is an array, whatever they get
+_ARRAYS = (
+    "array|asarray|zeros|ones|full|empty|eye|identity|diag|linspace|logspace|geomspace|arange|zeros_like|ones_like|full_like|"
+    "column_stack|vstack|hstack|stack|concatenate|tile|repeat|linalg\\.inv|random\\.rand|random\\.randn"
+)
+
+_NAME = r"[^\W\d]\w*"
+_CHAIN = re.compile(rf"(?<![\w.)\]}}'\"])({_NAME}(?:\.{_NAME})*)$")
+#: Different from every name of Python, and as long as `numpy`, so that all places stay the same
+_UNKNOWN = "nump_"
+
+_missing = object()
+#: What the last list had, for the description of one of its names
+_offered = {}
+
+
+def ask(question):
+    """`question` is JSON, and so is the answer. It is `null` when there is nothing to say."""
+    question = json.loads(question)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            return json.dumps(_ANSWERS[question["ask"]](question))
+        except Exception:
+            # Jedi has mistakes of its own, and the editor works without an answer
+            return "null"
+
+
+def forget():
+    """Another board opens, and its code can run in this worker later. It must not find the text of this one."""
+    global _offered
+    _offered = {}
+    for cache in jedi.cache._time_caches.values():
+        cache.clear()
+    # What Jedi has read of Python itself has a path, and can stay
+    for files in parso.cache.parser_cache.values():
+        files.pop(None, None)
+    re.purge()
+    gc.collect()
+
+
+# Looking up names
+
+
+def _is_inside(name, code):
+    """It is the name of a function, a class, an argument or the variable of a loop. Then only Jedi can tell what it is."""
+    word = rf"(?<![\w.]){re.escape(name)}\b"
+    argument = rf"\s*\*{{0,2}}{word}\s*[,)=:]"
+    return re.search(
+        rf"\b(?:def|class)\s+{word}|\bdef\s+\w+\s*\((?:[^\n]*,)?{argument}|\blambda\b(?:[^:\n]*,)?{argument}"
+        rf"|\bfor\b(?:(?!\bin\b)[^:\n])*{word}", code) is not None
+
+
+def _is_hidden(name, code):
+    """The code gives this name to something else."""
+    return re.search(rf"(?<![\w.]){re.escape(name)}\s*:?=(?!=)", code) is not None or _is_inside(name, code)
+
+
+def _import(name):
+    root, *parts = name.split(".")
+    if root not in MODULES or (root == "numpy" and parts and parts[0] not in _NUMPY_PARTS):
+        return _missing
+    try:
+        return importlib.import_module(name)
+    except ImportError:
+        return _missing
+
+
+def _imported(code):
+    """The names that the code imports from the modules that we know."""
+    found = {}
+    for line in code.splitlines():
+        if match := re.match(r"\s*import\s+([^#;]+)", line):
+            for one in match[1].split(","):
+                path, _, alias = (part.strip() for part in one.partition(" as "))
+                module = _import(path if alias else path.split(".")[0])
+                if module is not _missing:
+                    found[alias or path.split(".")[0]] = module
+        elif match := re.match(r"\s*from\s+([\w.]+)\s+import\s+\(?([^#;)]+)", line):
+            module = _import(match[1])
+            for one in match[2].split(",") if module is not _missing else ():
+                name, _, alias = (part.strip() for part in one.partition(" as "))
+                value = _step(module, name)
+                if value is not _missing:
+                    found[alias or name] = value
+    return found
+
+
+def _step(value, name):
+    """An attribute of something that we made or imported ourselves, so reading it runs nothing of the code."""
+    if isinstance(value, ModuleType):
+        found = vars(value).get(name, _missing)
+        # `random.os` is there, but nobody means it
+        if isinstance(found, ModuleType) and not found.__name__.startswith(value.__name__):
+            return _missing
+        return found
+    try:
+        return getattr(value, name)
+    except Exception:
+        return _missing
+
+
+_SAMPLES = {
+    "int": 0, "float": 0.0, "bool": False, "complex": 0j, "str": "", "bytes": b"", "list": [], "tuple": (), "dict": {},
+    "set": set(), "frozenset": frozenset(), "float64": np.float64(0), "int64": np.int64(0), "bool_": np.bool_(False),
+}
+
+
+def _sample(like):
+    """Something of the same type as a value of the run, without what is in it."""
+    if like["type"] == "ndarray":
+        return np.broadcast_to(np.zeros(()), like["shape"][:32])
+    return _SAMPLES.get(like["type"], _missing)
+
+
+class _Value:
+    """Something of NumPy, for Jedi. From a real one it finds its way to the files of NumPy."""
+
+
+_value = _Value()
+
+
+def _is_ours(value):
+    return isinstance(value, (np.ndarray, np.generic))
+
+
+class _Known:
+    """What is known about the names of the code."""
+
+    def __init__(self, question):
+        self.code = code = question["code"]
+        names = question["names"]
+        self.about = {one["name"]: one["about"] for one in names}
+        self.members = {one["name"]: one["members"] for one in names if one.get("members")}
+        self.samples = {}
+        for match in re.finditer(rf"^\s*({_NAME})\s*=\s*np\.(?:{_ARRAYS})\(", code, re.MULTILINE):
+            self.samples[match[1]] = np.zeros(1)
+        for one in names:
+            sample = _sample(one["like"]) if one.get("like") else _missing
+            if sample is not _missing:
+                self.samples[one["name"]] = sample
+        self.modules = {"np": np, "math": math, **_imported(code)}
+
+    def is_changed(self, name):
+        """The text says by itself that this is something else than an array, or than after the last run."""
+        return re.search(rf"(?<![\w.]){re.escape(name)}\s*:?=\s*[\[({{'\"\d]", self.code) is not None or _is_inside(name, self.code)
+
+    def find(self, chain):
+        """What `np.linalg` or `a.T` is, or `_missing`."""
+        root, *steps = chain.split(".")
+        if root in self.modules and not _is_hidden(root, self.code):
+            value = self.modules[root]
+        elif _is_ours(self.samples.get(root)) and not self.is_changed(root):
+            value = self.samples[root]
+        elif hasattr(builtins, root) and not _is_hidden(root, self.code):
+            value = getattr(builtins, root)
+        else:
+            return _missing
+        for step in steps:
+            value = _step(value, step)
+            if value is _missing:
+                return _missing
+        return value
+
+    def jedi(self, line, column):
+        """Jedi for a question at this place."""
+        lines = re.sub(r"(?<!\w)numpy(?!\w)", _UNKNOWN, self.code).split("\n")
+        rest = lines[line - 1][column:]
+        if not rest[:1].isidentifier() and not lines[line - 1][:column][-1:].isidentifier():
+            # Without a name there, Jedi takes an empty line for the end of the function above it
+            lines[line - 1] = f"{lines[line - 1][:column]}_{rest}"
+        return jedi.Interpreter("\n".join(lines), [{name: _value if _is_ours(one) else one for name, one in self.samples.items()}])
+
+
+def _before(question):
+    return question["code"].split("\n")[question["line"] - 1][: question["column"]]
+
+
+def _chain(text):
+    match = _CHAIN.search(text)
+    return match[1] if match else None
+
+
+# The list of names
+
+
+def _kind(value):
+    if isinstance(value, ModuleType):
+        return "module"
+    if isinstance(value, type):
+        return "class"
+    return "function" if callable(value) else "value"
+
+
+def _members(value):
+    if isinstance(value, ModuleType):
+        names = getattr(value, "__all__", None) or [name for name in vars(value) if name[0] != "_"]
+    else:
+        names = dir(value)
+    pairs = ((name, _step(value, name)) for name in names)
+    return {name: found for name, found in pairs if found is not _missing}
+
+
+_KINDS = {"function": "function", "class": "class", "module": "module", "keyword": "keyword"}
+
+
+def _complete(question):
+    """The names that fit at the start of a word. `is_private`: the word begins with `_`."""
+    global _offered
+    known = _Known(question)
+    before = _before(question)
+    chain = _chain(before[:-1]) if before.endswith(".") else None
+    is_import = re.match(r"\s*(?:import|from)\s", before) is not None
+    names = []
+    _offered = {}
+    if chain and not is_import:
+        value = known.find(chain)
+        if value is not _missing:
+            _offered = _members(value)
+            names = [(name, _kind(one)) for name, one in _offered.items()]
+        elif chain in known.members and not known.is_changed(chain):
+            names = [(name.removesuffix("()"), "function" if name.endswith("()") else "value") for name in known.members[chain]]
+    if not names:
+        line, column = question["line"], question["column"]
+        starts_line = not before.strip()
+        if starts_line:
+            # At the start of a line, Jedi is still in the function above it
+            lines = known.code.split("\n")
+            lines[line - 1] = f"{before}0;{lines[line - 1][column:]}"
+            known.code = "\n".join(lines)
+            column += 2
+        found = known.jedi(line, column).complete(line, column)
+        _offered = {one.name: one for one in found}
+        names = [(one.name, _KINDS.get(one.type, "value")) for one in found]
+        if starts_line:
+            names += [(word, "keyword") for word in keyword.kwlist if word not in _offered]
+    wanted = [one for one in names if one[0].startswith("_") == question["is_private"] and len(one[0]) <= 100]
+    return {"names": wanted[:MOST_NAMES], "is_all": len(wanted) <= MOST_NAMES}
+
+
+# Descriptions
+
+
+def _short(text, most=MOST_TEXT):
+    text = " ".join(text.split())
+    # The marks of reStructuredText
+    text = re.sub(r":\w+:`([^`]*)`", r"\1", text).replace("``", "").replace("`", "")
+    return text if len(text) <= most else text[: most - 1].rstrip() + "…"
+
+
+def _summary(doc):
+    """The first paragraph that is not the signature again."""
+    if not isinstance(doc, str):
+        return ""
+    for part in re.split(r"\n\s*\n", inspect.cleandoc(doc[:20_000])):
+        if part.strip() and not re.match(r"[\w.]+\(.*", part):
+            return _short(part)
+    return ""
+
+
+def _about_arguments(doc):
+    """What a docstring says about each argument, as NumPy writes it, and in lines such as `x: The first value`."""
+    if not isinstance(doc, str):
+        return {}
+    lines = inspect.cleandoc(doc[:50_000]).split("\n")
+    found = {}
+    for index, line in enumerate(lines):
+        match = re.match(r"\s*:?(?:param\s+)?(\*{0,2}\w+(?:, \w+)*)\s?:(?:\s+(.*))?$", line)
+        if not match:
+            continue
+        depth = len(line) - len(line.lstrip())
+        inside = []
+        for later in lines[index + 1 :]:
+            if later.strip() and len(later) - len(later.lstrip()) <= depth:
+                break
+            if not later.strip() and inside:
+                break
+            inside.append(later)
+        # The first sentence. The help stands above the line that one writes, and must not cover much
+        text = re.split(r"(?<=[^.]\.)\s+(?=[A-Z])", _short(" ".join(inside) if inside else match[2] or "", 1000))[0]
+        text = _short(text, 200)
+        for name in match[1].split(", "):
+            found.setdefault(name.lstrip("*"), text)
+    return found
+
+
+_PLACES = {
+    inspect.Parameter.VAR_POSITIONAL: "many", inspect.Parameter.KEYWORD_ONLY: "named", inspect.Parameter.VAR_KEYWORD: "others",
+}
+
+
+def _default(value):
+    text = "…" if type(value).__repr__ is object.__repr__ else repr(value)
+    return "…" if text.startswith("<") or len(text) > 30 else text
+
+
+def _arguments(value):
+    """The arguments of something that we imported, or None when Python does not know them."""
+    if not callable(value):
+        return None
+    try:
+        parameters = inspect.signature(value).parameters.values()
+    except (TypeError, ValueError):
+        return None
+    about = _about_arguments(value.__doc__)
+    stars = {"many": "*", "others": "**"}
+    result = []
+    for one in list(parameters)[:50]:
+        place = _PLACES.get(one.kind, "any")
+        label = stars.get(place, "") + one.name + ("" if one.default is one.empty else f"={_default(one.default)}")
+        result.append({"name": one.name, "label": label, "place": place, "about": about.get(one.name, "")})
+    return result
+
+
+def _read_arguments(signature, doc):
+    """The same for what Jedi found in the text."""
+    about = _about_arguments(doc)
+    return [
+        {
+            "name": one.name[:100], "label": _short(one.to_string(), 60), "place": _PLACES.get(one.kind, "any"),
+            "about": about.get(one.name, ""),
+        }
+        for one in signature.params[:50]
+    ]
+
+
+def _describe(name, value):
+    doc = getattr(value, "__doc__", None)
+    if isinstance(value, (ModuleType, type)) or callable(value):
+        first = re.match(r"\s*([\w.]+\([^\n]*)", doc) if isinstance(doc, str) else None
+        arguments = _arguments(value)
+        title = _short(first[1], 200) if arguments is None and first else name
+        return {"title": title, "arguments": arguments, "about": _summary(doc)}
+    text = f"array, {' × '.join(map(str, value.shape))}" if isinstance(value, np.ndarray) else type(value).__name__
+    if isinstance(value, (int, float)):
+        text += f", {value!r}"
+    return {"title": name, "arguments": None, "about": text}
+
+
+def _describe_read(one):
+    """The same for a name that Jedi found."""
+    if one.type == "keyword":
+        return None
+    doc = one.docstring(raw=True)
+    signatures = one.get_signatures() if one.type in ("function", "class") else []
+    arguments = _read_arguments(signatures[0], doc) if signatures else None
+    if arguments is None and one.type not in ("module", "class", "function"):
+        types = {found.name for found in one.infer()}
+        return {"title": _short(one.name, 100), "arguments": None, "about": ", ".join(sorted(types))[:100]} if types else None
+    return {"title": _short(one.name, 100), "arguments": arguments, "about": _summary(doc)}
+
+
+def _item(question):
+    """One name of the last list."""
+    name = question["name"]
+    value = _offered.get(name)
+    if value is None:
+        return None
+    return _describe_read(value) if hasattr(value, "docstring") and hasattr(value, "infer") else _describe(name, value)
+
+
+def _call(question):
+    """What the call needs whose bracket ends at the place."""
+    known = _Known(question)
+    chain = _chain(_before(question).removesuffix("(").rstrip())
+    value = known.find(chain) if chain else _missing
+    if value is not _missing:
+        return _describe(chain, value) if callable(value) else None
+    signatures = known.jedi(question["line"], question["column"]).get_signatures(question["line"], question["column"])
+    if not signatures:
+        return None
+    doc = signatures[0].docstring(raw=True)
+    return {"title": _short(signatures[0].name, 100), "arguments": _read_arguments(signatures[0], doc), "about": _summary(doc)}
+
+
+def _about(question):
+    """What the name means that ends at the place."""
+    known = _Known(question)
+    chain = _chain(_before(question))
+    if chain in known.about and not _is_inside(chain, known.code):
+        return {"title": chain, "arguments": None, "about": known.about[chain]}
+    value = known.find(chain) if chain else _missing
+    if value is not _missing:
+        return _describe(chain, value)
+    found = known.jedi(question["line"], question["column"]).help(question["line"], question["column"])
+    return _describe_read(found[0]) if found else None
+
+
+# Mistakes
+
+
+def _is_deep(code):
+    """Thousands of signs in one formula, or of `elif`, are more than the stack of a browser holds, and Python would end."""
+    parts = re.split(r"[,;:=]|\n(?=\S)", code)
+    return code.count("elif") > MOST_DEPTH or any(len(re.findall(r"[-+*/.~%@&|^<>]|\b(?:not|and|or|if)\b", part)) > MOST_DEPTH for part in parts)
+
+
+def _check(question):
+    """The mistake that stops Python from reading the code, or else the names that nobody has defined."""
+    code = question["code"]
+    if _is_deep(code):
+        return {"problem": None, "unknown": []}
+    try:
+        tree = ast.parse(code)
+        compile(code, "<code>", "exec", dont_inherit=True)
+    except SyntaxError as problem:
+        line = problem.lineno or 1
+        end = problem.end_offset if problem.end_lineno == line else None
+        place = {"line": line, "from": max(0, (problem.offset or 1) - 1), "to": max(0, (end or 0) - 1)}
+        return {"problem": {**place, "text": f"{type(problem).__name__}: {problem.msg}"[:MOST_TEXT]}, "unknown": []}
+    except (ValueError, RecursionError, MemoryError):
+        return {"problem": None, "unknown": []}
+    return {"problem": None, "unknown": _unknown(tree, code, {one["name"] for one in question["names"]})}
+
+
+def _unknown(tree, code, given):
+    """Names that are used and defined nowhere, not even in another function. So a hint is seldom wrong."""
+    known = {*given, *yudimath.__all__, *dir(builtins), "np", "math"}
+    used = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name):
+            if isinstance(node.ctx, ast.Load):
+                used.append(node)
+            else:
+                known.add(node.id)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.TypeVar, ast.ParamSpec, ast.TypeVarTuple)):
+            known.add(node.name)
+        elif isinstance(node, ast.arg):
+            known.add(node.arg)
+        elif isinstance(node, ast.alias):
+            if node.name == "*":
+                return []
+            known.add(node.asname or node.name.split(".")[0])
+        elif isinstance(node, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
+            known.add(node.name)
+        elif isinstance(node, ast.MatchMapping):
+            known.add(node.rest)
+    if any(node.id in ("exec", "eval", "globals", "locals", "vars") for node in used):
+        return []
+    lines = code.split("\n")
+    marks = []
+    for node in used:
+        if node.id in known or node.id.startswith("__") or len(marks) == MOST_MARKS:
+            continue
+        # Python counts bytes here
+        start = len(lines[node.lineno - 1].encode()[: node.col_offset].decode())
+        hint = _run._hint(node.id, dict.fromkeys(known - {None}))
+        text = f"The name {node.id[:60]} is not defined here" + (f". {hint}" if hint else "")
+        marks.append({"line": node.lineno, "from": start, "to": start + len(node.id), "text": text[:MOST_TEXT]})
+    return marks
+
+
+def _read_types(path):
+    """What Jedi knows about Python itself is in such files, and nearly every question needs them."""
+    state = jedi.Interpreter("", [{}])._inference_state
+    typeshed.parse_stub_module(state, FileIO(str(typeshed.TYPESHED_PATH.joinpath("stdlib", "3", *path.split("/")))))
+
+
+_EXAMPLE = {
+    "code": "a = np.array([1])\ndef f(x):\n    return [x]\nb = a @ a\nf(1).\nb.\nf(",
+    "names": [{"name": "a", "about": "array, 2 × 2", "like": {"type": "ndarray", "shape": [2, 2]}}], "is_private": False,
+}
+
+#: Each one is short, because a run can have to wait for the end of it
+_STEPS = (
+    *(functools.partial(_read_types, path) for path in ("builtins.pyi", "typing.pyi", "collections/__init__.pyi", "types.pyi")),
+    lambda: _complete({"code": "f = 1\nf.", "names": [], "is_private": False, "line": 2, "column": 2}),
+    lambda: _complete({**_EXAMPLE, "line": 5, "column": 5}),
+    lambda: _complete({**_EXAMPLE, "line": 6, "column": 2}),
+    lambda: _call({**_EXAMPLE, "line": 7, "column": 2}),
+    lambda: _about({**_EXAMPLE, "line": 2, "column": 5}),
+)
+
+
+def prepare(step):
+    """Makes the first question quick. Says whether another step is left."""
+    _STEPS[step]()
+    return step + 1 < len(_STEPS)
+
+
+_ANSWERS = {"complete": _complete, "item": _item, "call": _call, "about": _about, "check": _check}

@@ -4,7 +4,7 @@ import type { CurveObject, Scene, SceneObject } from '../../src/core/board/scene
 import type { RunResult } from '../../src/runtime/python'
 import { clearBoard, dispatch, runByUser, select } from '../../src/store/actions'
 import { setBoardView } from '../../src/store/looking'
-import { scenesFor, stopRun, watchViews } from '../../src/store/runner'
+import { scenesFor, stopRun, valuesOf, watchViews } from '../../src/store/runner'
 import { seenIn, seenInPicture } from '../../src/store/seen'
 import { useApp, type Run } from '../../src/store/state'
 import { done, failed, python, setStatus, stopped } from './fakePython'
@@ -126,6 +126,35 @@ describe('a run', () => {
     expect(getState().runs.a).toEqual({ status: 'working', text: 'Loading scipy' })
     finish()
     await isDone()
+  })
+})
+
+describe('what a run leaves in its variables', () => {
+  const names = [{ name: 'a', about: 'array, 3 × 2' }]
+  const again = async (result: RunResult) => {
+    runs.mockResolvedValueOnce(result)
+    runByUser('a')
+    expect(status('a')).toBe('working')
+    await vi.waitFor(() => expect(status('a')).not.toBe('working'))
+  }
+
+  it('stays after a mistake and while a slider moves, and goes with its code or its frame', async () => {
+    await again(done([], { names }))
+    expect(valuesOf('a')).toBe(names)
+    await again(failed('NameError'))
+    move(3)
+    await vi.waitFor(() => expect(runs).toHaveBeenCalledWith(expect.objectContaining({ draft: true }), expect.any(Function)))
+    expect(valuesOf('a')).toBe(names)
+    dispatch({ type: 'setCode', id: 'a', code: '' })
+    runByUser('a')
+    expect(valuesOf('a')).toEqual([])
+
+    dispatch({ type: 'setCode', id: 'a', code: 'a = 1' })
+    await again(done([], { names: [] }))
+    expect(valuesOf('a')).toEqual([])
+    await again(done([], { names }))
+    startWith(frameOf('a'))
+    expect(valuesOf('a')).toEqual([])
   })
 })
 

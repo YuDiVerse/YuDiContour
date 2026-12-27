@@ -1,8 +1,8 @@
-import { autocompletion, closeBrackets, closeBracketsKeymap, insertBracket, closeCompletion, completeFromList, completionKeymap, completionStatus, snippetCompletion, type Completion } from '@codemirror/autocomplete'
+import { closeBrackets, closeBracketsKeymap, insertBracket, closeCompletion, completionKeymap, completionStatus } from '@codemirror/autocomplete'
 import { defaultKeymap, indentLess, indentMore, indentWithTab } from '@codemirror/commands'
-import { python, pythonLanguage } from '@codemirror/lang-python'
+import { python } from '@codemirror/lang-python'
 import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language'
-import { lintGutter, setDiagnostics } from '@codemirror/lint'
+import { lintGutter } from '@codemirror/lint'
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search'
 import { Annotation, Compartment, EditorState, Prec, type Transaction } from '@codemirror/state'
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers } from '@codemirror/view'
@@ -10,14 +10,17 @@ import { tags } from '@lezer/highlight'
 import { useEffect, useRef, type RefObject } from 'react'
 import { callAt, type CallAtCursor } from '../../../core/code/cursor'
 import { DRAWING_FUNCTIONS } from '../../../core/code/drawing'
-import { FORMULA_CONSTANTS, FORMULA_FUNCTIONS } from '../../../core/code/formula'
-import { isOptional, signatureOf } from '../../../core/code/reference'
+import type { KnownName } from '../../../runtime/protocol'
 import { fits, TOUCH } from '../../../store/screen'
 import { makeRoomToWrite } from '../../../store/ui'
 import Icon from '../../../ui/Icon'
+import { knownNames } from './knownNames'
+import { mark, pythonHelp } from './pythonHelp'
 
 export interface EditorProps {
   label: string
+  /** The frame of the code. */
+  id: string
   code: string
   onChange: (code: string) => void
   /** The names of the sliders, for the completion. */
@@ -68,7 +71,9 @@ const theme = EditorView.theme({
   '&.cm-focused .cm-matchingBracket': { backgroundColor: 'transparent', outline: '1px solid var(--color-edge)' },
   '.cm-panels, .cm-tooltip': { backgroundColor: 'var(--color-panel)', color: 'var(--color-text-primary)', border: '1px solid var(--color-line)', borderRadius: '13px', overflow: 'hidden' },
   '.cm-tooltip': { boxShadow: '0 8px 24px rgb(0 0 0 / 0.35)' },
-  '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-mono)', maxHeight: '14em' },
+  // What the marked name means is beside the list, and a part of it
+  '.cm-tooltip.cm-tooltip-autocomplete': { overflow: 'visible' },
+  '.cm-tooltip.cm-tooltip-autocomplete > ul': { fontFamily: 'var(--font-mono)', maxHeight: '14em', borderRadius: '12px' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li': { padding: '3px 8px' },
   '.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]': { backgroundColor: 'var(--color-primary)', color: 'var(--color-on-primary)' },
   '.cm-completionIcon': { display: 'none' },
@@ -80,30 +85,6 @@ const theme = EditorView.theme({
   '.cm-button': { backgroundImage: 'none', backgroundColor: 'var(--color-raised)', color: 'inherit', border: '1px solid var(--color-edge)', borderRadius: '8px' },
   '.cm-panel.cm-search [name=close]': { color: 'inherit', fontSize: '18px', minWidth: '28px' },
 })
-
-const drawing: Completion[] = DRAWING_FUNCTIONS.map(one => {
-  const needed = one.arguments.filter(argument => !isOptional(argument)).map(({ name }) => `\${${name}}`)
-  return snippetCompletion(`${one.name}(${needed.join(', ')})`, {
-    label: one.name, detail: signatureOf(one).slice(one.name.length), type: 'function', boost: 50,
-    info: () => {
-      const element = document.createElement('div')
-      element.textContent = one.summary
-      return element
-    },
-  })
-})
-const maths: Completion[] = [
-  ...[...FORMULA_FUNCTIONS].map(name => ({ label: `np.${name}`, type: 'function', boost: -10 })),
-  ...[...FORMULA_CONSTANTS].filter(name => name !== 'tau').map(name => ({ label: `np.${name}`, type: 'constant', boost: -10 })),
-]
-
-/** The names of the frame, beside the ones of Python and of the code itself. */
-const namesOf = (sliders: readonly string[]) =>
-  pythonLanguage.data.of({
-    autocomplete: completeFromList([
-      ...sliders.map((name): Completion => ({ label: name, type: 'variable', detail: 'slider', boost: 60 })), ...drawing, ...maths,
-    ]),
-  })
 
 /** Without a `tabindex`, tools that check a page do not see that the keyboard reaches the code, and with it all that scrolls. */
 const labelled = (text: string, isReadOnly: boolean) => EditorView.contentAttributes.of({ 'aria-label': text, tabindex: '0', 'aria-readonly': String(isReadOnly) })
@@ -140,19 +121,21 @@ function TouchKeys({ editor, onUndo, onRedo }: { editor: RefObject<EditorView | 
 }
 
 export default function Editor(props: EditorProps) {
-  const { code, sliders, error, goTo, size, label, isReadOnly } = props
+  const { code, error, goTo, size, label, isReadOnly } = props
   const parent = useRef<HTMLDivElement>(null)
   const editor = useRef<EditorView>(null)
-  const parts = useRef({ names: new Compartment(), look: new Compartment(), label: new Compartment() })
+  const parts = useRef({ look: new Compartment(), label: new Compartment() })
   // The editor lives longer than one picture of React, and always calls the newest functions
   const latest = useRef(props)
   useEffect(() => { latest.current = props })
 
   useEffect(() => {
-    const { names, look, label } = parts.current
-    const { code, sliders, size, label: text, isReadOnly } = latest.current
+    const { look, label } = parts.current
+    const { code, size, label: text, isReadOnly } = latest.current
     const isAllowed = (transaction: Transaction) => !transaction.docChanged || transaction.annotation(fromApp) === true || latest.current.mayChange()
     const call = (action: 'onRun' | 'onUndo' | 'onRedo') => () => { latest.current[action](); return true }
+    const names = (): readonly KnownName[] => knownNames(latest.current.id)
+    const help = pythonHelp({ names, sliders: () => latest.current.sliders, isTouch: fits(TOUCH) })
     const view = new EditorView({
       parent: parent.current!,
       state: EditorState.create({
@@ -164,12 +147,13 @@ export default function Editor(props: EditorProps) {
             { key: 'Mod-z', run: call('onUndo'), shift: call('onRedo'), preventDefault: true },
             { key: 'Mod-y', run: call('onRedo'), preventDefault: true },
             // A search for names that shows nothing yet must not take the key. After Escape, Tab leaves the editor
-            { key: 'Escape', run: view => completionStatus(view.state) === 'pending' && closeCompletion(view) && false },
+            { key: 'Mod-i', run: help.showMeaning, preventDefault: true },
+            { key: 'Escape', run: view => help.close(view) || (completionStatus(view.state) === 'pending' && closeCompletion(view) && false) },
           ])),
           lineNumbers(), lintGutter(), highlightSpecialChars(), drawSelection(), indentOnInput(), bracketMatching(), closeBrackets(),
           highlightActiveLine(), highlightActiveLineGutter(), highlightSelectionMatches(), search({ top: true }), EditorView.lineWrapping,
-          autocompletion({ icons: false }), python(), indentUnit.of('    '), syntaxHighlighting(highlighting), theme,
-          names.of(namesOf(sliders)), look.of(lookOf(size)), label.of(labelled(text, isReadOnly)), EditorState.changeFilter.of(isAllowed),
+          help.extension, python(), indentUnit.of('    '), syntaxHighlighting(highlighting), theme,
+          look.of(lookOf(size)), label.of(labelled(text, isReadOnly)), EditorState.changeFilter.of(isAllowed),
           keymap.of([...closeBracketsKeymap, ...completionKeymap, ...searchKeymap, ...defaultKeymap, indentWithTab]),
           EditorView.updateListener.of(update => {
             if (update.docChanged && !update.transactions.some(one => one.annotation(fromApp))) latest.current.onChange(update.state.doc.toString())
@@ -193,8 +177,6 @@ export default function Editor(props: EditorProps) {
     view.dispatch({ changes, selection: { anchor: changes.from + changes.insert.length }, annotations: fromApp.of(true), scrollIntoView: true })
   }, [code])
 
-  const names = sliders.join(' ')
-  useEffect(() => { editor.current!.dispatch({ effects: parts.current.names.reconfigure(namesOf(names ? names.split(' ') : [])) }) }, [names])
   useEffect(() => { editor.current!.dispatch({ effects: parts.current.look.reconfigure(lookOf(size)) }) }, [size])
   useEffect(() => { editor.current!.dispatch({ effects: parts.current.label.reconfigure(labelled(label, isReadOnly)) }) }, [label, isReadOnly])
 
@@ -203,7 +185,7 @@ export default function Editor(props: EditorProps) {
     const { state } = editor.current!
     const place = line !== undefined && line >= 1 && line <= state.doc.lines ? state.doc.line(line) : null
     const from = place ? place.from + (/^\s*/.exec(place.text)?.[0].length ?? 0) : 0
-    editor.current!.dispatch(setDiagnostics(state, place && message ? [{ from: Math.min(from, place.to), to: place.to, severity: 'error', message }] : []))
+    mark(editor.current!, 'run', place && message ? [{ from: Math.min(from, place.to), to: place.to, severity: 'error', message }] : [])
   }, [line, message])
 
   useEffect(() => {

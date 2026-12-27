@@ -1,7 +1,8 @@
 import type { PyodideAPI } from 'pyodide'
 import { buffersOf } from '../src/core/board/scene'
-import { readRequest, type Reply, type Request, type RunRequest } from '../src/runtime/protocol'
+import { readRequest, type HelpQuestion, type Reply, type Request, type RunRequest } from '../src/runtime/protocol'
 import { allowedGlobals, closeDoors } from './doors'
+import type { Help } from './help'
 import { createSession, type Session } from './session'
 
 /** The worker: loads Python and answers the messages of the app, one after the other. */
@@ -35,7 +36,17 @@ const send = (reply: Reply, transfer: ArrayBuffer[] = []) => port.postMessage(re
 /** The lines with an import that have been looked at. Their packages are there. */
 const checkedImports = new Set<string>()
 
-async function load(): Promise<{ session: Session; loadImports(id: number, code: string): Promise<string | null> }> {
+interface Loaded {
+  session: Session
+  loadImports(id: number, code: string): Promise<string | null>
+  /** Loads a part of the help of the editor. Says whether another one is left, and null when it cannot load. */
+  prepareHelp(): Promise<boolean | null>
+  help(question: HelpQuestion): unknown
+  /** Another board opens. */
+  forgetText(): void
+}
+
+async function load(): Promise<Loaded> {
   // Not the address of the worker, which can be one without a place, see page.ts
   const base = new URL(__PYTHON_PATH__, import.meta.url).href
   const step = (number: number, text: string) => send({ type: 'progress', step: number, of: 3, text })
@@ -53,8 +64,22 @@ async function load(): Promise<{ session: Session; loadImports(id: number, code:
   for (const one of WARM_UP) session.run({ id: 0, frame: '', sliders: {}, draft: false, data: [], ...one })
   session.forget('')
 
+  let help: Help | null = null
   return {
     session,
+    async prepareHelp() {
+      try {
+        // Most visitors never open the editor, so it is in a file of its own
+        help ??= (await import('./help')).createHelp(python, whileFetching)
+        return await help.prepare()
+      } catch (error) {
+        console.error('The help of the editor could not load:', error)
+        help = null
+        return null
+      }
+    },
+    help: question => help?.ask(question) ?? null,
+    forgetText: () => help?.forget(),
     // Gives what went wrong, or null
     async loadImports(id, code) {
       // The run shows the syntax error
@@ -93,13 +118,17 @@ self.onmessage = ({ ports }: MessageEvent) => {
   }
 }
 
-async function answer(request: Request, { session, loadImports }: Awaited<ReturnType<typeof load>>) {
+async function answer(request: Request, { session, loadImports, prepareHelp, help, forgetText }: Loaded) {
   if (request.type === 'ping') return send({ type: 'pong' })
-  if (request.type === 'forget') return session.forget(request.frame)
+  if (request.type === 'forget') return request.frame === null ? forgetText() : session.forget(request.frame)
   if (request.type === 'data') return session.keepData(request.hash, request.text, request.columns)
   if (request.type === 'sample') {
     const reply = session.sample(request)
     return send(reply, reply.type === 'sampled' ? buffersOf(reply.curves.map(({ curve }) => curve)) : [])
+  }
+  if (request.type === 'help') {
+    const { id, question } = request
+    return send({ type: 'helped', id, answer: question.ask === 'prepare' ? await prepareHelp() : help(question) })
   }
   const problem = await loadImports(request.id, request.code)
   if (problem) {

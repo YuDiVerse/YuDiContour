@@ -12,6 +12,8 @@ interface Lock { packages: Record<string, { file_name: string; sha256: string; d
 
 /** What the code of a user may import, beyond the standard library. */
 const OFFERED = ['numpy', 'scipy', 'sympy', 'pandas', 'scikit-learn']
+/** For the help of the editor, see sandbox/editor. */
+const FOR_HELP = ['jedi']
 const CORE = ['pyodide.mjs', 'pyodide.asm.mjs', 'pyodide.asm.wasm', 'python_stdlib.zip']
 /** The largest static file that Cloudflare serves. */
 const LARGEST = 25 * 1024 * 1024
@@ -35,7 +37,7 @@ function ownPackages(): { packages: Lock['packages']; text: string } {
     wanted.add(name)
     lock.packages[name].depends.forEach(add)
   }
-  OFFERED.forEach(add)
+  ;[...OFFERED, ...FOR_HELP].forEach(add)
   const packages = Object.fromEntries([...wanted].map(name => [name, lock.packages[name]]))
   return { packages, text: JSON.stringify({ ...lock, packages }) }
 }

@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import type { Reply, RunRequest } from '../src/runtime/protocol.ts'
 import { CASES, DRAFT_TARGET, MOST_ROUNDS, problemsOf, axesOf, type Case } from './cases.ts'
 import { DRAW_CASES, measureDrawing } from './draw.ts'
+import { HELP_TARGET, measureHelp } from './help.ts'
 import { dragSlider, FEWEST_UPDATES, SLIDER_CASES } from './slider.ts'
 
 const WARM_UP = 3
@@ -120,6 +121,14 @@ try {
     const problem = updates < fewest ? `${updates.toFixed(0)} pictures for each second instead of ${fewest}` : ''
     console.log(`${one.name.padEnd(36)} ${updates.toFixed(0).padStart(7)} ${String(fewest).padStart(7)}  ${problem}`)
     if (problem) failures.push(`${one.name}: ${problem}`)
+  }
+
+  if (isWanted({ name: 'help of the editor' })) {
+    const { first, median, slow, worst } = await measureHelp(browser, `http://localhost:${PORT}`)
+    const problem = median > HELP_TARGET ? `${median.toFixed(0)} ms is over the target of ${HELP_TARGET} ms` : ''
+    console.log(`\n${'from key to list'.padEnd(36)} ${'ms'.padStart(7)} ${'target'.padStart(7)} ${'slow'.padStart(7)}`)
+    console.log(`${'help of the editor'.padEnd(36)} ${median.toFixed(0).padStart(7)} ${String(HELP_TARGET).padStart(7)} ${slow.toFixed(0).padStart(7)}  The first took ${first.toFixed(0)} ms, the slowest came after "${worst}". ${problem}`)
+    if (problem) failures.push(`help: ${problem}`)
   }
 
   const draws = DRAW_CASES.filter(isWanted)

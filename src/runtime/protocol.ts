@@ -42,13 +42,35 @@ export interface DataRequest { type: 'data'; hash: string; text: string; columns
  */
 export interface SampleRequest { type: 'sample'; id: number; frame: string; view: SeenIn; isExport?: boolean }
 
+/**
+ * A name of the code, for the editor. `about` is such as `array, 3 × 2`, and `like` lets Python make something of the same
+ * type without the value. `members` has those that Python cannot know without a large package, with `()` after a function.
+ */
+export interface KnownName { name: string; about: string; like?: { type: string; shape?: number[] }; members?: string[] }
+
+/** What the editor asks. The place is a line from 1 and a column in characters, not in the units of JavaScript. */
+export type HelpQuestion =
+  /** Loads the help and makes the first question quick, one short step at a time. The answer says whether another one is left. */
+  | { ask: 'prepare' }
+  /** The names that fit where a word begins. */
+  | { ask: 'complete'; code: string; line: number; column: number; names: readonly KnownName[]; is_private: boolean }
+  /** One name of the last list. */
+  | { ask: 'item'; name: string }
+  /** The call whose bracket ends at the place, or the name that does. */
+  | { ask: 'call' | 'about'; code: string; line: number; column: number; names: readonly KnownName[] }
+  /** The mistakes in the text. */
+  | { ask: 'check'; code: string; names: readonly KnownName[] }
+
+/** Goes to the worker that waits, see `help.ts`. Python only reads the code. */
+export interface HelpRequest { type: 'help'; id: number; question: HelpQuestion }
+
 /** Asks whether Python still answers, because a task that a run has left behind can keep it busy. */
 export interface PingRequest { type: 'ping' }
 
-/** Frees what was kept for a deleted frame. */
-export interface ForgetRequest { type: 'forget'; frame: string }
+/** Frees what was kept for a deleted frame. Null is for another board: then the help forgets the text that it has read. */
+export interface ForgetRequest { type: 'forget'; frame: string | null }
 
-export type Request = RunRequest | SampleRequest | ForgetRequest | DataRequest | PingRequest
+export type Request = RunRequest | SampleRequest | ForgetRequest | DataRequest | PingRequest | HelpRequest
 
 /** What the app asks the page around the workers. A new worker comes with a port. */
 export interface PageRequest { type: 'start' | 'end'; worker: number }
@@ -71,20 +93,31 @@ export type Reply =
   /** The packages are there and the code starts. The time limit counts from here. */
   | { type: 'running'; id: number }
   | { type: 'loading'; id: number; text: string }
-  | { type: 'result'; id: number; scene: Scene; warnings: string[]; output: string; error: CodeError | null; rounds: number }
+  /** `names`: what the run left in its variables. */
+  | { type: 'result'; id: number; scene: Scene; warnings: string[]; output: string; error: CodeError | null; rounds: number; names?: KnownName[] }
   /** The curves of the frame for the new view, by their place in the scene. */
   | { type: 'sampled'; id: number; curves: { index: number; curve: CurveObject }[]; warnings: string[] }
   /** The functions are gone or give other values now, so the code must run again. */
   | { type: 'changed'; id: number }
+  /** `help.ts` checks what is in it. */
+  | { type: 'helped'; id: number; answer: unknown }
 
 const MOST_TEXT = 30_000
 const MOST_WARNINGS = 50
+const MOST_NAMES = 200
+const MOST_MEMBERS = 1000
 
 type Fields = Record<string, unknown>
 const isObject = (value: unknown): value is Fields => typeof value === 'object' && value !== null
 const isText = (value: unknown): value is string => typeof value === 'string' && value.length <= MOST_TEXT
 const isWhole = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
 const isWarnings = (value: unknown) => Array.isArray(value) && value.length <= MOST_WARNINGS && areAll(value, isText)
+
+const isShort = (value: unknown): value is string => typeof value === 'string' && value.length <= 200
+const isNames = (value: unknown) => Array.isArray(value) && value.length <= MOST_NAMES && areAll(value, one =>
+  isObject(one) && isShort(one.name) && isShort(one.about) &&
+  (one.like === undefined || (isObject(one.like) && isShort(one.like.type) && (one.like.shape === undefined || (Array.isArray(one.like.shape) && one.like.shape.length <= 64 && areAll(one.like.shape, isWhole))))) &&
+  (one.members === undefined || (Array.isArray(one.members) && one.members.length <= MOST_MEMBERS && areAll(one.members, isShort))))
 
 const isCodeError = (value: unknown): value is CodeError =>
   isObject(value) && isText(value.message) && isText(value.details) && (value.line === null || isWhole(value.line))
@@ -99,11 +132,11 @@ function isReply(reply: Fields): boolean {
     case 'progress': return isWhole(reply.step) && isWhole(reply.of) && isText(reply.text)
     case 'ready': case 'pong': return true
     case 'failed': return isText(reply.message)
-    case 'running': case 'changed': return isWhole(reply.id)
+    case 'running': case 'changed': case 'helped': return isWhole(reply.id)
     case 'loading': return isWhole(reply.id) && isText(reply.text)
     case 'result':
       return isWhole(reply.id) && isWarnings(reply.warnings) && isText(reply.output) && isWhole(reply.rounds) &&
-        (reply.error === null || isCodeError(reply.error)) && isScene(reply.scene)
+        (reply.error === null || isCodeError(reply.error)) && (reply.names === undefined || isNames(reply.names)) && isScene(reply.scene)
     case 'sampled': {
       const { id, curves, warnings } = reply
       return isWhole(id) && isWarnings(warnings) && Array.isArray(curves) &&
@@ -141,6 +174,8 @@ export function readRequest(value: unknown): Request | null {
   if (!isObject(value)) return null
   if (value.type === 'ping') return { type: 'ping' }
   if (value.type === 'data') return isData(value) ? value as unknown as Request : null
+  if (value.type === 'help') return isWhole(value.id) && isObject(value.question) ? value as unknown as Request : null
+  if (value.type === 'forget' && value.frame === null) return { type: 'forget', frame: null }
   if (typeof value.frame !== 'string') return null
   const { type, id, code, sliders, axes, view, draft, isExport, data } = value
   const isGood = type === 'forget' || (type === 'sample' && isWhole(id) && isView(view) && ['undefined', 'boolean'].includes(typeof isExport)) ||
