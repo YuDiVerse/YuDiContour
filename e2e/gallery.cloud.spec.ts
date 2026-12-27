@@ -87,8 +87,14 @@ test('an administrator approves, hides and blocks', async ({ page, request }) =>
   const row = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Okapi' }) })
   const press = (name: string) => row.getByRole('button', { name }).click()
   await expect(row.getByRole('list', { name: 'Reports' })).toContainText(`It is offensive or hateful, just now: Look ${SCRIPT}`)
+  // How full it is stands there without a click, and says what is missing. Here nobody has a token of Cloudflare
+  const storage = page.getByRole('list', { name: 'Storage' })
+  await expect(storage.getByRole('progressbar', { name: 'Database' })).toBeVisible()
+  await expect(storage).toContainText(/MB of 500 MB used, .*%.*MB free/)
+  await expect(storage).toContainText('Step 15 in docs/accounts.md')
+  await expect(page.getByRole('list', { name: 'Accounts that use most' }).getByRole('listitem').first()).toContainText(/MB database, .* MB files/)
   await page.getByRole('button', { name: 'Show the numbers' }).click()
-  await expect(page.getByRole('list', { name: 'Free amounts' })).toContainText('Database, in total')
+  await expect(page.getByText('accounts', { exact: true })).toBeVisible()
   await expectNoProblems(page, 'the administration')
   expect(await page.evaluate(() => 'hacked' in window)).toBe(false)
 
@@ -114,6 +120,25 @@ test('an administrator approves, hides and blocks', async ({ page, request }) =>
 
   await press('Remove the reports')
   await expect(row.getByRole('list', { name: 'Reports' })).toHaveCount(0)
+})
+
+test('both bars of the storage have their numbers, and say when it gets full', async ({ page }) => {
+  await Owner.signIn(ADMIN)
+  const MB = 1024 * 1024
+  // What Cloudflare measures is not on this computer
+  await page.route('**/api/admin/storage', route => route.fulfill({ json: { databaseBytes: 120 * MB, fileBytes: 8400 * MB, accounts: [{ id: 'a', name: 'Ada', database: 12 * MB, files: 180 * MB }] } }))
+  await open(page)
+  await signInAs(page, () => button(page, 'Continue with Google').click(), ADMIN)
+  await page.goto('/admin')
+  const storage = page.getByRole('list', { name: 'Storage' })
+  await expect(storage).toContainText('120 MB of 500 MB used, 24%')
+  await expect(storage).toContainText('380 MB free')
+  await expect(storage).toContainText('8.4 GB of 10.0 GB used, 84%')
+  await expect(storage).toContainText('1.6 GB free')
+  await expect(storage).toContainText('Nearly full. At the limit each more GB costs about two cents a month.')
+  await expect(storage.getByRole('progressbar')).toHaveCount(2)
+  await expect(page.getByRole('list', { name: 'Accounts that use most' })).toContainText('Ada12 MB database, 180 MB files')
+  await expectNoProblems(page, 'the storage')
 })
 
 test('the page of the administrators has nothing for others, and its switch asks for everything', async ({ page }) => {

@@ -6,7 +6,7 @@ import { askFor, call, list, put, server, share, shareOf } from './boardCalls'
 
 const LINK = 'L'.repeat(24)
 const ROUTES = [
-  ['GET', '/api/admin', undefined], ['GET', '/api/admin/status', undefined], ['PATCH', '/api/admin', '{"isPublicOff":true}'],
+  ['GET', '/api/admin', undefined], ['GET', '/api/admin/status', undefined], ['GET', '/api/admin/storage', undefined], ['PATCH', '/api/admin', '{"isPublicOff":true}'],
   ['PATCH', `/api/admin/boards/${LINK}`, '{"review":"hidden","files":""}'], ['DELETE', `/api/admin/boards/${LINK}/reports`, undefined],
   ['PATCH', '/api/admin/accounts/ACCOUNT', '{"isBlocked":true}'],
 ] as const
@@ -53,8 +53,7 @@ describe('the numbers for an administrator', () => {
     await put('eve', 'two', 0, 's', 'x')
     vi.mocked(fetch).mockClear()
     const { counts, used, copy } = await numbers()
-    expect(counts).toMatchObject({ users: 3, newUsers: 3, activeUsers: 2, boards: 2, shared: 1, connections: 0, tables: 0, atTheirLimit: 0, databaseBytes: expect.any(Number) })
-    expect(counts.databaseBytes).toBeGreaterThan(10_000)
+    expect(counts).toMatchObject({ users: 3, newUsers: 3, activeUsers: 2, boards: 2, shared: 1, connections: 0, tables: 0, atTheirLimit: 0 })
     expect([used, copy]).toEqual([null, null])
     expect(fetch).not.toHaveBeenCalled()
   })
@@ -67,19 +66,74 @@ describe('the numbers for an administrator', () => {
       const { query, variables } = JSON.parse(init!.body as string) as { query: string; variables: { account: string } }
       asked.push({ query, account: variables.account, token: new Headers(init!.headers).get('Authorization') })
       const rows = query.includes('workersInvocations') ? [{ sum: { requests: 40 } }, { sum: { requests: 2 } }]
-        : query.includes('r2Storage') ? [{ max: { payloadSize: 1000, metadataSize: 10 } }, { max: { payloadSize: 500, metadataSize: 5 } }]
-          : query.includes('rowsRead') ? [] : null
+        : query.includes('rowsRead') ? [] : null
       return Response.json(rows ? { data: { viewer: { accounts: [{ rows }] } }, errors: null } : { data: null, errors: [{ message: 'not allowed' }] })
     })
     server.env.STATS_TOKEN = 'only-reads'
     try {
-      expect((await numbers()).used).toEqual([{ name: 'requests', used: 42 }, { name: 'rowsRead', used: 0 }, { name: 'fileBytes', used: 1515 }])
+      expect((await numbers()).used).toEqual([{ name: 'requests', used: 42 }, { name: 'rowsRead', used: 0 }])
     } finally {
       delete server.env.STATS_TOKEN
       vi.restoreAllMocks()
     }
-    expect(asked).toHaveLength(6)
+    expect(asked).toHaveLength(5)
     expect(new Set(asked.map(({ account, token }) => `${account} ${token}`))).toEqual(new Set(['our-account Bearer only-reads']))
+  })
+})
+
+describe('the storage', () => {
+  type Answer = { databaseBytes: number; fileBytes: number | string; accounts: { id: string; name: string; database: number; files: number }[] }
+  const storage = async () => (await call('root', 'GET', '/api/admin/storage')).data as unknown as Answer
+  /** An account with one board and one table of these sizes. */
+  const keep = async (name: string, database: number, files: number) => {
+    await put(name, 'one', 0, 's', 'x')
+    const id = await accountOf(name)
+    await server.db.prepare('UPDATE boards SET bytes = ? WHERE owner = ?').bind(database, id).run()
+    if (files > 0) await server.db.prepare("INSERT INTO tables (owner, hash, file, size, stored_at) VALUES (?, 'h', 'f', ?, 1)").bind(id, files).run()
+    return id
+  }
+
+  it('says how large the database is, and who uses most of the one or the other', async () => {
+    // 20 times more files than database are the same part of what is free
+    const ada = await keep('ada', 1000, 5000)
+    const eve = await keep('eve', 10, 30_000)
+    await share('eve', 'one')
+    const shared = (await server.db.prepare('SELECT bytes FROM shares').first<number>('bytes'))!
+    expect(shared).toBeGreaterThan(0)
+    const { databaseBytes, fileBytes, accounts } = await storage()
+    expect(databaseBytes).toBeGreaterThan(10_000)
+    expect(fileBytes).toBe('no-token')
+    expect(accounts).toEqual([{ id: eve, name: 'eve', database: expect.any(Number), files: 30_000 + shared }, { id: ada, name: 'ada', database: 1000, files: 5000 }])
+  })
+
+  it('has the files from Cloudflare, or says that it did not answer', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    let isBroken = false
+    vi.mocked(fetch).mockImplementation(async (_, init) => {
+      expect((JSON.parse(init!.body as string) as { query: string }).query).toContain('r2StorageAdaptiveGroups')
+      if (isBroken) return new Response('Oops', { status: 500 })
+      return Response.json({ data: { viewer: { accounts: [{ rows: [{ max: { payloadSize: 1000, metadataSize: 10 } }, { max: { payloadSize: 500, metadataSize: 5 } }] }] } } })
+    })
+    server.env.STATS_TOKEN = 'only-reads'
+    try {
+      expect((await storage()).fileBytes).toBe(1515)
+      isBroken = true
+      expect(await storage()).toMatchObject({ fileBytes: 'no-answer', databaseBytes: expect.any(Number) })
+    } finally {
+      delete server.env.STATS_TOKEN
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('reads as many rows as docs/costs.md says', async () => {
+    await put('ada', 'zero', 0, 's', 'x')
+    const id = await accountOf('ada')
+    await server.db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300)
+      INSERT INTO boards (owner, id, title, version, content_version, session, created_at, updated_at, bytes) SELECT ?, 'b' || i, '', 1, 1, 's', 1, 1, 10 FROM n`).bind(id).run()
+    const { rowsRead, rowsWritten } = await server.costOf(storage)
+    // One for each board, and some for the accounts
+    expect(rowsRead).toBeLessThanOrEqual(301 + 15)
+    expect(rowsWritten).toBe(0)
   })
 })
 

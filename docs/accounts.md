@@ -190,7 +190,7 @@ It also counts for other apps on this domain that have addresses below `/api/`. 
 
 ## 15. Numbers of Cloudflare on the status page
 
-The page `/admin` shows accounts, boards and storage without this. With a token it also shows the requests and rows of today for the whole Cloudflare account, against the free limits.
+The page `/admin` shows how full the database is, the accounts that use most, and how many boards there are, all without this. With a token it also shows how full the storage for files is, and the requests and rows of today, for the whole Cloudflare account and against the free limits.
 
 1. Open <https://dash.cloudflare.com/profile/api-tokens> and choose **Create Token**, then **Create Custom Token**.
 2. Name: `Contour status`. Permission: **Account**, **Account Analytics**, **Read**, and nothing else. Account Resources: only the account with `yudiverse.tech`.
