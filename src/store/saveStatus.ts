@@ -2,6 +2,7 @@ import type { CloudRecord } from '../storage/boards'
 import { isUnsent, useCloud, type CloudState } from './cloud'
 import { useSignedIn } from './signedIn'
 import { useApp, type AppState } from './state'
+import { useUi, type DialogName } from './ui'
 
 /** What the top bar says about the open board. */
 export interface SaveStatus {
@@ -11,6 +12,8 @@ export interface SaveStatus {
   isProblem?: boolean
   /** There is more to say or to do, see `features/dialogs/CloudState`. */
   hasMore?: boolean
+  /** The window that says it. */
+  opens?: DialogName
 }
 
 const PROBLEMS: Record<Exclude<CloudRecord['problem'], null>, SaveStatus> = {
@@ -61,5 +64,7 @@ export function useSaveStatus(): SaveStatus {
   const saving = useApp(state => state.saving)
   const updatedAt = useApp(({ boards, history }) => boards.find(({ id }) => id === history.board.id)?.updatedAt ?? null)
   const state = useCloud(cloud => cloud.state)
-  return statusOf(saving, updatedAt, useOpenRecord(), state)
+  const record = useOpenRecord()
+  if (useUi(ui => ui.isViewer)) return { text: 'Read only', detail: ', not one of your boards', hasMore: true, opens: 'room' }
+  return statusOf(saving, updatedAt, record, state)
 }

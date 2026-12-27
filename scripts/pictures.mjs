@@ -37,6 +37,8 @@ function save(folder, name, webp) {
 /** The picture that the app itself makes for the list of boards. It has both themes. */
 async function takeBoard(context, folder, name) {
   const page = await context.newPage()
+  // Only an account can change an example, and it has room for 25 boards. Nobody asks the server, so any name will do
+  await page.addInitScript(() => localStorage.setItem('contour-account', 'pictures'))
   await page.goto(`${ADDRESS}/${folder}/${name}`)
   // The text for people who cannot see the board says what each frame has
   await page.waitForFunction(() => [...document.querySelectorAll('p.sr-only')].some(({ textContent }) => /^\d+ frames?\. /.test(textContent) && !/\. Empty/.test(textContent)), null, { timeout: 60_000 })
@@ -51,6 +53,8 @@ async function takeBoard(context, folder, name) {
   const pictures = await page.evaluate(async ({ id, size }) => {
     const database = await new Promise(resolve => { indexedDB.open('yudimath').onsuccess = ({ target }) => resolve(target.result) })
     const { light, dark } = await new Promise(resolve => { database.transaction('pictures').objectStore('pictures').get(id).onsuccess = ({ target }) => resolve(target.result) })
+    // There are more examples and lessons than an account has room for
+    database.transaction('boards', 'readwrite').objectStore('boards').delete(id)
     return Promise.all([light, dark].map(async blob => {
       const canvas = Object.assign(document.createElement('canvas'), size)
       const ctx = canvas.getContext('2d')

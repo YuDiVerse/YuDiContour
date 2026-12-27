@@ -8,9 +8,10 @@ import { clearBoard, dispatch, duplicateFrame, runByUser } from '../../../store/
 import { cameraFrameOf, fitCamera, lookFrom, resetCamera, setCamera } from '../../../store/cameras'
 import { maximize, minimize, setFrameView } from '../../../store/looking'
 import { hasFinished } from '../../../store/runner'
+import { useCanSeeVersions } from '../../../store/cloud'
 import { useOpenRecord } from '../../../store/saveStatus'
 import { currentBoard, findFrame, useApp } from '../../../store/state'
-import { openDialog, useUi } from '../../../store/ui'
+import { mayChange, openDialog, useUi } from '../../../store/ui'
 import { Checkbox, Choice, NumberField } from '../../../ui/fields'
 import Icon from '../../../ui/Icon'
 import { chosenFrame } from '../running'
@@ -37,7 +38,7 @@ const [LEAST_STEP, MOST_STEP] = LIMITS.gridStep
 
 function BoardProperties() {
   const { frames, source, settings: { gridStep } } = useApp(state => state.history.board)
-  const isInAccount = (useOpenRecord()?.version ?? 0) > 0
+  const [version, canSeeVersions] = [useOpenRecord()?.version ?? 0, useCanSeeVersions()]
   return (
     <>
       <p className="px-5 pt-1 pb-4 text-sm text-text-secondary">Select a frame to see its properties. These belong to the whole board.</p>
@@ -50,7 +51,7 @@ function BoardProperties() {
           <p className="text-xs text-text-secondary">Only you see this, also when you share this board.</p>
         </Section>
       )}
-      {isInAccount && (
+      {version > 0 && canSeeVersions && (
         <Section title="Older versions">
           <button className="key" onClick={() => openDialog('versions')}><Icon name="clock" className="w-4 h-4" />Show older versions</button>
           <p className="text-xs text-text-secondary">Your account keeps one from the start of each time you worked on this board.</p>
@@ -128,7 +129,7 @@ function FrameProperties({ frame }: { frame: Frame }) {
       <Section title="Sliders">
         {parameters.length === 0 && <p className="text-sm text-text-secondary">A slider is a number with a name that you can move and use in every formula of this frame.</p>}
         {parameters.length > 0 && <ul className="space-y-2">{parameters.map((slider, index) => <SliderItem key={index} frame={frame} slider={slider} />)}</ul>}
-        <button className="key" onClick={() => useUi.setState({ form: 'parameter' })}><Icon name="plus" className="w-4 h-4" />Add a slider</button>
+        <button className="key" onClick={() => { if (mayChange()) useUi.setState({ form: 'parameter' }) }}><Icon name="plus" className="w-4 h-4" />Add a slider</button>
       </Section>
 
       <Section title="View">{mode === '3d' ? <View3D id={id} /> : <View2D id={id} />}</Section>

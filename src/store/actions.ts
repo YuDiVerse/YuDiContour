@@ -6,6 +6,7 @@ import { hasSameInputs, usesData } from '../core/board/inputs'
 import type { Board, Frame } from '../core/board/schema'
 import { hasFinished, hasFinishedOnce, requestRun } from './runner'
 import { currentBoard, useApp, type Notice } from './state'
+import { mayChange, useUi } from './ui'
 
 /** Every way to change the state. The interface calls these, and the assistant when the user keeps its proposal. */
 
@@ -48,8 +49,19 @@ function show(history: History, mayRun: (frame: Frame, before: Frame | undefined
   }
 }
 
+/** Moving a slider changes nothing but its value. */
+function isPlaying(command: Command): boolean {
+  if (command.type !== 'setParameters') return false
+  const before = currentBoard().frames.find(({ id }) => id === command.id)?.parameters
+  return before?.length === command.parameters.length && command.parameters.every(({ value: _, ...one }, index) => {
+    const { value: __, ...old } = before[index]
+    return JSON.stringify(one) === JSON.stringify(old)
+  })
+}
+
 /** Changes the board, or tells the user why that is not possible. All changes with the same `gesture` are one step of undo. */
 export function dispatch(command: Command, gesture?: string): boolean {
+  if (!isPlaying(command) && !mayChange()) return false
   const { trialId } = getState()
   // Deleting the frame of an open form is the same as closing the form
   if (command.type === 'deleteFrames' && trialId !== null && command.ids.includes(trialId)) endTrial(null)
@@ -116,6 +128,7 @@ export function replaceBoard(board: Board, finished: readonly string[], foreign:
 
 /** All of it is one step of undo. What is new runs, and so does what uses something of it. */
 export function addCommands(commands: readonly Command[], changedIds: readonly string[] = [], problem = ''): boolean {
+  if (!mayChange()) return false
   if (form.isOpen()) form.close()
   const result = executeAll(getState().history, commands)
   if (!result.ok) {
@@ -205,6 +218,7 @@ export function duplicateFrame(id: string): void {
 
 /** Puts the frames of another board into this one, with the data that they use. One undo takes all of it away. */
 export function addFramesOf(board: Board): void {
+  if (!mayChange()) return
   const frames = renewFrames(board.frames, newId)
   const mine = new Map(currentBoard().data?.map(({ name, hash }) => [name, hash]))
   const needed = frames.some(usesData) ? board.data ?? [] : []
@@ -223,6 +237,12 @@ export const select = (id: string | null) => {
   const { selectedId, maximized } = getState()
   const isSeen = id === null || !maximized || withDescendants(currentBoard().frames, [maximized.id]).has(id)
   if (selectedId !== id || !isSeen) setState({ selectedId: id, maximized: isSeen ? maximized : null })
+}
+
+/** The panel shows the code of the selected frame, so the frame of the line is selected too. */
+export function goToLine(id: string, line: number): void {
+  select(id)
+  useUi.setState({ isPanelOpen: true, tab: 'code', goTo: { id, line } })
 }
 
 /** One undo brings them back. */

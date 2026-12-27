@@ -30,7 +30,7 @@ export default function HelpPage() {
     <TextPage title="Help" intro="Contour is a board without an end. You put frames on it, each with coordinates of its own, and draw maths in them.">
       <Part id="start" title="First steps">
         <ol className="list-decimal pl-5 space-y-2">
-          <li>Open <Link to={{ page: 'example', name: 'tangent' }} className="link">an example</Link> or <Link to={{ page: 'lesson', name: 'determinant' }} className="link">a lesson</Link>, and move its slider. Nothing can break, and nothing is saved before you change something.</li>
+          <li>Open <Link to={{ page: 'example', name: 'tangent' }} className="link">an example</Link> or <Link to={{ page: 'lesson', name: 'determinant' }} className="link">a lesson</Link>, and move its slider. Nothing can break, and nothing is saved while you only look and play.</li>
           <li>Make <Link to={{ page: 'board', id: null }} className="link">a board of your own</Link>. Choose <Name>Function</Name> in the row of tools, type <code className="font-mono">sin(x)</code>, and add it. The frame comes by itself.</li>
           <li>Drag the empty board to move around, and turn the wheel or pinch to zoom. Inside a frame the same moves what the frame shows.</li>
           <li>Choose <Name>Slider</Name> to get a number that you can move, and use its name in the formula, as in <code className="font-mono">sin(a*x)</code>.</li>
@@ -55,7 +55,14 @@ export default function HelpPage() {
             <p>Without an account, deleting the data of the browser deletes your boards. Save important ones as a file, or sign in.</p>
           </Question>
           <Question question="I made a mistake. How do I go back?">
-            <p><Name>Undo</Name> takes back each step. With an account the board also has older versions: click the word beside the name of the board that says how it is saved.</p>
+            <p><Name>Undo</Name> takes back each step, until you leave the board.</p>
+            <p>Older versions need <Link to={{ page: 'account' }} className="link">an account</Link>, because they are on our server. It keeps how a board was before each time that you worked on it, up to ten times. Click the word beside the name of the board that says how it is saved.</p>
+          </Question>
+          <Question question="How many boards can I have?">
+            <p>{LIMITS.guestBoards} without an account and {LIMITS.accountBoards} with one, which is free. When there is no room, Contour asks before it makes a new board: put one into the trash, delete it, or save it as a file. A file can be opened again later. What you have already always opens and saves, also when it is too much.</p>
+          </Question>
+          <Question question="Why can I not change a lesson or an example?">
+            <p>They belong to everybody. You can go through the steps, move the sliders, turn a space, and read and run the code. When you are signed in and have room for one more board, your first change makes a board of your own from it.</p>
           </Question>
           <Question id="share" question="How do I show a board to my class or my readers?">
             <p>Choose <Name>Share</Name> on the board. You get a link that everybody can open without an account, and code that puts the living board into your own page. It is a copy: what you change later stays private until you update it.</p>

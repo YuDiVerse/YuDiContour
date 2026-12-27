@@ -125,7 +125,7 @@ function goBack(): boolean {
 function moveByArrow([x, y]: readonly [number, number], isResize: boolean, canEdit: boolean) {
   const state = useApp.getState()
   const frame = findFrame(state, state.selectedId)
-  if (!frame || state.maximized || !canEdit) return lookBy(60 * x, 60 * y, true)
+  if (!frame || state.maximized || !canEdit || useUi.getState().isViewer) return lookBy(60 * x, 60 * y, true)
   const step = (findFrame(state, frame.parentId) ?? state.history.board.settings).gridStep
   if (!isResize) return void dispatch({ type: 'moveFrame', id: frame.id, by: [x * step, y * step, 0] })
   const { bounds } = frame

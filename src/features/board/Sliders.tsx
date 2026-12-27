@@ -73,7 +73,7 @@ export const valueText = ({ value, step }: Pick<Parameter, 'value' | 'step'>) =>
 
 function SliderRow({ frame, slider }: { frame: Frame; slider: Parameter }) {
   const [isPlaying, setIsPlaying] = useState(false)
-  const isViewer = useUi(state => state.isViewer)
+  const hasPanel = useUi(state => state.hasPanel)
   const { name, value, min, max, step } = slider
   usePlaying(frame.id, name, isPlaying)
   return (
@@ -89,7 +89,7 @@ function SliderRow({ frame, slider }: { frame: Frame; slider: Parameter }) {
       )}
       <div className="flex-1 min-w-0">
         <div className="flex items-baseline justify-between gap-3">
-          {isViewer ? <span className="min-h-6 truncate font-medium">{name}</span> : (
+          {!hasPanel ? <span className="min-h-6 truncate font-medium">{name}</span> : (
             <button
               className="min-h-6 min-w-11 text-left truncate font-medium hover:underline underline-offset-3"
               title="Change the name and the range"
@@ -122,7 +122,7 @@ export const useHasSliders = () => useApp(state => withSliders(state).length > 0
 export default function Sliders() {
   const shown = useApp(useShallow(withSliders))
   const lesson = useApp(state => state.history.board.lesson)
-  const hasCodeButton = useUi(state => !state.isPanelOpen && !state.isViewer)
+  const hasCodeButton = useUi(state => !state.isPanelOpen && state.hasPanel)
   if (shown.length === 0) return null
   return (
     <section aria-label="Sliders" data-single={shown.length === 1 || undefined} className="board-sliders px-5 pt-4 pb-3 space-y-4 short:px-4 short:pt-2 short:pb-1">

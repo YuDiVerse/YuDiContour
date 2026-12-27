@@ -4,7 +4,7 @@ import { python, pythonLanguage } from '@codemirror/lang-python'
 import { bracketMatching, HighlightStyle, indentOnInput, indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { lintGutter, setDiagnostics } from '@codemirror/lint'
 import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search'
-import { Annotation, Compartment, EditorState, Prec } from '@codemirror/state'
+import { Annotation, Compartment, EditorState, Prec, type Transaction } from '@codemirror/state'
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import { useEffect, useRef, type RefObject } from 'react'
@@ -33,6 +33,9 @@ export interface EditorProps {
   onUndo: () => void
   onRedo: () => void
   size: number
+  /** Asked before the user changes something. When it says no, everything stays as it is. */
+  mayChange: () => boolean
+  isReadOnly: boolean
 }
 
 const FUNCTION_NAMES: ReadonlySet<string> = new Set(DRAWING_FUNCTIONS.map(({ name }) => name))
@@ -103,7 +106,7 @@ const namesOf = (sliders: readonly string[]) =>
   })
 
 /** Without a `tabindex`, tools that check a page do not see that the keyboard reaches the code, and with it all that scrolls. */
-const labelled = (text: string) => EditorView.contentAttributes.of({ 'aria-label': text, tabindex: '0' })
+const labelled = (text: string, isReadOnly: boolean) => EditorView.contentAttributes.of({ 'aria-label': text, tabindex: '0', 'aria-readonly': String(isReadOnly) })
 const lookOf = (size: number) => EditorView.theme({ '.cm-scroller': { fontSize: `max(var(--least-text, 0px), ${size}px)` } })
 
 /** The part between what both texts start and end with, so that undo moves the cursor to the change. */
@@ -137,7 +140,7 @@ function TouchKeys({ editor, onUndo, onRedo }: { editor: RefObject<EditorView | 
 }
 
 export default function Editor(props: EditorProps) {
-  const { code, sliders, error, goTo, size, label } = props
+  const { code, sliders, error, goTo, size, label, isReadOnly } = props
   const parent = useRef<HTMLDivElement>(null)
   const editor = useRef<EditorView>(null)
   const parts = useRef({ names: new Compartment(), look: new Compartment(), label: new Compartment() })
@@ -147,7 +150,8 @@ export default function Editor(props: EditorProps) {
 
   useEffect(() => {
     const { names, look, label } = parts.current
-    const { code, sliders, size, label: text } = latest.current
+    const { code, sliders, size, label: text, isReadOnly } = latest.current
+    const isAllowed = (transaction: Transaction) => !transaction.docChanged || transaction.annotation(fromApp) === true || latest.current.mayChange()
     const call = (action: 'onRun' | 'onUndo' | 'onRedo') => () => { latest.current[action](); return true }
     const view = new EditorView({
       parent: parent.current!,
@@ -165,7 +169,7 @@ export default function Editor(props: EditorProps) {
           lineNumbers(), lintGutter(), highlightSpecialChars(), drawSelection(), indentOnInput(), bracketMatching(), closeBrackets(),
           highlightActiveLine(), highlightActiveLineGutter(), highlightSelectionMatches(), search({ top: true }), EditorView.lineWrapping,
           autocompletion({ icons: false }), python(), indentUnit.of('    '), syntaxHighlighting(highlighting), theme,
-          names.of(namesOf(sliders)), look.of(lookOf(size)), label.of(labelled(text)),
+          names.of(namesOf(sliders)), look.of(lookOf(size)), label.of(labelled(text, isReadOnly)), EditorState.changeFilter.of(isAllowed),
           keymap.of([...closeBracketsKeymap, ...completionKeymap, ...searchKeymap, ...defaultKeymap, indentWithTab]),
           EditorView.updateListener.of(update => {
             if (update.docChanged && !update.transactions.some(one => one.annotation(fromApp))) latest.current.onChange(update.state.doc.toString())
@@ -192,7 +196,7 @@ export default function Editor(props: EditorProps) {
   const names = sliders.join(' ')
   useEffect(() => { editor.current!.dispatch({ effects: parts.current.names.reconfigure(namesOf(names ? names.split(' ') : [])) }) }, [names])
   useEffect(() => { editor.current!.dispatch({ effects: parts.current.look.reconfigure(lookOf(size)) }) }, [size])
-  useEffect(() => { editor.current!.dispatch({ effects: parts.current.label.reconfigure(labelled(label)) }) }, [label])
+  useEffect(() => { editor.current!.dispatch({ effects: parts.current.label.reconfigure(labelled(label, isReadOnly)) }) }, [label, isReadOnly])
 
   const [line, message] = [error?.line, error?.message]
   useEffect(() => {

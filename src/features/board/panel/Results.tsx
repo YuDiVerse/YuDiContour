@@ -1,5 +1,5 @@
+import { goToLine } from '../../../store/actions'
 import { findFrame, useApp, type Run } from '../../../store/state'
-import { goToLine } from '../../../store/ui'
 import { wish, WISHES } from '../../../store/wishes'
 import Icon from '../../../ui/Icon'
 

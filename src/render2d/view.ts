@@ -104,14 +104,14 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
 
   /** What a new board waits for. An example looks right on every screen from its first picture. */
   function startWhenNew() {
-    const { fitsNext, opensTool, isViewer } = useUi.getState()
+    const { fitsNext, opensTool, hasPanel } = useUi.getState()
     if ((!fitsNext && !opensTool) || !(size.width > 0 && size.height > 0)) return
     useUi.setState({ fitsNext: false, opensTool: null })
     if (fitsNext) {
       fitBoard(false)
       // The board around a single frame only takes its room
       const { frames } = currentBoard()
-      if (frames.length === 1 && (isViewer || Math.min(size.width, size.height) < SMALL_BOARD) && !useApp.getState().maximized) maximize(frames[0].id)
+      if (frames.length === 1 && (!hasPanel || Math.min(size.width, size.height) < SMALL_BOARD) && !useApp.getState().maximized) maximize(frames[0].id)
     }
     if (opensTool) startBuilding(opensTool)
   }

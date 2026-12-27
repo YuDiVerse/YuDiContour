@@ -38,12 +38,14 @@ function request(name: string, { signal, ifAvailable }: { signal: AbortSignal; i
 let ran: string[] = []
 
 async function openTab(id = 'new') {
+  // A tab of the test before can still run something, and that is not for this test
+  const mine = ran
   history.replaceState(null, '', `/board/${id}`)
   vi.resetModules()
   vi.doMock('../../src/runtime/python', () => ({
     ...python,
     runPython: async ({ code }: { code: string }) => {
-      ran.push(code)
+      mine.push(code)
       return done()
     },
   }))
@@ -65,11 +67,14 @@ async function openTab(id = 'new') {
   const board = () => state().history.board
   const saved = () => vi.waitFor(() => expect(state().saving).toBe('saved'), { timeout: 3000 })
   const notice = (key: string) => state().notices.find(one => one.key === key)
-  return { ...session, ...actions, ...looking, useUi, settled, navigate, routeNow, openBoard, createBoard: () => openBoard(null), state, board, saved, notice }
+  const { useSignedIn } = await import('../../src/store/signedIn')
+  const { goToStep } = await import('../../src/store/lesson')
+  return { ...session, ...actions, ...looking, useUi, useSignedIn, goToStep, settled, navigate, routeNow, openBoard, createBoard: () => openBoard(null), state, board, saved, notice }
 }
 
 beforeEach(() => {
   globalThis.indexedDB = new IDBFactory()
+  localStorage.clear()
   locks.clear()
   ran = []
   Object.defineProperty(navigator, 'locks', { configurable: true, value: { request } })
@@ -236,28 +241,79 @@ describe('several boards', () => {
     expect(tab.routeNow()).toEqual({ page: 'boards' })
   })
 
-  it('opens a new board for each example, and saves it only when something changes', async () => {
-    const tab = await openTab()
+  /** An example is there when its frame is, and can be changed or not when the database has answered. */
+  async function openExample(tab: Awaited<ReturnType<typeof openTab>>) {
     tab.navigate({ page: 'example', name: 'tangent' })
     await vi.waitFor(() => expect(tab.board().frames).toHaveLength(1))
+    await tab.settled()
+  }
+  const rename = (tab: Awaited<ReturnType<typeof openTab>>, name: string) =>
+    tab.dispatch({ type: 'changeFrame', id: tab.board().frames[0].id, changes: { name } })
+
+  it('opens a new board for each example, and saves it in an account only when something changes', async () => {
+    localStorage.setItem('contour-account', 'ada')
+    const tab = await openTab()
+    await openExample(tab)
     // We wrote its code, so it runs at once
     await vi.waitFor(() => expect(ran).toHaveLength(1))
     await tab.createBoard()
     expect(tab.state().boards).toEqual([])
-    tab.navigate({ page: 'example', name: 'tangent' })
-    await vi.waitFor(() => expect(tab.board().frames).toHaveLength(1))
-    const [{ id }] = tab.board().frames
-    tab.dispatch({ type: 'changeFrame', id, changes: { name: 'Mine' } })
+    await openExample(tab)
+    expect(rename(tab, 'Mine')).toBe(true)
     await vi.waitFor(() => expect(tab.state().boards).toHaveLength(1), { timeout: 3000 })
     expect(tab.routeNow()).toEqual({ page: 'board', id: tab.board().id })
+  }, 15_000)
+
+  it('lets a guest play with an example, and asks before anything else changes', async () => {
+    const tab = await openTab()
+    await openExample(tab)
+    const [{ id, parameters, code }] = tab.board().frames
+    expect(parameters.length).toBeGreaterThan(0)
+    const moved = parameters.map(one => ({ ...one, value: one.min }))
+    expect(tab.dispatch({ type: 'setParameters', id, parameters: moved })).toBe(true)
+    expect(tab.board().frames[0].parameters).toEqual(moved)
+    expect(tab.useUi.getState().dialog).toBeNull()
+
+    const changes = [
+      () => rename(tab, 'Mine'), () => tab.dispatch({ type: 'setCode', id, code: 'draw([1, 2])' }), () => tab.dispatch({ type: 'deleteFrames', ids: [id] }),
+      () => tab.dispatch({ type: 'setParameters', id, parameters: [] }), () => draw(tab, 'a'),
+    ]
+    for (const change of changes) {
+      change()
+      expect(tab.useUi.getState().dialog).toBe('room')
+      tab.useUi.setState({ dialog: null })
+    }
+    expect(tab.board().frames.map(frame => [frame.id, frame.code, frame.name])).toEqual([[id, code, tab.board().frames[0].name]])
+    await expect(tab.saveNow()).rejects.toThrow('not yours yet')
+    await tab.settled()
+    expect(tab.state().boards).toEqual([])
+    expect(tab.routeNow()).toEqual({ page: 'example', name: 'tangent' })
   })
 
-  it('opens a lesson with its first step, and saves it only when something changes', async () => {
+  it('can be changed as soon as the guest has signed in, and the moved sliders stay', async () => {
+    const tab = await openTab()
+    await openExample(tab)
+    const [{ id, parameters }] = tab.board().frames
+    const moved = parameters.map(one => ({ ...one, value: one.max }))
+    tab.dispatch({ type: 'setParameters', id, parameters: moved })
+    tab.useSignedIn.setState({ accountId: 'ada' })
+    await vi.waitFor(() => expect(tab.useUi.getState().isViewer).toBe(false))
+    expect(rename(tab, 'Mine')).toBe(true)
+    await vi.waitFor(() => expect(tab.state().boards).toHaveLength(1), { timeout: 3000 })
+    expect(tab.board().frames[0].parameters).toEqual(moved)
+  })
+
+  it('opens a lesson with its first step, and stores nothing while a guest goes through it', async () => {
     const tab = await openTab()
     tab.navigate({ page: 'lesson', name: 'squares' })
     await vi.waitFor(() => expect(tab.board().lesson?.at).toBe(0))
     // Two frames stay beside each other on the board, and all of them run
     expect(tab.state().maximized).toBeNull()
+    await vi.waitFor(() => expect(new Set(ran).size).toBe(2))
+    await tab.settled()
+    ran.length = 0
+    tab.goToStep(1)
+    expect(tab.board().lesson?.at).toBe(1)
     await vi.waitFor(() => expect(new Set(ran).size).toBe(2))
     await tab.settled()
     expect(tab.state().saving).toBe('saved')

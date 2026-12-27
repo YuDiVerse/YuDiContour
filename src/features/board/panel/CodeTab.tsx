@@ -4,7 +4,7 @@ import { nameOfFrame } from '../../../core/code/describe'
 import { DRAWING_FUNCTIONS } from '../../../core/code/drawing'
 import { isOptional } from '../../../core/code/reference'
 import { dispatch, redoChange, runByUser, select, undoChange } from '../../../store/actions'
-import { showPicture, useUi } from '../../../store/ui'
+import { mayChange, openDialog, showPicture, useUi } from '../../../store/ui'
 import { usePreferences } from '../../../store/preferences'
 import { stopRun } from '../../../store/runner'
 import { useApp } from '../../../store/state'
@@ -45,6 +45,7 @@ export default function CodeTab() {
   const isForeign = useApp(state => frame !== undefined && state.foreignIds.has(frame.id))
   const size = usePreferences(state => state.editorSize)
   const goTo = useUi(state => state.goTo)
+  const isViewer = useUi(state => state.isViewer)
   const python = usePython()
   const [call, setCall] = useState<CallAtCursor | null>(null)
 
@@ -78,13 +79,14 @@ export default function CodeTab() {
         </button>
       </div>
       {isForeign && <p className="message tone-warning mx-3 mb-2">This code comes from somebody else or from a connected app. It does not run before you press Run.</p>}
+      {isViewer && <p className="message mx-3 mb-2 py-2! text-sm">You can read and run this code. <button className="link" onClick={() => openDialog('room')}>What do I need to change it?</button></p>}
       <div className="flex-1 min-h-32">
         <Suspense fallback={<pre tabIndex={0} className="h-full p-3 overflow-auto bg-board font-mono whitespace-pre-wrap" style={{ fontSize: size }}>{code}</pre>}>
           <Editor
             key={id} label={`Python code of ${nameOfFrame(frame)}`} code={code} size={size} sliders={parameters.map(({ name }) => name)}
             error={error} goTo={goTo?.id === id ? goTo : null} onArrive={() => useUi.setState({ goTo: null })}
             onChange={next => dispatch({ type: 'setCode', id, code: next })} onCall={setCall}
-            onRun={() => { if (python.state === 'ready') start() }} onUndo={undoChange} onRedo={redoChange}
+            onRun={() => { if (python.state === 'ready') start() }} onUndo={undoChange} onRedo={redoChange} mayChange={mayChange} isReadOnly={isViewer}
           />
         </Suspense>
       </div>

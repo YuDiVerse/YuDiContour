@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { compareBoards } from '../../core/board/compare'
 import { LIMITS } from '../../core/board/limits'
 import type { CloudRecord } from '../../storage/boards'
-import { loadSync, useCloud, type CloudState as State } from '../../store/cloud'
+import { loadSync, useCanSeeVersions, useCloud, type CloudState as State } from '../../store/cloud'
 import { useOpenRecord, useSaveStatus } from '../../store/saveStatus'
 import { keepOutOfTrash, saveAsFile, settleConflict, type Choice } from '../../store/session'
 import { useApp } from '../../store/state'
@@ -181,12 +181,13 @@ export default function CloudState() {
   const state = useCloud(cloud => cloud.state)
   const { isBusy, run } = useTask()
   const { hasMore } = useSaveStatus()
+  const canSeeVersions = useCanSeeVersions()
   if (record?.problem === 'conflict') return <Conflict id={record.id} />
   if (record?.problem === 'in-trash') return <InTrash id={record.id} />
   const isLacking = hasMore && record !== undefined && !record.problem && record.lacking.length > 0
   const { title, text, action } = (hasMore ? record?.problem ? PROBLEMS[record.problem] : STATES[state] : null) ?? (isLacking ? LACKING : null)
     ?? {
-      title: 'Everything is saved', action: <button className="key" onClick={() => openDialog('versions')}><Icon name="clock" className="w-4 h-4" />Older versions</button>,
+      title: 'Everything is saved', action: canSeeVersions && <button className="key" onClick={() => openDialog('versions')}><Icon name="clock" className="w-4 h-4" />Older versions</button>,
       text: 'This board is in this browser and in your account, so you have it on every device where you sign in. Your account also keeps how it was before each time that you worked on it.',
     }
   return (

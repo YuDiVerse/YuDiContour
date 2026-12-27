@@ -11,7 +11,7 @@ export const useHasLesson = () => useApp(state => state.history.board.lesson !==
 export default function LessonCard() {
   const lesson = useApp(state => state.history.board.lesson)
   const name = useApp(state => state.history.board.settings.name)
-  const isViewer = useUi(state => state.isViewer)
+  const hasPanel = useUi(state => state.hasPanel)
   const text = useRef<HTMLDivElement>(null)
   const at = lesson?.at
   useEffect(() => { if (text.current) text.current.scrollTop = 0 }, [at])
@@ -31,7 +31,7 @@ export default function LessonCard() {
       </div>
       <div className="lesson-keys">
         <button className="key" disabled={lesson.at === 0} onClick={() => goToStep(lesson.at - 1)}>Back</button>
-        {isLast && !isViewer
+        {isLast && hasPanel
           ? <Link to={{ page: 'lessons' }} className="key"><Icon name="lesson" className="w-4 h-4" />More lessons</Link>
           : <button className="key key-main" disabled={isLast} onClick={() => goToStep(lesson.at + 1)}>Next</button>}
       </div>

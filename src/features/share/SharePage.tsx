@@ -3,8 +3,10 @@ import Notices from '../../app/Notices'
 import BoardCanvas from '../../render2d/BoardCanvas'
 import { nameOfFrame } from '../../core/code/describe'
 import { maximize } from '../../store/looking'
+import type { Room } from '../../store/room'
 import { findFrame, useApp } from '../../store/state'
 import { copyShared, isEmbedded, openShared, runShared, sharedLink, useHasCode, useIsWorking, useViewer, type ViewerStep } from '../../store/viewer'
+import Dialog from '../../ui/Dialog'
 import Icon from '../../ui/Icon'
 import { lazyPart } from '../../ui/lazyPart'
 import Logo from '../../ui/Logo'
@@ -56,11 +58,25 @@ function Nothing({ step }: { step: Exclude<ViewerStep, 'loading' | 'ready'> }) {
   )
 }
 
+/** The visitor makes room on another page, and this board stays here as it is. */
+function NoRoom({ room: { isGuest, used, most }, onClose }: { room: Room; onClose: () => void }) {
+  const outside = { target: '_blank', rel: 'noopener' }
+  return (
+    <Dialog
+      title={isGuest ? `You have ${used === 1 ? '1 board' : `${used} boards`} already` : 'Your account is full'} onClose={onClose}
+      actions={<><a href="/boards" {...outside} className={`key ${isGuest ? '' : 'key-main'}`}>My boards</a>{isGuest && <a href="/account" {...outside} className="key key-main">Sign in</a>}</>}
+    >
+      <p>{isGuest ? `Without an account this browser keeps ${most} boards. Sign in to have more, or delete one of yours.` : `It has room for ${most} boards, and as many again in the trash. Put one that you do not need into the trash, or empty the trash.`} Then come back to this page, and copy the board.</p>
+    </Dialog>
+  )
+}
+
 function TopBar() {
   const name = useApp(state => state.history.board.settings.name)
   const [isWorking, hasCode] = [useIsWorking(), useHasCode()]
   const [isReporting, setIsReporting] = useState(false)
   const { isBusy, problem, run } = useTask()
+  const [noRoom, setNoRoom] = useState<Room | null>(null)
   return (
     <header className="flex items-center gap-1 px-3 max-sm:px-1.5 h-16 max-sm:h-14 short:h-13">
       <a href={isEmbedded ? `/s/${sharedLink}` : '/'} {...OUTSIDE} className="key key-flat key-icon" title={isEmbedded ? 'Open in Contour' : 'Contour'}><Logo /><span className="sr-only">{isEmbedded ? 'Open in Contour' : 'Contour'}</span></a>
@@ -81,10 +97,11 @@ function TopBar() {
         </button>
       )}
       {!isEmbedded && (
-        <button className="key key-solid max-sm:px-0 max-sm:min-w-10 ml-1.5" disabled={isBusy} onClick={() => void run(copyShared)} aria-label="Copy to my boards" title="Copy to my boards">
+        <button className="key key-solid max-sm:px-0 max-sm:min-w-10 ml-1.5" disabled={isBusy} onClick={() => void run(async () => setNoRoom(await copyShared()))} aria-label="Copy to my boards" title="Copy to my boards">
           <Icon name="copy" className="w-4.5 h-4.5" /><span className="max-sm:hidden">Copy to my boards</span>
         </button>
       )}
+      {noRoom && <NoRoom room={noRoom} onClose={() => setNoRoom(null)} />}
       {isReporting && <Suspense fallback={null}><Report onClose={() => setIsReporting(false)} /></Suspense>}
     </header>
   )

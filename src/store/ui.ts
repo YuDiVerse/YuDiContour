@@ -1,12 +1,11 @@
 import { create } from 'zustand'
 import type { BuilderName } from '../core/code/builders'
 import { fits, TOUCH, WIDE } from './screen'
-import { select } from './actions'
 
 /** What of the interface is open. It belongs to this visit only. */
 
 export type PanelTab = 'objects' | 'code' | 'properties' | 'assistant'
-export type DialogName = 'settings' | 'shortcuts' | 'share' | 'search' | 'cloud' | 'versions' | 'assistant' | 'compare' | 'data'
+export type DialogName = 'settings' | 'shortcuts' | 'share' | 'search' | 'cloud' | 'versions' | 'assistant' | 'compare' | 'data' | 'room'
 
 interface Ui {
   isPanelOpen: boolean
@@ -22,8 +21,13 @@ interface Ui {
   goTo: { id: string; line: number } | null
   /** The next picture shows all frames, because nobody has looked around on this board yet. */
   fitsNext: boolean
-  /** This is the page of a shared board. One looks around there and moves the sliders, and nothing else changes. */
+  /**
+   * One looks around, moves the sliders and goes through the steps, and nothing else changes: on the page of a shared board, and
+   * in a lesson or an example when there is no room for a board of one's own, see `session.ts`.
+   */
   isViewer: boolean
+  /** The page of a shared board has no panel. */
+  hasPanel: boolean
   /** The form that opens as soon as the board has its size, because the user chose it on another page. */
   opensTool: BuilderName | null
 }
@@ -31,7 +35,7 @@ interface Ui {
 /** On a phone the panel would take half of the board, so it waits there until it is needed. */
 const isWide = () => fits(WIDE, true)
 
-export const useUi = create<Ui>(() => ({ isPanelOpen: isWide(), isLarge: false, tab: 'objects', dialog: null, form: null, isDrawing: false, goTo: null, fitsNext: false, isViewer: false, opensTool: null }))
+export const useUi = create<Ui>(() => ({ isPanelOpen: isWide(), isLarge: false, tab: 'objects', dialog: null, form: null, isDrawing: false, goTo: null, fitsNext: false, isViewer: false, hasPanel: true, opensTool: null }))
 
 export const openPanel = (tab: PanelTab) => useUi.setState({ isPanelOpen: true, tab })
 /** The panel shows the list next time. A form opens above a closed panel, and on a phone the picture has more room after it. */
@@ -50,8 +54,9 @@ export function showPicture(): void {
 export const openDialog = (dialog: DialogName | null) => useUi.setState({ dialog })
 /** The form for a new frame is there as long as the user can draw one. */
 export const setDrawing = (isDrawing: boolean) => useUi.setState(({ form }) => ({ isDrawing, form: isDrawing ? 'frame' : form === 'frame' ? null : form }))
-/** The panel shows the code of the selected frame, so the frame of the line is selected too. */
-export function goToLine(id: string, line: number): void {
-  select(id)
-  useUi.setState({ isPanelOpen: true, tab: 'code', goTo: { id, line } })
+/** Whether the open board can be changed. If not, a window says what helps. Ask before every change of the board. */
+export function mayChange(): boolean {
+  const { isViewer } = useUi.getState()
+  if (isViewer) openDialog('room')
+  return !isViewer
 }

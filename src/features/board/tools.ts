@@ -1,6 +1,6 @@
 import { BUILDERS, type BuilderName } from '../../core/code/builders'
 import { cancelBuilding, startBuilding, useBuilding } from '../../store/building'
-import { openDialog, setDrawing, useUi } from '../../store/ui'
+import { mayChange, openDialog, setDrawing, useUi } from '../../store/ui'
 import type { IconName } from '../../ui/Icon'
 
 /** The tools of the dock. The number of a tool is its place here. */
@@ -37,7 +37,7 @@ export function closeTool(): void {
 export function pressTool(name: ToolName): void {
   const wasOpen = (useBuilding.getState().building?.form.builder ?? useUi.getState().form) === name
   closeTool()
-  if (wasOpen) return
+  if (wasOpen || !mayChange()) return
   if (name === 'data') return openDialog('data')
   if (isBuilder(name)) startBuilding(name)
   else useUi.setState({ form: name, isDrawing: name === 'frame' })

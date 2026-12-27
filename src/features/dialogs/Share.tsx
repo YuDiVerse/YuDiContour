@@ -5,7 +5,7 @@ import { download, fileName } from '../../storage/files'
 import { isBoardPage, useRoute } from '../../store/route'
 import { saveAsFile } from '../../store/session'
 import { currentBoard, useApp } from '../../store/state'
-import { openDialog } from '../../store/ui'
+import { openDialog, useUi } from '../../store/ui'
 import Dialog from '../../ui/Dialog'
 import { Choice } from '../../ui/fields'
 import Icon from '../../ui/Icon'
@@ -97,9 +97,19 @@ function Picture() {
   )
 }
 
+/** Only a board of one's own has a link. */
+const NotMine = () => (
+  <section>
+    <h3 className="mb-2 text-base">As a link</h3>
+    <p className="mb-3 text-sm text-text-secondary">This is not one of your boards, so it cannot get a link of yours. The address of this page works for everybody.</p>
+    <button className="key" onClick={() => openDialog('room')}>Make it a board of mine</button>
+  </section>
+)
+
 export default function Share() {
   const isOpen = useApp(state => state.isOpen)
   const id = useApp(state => state.history.board.id)
+  const isViewer = useUi(state => state.isViewer)
   const isHere = useRoute(({ route }) => isBoardPage(route.page))
   // The board could not open, and the list of the boards says why
   useEffect(() => { if (!isHere) openDialog(null) }, [isHere])
@@ -107,7 +117,7 @@ export default function Share() {
   if (!isOpen) return <Dialog title="Share" onClose={() => openDialog(null)}><p role="status" className="text-text-secondary">Loading…</p></Dialog>
   return (
     <Dialog title="Share" onClose={() => openDialog(null)}>
-      <ShareLink key={id} />
+      {isViewer ? <NotMine /> : <ShareLink key={id} />}
       <section className="mt-7">
         <h3 className="mb-3 text-base">As a picture</h3>
         <Picture />
@@ -117,7 +127,7 @@ export default function Share() {
         <p className="mb-3 text-sm text-text-secondary">The file has the whole board with its code and sliders. Others can open it in Contour and go on with it.</p>
         <div className="flex flex-wrap gap-2.5">
           <button className="key" onClick={() => void saveAsFile()}><Icon name="share" className="w-4 h-4" />Save as a file</button>
-          <OpenFile canAdd />
+          <OpenFile canAdd={!isViewer} />
         </div>
       </section>
     </Dialog>

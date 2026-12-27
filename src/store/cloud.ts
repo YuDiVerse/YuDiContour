@@ -55,6 +55,10 @@ export function recordOf(id: string): CloudRecord | undefined {
   return record?.owner === accountIdNow() ? record : undefined
 }
 
+/** Older versions are only in the account. So nobody without one is asked to look at them, also when the sign-in has ended. */
+const NO_VERSIONS: ReadonlySet<CloudState> = new Set(['off', 'signed-out', 'blocked'])
+export const useCanSeeVersions = () => useCloud(({ state }) => !NO_VERSIONS.has(state))
+
 /** The board in this browser has work that the server may not have. `updatedAt` is the one of the stored board. */
 export const isUnsent = ({ base, sameAt, isUnsure }: CloudRecord, updatedAt: number) => base === null || isUnsure || sameAt !== updatedAt
 /** The server has a newer version than this browser. */

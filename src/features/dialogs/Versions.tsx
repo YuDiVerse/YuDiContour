@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Version } from '../../cloud/api'
-import { loadSync } from '../../store/cloud'
+import { loadSync, useCanSeeVersions } from '../../store/cloud'
 import { isBoardPage, useRoute } from '../../store/route'
 import { goBackTo } from '../../store/session'
 import { useApp } from '../../store/state'
@@ -15,6 +15,7 @@ const exact = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 's
 export default function Versions() {
   const isOpen = useApp(state => state.isOpen)
   const id = useApp(state => state.history.board.id)
+  const canSee = useCanSeeVersions()
   const isHere = useRoute(({ route }) => isBoardPage(route.page))
   const [last, setLast] = useState<{ id: string } & ({ versions: Version[]; now: number } | { problem: string }) | null>(null)
   // While another board opens, the list of the last one can still be there
@@ -22,19 +23,20 @@ export default function Versions() {
   const { isBusy, problem, run } = useTask()
 
   useEffect(() => {
-    if (!isOpen) return
+    if (!isOpen || !canSee) return
     let isOver = false
     loadSync().then(sync => sync.versionsOf(id)).then(
       versions => { if (!isOver) setLast({ id, versions, now: Date.now() }) },
       (error: unknown) => { if (!isOver) setLast({ id, problem: error instanceof Error ? error.message : 'The versions could not be loaded.' }) },
     )
     return () => { isOver = true }
-  }, [id, isOpen])
+  }, [id, isOpen, canSee])
 
   const close = () => openDialog(null)
-  // The board could not open, and the list of the boards says why
-  useEffect(() => { if (!isHere) close() }, [isHere])
+  // The board could not open, and the list of the boards says why. Or the sign-in has ended, and the top bar says so
+  useEffect(() => { if (!isHere || !canSee) close() }, [isHere, canSee])
   const said = problem ?? (found && 'problem' in found ? found.problem : null)
+  if (!canSee) return null
   return (
     <Dialog title="Older versions" onClose={close}>
       {said !== null && <p role="alert" className="message tone-error mb-4">{said}</p>}

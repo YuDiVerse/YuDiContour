@@ -37,12 +37,12 @@ function BoardName({ name }: { name: string }) {
 }
 
 function SaveState() {
-  const { text, detail, isProblem, hasMore } = useSaveStatus()
+  const { text, detail, isProblem, hasMore, opens = 'cloud' } = useSaveStatus()
   const words = <>{text}{detail && <span className="max-xl:sr-only">{detail}</span>}</>
   return (
     // On a phone there is only room for what the user has to do something about, and for what has the focus
     <p role="status" className={`px-2 text-sm truncate ${isProblem ? 'shrink-0 max-w-1/2 text-error' : 'max-md:not-focus-within:sr-only short:not-focus-within:sr-only text-text-secondary'}`}>
-      {hasMore ? <button className="min-h-6 max-w-full truncate underline decoration-dotted underline-offset-4" onClick={() => openDialog('cloud')}>{words}</button> : words}
+      {hasMore ? <button className="min-h-6 max-w-full truncate underline decoration-dotted underline-offset-4" onClick={() => openDialog(opens)}>{words}</button> : words}
     </p>
   )
 }

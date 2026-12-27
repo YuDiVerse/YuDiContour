@@ -12,9 +12,10 @@ import { askToKeep } from '../storage/keep'
 import { dismiss, dispatch, markForeign, notify, replaceBoard } from './actions'
 import { cloudChanged, cloudPictured, isBehind, loadSync, readRecords, recordOf, startCloud, storeBoard, useCloud } from './cloud'
 import { pictureSoon, startPictures } from './pictures'
+import { accountIsKnown, hasRoom, readRoom } from './room'
 import { isBoardPage, navigate, replaceRoute, routeNow, useRoute, type Route } from './route'
 import { hasFinished, rememberFinished, requestRun, resetRunner, resumeRuns, watchViews } from './runner'
-import { accountIdNow } from './signedIn'
+import { accountIdNow, useSignedIn } from './signedIn'
 import { currentBoard, emptyState, useApp } from './state'
 import type { Theirs } from './sync'
 import { addPacked, exportBoard, knownTablesOf, tablesOf } from './tables'
@@ -37,6 +38,8 @@ const LOCK_WAIT_MS = 500
 let savedAt = 0
 /** An empty new board is not worth saving. */
 let isWorthSaving = false
+/** The open board is a lesson or an example, and nobody has changed it yet. */
+let isMade = false
 let hasUnsavedChanges = false
 /** The address that the open board belongs to. Null: no board is open. */
 let openRoute: Route | null = null
@@ -100,8 +103,10 @@ async function save(): Promise<void> {
 }
 
 /** Saves the open board as a file. */
-export async function saveAsFile(): Promise<void> {
-  const missing = await exportBoard(currentBoard())
+export const saveAsFile = () => putIntoFile(currentBoard())
+
+async function putIntoFile(board: Board): Promise<void> {
+  const missing = await exportBoard(board)
   if (missing.length === 0) return dismiss('file')
   notify({ key: 'file', kind: 'error', text: `The file does not have this data, because it could not be loaded: ${missing.map(name => `“${name}”`).join(', ')}.` })
 }
@@ -112,6 +117,16 @@ function setAddress(id: string) {
   const isShown = openRoute === routeNow()
   openRoute = route
   if (isShown) replaceRoute(route)
+}
+
+/**
+ * A lesson or an example becomes a board of one's own with the first change. Without an account, and when the account is full,
+ * it stays as it is, and `mayChange` asks. So this is known before the user has done something, and follows when it changes.
+ */
+async function followRoom(): Promise<void> {
+  const { id } = currentBoard()
+  const { isGuest, isFull } = isMade ? await readRoom() : { isGuest: false, isFull: false }
+  if (id === currentBoard().id) useUi.setState({ isViewer: isMade && !isWorthSaving && (isGuest || isFull) })
 }
 
 function saveSoon() {
@@ -248,10 +263,11 @@ function show(board: Board, { updatedAt = 0, finished = [], foreign = [] }: Part
   stopTimer()
   savedAt = updatedAt
   isWorthSaving = updatedAt > 0
+  isMade = false
   hasUnsavedChanges = false
   ownsBoard = false
   // They can be left from a board whose page never came
-  useUi.setState({ opensTool: null, fitsNext: false })
+  useUi.setState({ opensTool: null, fitsNext: false, isViewer: false })
   setState(({ boards, notices }) => ({
     ...emptyState(), boards, areBoardsKnown: true, isOpen: true, history: startHistory(board),
     // The others are about the board that was open
@@ -345,7 +361,12 @@ async function openLesson(name: string): Promise<boolean> {
 
 /** Shows a board that we made. */
 async function openMade(board: Board): Promise<void> {
+  await accountIsKnown()
   show(board, { finished: board.frames.map(({ id }) => id) })
+  isMade = true
+  // Until the database has answered nobody can change it
+  useUi.setState({ isViewer: true })
+  await followRoom()
   useUi.setState({ fitsNext: true })
   // A space fills the board, because that is the best way to look at it
   const [frame, ...others] = board.frames
@@ -356,6 +377,11 @@ async function openMade(board: Board): Promise<void> {
 /** Opens what an address names. When there is no such board, the start page says why. */
 const openRouteNow = (route: Route) => inOrder(async () => {
   if (route !== routeNow() || route === openRoute || !isBoardPage(route.page)) return
+  // It opens above the list of the boards, and the last one stays as it was
+  if (route.page === 'board' && route.id === null && !await hasRoom(() => navigate(route))) {
+    if (route === routeNow()) replaceRoute({ page: 'boards' })
+    return
+  }
   if (route.page === 'board' && route.id !== null && route.id === currentBoard().id && openRoute) {
     openRoute = route
     setState({ isOpen: true })
@@ -377,16 +403,19 @@ const openRouteNow = (route: Route) => inOrder(async () => {
 })
 
 /** Opens a board from a file next to the ones that are there. */
-export const openImported = (imported: Board, tables: Tables) => inOrder(() => leaveFor(async () => {
-  await addPacked(tables)
-  const board = renewBoard(imported, newId)
-  navigate({ page: 'board', id: board.id })
-  openRoute = routeNow()
-  show(board, { foreign: board.frames.map(({ id }) => id) })
-  isWorthSaving = true
-  await takeBoard(board.id)
-  saveSoon()
-}))
+export const openImported = (imported: Board, tables: Tables): Promise<void> => inOrder(async () => {
+  if (!await hasRoom(() => void openImported(imported, tables))) return
+  await leaveFor(async () => {
+    await addPacked(tables)
+    const board = renewBoard(imported, newId)
+    navigate({ page: 'board', id: board.id })
+    openRoute = routeNow()
+    show(board, { foreign: board.frames.map(({ id }) => id) })
+    isWorthSaving = true
+    await takeBoard(board.id)
+    saveSoon()
+  })
+})
 
 /** Does something with a stored board. False when another tab has the board open, and then nothing happens. */
 async function whileFree(id: string, work: () => Promise<void>): Promise<boolean> {
@@ -437,6 +466,7 @@ export const deleteBoard = (id: string) => inOrder(async () => {
 
 /** Saves the open board now, also when nobody has changed it yet. Throws when that does not work. */
 export const saveNow = () => inOrder(async () => {
+  if (useUi.getState().isViewer) throw new Error('This board is not yours yet, so it cannot be saved.')
   if (savedAt === 0) isWorthSaving = hasUnsavedChanges = true
   await save()
   if (!ownsBoard) throw new Error('This board is open in another tab. Close that tab first.')
@@ -461,8 +491,17 @@ export const renameBoard = (id: string, name: string) => inOrder(async () => {
 
 const copyName = (name: string) => `${name.slice(0, LIMITS.nameLength - 7)} (copy)`
 
+/** Saves a board of the list as a file. When it cannot be read, the user is told. */
+export const saveBoardAsFile = (id: string) => inOrder(async () => {
+  dismiss('file')
+  if (id === currentBoard().id) await save()
+  const stored = await findStored(id)
+  if (stored) await putIntoFile(stored.board)
+})
+
 /** Makes a second board like this one. */
-export const duplicateBoard = (id: string) => inOrder(async () => {
+export const duplicateBoard = (id: string): Promise<void> => inOrder(async () => {
+  if (!await hasRoom(() => void duplicateBoard(id))) return
   if (id === currentBoard().id) await save()
   const stored = await findStored(id)
   if (!stored) return
@@ -648,9 +687,14 @@ export function startSession(): Promise<void> {
 
   useApp.subscribe((state, before) => {
     if (state.history.board.id !== before.history.board.id) return
-    if (state.history.past !== before.history.past) isWorthSaving = true
+    // Sliders move in a lesson that cannot be changed too, and that is no work
+    if (state.history.past !== before.history.past && !useUi.getState().isViewer) isWorthSaving = true
     if (state.history.board !== before.history.board || state.foreignIds !== before.foreignIds || state.scenes !== before.scenes) saveSoon()
   })
+  const follow = () => { if (isMade && !isWorthSaving) void followRoom() }
+  useSignedIn.subscribe(follow)
+  useCloud.subscribe((state, before) => { if (state.records !== before.records || state.maxBoards !== before.maxBoards) follow() })
+  useApp.subscribe((state, before) => { if (state.boards !== before.boards) follow() })
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') void inOrder(save)
   })

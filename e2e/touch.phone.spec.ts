@@ -1,5 +1,5 @@
 import { expectNoProblems } from './access'
-import { expect, SLOW, test } from './fixtures'
+import { boardFile, expect, SLOW, test } from './fixtures'
 
 /** With fingers, on a screen of 390 by 844 pixels. */
 
@@ -35,7 +35,8 @@ test('has room for fingers, and nothing is wider than the screen', async ({ boar
     const target = element.closest('label') ?? element
     // Not the box on the screen: a button is a little smaller while it is pressed
     const { offsetWidth: width, offsetHeight: height } = target as HTMLElement
-    const isShown = width > 0 && getComputedStyle(element).visibility !== 'hidden' && !element.matches('.link, .sr-only')
+    // What is only for a screen reader is one pixel wide
+    const isShown = width > 1 && getComputedStyle(element).visibility !== 'hidden' && !element.matches('.link, .sr-only')
     return isShown && (width < 24 || height < 24 || Math.max(width, height) < 44) ? [`${element.getAttribute('aria-label') ?? element.textContent} ${Math.round(width)}×${Math.round(height)}`] : []
   }))
   const isTooWide = () => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
@@ -115,7 +116,9 @@ test('writes code above the keyboard, and sees the picture after Run', async ({ 
     Object.assign(window.visualViewport!, { height: innerHeight - height })
     window.visualViewport!.dispatchEvent(new Event('resize'))
   }, height)
-  await board.open('/examples/tangent')
+  await page.goto('/boards')
+  await board.openFile(boardFile([{ code: Array.from({ length: 20 }, (_, line) => `# Line ${line + 1}`).join('\n') }]))
+  await board.runAll()
   await page.getByRole('button', { name: 'Panel', exact: true }).tap()
   await page.getByRole('tab', { name: 'Code' }).tap()
   await board.editor.tap()

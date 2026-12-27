@@ -8,13 +8,13 @@ import { runPython, type RunResult } from '../../src/runtime/python'
 import type { SceneObject } from '../../src/core/board/scene'
 import { previewCode } from '../../src/store/runner'
 import {
-  addFramesOf, clearBoard, dispatch, duplicateFrame, markForeign, redoChange, runByUser, select, undoChange,
+  addFramesOf, clearBoard, dispatch, duplicateFrame, goToLine, markForeign, redoChange, runByUser, select, undoChange,
 } from '../../src/store/actions'
 import { areaSize, setAreaSize } from '../../src/store/area'
 import { layoutIn } from '../../src/store/layout'
 import { currentZoom, fitAll, lookBy, maximize, minimize, setBoardView, setFrameView, zoomBy } from '../../src/store/looking'
 import { currentBoard, useApp } from '../../src/store/state'
-import { goToLine, useUi } from '../../src/store/ui'
+import { useUi } from '../../src/store/ui'
 import { chosenFrame } from '../../src/features/board/running'
 import { done, failed } from './fakePython'
 import { frameNow, frameOf, startWith } from './helpers'

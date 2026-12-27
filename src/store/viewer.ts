@@ -12,6 +12,7 @@ import { unpackScenes, type Scenes } from '../core/board/snapshot'
 import { loadPython, onPythonStatus } from '../runtime/python'
 import { runByUser } from './actions'
 import { hasFinished, hasFinishedOnce, requestRun, resumeRuns, stopRun, watchViews } from './runner'
+import type { Room } from './room'
 import { currentBoard, useApp, type AppState } from './state'
 import { readTablesFrom, knownTablesOf, tablesOf } from './tables'
 import { useUi } from './ui'
@@ -63,7 +64,7 @@ export async function openShared(isMissing: boolean): Promise<void> {
   if (typeof found === 'string') return useViewer.setState({ step: found })
   const { board, scenes } = found
   readTablesFrom(dataOf(board))
-  useUi.setState({ isPanelOpen: false, isViewer: true, fitsNext: true })
+  useUi.setState({ isPanelOpen: false, isViewer: true, hasPanel: false, fitsNext: true })
   useApp.setState({
     isOpen: true, history: startHistory(board), foreignIds: new Set(board.frames.map(({ id }) => id)),
     scenes: Object.fromEntries(board.frames.filter(({ id }) => Object.hasOwn(scenes, id)).map(({ id }) => [id, scenes[id]])),
@@ -119,9 +120,11 @@ export function runShared(): void {
   currentBoard().frames.filter(hasCode).forEach(({ id }) => runByUser(id))
 }
 
-/** Puts the board, as it is now, to the boards of this browser and of the account, and opens it there. */
-export async function copyShared(): Promise<void> {
-  const { storeBoard } = await import('./cloud')
+/** Puts the board, as it is now, to the boards of this browser and of the account, and opens it there. Gives the room when there is none. */
+export async function copyShared(): Promise<Room | null> {
+  const [{ storeBoard }, { readRoom }] = await Promise.all([import('./cloud'), import('./room')])
+  const room = await readRoom()
+  if (room.isFull) return room
   const shown = currentBoard()
   const board = { ...renewBoard(shown, newId), source: { link: sharedLink, title: shown.settings.name } }
   if ((await tablesOf(board)).size < new Set(board.data?.map(({ hash }) => hash)).size) throw new ApiProblem('offline')
@@ -129,4 +132,5 @@ export async function copyShared(): Promise<void> {
   const idsOf = (isWanted: (frame: Frame) => boolean) => board.frames.filter((_, index) => isWanted(shown.frames[index])).map(({ id }) => id)
   await storeBoard({ id: board.id, updatedAt: Date.now(), board, finished: idsOf(hasFinished), foreign: idsOf(frame => !hasFinished(frame)) }, true, knownTablesOf(board))
   location.assign(`/board/${board.id}`)
+  return null
 }

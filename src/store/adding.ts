@@ -12,6 +12,7 @@ import { showFrame } from './looking'
 import { currentBoard, useApp } from './state'
 import { requestRun } from './runner'
 import { addTable, bringBack, tablesOf, textOf } from './tables'
+import { mayChange } from './ui'
 
 /** Adds data to the open board, and draws the first picture of it. */
 
@@ -34,6 +35,8 @@ export const problemOfName = (name: string): string | null =>
 
 /** Puts a new table on the board, in place of one with the same name. Throws when it cannot be done. */
 export async function addData(name: string, table: Table, isDrawn: boolean): Promise<boolean> {
+  // Else the table would be in this browser without a board
+  if (!mayChange()) return false
   const about = await addTable(name.trim(), table)
   if (!about) throw new Error('This table is too large for a board. Leave out columns that you do not need.')
   const board = currentBoard()

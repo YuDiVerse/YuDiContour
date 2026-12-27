@@ -13,7 +13,7 @@ import { flyTo, showFrame } from './looking'
 import { nextColour } from './preferences'
 import { hasFinishedOnce, previewCode } from './runner'
 import { currentBoard, findFrame, useApp, type AppState } from './state'
-import { setDrawing, showList, useUi } from './ui'
+import { mayChange, setDrawing, showList, useUi } from './ui'
 
 /**
  * The form that is open, and the frame that shows what it would draw. Nothing of the board changes until
@@ -93,6 +93,7 @@ function tryNewFrame(mode: Mode): string | null {
 
 /** Opens a form for something new. It goes into the selected frame when that can show it, and otherwise into a new one. */
 export function startBuilding(builder: BuilderName): void {
+  if (!mayChange()) return
   // After another tool, the user still wants to go back to what was there before the first one
   const earlier = now()?.isNewFrame ? left : null
   cancelBuilding()
@@ -114,10 +115,11 @@ function open(building: Building) {
   set(building)
 }
 
-/** Opens the form for a line of code. False when a form cannot change this line. */
+/** Opens the form for a line of code, or asks for a board that can be changed. False when a form cannot change this line. */
 export function editLine(frame: Frame, line: number): boolean {
   const form = readForm(lineOf(frame.code, line) ?? '')
   if (!form || !modesFor(form).includes(frame.mode)) return false
+  if (!mayChange()) return true
   cancelBuilding()
   select(frame.id)
   open({ form, frameId: frame.id, isNewFrame: false, line, sliders: [] })

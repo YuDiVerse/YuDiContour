@@ -11,6 +11,7 @@ const DIALOGS = {
   assistant: lazyPart('settings of the assistant', () => import('../features/dialogs/AssistantSettings')),
   compare: lazyPart('comparison', () => import('../features/dialogs/Compare')),
   data: lazyPart('window for data', () => import('../features/dialogs/Data')),
+  room: lazyPart('window about the number of boards', () => import('../features/dialogs/Room')),
   versions: lazyPart('older versions', () => import('../features/dialogs/Versions')),
 }
 

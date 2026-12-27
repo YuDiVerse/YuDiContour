@@ -70,7 +70,7 @@ function AccountNews({ boards, hidden }: { boards: readonly ListedBoard[]; hidde
       )}
       {maxBoards !== null && count >= 0.8 * maxBoards && (
         <p role="status" className="message tone-warning">
-          Your account has {count} of {maxBoards} boards. {count >= maxBoards ? 'New boards stay in this browser only, until you put one into the trash.' : 'After that, new boards stay in this browser only.'}
+          Your account has {count} of {maxBoards} boards. {count >= maxBoards ? 'For a new one, put one of them into the trash.' : 'After that, there is no room for new ones.'}
         </p>
       )}
       {state !== 'off' && maxBoards !== null && apart.length > 0 && !isLater && (
@@ -144,7 +144,7 @@ export default function BoardsPage() {
                 <li className="tile tile-large flex! flex-col items-center justify-center gap-4 p-6 text-center">
                   <Logo className="w-20 h-20" />
                   <p className="max-w-sm text-text-secondary">Your boards will be here. They save themselves as you work.</p>
-                  <Link to={{ page: 'examples' }} className="key">Start with an example</Link>
+                  <Link to={{ page: 'examples' }} className="key">Look at an example</Link>
                 </li>
               ))}
               {isAll && <NewBoard />}
