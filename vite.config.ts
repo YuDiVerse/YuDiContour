@@ -2,6 +2,7 @@ import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { sandboxServer } from './sandbox/server.ts'
 import { licences } from './scripts/licences.ts'
 import { onlyDocs } from './src/core/code/reference.ts'
@@ -27,9 +28,16 @@ const drawingDocs = (): Plugin => ({
   },
 })
 
+/** MathJax would bring a second font, for the case that it gets none. */
+const oneFont = (): Plugin => ({
+  name: 'contour-one-font',
+  enforce: 'pre',
+  resolveId: id => (id.startsWith('#default-font/') ? fileURLToPath(new URL('src/text/font.ts', import.meta.url)) : null),
+})
+
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [drawingDocs(), react(), tailwindcss(), sandboxServer(), sharePages(), licences()],
+  plugins: [drawingDocs(), oneFont(), react(), tailwindcss(), sandboxServer(), sharePages(), licences()],
   build: { rolldownOptions: { input: ['index.html', 'share.html'] } },
   // The sandbox has the next port, so another free port would not do
   server: {

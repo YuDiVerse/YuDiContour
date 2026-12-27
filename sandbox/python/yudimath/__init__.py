@@ -39,7 +39,7 @@ from ._charts import (
     scatter,
 )
 from ._data import dataset
-from ._draw import draw, draw_matrix, draw_points, fill_determinant, show_formula
+from ._draw import draw, draw_points, fill_determinant
 from ._geometry import (
     draw_angle,
     draw_circle,
@@ -75,6 +75,7 @@ from ._statistics import (
     summary,
     t_test,
 )
+from ._text import draw_matrix, show_formula, show_text
 
 __all__ = [
     "bar_chart",
@@ -144,6 +145,7 @@ __all__ = [
     "plot_taylor",
     "scatter",
     "show_formula",
+    "show_text",
     "split_data",
     "summary",
     "t_test",

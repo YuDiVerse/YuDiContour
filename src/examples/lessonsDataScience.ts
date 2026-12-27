@@ -67,7 +67,7 @@ else:
     shares, names = [share, 1 - share], ['along', 'across']
 bar_chart(shares, labels=names, color='#ef5222b0')
 for place, share in enumerate(shares):
-    show_formula(rf'{100*share:.1f}\\%', [place + 0.68, share + 0.08], size=16)`,
+    show_text(f'{100*share:.{1 if len(shares) == 2 else 0}f}%', [place + 1, share], size=15, side='above', distance=4)`,
     }],
     steps: [
       {
@@ -252,7 +252,7 @@ if step == 5:
 if step >= 4:
     draw_points(np.column_stack([new_x, new_y]), size=5, color='#f59e0ba0')
 draw_points(np.column_stack([x, y]), size=9, color='#3b82f6')
-show_formula(rf'\\text{{degree }} {int(degree)}', [-3.1, 3], size=20, color='#ef5222')`,
+show_text(f'degree {int(degree)}', 'top left', size=20, color='#ef5222', background=True)`,
     }, {
       name: 'How wrong each degree is', mode: '2d', box: RIGHT, ranges: { x: [-1.6, 13], y: [-0.13, 1.35] },
       sliders: [slider('degree', 1, 0, 12, 1), slider('n', 15, 15, 200, 1), slider('seed', 16, 1, 100, 1)],

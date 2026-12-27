@@ -73,7 +73,7 @@ for color, (middle, words) in meanings.items():
     draw(np.array(middle) * 0.86, color=color)
     for place, word in list(zip(places, words))[:int(languages)]:
         draw_points([middle + place], size=14, color=color)
-        show_formula(rf'\\text{{{word}}}', middle + place + [0.12, 0, 0.14], size=15)`,
+        show_text(word, middle + place, size=15, side='free')`,
   },
   {
     name: 'ripple', title: 'A ripple in 3D', subject: 'Surfaces', mode: '3d', size: [14, 10],
@@ -100,7 +100,7 @@ for n in range(-8, 9):
 fill_determinant([[a, b], [c, d]], color='#ef522250')
 draw([a, c], color='#d6457f')
 draw([b, d], color='#0d9f6e')
-draw_matrix([[a, b], [c, d]], [3.2, 4.2], size=24)`,
+draw_matrix([[a, b], [c, d]], 'top right', size=24, background=True)`,
   },
   {
     name: 'spirograph', title: 'Spirograph', subject: 'Curves', mode: '2d', size: [12, 10], look: [0, 0, 0.82],
@@ -146,7 +146,7 @@ plot(f, -6, 6, color='#3b82f6')
 plot(lambda x: f(p) + slope*(x - p), -6, 6, color='#ef5222')
 plot(derivative, -6, 6, color='#0d9f6e60')
 draw_points([[p, f(p)]], size=11, color='#ef5222')
-show_formula(rf"f'({p:.2f}) = {slope:.2f}", [-3.4, -3.4], size=20, color='#ef5222')`,
+show_formula(rf"f'({p:.2f}) = {slope:.2f}", 'bottom left', size=20, color='#ef5222', background=True)`,
   },
   {
     name: 'fourier', title: 'A square from circles', subject: 'Functions', mode: '2d', size: [14, 8], look: [0, 0, 1.4],
@@ -192,7 +192,7 @@ for one in vectors.T:
 
 draw(M @ v, color='#ef5222')
 draw(v, color='#3b82f6')
-draw_matrix(M, [1.6, 3.6], size=22)`,
+draw_matrix(M, 'top right', size=22, background=True)`,
   },
   {
     name: 'cassini', title: 'Curves of an equation', subject: 'Curves', mode: '2d', size: [13, 9], look: [0, 0, 1.4],
@@ -273,7 +273,7 @@ m, b = np.polyfit(x, y, 1)
 
 draw_points(np.column_stack([x, y]), size=7, color='#3b82f6b0')
 plot(lambda x: m*x + b, -5.5, 5.5, color='#ef5222')
-show_formula(rf'y = {m:.2f}x {b:+.2f}', [-5, 3.8], size=22, color='#ef5222')`,
+show_formula(rf'y = {m:.2f}x {b:+.2f}', 'top left', size=22, color='#ef5222', background=True)`,
   },
   {
     name: 'chance', title: 'Chance is an area', subject: 'Data', mode: '2d', size: [13, 9], ranges: { x: [-4.6, 4.6], y: [-0.06, 0.52] },
@@ -284,7 +284,8 @@ chance = draw_distribution(distribution('t', freedom), low, high)
 
 # The normal distribution, for comparison
 plot(distribution('normal').pdf, -5, 5, color='#f59e0b')
-show_formula(rf'\\text{{normal: }} {distribution("normal").cdf(high) - distribution("normal").cdf(low):.4f}', [-4.3, 0.3], size=18, color='#f59e0b')`,
+between = distribution('normal').cdf(high) - distribution('normal').cdf(low)
+show_text(f'normal: {between:.4f}', 'top left', size=18, color='#f59e0b', background=True)`,
   },
   {
     name: 'belief', title: 'Learn from every try', subject: 'Data', mode: '2d', size: [13, 9], ranges: { x: [-0.06, 1.06], y: [-0.7, 9] },
@@ -314,7 +315,7 @@ draw_regions(network.predict, -5.2, 5.2, -3.2, 4, groups=[0, 1])
 scatter(*points.T, group=np.where(kind == 0, 'upper moon', 'lower moon'), color=['#e69f00', '#3b82f6'], size=10)
 draw_points(new, size=4, color='#ffffff')
 right = [(network.predict(one) == truth).mean() for one, truth in [(seen, seen_kind), (new, new_kind)]]
-show_formula(rf'\\text{{right: }} {100*right[0]:.0f}\\% \\text{{ of the training, }} {100*right[1]:.0f}\\% \\text{{ of the test}}', [-4.9, 3.7], size=18)`,
+show_text(f'right: {100*right[0]:.0f}% of the training, {100*right[1]:.0f}% of the test', 'top left', size=18, background=True)`,
   },
   {
     name: 'together', title: 'What belongs together', subject: 'Data', mode: '2d', size: [13, 10], ranges: { x: [-2.4, 6.7], y: [0, 7.8] },
@@ -326,7 +327,7 @@ names = ['alcohol', 'ash', 'magnesium', 'flavanoids', 'color intensity', 'prolin
 table = [[correlation(wine[a], wine[b]) for b in names] for a in names]
 heat_map(table, middle=0, title='Correlation', write=True)
 for place, name in enumerate(names):
-    show_formula(rf'\\text{{{place + 1} {name}}}', [-2.2, place + 1.15], size=13)`,
+    show_text(f'{place + 1} {name}', [0, place + 1], size=13, side='left', distance=6)`,
   },
 ]
 

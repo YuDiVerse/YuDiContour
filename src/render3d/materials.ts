@@ -15,6 +15,8 @@ export const PICTURE = {
   pixel: { value: 1 },
   /** Pixels of the screen for one of the page. */
   ratio: { value: 1 },
+  /** The width and height of the picture in pixels of the screen. */
+  cell: { value: new THREE.Vector2() },
   /** The lines of equal height, and the light on the edges. Both come from the theme. */
   contour: { value: new THREE.Vector4() },
   rim: { value: new THREE.Vector4() },
@@ -188,6 +190,44 @@ void main() {
   result = vec4(colour.rgb, colour.a * strength);
   if (result.a < 0.004) discard;
 }`] as const
+
+/**
+ * A text as a piece of a sheet. One that turns to the viewer has its size in pixels, and without a turn it lies on whole ones.
+ * One in a plane has the ways from its middle to its right and upper end.
+ */
+const TEXT = [`
+in vec3 anchor; in vec2 offset; in vec2 half_; in vec2 turn; in float nearer; in vec3 right; in vec3 up_; in vec4 place;
+uniform vec2 cell;
+out vec2 at;
+void main() {
+  at = mix(place.xy, place.zw, vec2(0.5 + 0.5 * position.x, 0.5 - 0.5 * position.y));
+  if (dot(right, right) > 0.0) {
+    gl_Position = placed((modelViewMatrix * vec4(anchor + position.x * right + position.y * up_, 1.0)).xyz, 0.004);
+    return;
+  }
+  vec4 there = placed((modelViewMatrix * vec4(anchor, 1.0)).xyz, isFlat() ? nearer / 1000.0 : nearer * pixel);
+  vec2 middle = (0.5 + 0.5 * there.xy / there.w) * cell + offset * ratio;
+  vec2 corner = position.xy * half_ * ratio;
+  vec2 pixels = turn.y == 0.0
+    ? floor(middle - half_ * ratio + 0.5) + half_ * ratio + corner
+    : middle + vec2(corner.x * turn.x - corner.y * turn.y, corner.x * turn.y + corner.y * turn.x);
+  gl_Position = vec4((2.0 * pixels / cell - 1.0) * there.w, there.z, there.w);
+}`, `
+uniform sampler2D sheet; uniform float least;
+in vec2 at;
+void main() {
+  result = texture(sheet, at);
+  if (result.a < least) discard;
+}`] as const
+const makeText = (least: number, parts: THREE.ShaderMaterialParameters) =>
+  make(...TEXT, { ...parts, transparent: true, premultipliedAlpha: true, uniforms: { sheet: { value: null }, least: { value: least } } })
+export const textMaterial = makeText(0.004, { depthWrite: false })
+/** What a text hides: the glass behind it comes later. */
+export const textCore = makeText(0.5, { colorWrite: false })
+/** Once more after the glass, for the smooth border that lies on it. */
+export const textAgain = makeText(0.004, { depthWrite: false })
+/** The nearest glass, so that a text behind it is not painted again. */
+export const glassCore = make(...SURFACE, { transparent: true, colorWrite: false })
 
 export const surfaceMaterial = make(...SURFACE)
 /** The triangles are sorted, so none of them may hide the ones behind it. */

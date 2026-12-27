@@ -1,9 +1,10 @@
-import type { CellsObject, Scene, SceneObject, SceneObjectOf } from '../core/board/scene'
+import { isText, type CellsObject, type Scene, type SceneObject, type SceneObjectOf, type TextObject } from '../core/board/scene'
 import { outlineOfSign, SIGN_REACH, type Sign } from '../core/board/sign'
 import { apply, reverse, type Affine } from '../core/math/affine'
 import { boxAround, clipPolygon, clipSegment, cornersOf, enlarged, traceLines, type PathSink } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
 import { length, subtract, type Vec, type Vec2 } from '../core/math/vec'
+import { areNear } from '../core/text/place'
 
 /** Draws what the code of a frame made: one renderer for each type, in one table. */
 
@@ -231,7 +232,7 @@ export function drawDots(ctx: Context, { colour, at }: Dots): void {
   for (const [x, y] of at) drawDot(ctx, x, y, 1.5 * LINE_WIDTH)
 }
 
-/** Null: this type is not on the canvas. */
+/** Null: this type is drawn in another way. */
 const RENDERERS: { [T in SceneObject['type']]: Renderer<T> | null } = {
   vector: {
     stage: 'rest',
@@ -276,18 +277,55 @@ const RENDERERS: { [T in SceneObject['type']]: Renderer<T> | null } = {
   },
   points: { stage: 'points', draw: drawPoints },
   cells: { stage: 'areas', draw: drawCells },
-  // It needs the colours of the theme, see `legend.ts`
+  // They need the colours of the theme and a place where nothing else is, see `texts.ts`
   legend: null,
-  // Text of the page above the canvas, see `formulas.ts`
   formula: null,
+  text: null,
   // Python refuses surfaces in a 2D frame
   mesh: null,
 }
 
 const rendererOf = <T extends SceneObject['type']>({ type }: { type: T }) => RENDERERS[type] as Renderer<T> | null
 
-export function drawObjects(ctx: Context, scene: Scene, stage: Stage, place: Place): void {
+/** What an area covers, as polygons on the screen. */
+function polygonsOf(object: SceneObject, toScreen: Affine<Vec2>): Vec2[][] {
+  const spanned = ([x, y]: Vec, [a, b]: Vec, [c, d]: Vec) => [[x, y], [x + a, y + b], [x + a + c, y + b + d], [x + c, y + d]].map(([u, v]) => apply(toScreen, [u, v]))
+  if (object.type === 'determinant') return object.dimension === 2 ? [spanned([0, 0], object.vectors[0], object.vectors[1])] : []
+  if (object.type === 'cells') return [spanned([object.corner[0], object.corner[1]], [object.size[0], 0], [0, object.size[1]])]
+  if (object.type !== 'area') return []
+  const { points, ends } = object
+  return Array.from(ends, (end, index) => {
+    const from = index === 0 ? 0 : ends[index - 1]
+    return Array.from({ length: end - from }, (_, at) => apply(toScreen, [points[2 * (from + at)], points[2 * (from + at) + 1]]))
+  })
+}
+
+/** The texts that an area of the code after them covers, also when it covers only a part. `boxOf` gives the place of a text on the screen. */
+export function textsBehind(scene: Scene, toScreen: Affine<Vec2>, boxOf: (text: TextObject) => Box<Vec2> | undefined): ReadonlySet<TextObject> {
+  const behind = new Set<TextObject>()
+  const after: { polygon: Vec2[]; around: Box<Vec2> }[] = []
+  const first = scene.findIndex(isText)
+  for (let index = scene.length - 1; first >= 0 && index >= first; index--) {
+    const object = scene[index]
+    if (isText(object)) {
+      const box = boxOf(object)
+      if (box && after.some(({ polygon, around }) => areNear(around, box) && clipPolygon(polygon, box).length > 2)) behind.add(object)
+    } else if (rendererOf(object)?.stage === 'areas') {
+      for (const polygon of polygonsOf(object, toScreen)) if (polygon.length > 2) after.push({ polygon, around: boxAround(polygon) })
+    }
+  }
+  return behind
+}
+
+interface Texts { behind: ReadonlySet<TextObject>; write: (text: TextObject) => void }
+
+/** A text lies on everything, except on the areas that `textsBehind` found. */
+export function drawObjects(ctx: Context, scene: Scene, stage: Stage, place: Place, texts?: Texts): void {
   for (const object of scene) {
+    if (isText(object)) {
+      if (texts && stage === (texts.behind.has(object) ? 'areas' : 'rest')) texts.write(object)
+      continue
+    }
     const renderer = rendererOf(object)
     if (renderer?.stage === stage) renderer.draw(ctx, object, place)
   }

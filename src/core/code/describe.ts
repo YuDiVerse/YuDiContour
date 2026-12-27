@@ -56,7 +56,11 @@ export function describeObject(object: SceneObject, call: Call | null = null): D
     case 'area': return titled('Area')
     case 'cells': return titled(`${object.columns * object.rows} coloured cells`)
     case 'legend': return titled(`Legend${object.title && ` of ${object.title}`}`, (object.axes ?? object.entries.map(({ text }) => text)).join(', ') || object.scale?.texts.join(' to '))
-    case 'formula': return call?.name === 'draw_matrix' ? titled('Matrix as numbers', `At ${tuple(object.position)}`) : titled(`Text ${object.formula}`, `At ${tuple(object.position)}`)
+    case 'formula': case 'text': {
+      const place = object.position ? `At ${tuple(object.position)}` : `In the ${object.corner} corner`
+      if (object.type === 'text') return titled(`Text ${object.text}`, place)
+      return titled(call?.name === 'draw_matrix' ? 'Matrix as numbers' : `Formula ${object.formula}`, place)
+    }
     case 'curve': switch (object.source) {
       case 'plot': {
         const formula = first ?? namedFunction(call, 'x')
@@ -83,7 +87,8 @@ function manyOf(object: SceneObject): string {
     case 'area': return 'areas'
     case 'cells': return 'groups of cells'
     case 'legend': return 'legends'
-    case 'formula': return 'texts'
+    case 'formula': return 'formulas'
+    case 'text': return 'texts'
     case 'curve': return object.source === 'plot' ? 'functions' : object.source === 'plot_implicit' ? 'curves of an equation' : 'paths'
     case 'mesh': return 'surfaces'
   }

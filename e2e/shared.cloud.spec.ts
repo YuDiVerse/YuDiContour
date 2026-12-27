@@ -175,7 +175,7 @@ test('text of a stranger is only text', async ({ page, elsewhere }) => {
     await expect(page.getByRole('heading', { level: 2, name: SCRIPT })).toBeVisible()
     await page.waitForTimeout(300)
     expect(await page.evaluate(() => 'hacked' in window)).toBe(false)
-    await expect(page.locator('a[href^="javascript:"], img[src="x"], .formula-group img')).toHaveCount(0)
+    await expect(page.locator('a[href^="javascript:"], img[src="x"]')).toHaveCount(0)
   }
   // Nothing even had to be stopped by the policy
   expect(problems).toEqual([])

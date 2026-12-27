@@ -1,5 +1,6 @@
 import type { Mode } from '../board/schema'
-import { partsOf, pythonText, readCall, writeCall, type Call } from './call'
+import { CORNERS, FONTS, SIDES } from '../board/text'
+import { partsOf, pythonText, rawText, readCall, writeCall, type Argument, type Call } from './call'
 import { textForForm, toPython, toValue, type Formula } from './formula'
 
 /**
@@ -7,7 +8,7 @@ import { textForForm, toPython, toValue, type Formula } from './formula'
  * a line back, so that a form can also change what is there. The interface only shows the fields.
  */
 
-export const BUILDERS = ['vector', 'function', 'curve', 'surface', 'matrix'] as const
+export const BUILDERS = ['vector', 'function', 'curve', 'surface', 'matrix', 'text'] as const
 export type BuilderName = typeof BUILDERS[number]
 
 /** What the user typed. Every value is a text, also while it is not a number yet. */
@@ -27,7 +28,8 @@ export interface Form {
 export interface Field {
   name: string
   label: string
-  kind: 'number' | 'formula'
+  /** `text` are plain words, and `latex` is written as LaTeX. */
+  kind: 'number' | 'formula' | 'text' | 'latex'
   /** For a formula. */
   variables?: readonly string[]
   /** The name that may stand on the left of a formula. */
@@ -51,6 +53,8 @@ interface Way {
   start: Readonly<Record<string, string>>
   /** Null when there is always a colour. Otherwise what the picture has without one. */
   noColor: string | null
+  /** It is a text, with a place and a look. See `LOOK`. */
+  isText?: true
 }
 
 const range = (variable: string): Range => ({ variable, from: `${variable}Min`, to: `${variable}Max` })
@@ -59,11 +63,30 @@ const ends = (min: string, max: string, ...ranges: Range[]) => Object.fromEntrie
 const number = (name: string, label = name): Field => ({ name, label, kind: 'number' })
 const formula = (name: string, label: string, variables: string[], result?: string): Field => ({ name, label, kind: 'formula', variables, result })
 
+const point = (mode: Mode) => (mode === '3d' ? [number('x'), number('y'), number('z')] : [number('x'), number('y')])
+
+/** Where a text can be, besides a point. */
+export const PLACES = ['point', ...CORNERS] as const
+export const FORM_SIDES = ['free', ...SIDES] as const
+export const PLANES = ['xy', 'xz', 'yz'] as const
+
+/** What the fields for the place and the look of a text have when the code does not say it. An empty one is not written. */
+const LOOK = {
+  place: 'point', side: 'below right', distance: '', size: '', bold: '', italic: '', font: 'sans', units: '', width: '', turn: '', background: '', border: '', opacity: '', plane: '',
+} as const
+const LOOK_NUMBERS = ['size', 'width', 'distance', 'turn', 'opacity'] as const
+/** Those that are on or off, or have a usual value of the app. */
+const LOOK_SWITCHES: readonly string[] = ['bold', 'italic', 'units', 'background', 'border']
+/** A formula has its own letters, and it cannot wrap. */
+const ONLY_FOR_WORDS: readonly string[] = ['italic', 'font', 'width']
+/** Without a point they mean nothing. */
+const ONLY_AT_POINT: readonly string[] = ['side', 'distance', 'plane']
+
 export const WAYS: { readonly [B in BuilderName]: Readonly<Record<string, Way>> } = {
   vector: {
     vector: {
       label: 'Vector', call: 'draw', ranges: [], noColor: null,
-      fields: mode => (mode === '3d' ? [number('x'), number('y'), number('z')] : [number('x'), number('y')]),
+      fields: point,
       start: { x: '2', y: '1', z: '1' },
     },
   },
@@ -104,14 +127,32 @@ export const WAYS: { readonly [B in BuilderName]: Readonly<Record<string, Way>> 
       fields: () => [], start: {},
     },
     numbers: {
-      label: 'Numbers', call: 'draw_matrix', ranges: [], noColor: 'Colour of text',
-      fields: mode => (mode === '3d' ? [number('x'), number('y'), number('z')] : [number('x'), number('y')]),
-      start: { x: '1', y: '3', z: '0' },
+      label: 'Numbers', call: 'draw_matrix', ranges: [], noColor: 'Colour of text', isText: true,
+      fields: point,
+      start: { ...LOOK, x: '1', y: '3', z: '0' },
+    },
+  },
+  text: {
+    words: {
+      label: 'Words', call: 'show_text', ranges: [], noColor: 'Colour of text', isText: true,
+      fields: mode => [{ name: 'text', label: 'Words', kind: 'text' }, ...point(mode)],
+      start: { ...LOOK, side: 'free', text: 'A point', x: '1', y: '1', z: '1' },
+    },
+    formula: {
+      label: 'Formula', call: 'show_formula', ranges: [], noColor: 'Colour of text', isText: true,
+      fields: mode => [{ name: 'latex', label: 'Formula', kind: 'latex' }, ...point(mode)],
+      start: { ...LOOK, side: 'free', latex: 'a^2 + b^2 = c^2', x: '1', y: '1', z: '1' },
     },
   },
 }
 
 export const wayOf = ({ builder, way }: Pick<Form, 'builder' | 'way'>): Way => WAYS[builder][way]
+
+/** The fields that the form shows now. A text in a corner has no point. */
+export const fieldsOf = (form: Pick<Form, 'builder' | 'way' | 'values'>, mode: Mode): readonly Field[] => {
+  const way = wayOf(form)
+  return way.isText && form.values.place !== 'point' ? way.fields(mode).filter(({ kind }) => kind !== 'number') : way.fields(mode)
+}
 
 /** The frames that can show it. Python says the same when code tries something else. */
 export function modesFor({ builder, way }: Pick<Form, 'builder' | 'way'>): readonly Mode[] {
@@ -132,9 +173,10 @@ export function changeWay(form: Form, way: string, color: string): Form {
   return { ...next, matrix: way === 'area' ? squareOf(form.matrix) : form.matrix, values: { ...next.values, ...sharedValues(form, way) } }
 }
 
-/** Ranges mean the same in both ways of a surface. Formulas do not. */
+/** Ranges mean the same in both ways of a surface, and so do the place and the look of a text. Formulas do not. */
 function sharedValues({ builder, values }: Form, way: string) {
-  const names = WAYS[builder][way].ranges.flatMap(({ from, to }) => [from, to])
+  const { ranges, isText } = WAYS[builder][way]
+  const names = isText ? [...Object.keys(LOOK), 'x', 'y', 'z'] : ranges.flatMap(({ from, to }) => [from, to])
   return Object.fromEntries(names.filter(name => name in values).map(name => [name, values[name]]))
 }
 
@@ -171,10 +213,15 @@ export function writeForm(form: Form, mode: Mode, sliders: readonly string[]): W
   }
   const valueOf = (name: string) => read(name, toValue(form.values[name] ?? '', sliders))
 
-  const fields = way.fields(mode)
+  const fields = fieldsOf(form, mode)
+  const written = (name: string, kind: 'text' | 'latex') => {
+    const text = form.values[name] ?? ''
+    if (!text.trim()) problems[name] = kind === 'text' ? 'Write some words.' : 'Write a formula.'
+    return kind === 'text' ? pythonText(text) : rawText(text.replaceAll('\n', ' '))
+  }
   const codes = fields.map(({ name, kind, variables = [], result }) => (kind === 'number'
     ? valueOf(name)
-    : pythonText(read(name, toPython(form.values[name] ?? '', { variables, sliders, result })))))
+    : kind !== 'formula' ? written(name, kind) : pythonText(read(name, toPython(form.values[name] ?? '', { variables, sliders, result })))))
   const limits = way.ranges.flatMap(({ variable, from, to }) => {
     const [low, high] = [valueOf(from), valueOf(to)]
     if (!problems[from] && !problems[to] && Number(low) >= Number(high)) problems[to] = `The end of ${variable} must be larger than its start.`
@@ -183,12 +230,44 @@ export function writeForm(form: Form, mode: Mode, sliders: readonly string[]): W
 
   let positional = [...codes, ...limits]
   if (form.builder === 'vector') positional = [`[${codes.join(', ')}]`]
+  const numbers = codes.filter((_, index) => fields[index].kind === 'number')
+  const place = numbers.length > 0 ? `[${numbers.join(', ')}]` : pythonText(form.values.place ?? '')
+  if (form.builder === 'text') positional = [codes[0], place]
   if (form.builder === 'matrix') {
     const rows = form.matrix.map((row, index) => `[${row.map((value, column) => read(`${index},${column}`, toValue(value, sliders))).join(', ')}]`)
-    positional = [`[${rows.join(', ')}]`, ...(codes.length > 0 ? [`[${codes.join(', ')}]`] : [])]
+    positional = [`[${rows.join(', ')}]`, ...(way.isText ? [place] : [])]
   }
-  const line = writeCall(way.call, positional, { color: form.color === null ? undefined : pythonText(form.color), ...form.rest })
+  const look = way.isText ? writeLook(form, mode, valueOf) : {}
+  const line = writeCall(way.call, positional, { color: form.color === null ? undefined : pythonText(form.color), ...look, ...form.rest })
   return { line: Object.keys(problems).length > 0 ? null : line, problems, unknown: [...unknown] }
+}
+
+function writeLook({ way, values }: Form, mode: Mode, valueOf: (name: string) => string): Record<string, string> {
+  const isAtPoint = values.place === 'point'
+  const names = (Object.keys(LOOK) as (keyof typeof LOOK)[]).filter(name =>
+    name !== 'place' && (values[name] ?? '').trim() !== LOOK[name] && (isAtPoint || !ONLY_AT_POINT.includes(name)) && (way === 'words' || !ONLY_FOR_WORDS.includes(name)) && (name !== 'plane' || mode === '3d'))
+  return Object.fromEntries(names.map(name => {
+    if ((LOOK_NUMBERS as readonly string[]).includes(name)) return [name, valueOf(name)]
+    return [name, values[name] === 'True' || /^[\d.]+$/.test(values[name]) ? values[name] : pythonText(values[name])]
+  }))
+}
+
+/** The values of the fields for a look, or null when one of them cannot show what the code says. */
+function readLook(way: string, named: Readonly<Record<string, Argument>>, read: (code: string) => string): Record<string, string> | null {
+  const values: Record<string, string> = {}
+  for (const [name, { text, value }] of Object.entries(named)) {
+    if (!(name in LOOK) || name === 'place' || (way !== 'words' && ONLY_FOR_WORDS.includes(name))) return null
+    if ((LOOK_NUMBERS as readonly string[]).includes(name)) values[name] = read(text)
+    else if (value === false || value === null) values[name] = ''
+    else if (name === 'background' && typeof value === 'number' && value >= 0 && value <= 1) values[name] = String(value)
+    else if (value === true && LOOK_SWITCHES.includes(name)) values[name] = 'True'
+    else {
+      const known: Partial<Record<string, readonly string[]>> = { side: FORM_SIDES, plane: PLANES, font: FONTS }
+      if (typeof value !== 'string' || !(known[name]?.includes(value) ?? (['background', 'border'].includes(name) && /^#[0-9a-f]{3,8}$/i.test(value)))) return null
+      values[name] = value
+    }
+  }
+  return values
 }
 
 /** The form that writes this line, or null when only the code editor can change it. */
@@ -208,7 +287,7 @@ function readInto(form: Form, way: Way, { positional, named }: Call): Form | nul
   if (color && typeof color.value !== 'string') return null
   if (form.builder !== 'surface' && !color && way.noColor === null) return null
   // `x_min=0` stands for a field of the form, so the form would write it twice
-  if (Object.keys(rest).some(name => !['size', 'resolution', 'grid'].includes(name))) return null
+  if (!way.isText && Object.keys(rest).some(name => !['size', 'resolution', 'grid'].includes(name))) return null
   const values: Record<string, string> = { ...form.values }
   let isReadable = true
   const read = (code: string): string => {
@@ -218,13 +297,27 @@ function readInto(form: Form, way: Way, { positional, named }: Call): Form | nul
   }
   let matrix = form.matrix
   const given = [...positional]
+  if (way.isText) {
+    const look = readLook(form.way, rest, read)
+    if (!look) return null
+    Object.assign(values, LOOK, look)
+  }
 
   if (form.builder === 'matrix') {
     const rows = given.length > 0 && partsOf(given.shift()!)?.map(text => partsOf({ text, value: undefined })?.map(read))
     if (!rows || rows.length === 0 || rows.some(row => !row || row.length !== rows[0]?.length)) return null
     matrix = rows as string[][]
   }
-  if (form.builder === 'vector' || form.way === 'numbers') {
+  if (form.builder === 'text') {
+    const text = given.shift()?.value
+    if (typeof text !== 'string') return null
+    values[way.fields('2d')[0].name] = text
+  }
+  const corner = way.isText && given.length === 1 ? given[0].value : undefined
+  if (typeof corner === 'string') {
+    if (!(CORNERS as readonly string[]).includes(corner)) return null
+    values.place = corner
+  } else if (form.builder === 'vector' || way.isText) {
     const parts = given.length === 1 && partsOf(given[0])
     if (!parts || parts.length < 2 || parts.length > 3) return null
     ;['x', 'y', 'z'].forEach((name, index) => { values[name] = read(parts[index] ?? '0') })
@@ -248,6 +341,6 @@ function readInto(form: Form, way: Way, { positional, named }: Call): Form | nul
   return {
     ...form, values, matrix,
     color: (color?.value as string | undefined) ?? null,
-    rest: Object.fromEntries(Object.entries(rest).map(([key, { text }]) => [key, text])),
+    rest: way.isText ? {} : Object.fromEntries(Object.entries(rest).map(([key, { text }]) => [key, text])),
   }
 }

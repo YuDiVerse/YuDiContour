@@ -1,0 +1,56 @@
+import type { InstancedBufferGeometry, Mesh } from 'three'
+import { expect, it } from 'vitest'
+import type { Vec3 } from '../../src/core/math/vec'
+import type { PlacedText } from '../../src/render2d/texts'
+import { SpaceTexts } from '../../src/render3d/texts'
+import { wordsBlock } from '../../src/text/blocks'
+
+const COLOURS = { text: '#000000', panel: '#ffffff', border: '#888888' }
+const BACK: Vec3 = [0, 0, 1]
+const block = wordsBlock({ text: 'text' }, Infinity, 'left')
+const textAt = (anchor: Vec3, more: Partial<PlacedText> = {}): PlacedText => ({
+  object: { type: 'text', text: 'text', position: anchor }, block, size: 16, middle: [0, 0], whole: [40, 20], padding: [0, 0], turn: 0,
+  box: { min: [0, 0], max: [40, 20] }, inSpace: { anchor, isScaled: false }, offset: [10, 5], ...more,
+})
+const geometryOf = (texts: SpaceTexts) => (texts.objects[0] as Mesh).geometry as InstancedBufferGeometry
+const heights = (texts: SpaceTexts) => {
+  const anchors = geometryOf(texts).getAttribute('anchor')
+  return Array.from({ length: geometryOf(texts).instanceCount }, (_, index) => anchors.getZ(index))
+}
+
+it('paints the texts from far to near, and only again when something changed', () => {
+  const texts = new SpaceTexts()
+  const all = [textAt([0, 0, 2]), textAt([0, 0, -1]), textAt([0, 0, 1])]
+  expect(texts.update(all, BACK, COLOURS, 1, false)).toBe(true)
+  expect(heights(texts)).toEqual([-1, 1, 2])
+  expect(texts.update(all, BACK, COLOURS, 1, false)).toBe(false)
+  expect(texts.update(all, [0, 0, -1], COLOURS, 1, false)).toBe(true)
+  expect(heights(texts)).toEqual([2, 1, -1])
+  expect(texts.update([], BACK, COLOURS, 1, false)).toBe(true)
+  expect(heights(texts)).toEqual([])
+  texts.free()
+})
+
+it('has one place on the sheet for the same text, and one for each size and colour', () => {
+  const texts = new SpaceTexts()
+  const cells = (all: PlacedText[]) => {
+    texts.update(all, BACK, COLOURS, 1, false)
+    const places = geometryOf(texts).getAttribute('place')
+    return new Set(all.map((_, index) => `${places.getX(index)} ${places.getY(index)}`)).size
+  }
+  expect(cells([textAt([0, 0, 0]), textAt([1, 0, 0])])).toBe(1)
+  expect(cells([textAt([0, 0, 0]), textAt([1, 0, 0], { size: 20 }), textAt([2, 0, 0], { object: { type: 'text', text: 'text', color: '#ff0000' } })])).toBe(3)
+  // A size that changes with the camera goes in steps, so that turning does not paint it again and again
+  const scaled = (size: number) => textAt([0, 0, 0], { size, inSpace: { anchor: [0, 0, 0], isScaled: true } })
+  expect(cells([scaled(17), scaled(18), scaled(20)])).toBe(1)
+  texts.free()
+})
+
+it('paints texts once more after glass', () => {
+  const texts = new SpaceTexts()
+  texts.update([textAt([0, 0, 0])], BACK, COLOURS, 1, false)
+  expect(texts.objects.map(({ visible }) => visible)).toEqual([true, true, false])
+  texts.update([textAt([0, 0, 0])], BACK, COLOURS, 1, true)
+  expect(texts.objects[2].visible).toBe(true)
+  texts.free()
+})

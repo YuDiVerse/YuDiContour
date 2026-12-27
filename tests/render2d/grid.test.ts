@@ -110,6 +110,15 @@ describe('labels', () => {
     }
   })
 
+  it('stand on the other side of an axis that is at the border', () => {
+    const { toScreen: { basis }, visible, gridStep } = board(0, 0, 50)
+    const { min, max } = visible
+    const numbers = (origin: Vec2, axis: 0 | 1) => labelsOf({ toScreen: { origin, basis }, visible, gridStep }, widthOf).filter(label => label.axis === axis)
+    for (const { x, width } of numbers([min[0] + 8, 300], 1)) expect(x - width / 2).toBeGreaterThan(min[0] + 8)
+    for (const { y, height } of numbers([300, max[1] - 8], 0)) expect(y + height / 2).toBeLessThan(max[1] - 8)
+    for (const { x, width } of numbers([min[0] + 200, 300], 1)) expect(x + width / 2).toBeLessThan(min[0] + 200)
+  })
+
   it('have one zero when both axes are visible', () => {
     expect(labelsOf(board(0, 0, 50), widthOf).filter(({ text }) => text === '0')).toHaveLength(1)
     // Only the horizontal axis is visible, so its zero has a label like every other number

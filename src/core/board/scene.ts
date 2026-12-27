@@ -4,6 +4,7 @@ import type { Vec } from '../math/vec'
 import { parseColour } from './colour'
 import { LIMITS } from './limits'
 import { SIGNS, type Sign } from './sign'
+import { FONTS, isLook, type FontName, type TextLook } from './text'
 
 /**
  * What the code of a frame draws. It can be calculated again, so it is not part of the board. It comes
@@ -36,18 +37,27 @@ export interface DeterminantObject extends Drawn {
   determinant: number
 }
 
-export interface FormulaObject extends FromCode {
+export interface FormulaObject extends FromCode, TextLook {
   type: 'formula'
-  /** Without a colour it is the colour of text, which depends on the theme. */
-  color?: string
   /** LaTeX */
   formula: string
-  position: Vec
-  /** In pixels. */
-  size?: number
-  /** Where the text is: around its position, or centred below it. Without it the text starts at the position. */
-  align?: 'center' | 'below'
 }
+
+/** Words, which stand as they are. */
+export interface WordsObject extends FromCode, TextLook {
+  type: 'text'
+  /** It can have more than one line. */
+  text: string
+  /** A longer line breaks here. It counts like the size: in pixels, or in units of the frame. */
+  width?: number
+  italic?: true
+  /** Without it, the one of the app, which is `sans`. */
+  font?: FontName
+  /** One of many names or numbers of a chart. Where they would lie on each other they get smaller, and then some are left out. */
+  yields?: true
+}
+
+export type TextObject = FormulaObject | WordsObject
 
 /** Single points in a flat array, `dimension` numbers for each. */
 export interface PointsObject extends Drawn {
@@ -120,7 +130,7 @@ export interface MeshObject extends Mesh, FromCode {
 }
 
 export type SceneObject =
-  | VectorObject | DeterminantObject | FormulaObject | PointsObject | ArrowsObject | AreaObject | CurveObject | MeshObject | CellsObject | LegendObject
+  | VectorObject | DeterminantObject | TextObject | PointsObject | ArrowsObject | AreaObject | CurveObject | MeshObject | CellsObject | LegendObject
 export type Scene = readonly SceneObject[]
 export type SceneObjectOf<T extends SceneObject['type']> = Extract<SceneObject, { type: T }>
 
@@ -132,8 +142,13 @@ export function pointCount(object: SceneObject): number {
   return object.type === 'mesh' ? object.positions.length / 3 : 0
 }
 
-/** How much LaTeX an object has, for the limit of a run. */
-export const formulaLength = (object: SceneObject): number => (object.type === 'formula' ? object.formula.length : 0)
+/** What MathJax gets for it. */
+export const latexOf = ({ formula, bold }: FormulaObject) => (bold ? `\\boldsymbol{${formula}}` : formula)
+
+export const isText = (object: SceneObject): object is TextObject => object.type === 'formula' || object.type === 'text'
+
+/** How many characters of LaTeX and words an object has, for the limit of a run. */
+export const textLength = (object: SceneObject): number => (object.type === 'formula' ? object.formula.length : object.type === 'text' ? object.text.length : 0)
 
 /** The memory of the large arrays, which a message can hand over without a copy. */
 export function buffersOf(scene: Scene): ArrayBuffer[] {
@@ -224,7 +239,7 @@ function isSceneObject(value: unknown): value is SceneObject {
   if (!isObject(value)) return false
   if (value.line !== undefined && !(Number.isSafeInteger(value.line) && (value.line as number) > 0)) return false
   if (value.about !== undefined && !(typeof value.about === 'string' && value.about.length <= LIMITS.aboutLength)) return false
-  const needsNoColour = value.type === 'formula' || value.type === 'mesh' || value.type === 'cells' || value.type === 'legend'
+  const needsNoColour = value.type === 'formula' || value.type === 'text' || value.type === 'mesh' || value.type === 'cells' || value.type === 'legend'
   if (!(needsNoColour && value.color === undefined) && !isColour(value.color)) return false
   switch (value.type) {
     case 'vector':
@@ -235,9 +250,11 @@ function isSceneObject(value: unknown): value is SceneObject {
         Array.isArray(vectors) && vectors.length === dimension && areAll(vectors, vector => isPoint(vector, [dimension]))
     }
     case 'formula':
-      return typeof value.formula === 'string' && value.formula.length <= LIMITS.formulaLength && isPoint(value.position) &&
-        (value.size === undefined || (isAmount(value.size) && value.size > 0)) &&
-        (value.align === undefined || value.align === 'center' || value.align === 'below')
+      return typeof value.formula === 'string' && value.formula.length <= LIMITS.formulaLength && isLook(value, isPoint, isColour)
+    case 'text':
+      return typeof value.text === 'string' && value.text.length <= LIMITS.formulaLength && isLook(value, isPoint, isColour) &&
+        (value.width === undefined || (isAmount(value.width) && value.width > 0)) && isMark(value.italic) && isMark(value.yields) &&
+        (value.font === undefined || (FONTS as readonly unknown[]).includes(value.font))
     case 'points': return isPoints(value)
     case 'arrows': return isArrows(value)
     case 'area': return areParts(value, 2) && isMark(value.endless)
@@ -254,5 +271,5 @@ export function isScene(value: unknown): value is Scene {
   if (!Array.isArray(value) || value.length > LIMITS.objectsPerRun || !areAll(value, isSceneObject)) return false
   const scene = value as Scene
   return scene.reduce((sum, object) => sum + pointCount(object), 0) <= LIMITS.pointsPerRun &&
-    scene.reduce((sum, object) => sum + formulaLength(object), 0) <= LIMITS.formulaCharacters
+    scene.reduce((sum, object) => sum + textLength(object), 0) <= LIMITS.textCharacters
 }

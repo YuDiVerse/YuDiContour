@@ -10,7 +10,7 @@ import { niceStep, stepValue } from '../core/math/ticks'
 import { usualRange } from '../core/math/usualRange'
 import { cross, dot, length, type Vec, type Vec3 } from '../core/math/vec'
 import type { Colours } from '../render2d/colours'
-import { arrowMaterial, clearArrow, clearCurve, clearPointMaterial, curveMaterial, floorMaterial, glassMaterial, pointMaterial, surfaceMaterial, thinLineMaterial } from './materials'
+import { arrowMaterial, clearArrow, clearCurve, clearPointMaterial, curveMaterial, floorMaterial, glassCore, glassMaterial, pointMaterial, surfaceMaterial, thinLineMaterial } from './materials'
 import { SURFACE_LAYER } from './shadow'
 
 /**
@@ -23,7 +23,7 @@ import { SURFACE_LAYER } from './shadow'
  */
 
 /** The opaque surfaces come first by themselves. `clear` are transparent lines, arrows and points. Three.js sorts them from far to near. */
-export const ORDER = { shadow: 1, floor: 2, lines: 3, arrows: 4, points: 5, glass: 6, clear: 7 }
+export const ORDER = { shadow: 1, floor: 2, lines: 3, arrows: 4, points: 5, texts: 5.5, glass: 6, clear: 7, glassCore: 8, textsAgain: 9 }
 
 const LINE_WIDTH = 2
 const BASIS_WIDTH = 3
@@ -342,6 +342,8 @@ function areaObject({ toWorld, positions, normals, triangles, colours, levels }:
  */
 export class Glass {
   readonly object: THREE.Mesh
+  /** Only its depth, for the texts. */
+  readonly core: THREE.Mesh
   private readonly middles: Float32Array
   private readonly triangles: Uint32Array
   private readonly sorted: THREE.BufferAttribute
@@ -391,6 +393,7 @@ export class Glass {
     this.sorted = new THREE.BufferAttribute(this.triangles.slice(), 1).setUsage(THREE.DynamicDrawUsage)
     geometry.setIndex(this.sorted)
     this.object = place(new THREE.Mesh(geometry, glassMaterial), { origin: center, basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }, ORDER.glass)
+    this.core = place(new THREE.Mesh(geometry, glassCore), { origin: center, basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }, ORDER.glassCore)
   }
 
   /** Sorts from far to near, seen along `back`, which points to the viewer. Counting takes one step for each triangle. */

@@ -87,6 +87,9 @@ export function readCall(line: string): Call | null {
 /** A text of Python. Backslashes are doubled, so every formula stays as it is. */
 export const pythonText = (text: string) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`
 
+/** The same for LaTeX, which has many backslashes. After an r they stand alone. */
+export const rawText = (text: string) => (text.includes('\\') && !/['\n]|\\$/.test(text) ? `r'${text}'` : pythonText(text))
+
 export function writeCall(name: string, positional: readonly string[], named: Readonly<Record<string, string | undefined>> = {}): string {
   const extra = Object.entries(named).flatMap(([key, value]) => (value === undefined ? [] : [`${key}=${value}`]))
   return `${name}(${[...positional, ...extra].join(', ')})`

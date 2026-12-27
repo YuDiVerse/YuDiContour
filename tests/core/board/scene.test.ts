@@ -40,6 +40,19 @@ it('accepts points with own colours, cells and legends, and nothing that only lo
   expect(buffersOf([points, cells, legend])).toHaveLength(3)
 })
 
+it('accepts texts with a whole look, and nothing that only looks like one', () => {
+  const words: SceneObject = {
+    type: 'text', text: '<b>words</b>', position: [0, 1, 2], side: 'above', size: 2, units: true, width: 5, distance: -3, turn: 45, background: 0.5, border: '#ff0000', opacity: 0.5, plane: [[1, 0, 0], [0, 0, 1]], yields: true, bold: true, italic: true, font: 'mono',
+  }
+  expect(isScene([words, { type: 'text', text: 'a', corner: 'top left' }, { type: 'formula', formula: 'x', position: [0, 1] }])).toBe(true)
+  const wrong: object[] = [
+    { text: 5 }, { text: 'x'.repeat(LIMITS.formulaLength + 1) }, { position: undefined }, { position: [0] }, { corner: 'top left' }, { position: undefined, corner: 'middle' },
+    { side: 'free' }, { size: 0 }, { size: Infinity }, { units: 1 }, { width: -1 }, { distance: LIMITS.textDistance + 1 }, { turn: NaN }, { turn: 1e9 },
+    { background: 'url(x)' }, { background: 2 }, { border: 0.5 }, { border: false }, { bold: 1 }, { italic: false }, { font: 'Arial' }, { opacity: 1.1 }, { plane: [[1, 0, 0]] }, { plane: [[1, 0], [0, 1]] }, { color: 'red' }, { yields: 1 },
+  ]
+  for (const one of wrong) expect(isScene([{ ...words, ...one }]), JSON.stringify(one)).toBe(false)
+})
+
 it('has no holes in its arrays, which would end the page', () => {
   const holes = (...rest: unknown[]) => Object.assign(new Array(rest.length + 1), Object.fromEntries(rest.map((one, index) => [index + 1, one]))) as unknown[]
   expect(isScene(new Array(3))).toBe(false)

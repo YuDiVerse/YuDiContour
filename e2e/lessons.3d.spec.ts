@@ -3,7 +3,7 @@ import { LESSONS } from '../src/examples/lessons'
 import { expectNoProblems } from './access'
 import { expect, SLOW, test } from './fixtures'
 
-/** Every step of every lesson in the real app: it has no error, and none of its frames is empty. */
+/** Every step of every lesson in the real app: it has no error, none of its frames is empty, and no text lies on another one. */
 
 type Pictures = { empty: ImageData; before: Uint8ClampedArray }
 
@@ -59,6 +59,7 @@ for (const { name, title } of LESSONS) {
       let seen = await look(page)
       await expect.poll(async () => { seen = await look(page); return seen.isStill }).toBe(true)
       expect(seen.hasSameSize).toBe(true)
+      await expect.poll(() => board.touchingTexts(), `step ${step}`).toEqual([])
       if (frames === 1) expect(seen.drawn[0] + seen.drawn[1], `step ${step}`).toBeGreaterThan(150)
       else for (const drawn of seen.drawn) expect(drawn, `step ${step}`).toBeGreaterThan(100)
       await expect(page.getByTestId('run-news')).toHaveCount(0)

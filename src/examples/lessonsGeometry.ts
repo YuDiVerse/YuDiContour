@@ -29,10 +29,10 @@ if step >= 2:
 a = np.radians(angle)
 curve = plot_conic(lambda u, v: np.cos(2*a)*u**2 - 2*np.sin(a)*u + v**2 - 1, color='#ec4899')
 if step >= 2:
-    show_formula(rf'\\text{{{curve.name}}}', [-3.2, 3.9], size=22, color='#ec4899')
+    show_text(curve.name, 'top left', size=22, color='#ec4899', background=True)
 if step >= 6:
-    show_formula(rf'{np.cos(2*a):.3f}\\,u^2 - {2*np.sin(a):.3f}\\,u + v^2 = 1', [-3.2, -2.7], size=16)
-    show_formula(rf'\\text{{eccentricity }} {curve.eccentricity:.3f}', [-3.2, -3.4], size=16, color='#f59e0b')`,
+    show_formula(rf'{np.cos(2*a):.3f}\\,u^2 - {2*np.sin(a):.3f}\\,u + v^2 = 1', 'bottom left', size=16, background=True)
+    show_text(f'eccentricity {curve.eccentricity:.3f}', 'bottom left', size=16, color='#f59e0b', background=True)`,
       },
     ],
     steps: [
@@ -87,7 +87,7 @@ if step >= 3:
         # The third plane cuts the line of the others
         point = draw_intersection(line, third, color='#f59e0b')
         x, y, z = np.round(point, 3) + 0.0
-        show_formula(f'({x:g},\\\\ {y:g},\\\\ {z:g})', point + [0, 0, 0.7], size=20)`,
+        show_text(f'meet at ({x:g}, {y:g}, {z:g})', 'top left', size=20, color='#f59e0b', background=True)`,
     }],
     steps: [
       {
@@ -140,7 +140,7 @@ if step in (2, 3):
     a, b = t*along, q + s*other
     size = draw_segment(a, b, color='#f59e0b')
     draw_points([a, b], size=11, color='#f59e0b')
-    show_formula(rf'\\text{{length }} {size:.3g}', (a + b)/2 + [0, 0, 0.4], size=20, color='#f59e0b')
+    show_text(f'length {size:.3g}', 'top left', size=20, color='#f59e0b')
     if step == 3 and abs(size - 3) < 0.001:
         draw_angle(along, b - a, at=a, size=0.8)
         draw_angle(other, a - b, at=b, size=0.8)
@@ -151,7 +151,7 @@ if step == 5:
     draw_projection(q, n)
 if step >= 4:
     size = draw_distance(first, second)
-    show_formula(rf'\\text{{distance }} {size:.3g}', [-3.5, 0, 3.5], size=20, color='#f59e0b')`,
+    show_text(f'distance {size:.3g}', 'top left', size=20, color='#f59e0b')`,
     }],
     steps: [
       {
@@ -193,7 +193,7 @@ if step >= 4:
 def left(x, y, z):
     return a*x**2 + b*y**2 + c*z**2 - d - e*z
 
-surface = plot_quadric(left, -5, 5, -5, 5, -5, 5, location=[0, 0, 5.8])`,
+surface = plot_quadric(left, -5, 5, -5, 5, -5, 5, location='top right')`,
     }],
     steps: [
       {

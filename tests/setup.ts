@@ -9,6 +9,9 @@ global.ResizeObserver = class {
   disconnect() {}
 }
 
+// It cannot draw, and says so each time
+if (typeof HTMLCanvasElement !== 'undefined') HTMLCanvasElement.prototype.getContext = () => null
+
 // Nothing to scroll either
 if (typeof window !== 'undefined') window.scrollTo = () => {}
 

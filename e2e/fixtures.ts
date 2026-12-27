@@ -1,6 +1,7 @@
 import { test as base, chromium, expect, type BrowserContext, type Page } from '@playwright/test'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { BoardCanvasElement } from '../src/render2d/view'
 
 interface StoredFrame { name?: string; mode: string; code: string; parameters: { name: string }[]; bounds: { x: number; y: number; width: number; height: number } }
 interface StoredBoard {
@@ -150,6 +151,29 @@ export class Board {
   async saved() {
     await expect(this.page.getByText(/^Saved in (this browser|your account)$/)).toBeVisible()
   }
+
+  /** Every text, number, name and legend on the board with its place, or null while something still moves. */
+  drawnTexts() {
+    return this.canvas.evaluate(canvas => (canvas as BoardCanvasElement).drawnTexts ?? null)
+  }
+
+  /** Waits until so many texts of the code are on the board. */
+  showsTexts(count: number, options?: { timeout: number }) {
+    return expect.poll(async () => (await this.drawnTexts())?.filter(({ kind }) => kind === 'text').length, options).toBe(count)
+  }
+
+  /** The names of all pairs of them that lie on each other by more than a pixel. */
+  async touchingTexts() {
+    const texts = await this.drawnTexts()
+    if (!texts) return ['The picture still changes']
+    if (texts.length === 0) return ['There is no text at all']
+    return texts.flatMap((one, index) => texts.slice(index + 1)
+      .filter(({ box }) => ([0, 1] as const).every(axis => Math.min(one.box.max[axis], box.max[axis]) - Math.max(one.box.min[axis], box.min[axis]) > 1))
+      .map(other => `${one.kind} "${one.text}" on ${other.kind} "${other.text}"`))
+  }
+
+  /** What a screen reader finds of the picture. */
+  get spokenTexts() { return this.page.getByRole('list', { name: 'Texts in the picture' }).getByRole('listitem') }
 
   /** The smallest rectangle around all pixels of the 2D board that are nearly pure red, green or blue. */
   drawnIn(channel: 'red' | 'green' | 'blue') {

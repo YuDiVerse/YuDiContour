@@ -19,8 +19,6 @@ const USUAL_WIDTH = 1050
 const SLOWEST_MS = 45
 const MEASURED = 24
 
-const TEXT = /^\\text\{(.*)\}$/
-
 export interface StageParts {
   canvas: HTMLCanvasElement
   /** The words of the scene, above the canvas. */
@@ -84,7 +82,7 @@ export function createStage({ canvas, labels, onReady, onSlow }: StageParts) {
 
     if (!isAwake) return
     const { canvas: picture, cells } = layer.draw(
-      [{ root: frame, frames: spaceOf([frame], frame), size, part: { left: 0, top: 0, ...size }, draft: null }],
+      [{ root: frame, frames: spaceOf([frame], frame), size, part: { left: 0, top: 0, ...size }, draft: null, texts: [], ground: colours.panel }],
       { frames, scenes, selectedId: null, colours, up: 'z', pixelRatio: pixelRatio * Math.max(0.5, clientWidth / USUAL_WIDTH), isBare: true },
     )
     const cell = cells.get(frame.id)
@@ -100,10 +98,9 @@ export function createStage({ canvas, labels, onReady, onSlow }: StageParts) {
 
   function showWords(scene: Scene) {
     words = scene.flatMap(object => {
-      const text = object.type === 'formula' && TEXT.exec(object.formula)?.[1]
-      if (!text) return []
+      if (object.type !== 'text') return []
       const element = document.createElement('span')
-      element.textContent = text
+      element.textContent = object.text
       return [{ element, position: object.position as Vec3 }]
     })
     labels.replaceChildren(...words.map(({ element }) => element))

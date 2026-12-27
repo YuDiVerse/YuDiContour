@@ -6,7 +6,7 @@ test('draws nothing while the board is still, and one picture after a change', a
   await board.open()
   await board.drawFrame()
   await board.run("plot('tan(x)', -5, 5)\nplot_implicit('x**2 + y**2 - 4', -3, 3, -3, 3)\nshow_formula(r'\\frac{1}{2}', [1, 1])")
-  await expect(page.locator('.formula-group .katex')).toBeVisible()
+  await board.showsTexts(1)
   await board.saved()
   await board.pictured()
   await page.waitForTimeout(500)
@@ -110,9 +110,10 @@ test('shows hostile formulas without harm', async ({ board, page }) => {
     "show_formula(r'\\rule{1e9em}{1e9em}', [-4, -1])",
     "show_formula('x^2', [-4, -2])",
   ].join('\n'))
-  await expect(page.locator('.formula-group > *')).toHaveCount(6)
-  await expect(page.locator('.formula-problem')).toHaveCount(2)
-  await expect(page.locator('.formula-group').locator('a, img, script, iframe')).toHaveCount(0)
+  await board.showsTexts(6)
+  await expect(board.spokenTexts).toHaveCount(6)
+  await expect(board.spokenTexts.filter({ hasText: 'This formula cannot be shown' })).toHaveCount(4)
+  await expect(page.locator('main').locator('a[href^="javascript:"], img[src="x"], script, iframe')).toHaveCount(0)
   // The page still answers, and nothing of a formula ran
   await page.mouse.click(...await board.at(-3, 1))
   expect(await page.title()).toContain('Contour')

@@ -8,8 +8,9 @@ import { Annotation, Compartment, EditorState, Prec, type Transaction } from '@c
 import { drawSelection, EditorView, highlightActiveLine, highlightActiveLineGutter, highlightSpecialChars, keymap, lineNumbers } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
 import { useEffect, useRef, type RefObject } from 'react'
-import { callAt, type CallAtCursor } from '../../../core/code/cursor'
+import { callAt } from '../../../core/code/cursor'
 import { DRAWING_FUNCTIONS } from '../../../core/code/drawing'
+import type { DocumentedFunction } from '../../../core/code/reference'
 import { fits, TOUCH } from '../../../store/screen'
 import { makeRoomToWrite } from '../../../store/ui'
 import Icon from '../../../ui/Icon'
@@ -30,7 +31,8 @@ export interface EditorProps {
   goTo: { line: number } | null
   /** Called when it is there. */
   onArrive: () => void
-  onCall: (call: CallAtCursor | null) => void
+  /** The drawing function at the cursor. Its text comes from here, because the page starts without the texts of all functions. */
+  onCall: (one: DocumentedFunction | null) => void
   onRun: () => void
   onUndo: () => void
   onRedo: () => void
@@ -41,6 +43,11 @@ export interface EditorProps {
 }
 
 const FUNCTION_NAMES: ReadonlySet<string> = new Set(DRAWING_FUNCTIONS.map(({ name }) => name))
+
+function functionAt(code: string, cursor: number): DocumentedFunction | null {
+  const call = callAt(code, cursor, FUNCTION_NAMES)
+  return DRAWING_FUNCTIONS.find(({ name }) => name === call?.name) ?? null
+}
 
 /** The change came from the app, so it does not go back there. */
 const fromApp = Annotation.define<boolean>()
@@ -157,7 +164,7 @@ export default function Editor(props: EditorProps) {
           keymap.of([...closeBracketsKeymap, ...completionKeymap, ...searchKeymap, ...defaultKeymap, indentWithTab]),
           EditorView.updateListener.of(update => {
             if (update.docChanged && !update.transactions.some(one => one.annotation(fromApp))) latest.current.onChange(update.state.doc.toString())
-            if (update.docChanged || update.selectionSet) latest.current.onCall(callAt(update.state.doc.toString(), update.state.selection.main.head, FUNCTION_NAMES))
+            if (update.docChanged || update.selectionSet) latest.current.onCall(functionAt(update.state.doc.toString(), update.state.selection.main.head))
           }),
         ],
       }),

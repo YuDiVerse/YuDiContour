@@ -17,6 +17,9 @@ describe('a new form', () => {
     ['surface', 'equation', '3d', "plot_implicit_3d('x**2 + y**2 + z**2 - 9', -4, 4, -4, 4, -4, 4)"],
     ['matrix', 'area', '2d', "fill_determinant([[2, 1], [0, 1]], color='#3b82f6')"],
     ['matrix', 'numbers', '2d', 'draw_matrix([[2, 1], [0, 1]], [1, 3])'],
+    ['text', 'words', '2d', "show_text('A point', [1, 1], side='free')"],
+    ['text', 'words', '3d', "show_text('A point', [1, 1, 1], side='free')"],
+    ['text', 'formula', '2d', "show_formula('a^2 + b^2 = c^2', [1, 1], side='free')"],
   ])('of %s (%s) in %s writes code', (builder, way, mode, line) => {
     expect(lineOf(start(builder, way), mode)).toBe(line)
     // And the form can read its own line
@@ -75,4 +78,53 @@ it('changes the size of a matrix, and makes it square for an area', () => {
   expect(resizeMatrix([['2', '1'], ['0', '1']], 1, 2)).toEqual([['2', '1']])
   const wide = { ...start('matrix', 'numbers'), matrix: [['1', '2', '3', '4']] }
   expect(changeWay(wide, 'area', '#000000').matrix).toEqual([['1', '2'], ['0', '1']])
+})
+
+describe('texts', () => {
+  const words = start('text', 'words')
+  const change = (form: Form, values: Record<string, string>): Form => ({ ...form, values: { ...form.values, ...values } })
+
+  it('write every part of their look, and only what is not usual', () => {
+    const form = change({ ...words, color: '#ff0000' }, {
+      text: "Two\nlines, it's", side: 'above left', distance: '4', size: '2a', bold: 'True', italic: 'True', font: 'serif', units: 'True', width: '10', turn: '90', background: 'True', border: '#00ff00', opacity: '0.5', plane: 'xz',
+    })
+    const look = "color='#ff0000', side='above left', distance=4, size=2*a, bold=True, italic=True, font='serif', units=True, width=10, turn=90, background=True, border='#00ff00', opacity=0.5"
+    expect(lineOf(form, '2d', ['a'])).toBe(`show_text('Two\\nlines, it\\'s', [1, 1], ${look})`)
+    expect(lineOf(form, '3d', ['a'])).toBe(`show_text('Two\\nlines, it\\'s', [1, 1, 1], ${look}, plane='xz')`)
+    for (const mode of ['2d', '3d'] as const) {
+      const line = lineOf(form, mode, ['a'])!
+      expect(lineOf(readForm(line)!, mode, ['a'])).toBe(line)
+    }
+  })
+
+  it('have no side and no distance in a corner', () => {
+    const form = change(words, { place: 'top left', distance: '4', plane: 'xy', x: 'not a number' })
+    expect(lineOf(form, '3d')).toBe("show_text('A point', 'top left')")
+    expect(readForm("draw_matrix([[1, 2]], 'bottom right', size=20)")!.values).toMatchObject({ place: 'bottom right', size: '20', side: 'below right' })
+  })
+
+  it('keep the backslashes of a formula readable', () => {
+    const line = String.raw`show_formula(r'\frac{a}{b}', [1, 2])`
+    const form = readForm(line)!
+    expect(form.values.latex).toBe(String.raw`\frac{a}{b}`)
+    expect(lineOf(form)).toBe(line)
+    // An r before the quotes cannot have these inside
+    for (const latex of ["f'\\,", '\\alpha\\']) expect(readForm(lineOf(change(form, { latex }))!)!.values.latex).toBe(latex)
+  })
+
+  it('stay when words become a formula, except for the words', () => {
+    const form = changeWay(change(words, { place: 'top left', bold: 'True', italic: 'True', background: '0.5' }), 'formula', '#000000')
+    expect(lineOf(form)).toBe("show_formula('a^2 + b^2 = c^2', 'top left', bold=True, background=0.5)")
+  })
+
+  it('say what is missing', () => {
+    expect(writeForm(change(words, { text: ' ', size: 'k' }), '2d', [])).toMatchObject({ line: null, problems: { text: 'Write some words.', size: 'k has no value yet.' } })
+  })
+
+  it.each([
+    "show_text(f'{a}', [0, 0])", "show_text('a', p)", "show_text('a', 'middle')", "show_text('a', [0, 0], side='somewhere')", "show_text('a', [0, 0], plane=[u, v])",
+    "show_formula('a', [0, 0], width=3)", "show_formula('a', [0, 0], italic=True)", "show_text('a', [0, 0], font='Arial')", "show_text('a', [0, 0], background=2)", "show_text('a', [0, 0], border=0.5)", "show_text('a', [0, 0], background='red')", "show_text('a')", "show_text('a', [0, 0], units='yes')", "draw_matrix([[1]], [0, 0], place='point')",
+  ])('are left to the editor when the form cannot show them: %s', line => {
+    expect(readForm(line)).toBeNull()
+  })
 })

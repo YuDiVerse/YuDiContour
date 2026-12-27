@@ -60,7 +60,7 @@ function words(languages: number): Scene {
     { type: 'vector', start: [0, 0, 0], end: [0.86 * x, 0.86 * y, 0.86 * z], color },
     ...list.slice(0, languages).flatMap((word, index): SceneObject[] => {
       const place: Vec3 = [x + PLACES[index][0], y + PLACES[index][1], z + PLACES[index][2]]
-      return [balls([place], 14, color), { type: 'formula', formula: `\\text{${word}}`, position: [place[0] + 0.12, place[1], place[2] + 0.14], size: 15 }]
+      return [balls([place], 14, color), { type: 'text', text: word, position: [place[0] + 0.12, place[1], place[2] + 0.14], size: 15 }]
     }),
   ])
 }

@@ -12,7 +12,7 @@ M = np.array([[2, b], [1, d]])
 # t goes from the start to the end of the move
 now = draw_map(M, t)
 fill_determinant(now, sign=step >= 2)
-draw_matrix(M, [-5.6, 3.8], size=20)
+draw_matrix(M, 'top left', size=20, background=True)
 
 # Where the whole plane lands, and what lands on the origin
 if step in (4, 5):
@@ -73,7 +73,7 @@ v = 2 * np.array([np.cos(np.radians(angle)), np.sin(np.radians(angle))])
 arrows = [(now @ v, '#f59e0b'), (v, '#3b82f6')]
 for arrow, color in sorted(arrows, key=lambda one: -np.hypot(*one[0])):
     draw(arrow, color=color)  # the short one last, so that it is not covered
-draw_matrix(M, [-4.4, 4], size=20)`,
+draw_matrix(M, 'top left', size=20, background=True)`,
     }],
     steps: [
       {
@@ -121,12 +121,12 @@ if step >= 2:
     draw_map(B, color='#8b5cf6')
 if step >= 3:
     new = draw_coordinates(point, B)
-    show_formula(rf'\\text{{new address }} ({new[0]:.3g},\\ {new[1]:.3g})', [1, -4.1], size=20, color='#8b5cf6')
+    show_text(f'new address ({new[0]:.3g}, {new[1]:.3g})', 'bottom right', size=20, color='#8b5cf6', background=True)
 if step >= 4:
-    draw_matrix(B, [-5.6, 3.8], size=20)
+    draw_matrix(B, 'top left', size=20, background=True)
 
 draw_points([point], size=12, color='#f59e0b')
-show_formula(f'({x:.3g},\\\\ {y:.3g})', point + [0.1, 0.6], size=20)`,
+show_text(f'({x:.3g}, {y:.3g})', point, size=20, side='free')`,
     }],
     steps: [
       {
@@ -166,7 +166,7 @@ x = np.array([-1, 0, 1])
 y = np.array([0, middle, 3])
 if step == 7:
     m, h = draw_least_squares(np.column_stack([x, y]), color='#22c55e')
-    show_formula(rf'm = {m:.3g},\\ h = {h:.3g}', [-2.3, 4.5], size=18, color='#22c55e')
+    show_formula(rf'm = {m:.3g},\\ h = {h:.3g}', 'top left', size=18, color='#22c55e', background=True)
 else:
     draw_line([0, h], [1, m], color='#f59e0b')
 guess = h + m*x
@@ -179,7 +179,7 @@ for at, one, other in zip(x, y, guess):
         draw_segment([at, one], [at, other], color='#ef4444')
 
 draw_points(np.column_stack([x, y]), size=11, color='#3b82f6')
-show_formula(rf'\\text{{squares: }} {total:.3g}', [0.3, -0.9], size=18)`,
+show_text(f'squares: {total:.3g}', 'bottom right', size=18, background=True)`,
       },
       {
         name: 'The heights as one vector', mode: '3d', box: [0.5, -4, 8.5, 9], camera: { position: [-5, 9.5, 6], target: [0.3, 0.9, 1.2] },
@@ -198,7 +198,7 @@ else:
 if step >= 3:
     draw(ones, color='#22c55e')
     draw(places, color='#ec4899')
-show_formula('y', y * 1.1, size=20, color='#3b82f6')`,
+show_formula('y', y, size=20, color='#3b82f6', side='free')`,
       },
     ],
     steps: [

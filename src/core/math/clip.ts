@@ -83,28 +83,6 @@ export function clipPolygon(polygon: readonly Vec2[], { min, max }: Box<Vec2>): 
   return points
 }
 
-/** The part of an area that is also in a convex one. Empty when nothing is. */
-export function clipToConvex(polygon: readonly Vec2[], around: readonly Vec2[]): Vec2[] {
-  const next = (points: readonly Vec2[], index: number) => points[(index + 1) % points.length]
-  const area = around.reduce((sum, [x, y], index) => sum + x * next(around, index)[1] - next(around, index)[0] * y, 0)
-  if (area === 0) return []
-  let points = [...polygon]
-  around.forEach(([x, y], side) => {
-    const [toX, toY] = next(around, side)
-    // Positive on the inner side, for both directions around the area
-    const inward = (point: Vec2) => Math.sign(area) * ((toX - x) * (point[1] - y) - (toY - y) * (point[0] - x))
-    points = points.flatMap((point, index) => {
-      const to = next(points, index)
-      const [here, there] = [inward(point), inward(to)]
-      const kept = here >= 0 ? [point] : []
-      if ((here < 0) === (there < 0)) return kept
-      const t = here / (here - there)
-      return [...kept, [point[0] + t * (to[0] - point[0]), point[1] + t * (to[1] - point[1])] as Vec2]
-    })
-  })
-  return points
-}
-
 export function isInPolygon([x, y]: Vec2, polygon: readonly Vec2[]): boolean {
   let isInside = false
   for (let index = 0, before = polygon.length - 1; index < polygon.length; before = index++) {

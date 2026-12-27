@@ -25,17 +25,20 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expectNoProblems(page, 'the search')
   })
 
-  test(`axe finds no problem on a board in the ${colorScheme} theme`, async ({ board, page }) => {
+  test(`axe finds no problem on an empty board and in the forms in the ${colorScheme} theme`, async ({ board, page }) => {
     await page.emulateMedia({ colorScheme })
     await board.open()
     await expectNoProblems(page, 'an empty board')
-    for (const tool of ['Frame', 'Vector', 'Function', 'Curve', 'Surface', 'Matrix', 'Slider']) {
+    for (const tool of ['Frame', 'Vector', 'Function', 'Curve', 'Surface', 'Matrix', 'Text', 'Slider']) {
       await board.tools.getByRole('button', { name: tool }).click()
       await expect(page.getByRole('form')).toBeVisible()
       await expectNoProblems(page, `the form ${tool}`)
       await page.keyboard.press('Escape')
     }
+  })
 
+  test(`axe finds no problem on a board with code in the ${colorScheme} theme`, async ({ board, page }) => {
+    await page.emulateMedia({ colorScheme })
     await board.show(boardFile([{ code: "draw([2, 1])\nplot('sin(x)', -3, 3)", parameters: [{ name: 'a', value: 1, min: 0, max: 2, step: 0.1 }] }]))
     await expectNoProblems(page, 'a board from a file')
     await page.keyboard.press('n')

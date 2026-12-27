@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Affine } from '../../../src/core/math/affine'
-import { clipLine, clipPolygon, clipSegment, clipToConvex, isInPolygon, traceLines } from '../../../src/core/math/clip'
+import { clipLine, clipPolygon, clipSegment, isInPolygon, traceLines } from '../../../src/core/math/clip'
 import type { Box } from '../../../src/core/math/curve'
 import { linesOf } from '../../../src/core/math/lines'
 import type { Vec2 } from '../../../src/core/math/vec'
@@ -33,19 +33,6 @@ describe('cutting lines', () => {
 })
 
 describe('areas', () => {
-  it('cuts a square to a diamond, in both directions around it', () => {
-    // By hand: the diamond |x| + |y| <= 4 leaves the triangle (0, 0), (4, 0), (0, 4) of the square from 0 to 9
-    const square: Vec2[] = [[0, 0], [9, 0], [9, 9], [0, 9]]
-    const diamond: Vec2[] = [[4, 0], [0, 4], [-4, 0], [0, -4]]
-    const wanted = [[0, 0], [0, 4], [4, 0]]
-    for (const around of [diamond, [...diamond].reverse()]) {
-      const cut = new Set(clipToConvex(square, around).map(point => point.map(value => value + 0).join()))
-      expect([...cut].sort()).toEqual(wanted.map(String).sort())
-    }
-    expect(clipToConvex([[5, 5], [9, 5], [9, 9]], diamond)).toEqual([])
-    expect(clipToConvex(square, [[0, 0], [5, 5], [9, 9]])).toEqual([])
-  })
-
   it('cuts a triangle to the box', () => {
     // By hand: the triangle with the corners (5, 5), (15, 5) and (5, 15) loses everything beyond x = 10 and y = 10
     const cut = clipPolygon([[5, 5], [15, 5], [5, 15]], box)

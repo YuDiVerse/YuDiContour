@@ -1,12 +1,12 @@
 import { expect, it } from 'vitest'
-import type { Scene } from '../../src/core/board/scene'
+import type { LegendObject, Scene, WordsObject } from '../../src/core/board/scene'
 import { outlineOfSign, SIGN_REACH } from '../../src/core/board/sign'
 import { SvgContext } from '../../src/export/svg'
 import type { Colours } from '../../src/render2d/colours'
-import { drawLegends } from '../../src/render2d/legend'
-import { drawObjects, type Place, type Stage } from '../../src/render2d/objects'
+import { drawLegend, sizeOfLegend } from '../../src/render2d/legend'
+import { drawObjects, textsBehind, type Place, type Stage } from '../../src/render2d/objects'
 
-/** 10 pixels for a unit, with the origin in the middle of 200 × 200 pixels. */
+/** 10 pixels for a unit, with the origin in the middle of 200 Ã— 200 pixels. */
 const PLACE: Place = { toScreen: { origin: [100, 100], basis: [[10, 0], [0, -10]] }, visible: { min: [0, 0], max: [200, 200] }, pixel: 1 }
 
 /** The paths of a stage, as numbers for each of their points. */
@@ -64,20 +64,32 @@ it('gives every sign the same area as a circle, to a tenth', () => {
   expect(area(outside) * area(hole)).toBeLessThan(0)
 })
 
-it('writes a legend into the corner of its frame as text, whatever the text is', () => {
+it('writes a legend as text, whatever the text is', () => {
   const ruler = { measureText: (text: string) => ({ width: 7 * text.length }) } as unknown as CanvasRenderingContext2D
-  const draw = (width: number) => {
-    const ctx = new SvgContext({ width: 400, height: 300 }, ruler)
-    const scene: Scene = [{ type: 'legend', title: 'Species', entries: [{ text: '<img src=x onerror=alert(1)>', color: '#ff0000', sign: 'square' }] }]
-    const colours = { panel: '#ffffff', border: '#000000', text: '#000000', label: '#000000' } as Colours
-    drawLegends(ctx as unknown as CanvasRenderingContext2D, scene, { min: [0, 0], max: [width, 300] }, null, colours, text => 7 * text.length)
-    return new DOMParser().parseFromString(ctx.finish('', '', 400, 300), 'image/svg+xml').documentElement
-  }
-  const root = draw(400)
+  const widthOf = (text: string) => 7 * text.length
+  const ctx = new SvgContext({ width: 400, height: 300 }, ruler)
+  const legend: LegendObject = { type: 'legend', title: 'Species', entries: [{ text: '<img src=x onerror=alert(1)>', color: '#ff0000', sign: 'square' }] }
+  const colours = { panel: '#ffffff', border: '#000000', text: '#000000', label: '#000000' } as Colours
+  const { width, height } = sizeOfLegend(legend, widthOf)
+  drawLegend(ctx as unknown as CanvasRenderingContext2D, legend, { min: [0, 0], max: [width, height] }, colours, widthOf)
+  const root = new DOMParser().parseFromString(ctx.finish('', '', 400, 300), 'image/svg+xml').documentElement
   expect([...root.querySelectorAll('text')].map(text => text.textContent)).toEqual(['Species', '<img src=x onerror=alert(1)>'])
   expect(root.querySelector('img, image')).toBeNull()
-  // In a small frame it would hide what it explains
-  expect(draw(200).querySelectorAll('text')).toHaveLength(0)
+})
+
+it('puts a text behind an area only when the code draws that area later and it covers the text', () => {
+  const text = (words: string): WordsObject => ({ type: 'text', text: words, position: [0, 0] })
+  const [before, away, between, after] = ['before', 'away', 'between', 'after'].map(text)
+  // A triangle whose box has the text `between` in its empty corner
+  const triangle: Scene[number] = { type: 'area', color: '#ff0000', points: Float64Array.of(0, 0, 4, 0, 0, 4), ends: Uint32Array.of(3) }
+  const boxes = new Map([
+    [before, { min: [95, 80], max: [115, 90] }], [away, { min: [150, 150], max: [170, 160] }],
+    [between, { min: [130, 62], max: [138, 68] }], [after, { min: [95, 80], max: [115, 90] }],
+  ] as const)
+  const behindOf = (scene: Scene) => [...textsBehind(scene, PLACE.toScreen, object => { const box = boxes.get(object as WordsObject); return box && { min: [...box.min], max: [...box.max] } })]
+  expect(behindOf([before, away, between, triangle, after])).toEqual([before])
+  expect(behindOf([before, { type: 'determinant', dimension: 2, vectors: [[4, 0], [0, 4]], determinant: 16, color: '#ff0000' }, after])).toEqual([before])
+  expect(behindOf([triangle, before])).toEqual([])
 })
 
 it('draws a heat map in a frame that is nearly a line without an error', () => {

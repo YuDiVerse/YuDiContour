@@ -1,6 +1,6 @@
 import { apply, compose, reverse, type Affine } from '../math/affine'
 import { boardToScreen, type Size } from '../math/camera'
-import { boxAround, clipPolygon, clipToConvex, cornersOf, intersection, isInPolygon } from '../math/clip'
+import { boxAround, cornersOf, intersection, isInPolygon } from '../math/clip'
 import type { Box } from '../math/curve'
 import { contentTransform, zoomAt } from '../math/frames'
 import { subtract, type Vec2 } from '../math/vec'
@@ -116,13 +116,6 @@ export const placedFrame = (layout: Layout, id: string | null) => layout.frames.
 /** True when the point is in the frame and in all frames around it, which cut off what is outside. */
 export function isVisibleIn(placed: PlacedFrame, point: Vec2): boolean {
   return isInPolygon(point, placed.border) && (!placed.parent || isVisibleIn(placed.parent, point))
-}
-
-/** What the window and the frames around leave of a frame. `clip` is only the rectangle around that. Empty when nothing is left. */
-export function visibleArea({ border, clip, parent }: PlacedFrame): Vec2[] {
-  let area = clip ? clipPolygon(border, clip) : []
-  for (let around = parent; around; around = around.parent) area = clipToConvex(area, around.border)
-  return area.length < 3 ? [] : area
 }
 
 /** The frame that is drawn on top at a point of the screen, or null on the board. */

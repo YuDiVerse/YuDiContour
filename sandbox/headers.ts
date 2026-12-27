@@ -51,7 +51,7 @@ export const appHeaders = (sandboxOrigin: string, signInPage: string): Headers =
     'default-src': "'none'",
     // The window for signing in talks to its page with a script of Google. Not the whole host, which has many others
     'script-src': "'self' https://apis.google.com/js/api.js https://apis.google.com/_/scs/",
-    // KaTeX and React set positions as style attributes
+    // React sets positions as style attributes
     'style-src': "'self' 'unsafe-inline'",
     'img-src': "'self' data: blob:",
     'font-src': "'self' data:",

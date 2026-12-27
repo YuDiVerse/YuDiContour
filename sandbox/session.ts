@@ -1,7 +1,7 @@
 import type { PyodideAPI } from 'pyodide'
 import type { PyBufferView, PyCallable, PyProxy } from 'pyodide/ffi'
 import { LIMITS } from '../src/core/board/limits'
-import { formulaLength, pointCount, type SceneObject } from '../src/core/board/scene'
+import { pointCount, textLength, type SceneObject } from '../src/core/board/scene'
 import { DATASETS } from '../src/core/data/datasets'
 import { readKept, type ColumnAbout, type Table } from '../src/core/data/table'
 import { reverse } from '../src/core/math/affine'
@@ -170,13 +170,13 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
       state.warnings.push({ index: null, text: 'fill_determinant() of a 3x3 matrix is not shown in a 2D frame' })
     }
     current!.points += pointCount(object)
-    current!.characters += formulaLength(object)
+    current!.characters += textLength(object)
     if (scene.length >= LIMITS.objectsPerRun) return `One run can draw up to ${LIMITS.objectsPerRun.toLocaleString('en')} objects`
     if (current!.points > LIMITS.pointsPerRun) {
       return `One run can draw up to ${LIMITS.pointsPerRun.toLocaleString('en')} points. Use a lower resolution`
     }
-    if (current!.characters > LIMITS.formulaCharacters) {
-      return `The formulas of one run can have up to ${LIMITS.formulaCharacters.toLocaleString('en')} characters`
+    if (current!.characters > LIMITS.textCharacters) {
+      return `The texts and formulas of one run can have up to ${LIMITS.textCharacters.toLocaleString('en')} characters`
     }
     scene.push(object)
   }
@@ -287,7 +287,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
         const { output, error, values } = JSON.parse(runModule.run(code, JSON.stringify({ sliders, ...axes, seen: farthestSeen(view), isDraft: draft }))) as { output: string; error: CodeError | null; values: Values | null }
         const { scene, points, characters } = current
         // The code can catch the error of a limit, but the run still drew too much
-        const isTooMuch = scene.length > LIMITS.objectsPerRun || points > LIMITS.pointsPerRun || characters > LIMITS.formulaCharacters
+        const isTooMuch = scene.length > LIMITS.objectsPerRun || points > LIMITS.pointsPerRun || characters > LIMITS.textCharacters
         const tooMuch = isTooMuch && !error ? { message: 'The run drew more than is allowed', line: null, details: '' } : error
         if (tooMuch) forget(frame)
         return {

@@ -17,7 +17,7 @@ if step in (2, 3, 4):
     slope = (height(a + h) - height(a)) / h
     draw_line([a, height(a)], [1, slope], color='#22c55e')
     draw_points([[a + h, height(a + h)]], size=11, color='#22c55e')
-    show_formula(rf'\\text{{slope }} {{{slope:.5g}}}', [0.6, 5.6], size=22, color='#22c55e')
+    show_text(f'slope {slope:.5g}', 'top left', size=22, color='#22c55e', background=True)
 
 # The line that touches it
 if step >= 6:
@@ -25,7 +25,7 @@ if step >= 6:
 if step >= 5:
     slope = plot_tangent(f, a)
     if np.isfinite(slope):
-        show_formula(rf'\\text{{slope }} {{{slope:.4g}}}', [0.6, 5.6], size=22, color='#f59e0b')
+        show_text(f'slope {slope:.4g}', 'top left', size=22, color='#f59e0b', background=True)
         if step >= 6:
             draw_points([[a, slope]], size=9, color='#8b5cf6')
 
@@ -74,8 +74,8 @@ name = ['left', 'right', 'midpoint', 'trapezoid'][int(kind)]
 if step == 1:
     fill_between(f, 0, 0, 4)
 else:
-    plot_riemann(f, 0, 4, n, name, location=[0.3, 4.6])
-    show_formula(rf'\\text{{{name}}}', [0.3, 4.1], size=18)
+    show_text(name, 'top left', size=18, background=True)
+    plot_riemann(f, 0, 4, n, name, location='top left')
 
 plot(f, -10, 10, color='#f59e0b')`,
     }],
@@ -125,9 +125,9 @@ if step >= 5:
 
 plot(f, -10, 10, color='#3b82f6')
 plot_taylor(f, at, n, -10, 10, radius=radius)
-show_formula(rf'\\text{{degree }} {int(n)}', [-5.4, 4], size=20, color='#f59e0b')
+show_text(f'degree {int(n)}', 'top left', size=20, color='#f59e0b', background=True)
 if radius:
-    show_formula(rf'\\text{{radius }} {radius:.3g}', [-5.4, 3.3], size=20, color='#22c55e')`,
+    show_text(f'radius {radius:.3g}', 'top left', size=20, color='#22c55e', background=True)`,
     }],
     steps: [
       {
@@ -179,7 +179,7 @@ if step == 3:
 
 if step >= 4:
     up = plot_gradient(height, here, color='#ec4899')
-    show_formula(rf'\\text{{gradient }} ({up[0]:.3g},\\ {up[1]:.3g}) \\quad \\text{{length }} {np.hypot(*up):.3g}', [-4.9, -4.3], size=18, color='#ec4899')
+    show_text(f'gradient ({up[0]:.3g}, {up[1]:.3g})\\nlength {np.hypot(*up):.3g}', 'bottom left', size=16, color='#ec4899', background=True)
     if step == 5 and up.any():
         # The level curve through this point, and its direction
         plot_levels(height, -5, 5, -4, 4, levels=[5 - x0**2/8 - y0**2/2], color='#22c55e')

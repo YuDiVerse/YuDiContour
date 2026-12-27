@@ -1,5 +1,5 @@
 /**
- * Writes what is drawn on a canvas as SVG. It has only the calls that `render2d/paint.ts` and `ink.ts` use. All text
+ * Writes what is drawn on a canvas as SVG. It has only the calls that `src/render2d` and `src/text` use. All text
  * comes from boards of strangers, so everything that is not a number of ours goes through `escaped`.
  */
 
@@ -23,9 +23,11 @@ interface State {
   globalAlpha: number
   font: string
   textAlign: string
+  textBaseline: string
   lineCap: string
   lineJoin: string
   dash: readonly number[]
+  moved: [scale: number, x: number, y: number]
   /** How many groups with a clipping are open. */
   groups: number
 }
@@ -53,6 +55,9 @@ export class SvgContext {
   private readonly size: { width: number; height: number }
   private readonly ruler: CanvasRenderingContext2D
 
+  /** The letters of each family of fonts. */
+  readonly letters = new Map<string, Set<string>>()
+
   /** `ruler` measures texts. */
   constructor(size: { width: number; height: number }, ruler: CanvasRenderingContext2D) {
     this.size = size
@@ -61,6 +66,16 @@ export class SvgContext {
 
   /** Only a scale and a move, which is all that the board uses. */
   setTransform(a: number, _b: number, _c: number, _d: number, e: number, f: number) { this.moved = [a, e, f] }
+  translate(x: number, y: number) {
+    const [scale, left, top] = this.moved
+    this.moved = [scale, left + scale * x, top + scale * y]
+  }
+  /** Around the point where the coordinates begin now. */
+  rotate(angle: number) {
+    const [, x, y] = this.moved
+    this.parts.push(`<g transform="rotate(${short((angle * 180) / Math.PI)} ${short(x)} ${short(y)})">`)
+    this.groups++
+  }
   private x = (value: number) => short(value * this.moved[0] + this.moved[1])
   private y = (value: number) => short(value * this.moved[0] + this.moved[2])
   private long = (value: number) => short(value * this.moved[0])
@@ -68,6 +83,10 @@ export class SvgContext {
   beginPath() { this.path = '' }
   moveTo(x: number, y: number) { this.path += `M${this.x(x)} ${this.y(y)}` }
   lineTo(x: number, y: number) { this.path += `L${this.x(x)} ${this.y(y)}` }
+  quadraticCurveTo(ax: number, ay: number, x: number, y: number) { this.path += `Q${this.x(ax)} ${this.y(ay)} ${this.x(x)} ${this.y(y)}` }
+  bezierCurveTo(ax: number, ay: number, bx: number, by: number, x: number, y: number) {
+    this.path += `C${this.x(ax)} ${this.y(ay)} ${this.x(bx)} ${this.y(by)} ${this.x(x)} ${this.y(y)}`
+  }
   closePath() { this.path += 'Z' }
   rect(x: number, y: number, width: number, height: number) {
     this.path += `M${this.x(x)} ${this.y(y)}h${this.long(width)}v${this.long(height)}h${this.long(-width)}Z`
@@ -101,17 +120,23 @@ export class SvgContext {
     this.ruler.font = this.font
     return this.ruler.measureText(text)
   }
-  fillText(text: string, x: number, y: number) {
+  fillText(text: string, x: number, y: number) { this.write(text, x, y, paintOf('fill', this.fillStyle)) }
+  strokeText(text: string, x: number, y: number) {
+    this.write(text, x, y, `fill="none" ${paintOf('stroke', this.strokeStyle)} stroke-width="${this.long(this.lineWidth)}" stroke-linejoin="round"`)
+  }
+  private write(text: string, x: number, y: number, paint: string) {
     const [, style, weight, size, family] = /^(?:(italic|oblique|normal) )?(?:(\w+) )?([\d.]+)px(?:\/\S+)? (.+)$/.exec(this.font) ?? []
     if (!size) return
+    const name = family.split(',')[0].replace(/["']/g, '').trim()
+    this.letters.set(name, new Set([...this.letters.get(name) ?? [], ...text]))
     const middle = this.textBaseline === 'middle' ? ' dominant-baseline="central"' : ''
     const slant = style && style !== 'normal' ? ` font-style="${style}"` : ''
-    this.parts.push(`<text x="${this.x(x)}" y="${this.y(y)}" font-family="${escaped(family)}" font-size="${this.long(Number(size))}" font-weight="${weight ?? 400}"${slant} text-anchor="${ANCHORS[this.textAlign] ?? 'start'}"${middle} ${paintOf('fill', this.fillStyle)}${this.opacity} xml:space="preserve">${escaped(text)}</text>`)
+    this.parts.push(`<text x="${this.x(x)}" y="${this.y(y)}" font-family="${escaped(family)}" font-size="${this.long(Number(size))}" font-weight="${weight ?? 400}"${slant} text-anchor="${ANCHORS[this.textAlign] ?? 'start'}"${middle} ${paint}${this.opacity} xml:space="preserve">${escaped(text)}</text>`)
   }
 
   save() {
-    const { fillStyle, strokeStyle, lineWidth, globalAlpha, font, textAlign, lineCap, lineJoin, dash, groups } = this
-    this.stack.push({ fillStyle, strokeStyle, lineWidth, globalAlpha, font, textAlign, lineCap, lineJoin, dash, groups })
+    const { fillStyle, strokeStyle, lineWidth, globalAlpha, font, textAlign, textBaseline, lineCap, lineJoin, dash, moved, groups } = this
+    this.stack.push({ fillStyle, strokeStyle, lineWidth, globalAlpha, font, textAlign, textBaseline, lineCap, lineJoin, dash, moved, groups })
   }
   restore() {
     const state = this.stack.pop()
@@ -136,13 +161,6 @@ export class SvgContext {
     const [scale, x, y] = this.moved
     const matrix = [a * scale, b * scale, c * scale, d * scale, e * scale + x, f * scale + y].map(value => value.toPrecision(8))
     this.parts.push(`<image width="${image.width}" height="${image.height}" transform="matrix(${matrix.join(' ')})" style="image-rendering:pixelated"${this.opacity} href="${image.toDataURL('image/png')}"/>`)
-  }
-
-  /** The outline of a sign, such as a root. The matrix goes from its own units to pixels of the page. */
-  fillOutline(data: string, { a, b, c, d, e, f }: DOMMatrixReadOnly) {
-    const [scale, x, y] = this.moved
-    const matrix = [a * scale, b * scale, c * scale, d * scale, e * scale + x, f * scale + y].map(value => value.toPrecision(6))
-    this.parts.push(`<path d="${escaped(data)}" transform="matrix(${matrix.join(' ')})" ${paintOf('fill', this.fillStyle)}${this.opacity}/>`)
   }
 
   /** `styles` are the fonts, and `width` and `height` the size of the picture in the pixels of the page. */

@@ -15,7 +15,8 @@ export function countResults() {
       this.port1.addEventListener('message', ({ data }) => {
         if (data?.type !== 'result') return
         page.results++
-        for (const { points, positions, dimension = 3 } of data.scene) page.points += (points ?? positions ?? []).length / dimension
+        // A text counts as one point
+        for (const { type, points, positions, dimension = 3 } of data.scene) page.points += type === 'formula' || type === 'text' ? 1 : (points ?? positions ?? []).length / dimension
       })
     }
   }

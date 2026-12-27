@@ -80,6 +80,17 @@ describe('the picture is the one that was asked for', () => {
     expect(draw({ ...start('matrix', 'area'), matrix }, '2d', { k: 3 })).toMatchObject({ vectors: [[2, 0], [1, 3]], determinant: 6 })
     expect(draw({ ...start('matrix', 'numbers'), matrix }, '2d', { k: 3 })).toMatchObject({ formula: String.raw`\begin{bmatrix} 2 & 1 \\ 0 & 3 \end{bmatrix}`, position: [1, 3] })
   })
+
+  it('text', () => {
+    const words = start('text', 'words')
+    expect(draw(words, '2d')).toMatchObject({ type: 'text', text: 'A point', position: [1, 1] })
+    const look = { ...words.values, text: 'Two\nlines', side: 'above', distance: '4', size: '2', bold: 'True', italic: 'True', font: 'mono', units: 'True', width: '10', turn: '90', background: 'True', border: '#00ff00', opacity: '0.5', plane: 'xz' }
+    expect(draw({ ...words, values: look }, '3d')).toMatchObject({
+      text: 'Two\nlines', side: 'above', distance: 4, size: 2, bold: true, italic: true, font: 'mono', units: true, width: 10, turn: 90, background: true, border: '#00ff00', opacity: 0.5, plane: [[1, 0, 0], [0, 0, 1]],
+    })
+    const formula = start('text', 'formula')
+    expect(draw({ ...formula, values: { ...formula.values, latex: String.raw`\frac{a}{b}`, place: 'top left' } }, '2d')).toMatchObject({ type: 'formula', formula: String.raw`\frac{a}{b}`, corner: 'top left' })
+  })
 })
 
 it('understands sin⁻¹ and the others as the inverse functions', () => {

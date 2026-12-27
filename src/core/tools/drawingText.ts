@@ -4,8 +4,17 @@ import { signatureOf, type DocumentedFunction } from '../code/reference'
 
 /** What a model has to know to write code for a frame. The assistant gets it before the conversation, and the MCP server has a tool for it. */
 
-function describe(one: DocumentedFunction): string {
-  const list = one.arguments.filter(({ text }) => text).map(({ name, standard, text }) => `  ${name}${standard === null ? '' : ` (usually ${standard})`}: ${text}`)
+/** So many arguments that an earlier function has too are not described again. */
+const MANY = 4
+
+function describe(one: DocumentedFunction, index: number, group: readonly DocumentedFunction[]): string {
+  const same = (other: DocumentedFunction) => one.arguments.filter(({ name, text }) => text && other.arguments.some(their => their.name === name && their.text === text))
+  const like = group.slice(0, index).find(other => same(other).length >= MANY)
+  const known = like ? same(like) : []
+  const list = [
+    ...one.arguments.filter(argument => argument.text && !known.includes(argument)).map(({ name, standard, text }) => `  ${name}${standard === null || standard === 'None' ? '' : ` (usually ${standard})`}: ${text}`),
+    ...(like ? [`  ${known.map(({ name }) => name).join(', ')}: as in ${like.name}`] : []),
+  ]
   return [signatureOf(one), one.summary, ...one.details, ...list, ...one.examples.map(line => `  Example: ${line}`)].join('\n')
 }
 

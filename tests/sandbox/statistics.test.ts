@@ -198,7 +198,7 @@ describe('data', () => {
     expect(value).toEqual([[1, 0], [1, 0]])
   })
   it('writes the names of boxes below the lowest value, and those of bars below 0', () => {
-    const heightOf = (code: string) => only(run(`${code}\n0`).scene, 'formula')[0].position[1]
+    const heightOf = (code: string) => only(run(`${code}\n0`).scene, 'text')[0].position![1]
     expect(heightOf("box_plot({'a': [100, 101, 102, 103, 104]})")).toBe(100)
     expect(heightOf("box_plot({'a': [10, 101, 102, 103, 104]})")).toBe(10)
     expect(heightOf("bar_chart({'a': 3})")).toBe(0)
@@ -208,9 +208,10 @@ describe('data', () => {
     run("d = dataset('co2')\nd['ppm'][:] = 0\n0")
     expect(run("dataset('co2')['ppm'][0]").value).toBe(315.98)
   })
-  it('shows a name from a file as this text, also in LaTeX', () => {
+  it('shows a name from a file as this text, and not as LaTeX', () => {
     const { scene } = run("bar_chart({'<b>50%_$x^2$\\\\frac{1}{2}</b>': 1})\n0")
-    expect(only(scene, 'formula')[0].formula).toContain('\\text{<b>50\\%\\_\\$x\\textasciicircum{}2\\$\\textbackslash{}frac\\{1\\}\\{2\\}</b>}')
+    expect(only(scene, 'formula')).toEqual([])
+    expect(only(scene, 'text')[0].text).toBe('<b>50%_$x^2$\\frac{1}{2}</b>')
     expect(textsOf("scatter([1], [1], group=['<img src=x>'])")).toEqual(['<img src=x>'])
   })
 })

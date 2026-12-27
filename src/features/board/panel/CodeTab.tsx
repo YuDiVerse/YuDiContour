@@ -1,7 +1,6 @@
 import { Suspense, useState } from 'react'
-import type { CallAtCursor } from '../../../core/code/cursor'
 import { nameOfFrame } from '../../../core/code/describe'
-import { DRAWING_FUNCTIONS } from '../../../core/code/drawing'
+import type { DocumentedFunction } from '../../../core/code/reference'
 import { dispatch, redoChange, runByUser, select, undoChange } from '../../../store/actions'
 import { mayChange, openDialog, showPicture, useUi } from '../../../store/ui'
 import { usePreferences } from '../../../store/preferences'
@@ -18,8 +17,7 @@ import type { EditorProps } from './Editor'
 const Editor = lazyPart<EditorProps>('code editor', () => import('./Editor'))
 
 /** What the function at the cursor does. The editor itself shows the arguments. */
-function Help({ call }: { call: CallAtCursor | null }) {
-  const one = call && DRAWING_FUNCTIONS.find(({ name }) => name === call.name)
+function Help({ one }: { one: DocumentedFunction | null }) {
   if (one) return <p><code>{one.name}</code>: {one.summary}</p>
   return <p>Type a name such as <code>plot</code> to see what it needs, or <Link to={{ page: 'docs' }} className="link">read about all functions</Link>.</p>
 }
@@ -34,7 +32,7 @@ export default function CodeTab() {
   const goTo = useUi(state => state.goTo)
   const isViewer = useUi(state => state.isViewer)
   const python = usePython()
-  const [call, setCall] = useState<CallAtCursor | null>(null)
+  const [atCursor, setAtCursor] = useState<DocumentedFunction | null>(null)
 
   if (!frame) {
     return (
@@ -72,14 +70,14 @@ export default function CodeTab() {
           <Editor
             key={id} id={id} label={`Python code of ${nameOfFrame(frame)}`} code={code} size={size} sliders={parameters.map(({ name }) => name)}
             error={error} goTo={goTo?.id === id ? goTo : null} onArrive={() => useUi.setState({ goTo: null })}
-            onChange={next => dispatch({ type: 'setCode', id, code: next })} onCall={setCall}
+            onChange={next => dispatch({ type: 'setCode', id, code: next })} onCall={setAtCursor}
             onRun={() => { if (python.state === 'ready') start() }} onUndo={undoChange} onRedo={redoChange} mayChange={mayChange} isReadOnly={isViewer}
           />
         </Suspense>
       </div>
       <div className="code-foot">
         {run && <Results run={run} id={id} />}
-        <div className="code-hint"><Help call={call} /></div>
+        <div className="code-hint"><Help one={atCursor} /></div>
       </div>
     </div>
   )

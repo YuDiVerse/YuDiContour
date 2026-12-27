@@ -7,16 +7,17 @@ import type { Size } from '../core/math/camera'
 import type { Box } from '../core/math/curve'
 import type { Vec2 } from '../core/math/vec'
 import { coloursOf, readColours, type Colours } from '../render2d/colours'
-import { createFormulaLayer } from '../render2d/formulas'
-import { paint, visiblePart } from '../render2d/paint'
+import { measureIn, paint, visiblePart } from '../render2d/paint'
 import { SlowPictures } from '../render2d/slowly'
+import { NOTHING, TextPlacer } from '../render2d/texts'
 import { createSpaceLayer } from '../render3d/layer'
 import { screenSpace } from '../render3d/screen'
 import { upAxis, usePreferences, type Preferences } from '../store/preferences'
 import { scenesFor } from '../store/runner'
 import { seenInPicture } from '../store/seen'
 import { useApp, type AppState } from '../store/state'
-import { drawFormulas, fontStyles, type Surface } from './ink'
+import { onFormulas } from '../text/formulas'
+import { fontStyles } from './fonts'
 import { SvgContext } from './svg'
 
 /** A picture of the board or of one frame, as a file. It is drawn again, so it is sharper than the screen. */
@@ -150,39 +151,39 @@ async function draw(layout: Layout, scenes: Scenes, { format, pixelRatio, colour
   const { size } = layout
   const [width, height] = [Math.round(size.width * pixelRatio), Math.round(size.height * pixelRatio)]
 
-  const container = document.createElement('div')
-  container.setAttribute('aria-hidden', 'true')
-  container.style.cssText = `position:fixed;left:0;top:0;width:${size.width}px;height:${size.height}px;visibility:hidden;pointer-events:none;z-index:-1;font-size:15px;color:${colours.text}`
-  document.body.append(container)
   let isWaiting = true
   const again = () => { isWaiting = true }
-  const formulas = createFormulaLayer(container, again)
+  const placer = new TextPlacer()
+  const stopWaiting = onFormulas(again)
   const space = createSpaceLayer(again)
   try {
     const spaces = layout.frames.filter(({ frame, clip }) => frame.mode === '3d' && clip).map(placed => screenSpace(placed, frames, upAxis(), pixelRatio))
+    const canvas = Object.assign(document.createElement('canvas'), { width: format === 'svg' ? 1 : width, height: format === 'svg' ? 1 : height })
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('This browser has no memory for such a large picture. Choose a smaller size.')
+    const findPlaces = () => placer.place({ layout, spaces, scenes, colours, widthOf: measureIn(ctx), isStill: true })
+    let texts = findPlaces()
     const drawSpaces = () => space.draw(spaces.map(one => ({
-      root: one.placed.frame, frames: one.frames, part: visiblePart(one, pixelRatio), draft: null,
+      root: one.placed.frame, frames: one.frames, part: visiblePart(one, pixelRatio), draft: null, texts: (texts.get(one.placed) ?? NOTHING).texts.filter(({ inSpace }) => inSpace), ground: layout.board ? colours.panel : colours.background,
       size: { width: Math.round(one.size.width * pixelRatio), height: Math.round(one.size.height * pixelRatio) },
     })), { frames, scenes, selectedId: null, colours, up: upAxis(), pixelRatio, isBare })
 
     const end = performance.now() + PATIENCE_MS
     let pictures = drawSpaces()
-    formulas.update(layout, spaces, scenes)
-    while ((isWaiting || (spaces.length > 0 && !pictures.canvas)) && performance.now() < end) {
+    while ((isWaiting || placer.isWaiting || (spaces.length > 0 && !pictures.canvas)) && performance.now() < end) {
       isWaiting = false
       await nextPicture()
+      texts = findPlaces()
       pictures = drawSpaces()
-      formulas.update(layout, spaces, scenes)
       // Without WebGL the frame says so, also in the picture
-      if (pictures.message && !pictures.message.startsWith('Loading') && !isWaiting) break
+      if (pictures.message && !pictures.message.startsWith('Loading') && !isWaiting && !placer.isWaiting) break
     }
     await document.fonts.ready
+    texts = findPlaces()
 
-    const canvas = Object.assign(document.createElement('canvas'), { width: format === 'svg' ? 1 : width, height: format === 'svg' ? 1 : height })
-    const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('This browser has no memory for such a large picture. Choose a smaller size.')
     const svg = format === 'svg' ? new SvgContext({ width, height }, ctx) : null
-    const surface: Surface = svg ?? ctx
+    // The writer has the calls that the drawing uses
+    const surface = (svg ?? ctx) as CanvasRenderingContext2D
     // Nothing waits between the 3D picture and its copy, because the board uses the same graphics card
     let isBuilding: boolean
     const pieces = new SlowPictures(() => { isBuilding = true })
@@ -190,21 +191,17 @@ async function draw(layout: Layout, scenes: Scenes, { format, pixelRatio, colour
     do {
       isBuilding = false
       pictures = drawSpaces()
-      paint(surface as CanvasRenderingContext2D, {
-        layout, scenes, spaces, pictures, selectedId: null, colours, pixelRatio, gridStep: settings.gridStep, look, outline: null, hasOnlyStrokes: true, slowly,
+      paint(surface, {
+        layout, scenes, spaces, pictures, texts, selectedId: null, colours, pixelRatio, gridStep: settings.gridStep, look, outline: null, hasOnlyStrokes: true, slowly,
       })
       // Many points take long, and the user goes on working meanwhile
       if (isBuilding) await new Promise(resolve => setTimeout(resolve))
     } while (isBuilding)
-    const fonts = drawFormulas(surface, container, pixelRatio)
-    if (svg) {
-      return new Blob([svg.finish(title, await fontStyles(fonts), size.width, size.height)], { type: 'image/svg+xml' })
-    }
+    if (svg) return new Blob([svg.finish(title, await fontStyles(svg.letters), size.width, size.height)], { type: 'image/svg+xml' })
     return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob =>
       (blob ? resolve(blob) : reject(new Error('This browser has no memory for such a large picture. Choose a smaller size.'))), `image/${format}`, 0.85))
   } finally {
-    formulas.remove()
+    stopWaiting()
     space.remove()
-    container.remove()
   }
 }

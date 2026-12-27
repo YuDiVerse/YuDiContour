@@ -83,7 +83,7 @@ test('a proposal appears beside the board, and is one step of undo when it is ke
   await expect(proposal(page)).toBeVisible(SLOW)
   await expect(proposal(page).getByRole('img', { name: /Red: Vector/ })).toBeVisible()
   await expect(page.getByRole('log').locator('b', { hasText: 'determinant' })).toBeVisible()
-  await expect(page.getByRole('log').locator('.katex')).toBeVisible()
+  await expect(page.getByRole('log').locator('svg[data-formula]')).toBeVisible()
   await expect(page.getByText('2,480 tokens, less than $0.01')).toBeVisible()
   expect(JSON.stringify(asked[1].messages.at(-1))).toContain('Its code ran')
   // Nothing on the board, and nothing stored

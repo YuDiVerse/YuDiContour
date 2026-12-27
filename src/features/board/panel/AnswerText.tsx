@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { readMarkup, type Piece } from '../../../core/text/markup'
-import { formulaElement, loadFormulas } from '../../../render2d/formula'
+import { formulaSoon } from '../../../text/formulas'
+import { formulaElement } from '../../../text/page'
 
 /** What a model wrote. It can repeat what stands in the board of a stranger, so it only ever becomes text and formulas. */
 
@@ -8,9 +9,7 @@ function Formula({ text }: { text: string }) {
   const place = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     let isOver = false
-    loadFormulas().then(() => { if (!isOver) place.current?.replaceChildren(formulaElement(text)) }).catch(() => {
-      // The text of the formula stays
-    })
+    void formulaSoon(text).then(formula => { if (!isOver) place.current?.replaceChildren(formulaElement(formula)) })
     return () => { isOver = true }
   }, [text])
   return <span className="inline-block max-w-full overflow-x-auto align-middle"><span ref={place}>{text}</span></span>

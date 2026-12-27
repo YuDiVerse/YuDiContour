@@ -1,11 +1,8 @@
-"""Drawing functions for single objects: vectors, points, areas, formulas and matrices."""
+"""Drawing functions for single objects: vectors, points and areas."""
 
 import numpy as np
 
 from . import _check, _host, _shapes
-
-#: Longer formulas are not accepted by the app. See `LIMITS.formulaLength`
-LONGEST_FORMULA = 5_000
 
 
 def draw(vector, color=None, start=None):
@@ -88,7 +85,7 @@ def _determinant(values):
 def _show_sign(values, size, colour):
     first, second = values.T[:2]
     drawing = _shapes.Drawing(f"Determinant {_shapes.text(size)}")
-    drawing.label(rf"\det = {_latex_number(size)}", values.sum(axis=1) / 2)
+    drawing.formula(rf"\det = {_shapes.latex_number(size)}", values.sum(axis=1))
     if len(values) == 3 or size == 0:
         return
     angle = np.arctan2(first[0] * second[1] - first[1] * second[0], first @ second)
@@ -96,61 +93,3 @@ def _show_sign(values, size, colour):
     arc = 0.4 * min(np.linalg.norm(first), np.linalg.norm(second)) * np.stack([np.cos(turn), np.sin(turn)], axis=1)
     drawing.lines([arc[:-5]], colour)
     drawing.arrow(arc[-1], colour, arc[-6])
-
-
-def show_formula(formula, location, color=None, size=None):
-    r"""Show a formula at a point.
-
-    formula: LaTeX. The r before the quotes keeps its backslashes. It has up to 5,000 characters and 10 levels.
-    location: The point, with two or three numbers.
-    color: Such as '#00ff00'. Without it, the color of text.
-    size: The height of the text in pixels. Without it, 16.
-
-    >>> show_formula(r'\frac{a}{b}', [2, 2], size=28)
-    """
-    if not isinstance(formula, str):
-        raise TypeError(f"show_formula() formula must be a text, not {type(formula).__name__}")
-    _label(formula, location, color, size, "show_formula")
-
-
-def draw_matrix(matrix, location, color=None, size=None):
-    """Show the numbers of a matrix at a point.
-
-    matrix: A list of rows.
-    location: The point, with two or three numbers.
-    color: Such as '#00ff00'. Without it, the color of text.
-    size: The height of the text in pixels. Without it, 16.
-
-    >>> draw_matrix([[1, 2], [3, 4]], [0, 0], size=24)
-    """
-    rows = [" & ".join(map(_latex_number, row)) for row in _check.matrix(matrix, "draw_matrix").tolist()]
-    text = r"\begin{bmatrix} " + r" \\ ".join(rows) + r" \end{bmatrix}"
-    _label(text, location, color, size, "draw_matrix")
-
-
-def _label(formula, location, color, size, function):
-    if len(formula) > LONGEST_FORMULA:
-        what = "matrix" if function == "draw_matrix" else "formula"
-        raise ValueError(f"{function}() {what} is too large to show: it needs {len(formula):,} characters, and {LONGEST_FORMULA:,} are possible")
-    label = {
-        "type": "formula",
-        "formula": formula,
-        "position": _check.point(location, f"{function}() location"),
-    }
-    # Without a colour it is the colour of text, which depends on the theme
-    if color is not None:
-        label["color"] = _check.colour(color)
-    if size is not None:
-        label["size"] = _check.number(size, f"{function}() size")
-        if label["size"] <= 0:
-            raise ValueError(f"{function}() size must be positive, not {size}")
-    _host.add(label)
-
-
-def _latex_number(value):
-    if value == int(value) and abs(value) < 1e6:
-        return str(int(value))
-    if abs(value) >= 1e6 or abs(value) < 0.001:
-        digits, exponent = f"{value:.2e}".split("e")
-        return rf"{digits} \cdot 10^{{{int(exponent)}}}"
-    return f"{value:.3f}".rstrip("0").rstrip(".")

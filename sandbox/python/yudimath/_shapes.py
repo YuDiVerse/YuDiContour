@@ -18,6 +18,7 @@ FARTHEST = 1e12
 CELLS = 12
 #: The longest text that says what a call drew. See `LIMITS.aboutLength`
 LONGEST_ABOUT = 200
+CORNERS = ("top left", "top right", "bottom left", "bottom right")
 
 
 def far(*values):
@@ -35,9 +36,31 @@ def tuple_text(values):
     return f"({', '.join(map(text, values))})"
 
 
+def latex_number(value):
+    if value == int(value) and abs(value) < 1e6:
+        return str(int(value))
+    if abs(value) >= 1e6 or abs(value) < 0.001:
+        digits, exponent = f"{value:.2e}".split("e")
+        return rf"{digits} \cdot 10^{{{int(exponent)}}}"
+    return f"{value:.3f}".rstrip("0").rstrip(".")
+
+
 def faint(colour, strength="50"):
     """More transparent, when it is not transparent already."""
     return colour + strength if len(colour) == 7 else colour
+
+
+def one_of(value, names, what, more=None):
+    if isinstance(value, str) and value in names:
+        return value
+    raise ValueError(f"{what} must be {', '.join(map(repr, names))}{f' {more}' if more else ''}, not {str(value)[:40]!r}")
+
+
+def place_of(location, function):
+    """A corner of the frame, or a point. The text begins there."""
+    if isinstance(location, str):
+        return {"corner": one_of(location, CORNERS, f"{function}() location", "or a point such as [2, 1]")}
+    return {"position": _check.point(location, f"{function}() location"), "side": "below right"}
 
 
 def needs(dimension, name):
@@ -201,16 +224,21 @@ class Drawing:
         self.patch(corner, first, second, faint(colour))
         self.lines([[corner, corner + first, corner + first + second, corner + second, corner]], colour)
 
-    def label(self, formula, position, colour=None, size=None, align=None):
-        """`align` is "center" or "below". Without it the text starts at the position."""
-        thing = {"type": "formula", "formula": formula, "position": np.asarray(position, dtype=float).tolist()}
-        if colour is not None:
-            thing["color"] = colour
-        if size is not None:
-            thing["size"] = size
-        if align is not None:
-            thing["align"] = align
-        self.add(thing)
+    def formula(self, latex, position, colour=None, **look):
+        """Without a `side` in its look, the app looks for one where the formula covers nothing."""
+        self._write({"type": "formula", "formula": latex}, position, colour, look)
+
+    def words(self, words, position, colour=None, **look):
+        self._write({"type": "text", "text": words}, position, colour, look)
+
+    def _write(self, thing, position, colour, look):
+        self.add({**thing, "position": np.asarray(position, dtype=float).tolist(), **({} if colour is None else {"color": colour}), **look})
+
+    def note(self, words, location, function):
+        """What a call found, where its author wants it: at a point or in a corner."""
+        place = place_of(location, function)
+        # In a corner it stands on what is drawn there
+        self.add({"type": "text", "text": words, **place, **({"background": True} if "corner" in place else {})})
 
     def plot(self, thing, values, call):
         """Samples a function for the view, again after each zoom. `call` is the name of the function for messages."""

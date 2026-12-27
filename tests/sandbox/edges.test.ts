@@ -151,7 +151,7 @@ describe('limits and solutions', () => {
 })
 
 it('writes numbers with all the digits that they need', () => {
-  expect(only(run('heat_map([[12340, 5]], write=True)\n0').scene, 'formula').map(({ formula }) => formula).join(' ')).toContain('12340')
+  expect(only(run('heat_map([[12340, 5]], write=True)\n0').scene, 'text').map(({ text }) => text).join(' ')).toContain('12340')
   expect(only(run('draw_matrix([[1234.5, 2025.25]], [0, 0])\n0').scene, 'formula')[0].formula).toContain('1234.5 & 2025.25')
 })
 

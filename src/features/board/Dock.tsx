@@ -61,7 +61,7 @@ export function ZoomButtons() {
   const canZoomOut = useApp(state => currentZoom(state).zoom > currentZoom(state).limits[0])
   const isMaximized = useApp(state => state.maximized !== null)
   return (
-    <div role="group" aria-label="Zoom" className="board-zoom card">
+    <div role="group" aria-label="Zoom" data-covers className="board-zoom card">
       <button className="key key-flat key-icon" onClick={() => zoomBy(ZOOM_STEP)} disabled={!canZoomIn} aria-label="Zoom in" title="Zoom in (+)"><Icon name="plus" /></button>
       {!isMaximized && <span className="py-0.5 text-center text-xs font-mono text-text-secondary">{zoomText(zoom)}</span>}
       <button className="key key-flat key-icon" onClick={() => zoomBy(1 / ZOOM_STEP)} disabled={!canZoomOut} aria-label="Zoom out" title="Zoom out (−)"><Icon name="minus" /></button>

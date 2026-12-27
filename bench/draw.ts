@@ -31,6 +31,11 @@ const CURVES = [
   "plot_implicit('x**2 + y**2 - 1.5', -2, 2, -2, 2, color='#06b6d4', resolution=100)",
 ]
 
+/** Each formula is another one, and each looks for a free side of its point. */
+const formulas = (count: number, height: string) => `for k in range(${count}):
+    x, y = 0.8*(k % 10) - 3.8, 1.4*(k // 10 % 5) - 2.6
+    show_formula(rf'\\frac{{x_{{{k}}}^2}}{{\\sqrt{{{k} + 2}}}} = {k}', [x, y${height}], size=13, side='free')`
+
 const CLOUD = 'x, y, z = np.random.default_rng(1).normal(size=(3, 100_000))'
 
 export const DRAW_CASES: DrawCase[] = [
@@ -85,6 +90,14 @@ export const DRAW_CASES: DrawCase[] = [
   {
     name: 'turn 100,000 points in 3D', target: 16, move: 'turn', points: 100_000,
     frames: [{ x: -8, y: -8, size: 16, mode: '3d', code: `${CLOUD}\nscatter(2*x, 2*y, 2*z, group=np.arange(100_000) % 6)` }],
+  },
+  {
+    name: 'pan 200 formulas', target: 16, move: 'pan', points: 200,
+    frames: [[-8.5, 0.2], [0.2, 0.2], [-8.5, -8.5], [0.2, -8.5]].map(([x, y]) => ({ x, y, size: 8.3, code: formulas(50, '') })),
+  },
+  {
+    name: 'turn 200 formulas in 3D', target: 16, move: 'turn', points: 200,
+    frames: [{ x: -8, y: -8, size: 16, mode: '3d', code: `${surface(60, ", color='#3b82f680'")}\n${formulas(200, ', k // 50 - 1.5')}` }],
   },
 ]
 

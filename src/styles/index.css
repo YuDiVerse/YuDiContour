@@ -2,6 +2,8 @@
 @import "@fontsource-variable/funnel-display/wght.css";
 @import "@fontsource-variable/geist/wght.css";
 @import "@fontsource-variable/geist-mono/wght.css";
+@import "@fontsource-variable/stix-two-text/wght.css";
+@import "@fontsource-variable/stix-two-text/wght-italic.css";
 
 /* The canvas reads the colours too, so every one of them must stay in the page */
 @theme static {
@@ -666,25 +668,6 @@
   outline-offset: -3px;
 }
 
-/* The formulas of one frame. `src/render2d/formulas.ts` cuts them off at the border and moves them */
-.formula-group {
-  position: absolute;
-  inset: 0;
-}
-
-.formula-group > * {
-  position: absolute;
-  top: 0;
-  left: 0;
-  white-space: nowrap;
-  transform-origin: 0 0;
-}
-
-.formula-problem {
-  color: var(--color-error);
-  font-family: var(--font-mono);
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
@@ -910,6 +893,12 @@
     width: calc(100% - 1.25rem);
     justify-content: space-between;
     gap: 0;
+  }
+
+  /* Beside each other the zoom buttons leave more of the picture free */
+  .board-zoom {
+    flex-direction: row;
+    align-items: center;
   }
 
   .board-dock .slot {

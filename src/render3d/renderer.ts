@@ -9,8 +9,10 @@ import { dot, length, scale, subtract, type Vec3 } from '../core/math/vec'
 import type { Colours } from '../render2d/colours'
 import { draftObjects } from './draftObjects'
 import { PICTURE } from './materials'
+import type { PlacedText } from '../render2d/texts'
 import { bytesOf, floorObject, frameObjects, free, Glass, ORDER, place, sceneObjects, segments, setFloor, type Area } from './objects'
 import { Shadow, SURFACE_LAYER } from './shadow'
+import { SpaceTexts } from './texts'
 
 /**
  * One WebGL canvas for the pictures of all 3D frames, because a browser allows only about 16 of them.
@@ -29,6 +31,10 @@ export interface WantedPicture {
   part: { left: number; top: number; width: number; height: number }
   /** What the user is drawing in this space. */
   draft: Draft | null
+  /** Those with a point in this space. */
+  texts: readonly PlacedText[]
+  /** The colour behind the space, for the background of texts. */
+  ground: string
 }
 
 export interface PictureSettings {
@@ -60,6 +66,7 @@ interface Space {
   endless: { colours: Colours; floor: ReturnType<typeof floorObject>; axes: THREE.Object3D[] } | null
   draft: { of: Draft; objects: THREE.Object3D[] } | null
   shadow: { of: Shadow; key: readonly unknown[] } | null
+  texts: SpaceTexts | null
   /** What the last picture showed. The same again needs no drawing. */
   last: readonly unknown[]
 }
@@ -147,12 +154,18 @@ export class SpaceRenderer {
     }
   }
 
-  private release({ drawn, graphs, looks, glass, endless, draft, shadow }: Space) {
+  private release({ drawn, graphs, looks, glass, endless, draft, shadow, texts }: Space) {
     for (const { objects } of [...drawn.values(), ...graphs.values(), ...looks.values()]) removeAll(objects)
-    if (glass) free(glass.sorted.object)
+    if (glass) this.freeGlass(glass.sorted)
+    texts?.free()
     if (endless) removeAll([endless.floor, ...endless.axes])
     if (draft) removeAll(draft.objects)
     shadow?.of.free()
+  }
+
+  private freeGlass({ object, core }: Glass) {
+    free(object)
+    free(core)
   }
 
   /** Draws the pictures that changed, and tells where they all are. */
@@ -198,7 +211,7 @@ export class SpaceRenderer {
   private spaceFor(id: string): Space {
     let space = this.spaces.get(id)
     if (!space) {
-      space = { scene: new THREE.Scene(), drawn: new Map(), graphs: new Map(), looks: new Map(), glass: null, endless: null, draft: null, shadow: null, last: [] }
+      space = { scene: new THREE.Scene(), drawn: new Map(), graphs: new Map(), looks: new Map(), glass: null, endless: null, draft: null, shadow: null, texts: null, last: [] }
       this.spaces.set(id, space)
     }
     return space
@@ -242,9 +255,9 @@ export class SpaceRenderer {
 
     const areas = frames.flatMap(({ frame }) => space.drawn.get(frame.id)!.glass)
     if (!isSame(space.glass?.areas ?? [], areas)) {
-      if (space.glass) free(space.glass.sorted.object)
+      if (space.glass) this.freeGlass(space.glass.sorted)
       space.glass = areas.length > 0 ? { areas, sorted: new Glass(areas) } : null
-      if (space.glass) space.scene.add(space.glass.sorted.object)
+      if (space.glass) space.scene.add(space.glass.sorted.object, space.glass.sorted.core)
       isChanged = true
     }
 
@@ -285,10 +298,28 @@ export class SpaceRenderer {
     return true
   }
 
-  private drawPicture({ root, frames, size, part, draft }: WantedPicture, cell: PictureCell, settings: PictureSettings) {
+  /** True when they are other ones now, or somewhere else. */
+  private updateTexts(space: Space, texts: readonly PlacedText[], back: Vec3, colours: Pick<Colours, 'text' | 'panel' | 'border'>, pixelRatio: number): boolean {
+    if (texts.length === 0) {
+      if (!space.texts) return false
+      space.texts.free()
+      space.texts = null
+      return true
+    }
+    if (!space.texts) {
+      space.texts = new SpaceTexts()
+      space.scene.add(...space.texts.objects)
+    }
+    return space.texts.update(texts, back, colours, pixelRatio, space.glass !== null)
+  }
+
+  private drawPicture({ root, frames, size, part, draft, texts, ground }: WantedPicture, cell: PictureCell, settings: PictureSettings) {
     const { up, pixelRatio } = settings
     const space = this.spaceFor(root.id)
-    const isChanged = this.update(space, frames, settings, draft)
+    const camera = cameraFor(root.camera, up, size)
+    const areOther = this.update(space, frames, settings, draft)
+    const isChanged = this.updateTexts(space, texts, camera.axes[2], { ...settings.colours, panel: ground }, pixelRatio) || areOther
+    if (space.glass) space.glass.sorted.core.visible = space.texts !== null
     const { camera: { position, target, isOrthographic } } = root
     const now = [
       ...position, ...target, isOrthographic, up, pixelRatio, size.width, size.height, part.left, part.top, part.width, part.height,
@@ -297,7 +328,6 @@ export class SpaceRenderer {
     if (!isChanged && isSame(space.last, now)) return
     space.last = now
 
-    const camera = cameraFor(root.camera, up, size)
     this.placeEndless(space, root, camera, up, pixelRatio, settings.isBare ?? false)
     space.shadow?.of.lookFrom(position)
     space.glass?.sorted.sort(camera.axes[2])
@@ -305,6 +335,7 @@ export class SpaceRenderer {
     const pixels = Math.tan((viewOf(root.camera).fov * Math.PI) / 360) * 2 / size.height
     PICTURE.pixel.value = pixelRatio * pixels * (isOrthographic ? length(subtract(position as Vec3, target as Vec3)) : 1)
     PICTURE.ratio.value = (pixelRatio * cell.height) / part.height
+    PICTURE.cell.value.set(cell.width, cell.height)
     const colour = (name: 'contour' | 'rim') => bytesOf(settings.colours[name]).map(value => value / 255) as [number, number, number, number]
     PICTURE.contour.value.set(...colour('contour'))
     PICTURE.rim.value.set(...colour('rim'))

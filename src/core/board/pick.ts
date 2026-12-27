@@ -139,7 +139,7 @@ function outlineOf(object: SceneObject): Vec3[] {
   if ('endless' in object && object.endless) return []
   switch (object.type) {
     case 'vector': return [inSpace(object.start), inSpace(object.end)]
-    case 'formula': return [inSpace(object.position)]
+    case 'formula': case 'text': return object.position ? [inSpace(object.position)] : []
     case 'points': case 'arrows': case 'curve': return around(object.points, object.dimension)
     case 'area': return around(object.points, 2)
     case 'cells': {

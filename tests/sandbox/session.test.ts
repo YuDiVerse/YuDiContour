@@ -41,8 +41,8 @@ draw_matrix([[1, 0.5], [1e-9, 12345678]], [0, 0])
       { type: 'vector', line: 3, start: [0, 0, 0], end: [1, 2, 3], color: '#00ff00' },
       { type: 'determinant', line: 4, dimension: 2, vectors: [[2, 0], [1, 3]], determinant: 6, color: '#3b82f680' },
       { type: 'determinant', line: 5, dimension: 3, vectors: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], determinant: 1, color: '#ff000040' },
-      { type: 'formula', line: 6, formula: '\\frac{a}{b}', position: [1, 2], color: '#ff0000', size: 20 },
-      { type: 'formula', line: 7, formula: String.raw`\begin{bmatrix} 1 & 0.5 \\ 1.00 \cdot 10^{-9} & 1.23 \cdot 10^{7} \end{bmatrix}`, position: [0, 0] },
+      { type: 'formula', line: 6, formula: '\\frac{a}{b}', position: [1, 2], side: 'below right', color: '#ff0000', size: 20 },
+      { type: 'formula', line: 7, formula: String.raw`\begin{bmatrix} 1 & 0.5 \\ 1.00 \cdot 10^{-9} & 1.23 \cdot 10^{7} \end{bmatrix}`, position: [0, 0], side: 'below right' },
     ])
   })
 
@@ -58,7 +58,7 @@ draw_matrix([[1, 0.5], [1e-9, 12345678]], [0, 0])
     ['fill_determinant([[1, 2, 3], [4, 5, 6]])', /2x2 or 3x3/],
     ['fill_determinant([[1, 2], [3]])', /same length/],
     ['show_formula(5, [0, 0])', /must be a text/],
-    ["show_formula('a', [0, 0], size=0)", /positive/],
+    ["show_formula('a', [0, 0], size=0)", /size must be more than 0, not 0/],
     ["plot('x', 5, 1)", /x_min must be less than x_max/],
     ["plot('x')", /needs x_min and x_max/],
     ['plot(5, 0, 1)', /needs a function or a formula/],
@@ -67,6 +67,63 @@ draw_matrix([[1, 0.5], [1e-9, 12345678]], [0, 0])
     const { error, scene } = run(`a = 1\n${code}`)
     expect(error).toMatchObject({ line: 2, message: expect.stringMatching(message) as string })
     expect(scene).toEqual([])
+  })
+})
+
+describe('texts', () => {
+  it('have all parts of a look, and only what the code says', () => {
+    expect(draw(`
+show_text('Two\\nlines', [1, 2])
+show_text('a', 'top left', color='#f00', size=20, width=100, side='above', turn=450, background=True, border='#0f0', opacity=0.5)
+show_formula('x', [1, 2], side='free', units=True, distance=8)
+show_formula('x', (1, 2), side='center', background=False, border=None, opacity=1, turn=360)
+`)).toEqual([
+      { type: 'text', line: 2, text: 'Two\nlines', position: [1, 2], side: 'below right' },
+      { type: 'text', line: 3, text: 'a', corner: 'top left', color: '#ff0000', size: 20, width: 100, turn: 90, background: true, border: '#00ff00', opacity: 0.5 },
+      { type: 'formula', line: 4, formula: 'x', position: [1, 2], units: true, distance: 8 },
+      { type: 'formula', line: 5, formula: 'x', position: [1, 2], side: 'center' },
+    ])
+  })
+
+  it('lie in a plane of space', () => {
+    const planes = draw("show_text('a', [0, 0, 0], plane='yz')\nshow_text('a', [0, 0, 0], plane=([1, 1, 0], [0, 0, 2]))", { view: VIEW_3D }).map(one => 'plane' in one && one.plane)
+    expect(planes).toEqual([[[0, 1, 0], [0, 0, 1]], [[1, 1, 0], [0, 0, 2]]])
+  })
+
+  it('write the notes of other functions into a corner too', () => {
+    const [note] = draw("plot_riemann('x', 0, 1, 4, 'left', location='top left')").filter(({ type }) => type === 'text')
+    // By hand: 0 + 0.25 + 0.5 + 0.75, times 0.25, and the area is 0.5
+    expect(note).toMatchObject({ corner: 'top left', background: true, text: expect.stringMatching(/^sum 0\.375\nerror [−-]0\.125$/) as string })
+  })
+
+  it('show letters and backgrounds as the code says', () => {
+    expect(draw("show_text('a', 'top left', bold=True, italic=True, font='serif', background=0.5)\nshow_formula('x', 'top left', bold=True, background='#fde68a80')\ndraw_matrix([[1]], 'top left', background=0)")).toMatchObject([
+      { bold: true, italic: true, font: 'serif', background: 0.5 }, { bold: true, background: '#fde68a80' }, { background: 0 },
+    ])
+  })
+
+  it.each([
+    ["show_text(5, [0, 0])", /must be a text, not int\. Write str/],
+    ["show_text('a', 'middle')", /location must be 'top left', .* or a point such as \[2, 1\], not 'middle'/],
+    ["show_text('a', [0, 0], side='top')", /side must be 'center', 'above', .*, 'free', not 'top'/],
+    ["show_text('a', [0, 0], distance=5000)", /distance can be at most 1,000 pixels/],
+    ["show_text('a', [0, 0], opacity=2)", /opacity must be from 0 to 1, not 2/],
+    ["show_text('a', [0, 0], background=1.5)", /background must be from 0 to 1, not 1\.5/],
+    ["show_text('a', [0, 0], font='Arial')", /font must be 'sans', 'serif', 'mono', not 'Arial'/],
+    ["show_text('a', [0, 0], width=0)", /width must be more than 0/],
+    ["show_text('a', [0, 0], turn=float('nan'))", /turn/],
+    ["show_text('a', [0, 0], background='red')", /color 'red' is not valid/],
+    ["show_text('a', [0, 0], plane='xy')", /plane needs a frame in 3D/],
+    ["show_text('x' * 5001, [0, 0])", /show_text\(\) text is too large to show/],
+  ])('say what is wrong with %s', (code, message) => {
+    expect(run(code).error?.message).toMatch(message)
+  })
+  it.each([
+    ["show_text('a', [0, 0, 0], plane=([1, 0, 0], [2, 0, 0]))", /two vectors in different directions/],
+    ["show_text('a', [0, 0, 0], plane='up')", /plane must be 'xy', 'xz', 'yz' or two vectors/],
+    ["show_text('a', 'top left', plane='xy')", /a plane or stay in a corner, but not both/],
+  ])('say what is wrong in space with %s', (code, message) => {
+    expect(run(code, { view: VIEW_3D }).error?.message).toMatch(message)
   })
 })
 

@@ -1,23 +1,23 @@
 import { LIMITS } from './limits'
-import { formulaLength, pointCount, type Scene } from './scene'
+import { pointCount, textLength, type Scene } from './scene'
 
 /** How much the frames of a board draw together. A shared board has the same limit, so everything that one can draw can be shared. */
-export interface Amount { objects: number; points: number; formulas: number }
+export interface Amount { objects: number; points: number; texts: number }
 
 export function amountOf(scenes: readonly Scene[]): Amount {
-  const all = { objects: 0, points: 0, formulas: 0 }
+  const all = { objects: 0, points: 0, texts: 0 }
   for (const scene of scenes) {
     all.objects += scene.length
     for (const object of scene) {
       all.points += pointCount(object)
-      all.formulas += formulaLength(object)
+      all.texts += textLength(object)
     }
   }
   return all
 }
 
 const MOST: { readonly [Part in keyof Amount]: readonly [most: number, name: string] } = {
-  objects: [LIMITS.objectsPerBoard, 'objects'], points: [LIMITS.pointsPerBoard, 'points'], formulas: [LIMITS.formulaCharacters, 'characters in formulas'],
+  objects: [LIMITS.objectsPerBoard, 'objects'], points: [LIMITS.pointsPerBoard, 'points'], texts: [LIMITS.textCharacters, 'characters in texts and formulas'],
 }
 const PARTS = Object.keys(MOST) as (keyof Amount)[]
 

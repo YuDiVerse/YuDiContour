@@ -32,10 +32,12 @@ export const LIMITS = {
   /** Of all frames together, see `amount.ts` */
   objectsPerBoard: 4000,
   pointsPerBoard: 1_000_000,
-  /** Of LaTeX in all formulas of a run, and of a board. Showing 10,000 can take almost a second, a part of it for each picture */
-  formulaCharacters: 50_000,
-  /** Of LaTeX in one formula */
+  /** Of all formulas and texts of a run, and of a board. Making the outlines of 10,000 can take a second, a part of it for each picture */
+  textCharacters: 50_000,
+  /** Of the LaTeX of one formula, or of one text */
   formulaLength: 5_000,
+  /** From a point to its text, in pixels */
+  textDistance: 1_000,
   /** Of the text that says what one call drew */
   aboutLength: 200,
   /** Of one text in a legend, and of everything that it explains */

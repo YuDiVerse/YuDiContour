@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef } from 'react'
-import { changeWay, modesFor, resizeMatrix, WAYS, wayOf, type Field, type Form, type Range } from '../../../core/code/builders'
+import { useId } from 'react'
+import { changeWay, fieldsOf, modesFor, resizeMatrix, WAYS, wayOf, type Field, type Form, type Range } from '../../../core/code/builders'
+import { LIMITS } from '../../../core/board/limits'
 import { isName } from '../../../core/code/call'
 import { nameOfFrame } from '../../../core/code/describe'
 import type { Mode } from '../../../core/board/schema'
 import { addSliders, cancelBuilding, changeForm, chooseTarget, finishBuilding, frameOf, slidersIn, targetsOf, useBuilding, writtenBy, type Building } from '../../../store/building'
 import { nextColour } from '../../../store/preferences'
-import { fits, TOUCH } from '../../../store/screen'
 import { useApp } from '../../../store/state'
 import { Choice } from '../../../ui/fields'
 import Icon from '../../../ui/Icon'
@@ -13,6 +13,8 @@ import { TOOLS } from '../tools'
 import { usePython } from '../usePython'
 import ColourField from './ColourField'
 import FormShell from './FormShell'
+import LookFields from './LookFields'
+import TextInput, { useFirstInput } from './TextInput'
 import { useShallow } from 'zustand/react/shallow'
 
 const HELP: Record<string, string> = {
@@ -23,41 +25,8 @@ const HELP: Record<string, string> = {
   'surface equation': 'All points where the equation is true, for example x² + y² + z² = 9.',
   'matrix area': 'The area that the columns of the matrix span. Its size is the determinant.',
   'matrix numbers': 'The matrix as it is written on paper.',
-}
-
-interface InputProps {
-  label: string
-  value: string
-  problem?: string
-  onChange: (value: string) => void
-  isWide?: boolean
-  isFirst?: boolean
-  name?: string
-}
-
-function TextInput({ label, name = label, value, problem, onChange, isWide, isFirst }: InputProps) {
-  const id = useId()
-  const input = useRef<HTMLInputElement>(null)
-  // A form opens for typing. On a touch screen the keyboard would hide the picture
-  useEffect(() => {
-    if (!isFirst || fits(TOUCH)) return
-    input.current?.focus()
-    input.current?.select()
-  }, [isFirst])
-  return (
-    <div className="min-w-0">
-      <label className={isWide ? 'flex items-center gap-2 font-mono font-semibold whitespace-nowrap' : 'flex items-center gap-1.5 text-sm font-mono text-text-secondary whitespace-nowrap'}>
-        {label}
-        <input
-          ref={input} value={value} aria-label={name} aria-invalid={problem !== undefined} aria-describedby={problem ? id : undefined}
-          autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false}
-          onChange={({ target }) => onChange(target.value)}
-          className={`field font-mono ${isWide ? 'text-base!' : ''}`}
-        />
-      </label>
-      {problem && <p id={id} className="mt-1 text-xs text-error">{problem}</p>}
-    </div>
-  )
+  'text words': 'Press Enter for a new line.',
+  'text formula': 'Write it in LaTeX, for example \\frac{a}{b}, x^2 or \\sqrt{x}.',
 }
 
 const EMPTY: readonly never[] = []
@@ -97,7 +66,8 @@ function OpenForm({ building }: { building: Building }) {
       {HELP[`${form.builder} ${form.way}`] && <p className="text-sm text-text-secondary">{HELP[`${form.builder} ${form.way}`]}</p>}
 
       {form.builder === 'matrix' && <MatrixFields form={form} mode={frame.mode} problems={shownProblems} />}
-      <Fields key={`${form.way} ${frame.mode}`} fields={way.fields(frame.mode)} form={form} problems={shownProblems} setValue={setValue} />
+      <Fields key={`${form.way} ${frame.mode}`} fields={fieldsOf(form, frame.mode).filter(({ kind }) => !way.isText || kind !== 'number')} form={form} problems={shownProblems} setValue={setValue} />
+      {way.isText && <LookFields form={form} mode={frame.mode} problems={shownProblems} setValue={setValue} />}
       {missing.length > 0 && (
         <div className="message tone-warning flex items-center gap-3">
           <span className="flex-1">{missing.length === 1 ? `Shall ${missing[0]} be a number that you can move?` : `Shall ${missing.join(' and ')} be numbers that you can move?`}</span>
@@ -131,19 +101,36 @@ interface PartProps {
 
 function Fields({ fields, form, problems, setValue }: PartProps & { fields: readonly Field[] }) {
   if (fields.length === 0) return null
+  const [{ name, kind, label }] = fields
+  if (kind === 'text' || kind === 'latex') return <LongInput label={label} isCode={kind === 'latex'} value={form.values[name] ?? ''} problem={problems[name]} onChange={setValue(name)} />
   const areNumbers = fields.every(({ kind }) => kind === 'number')
   const inputs = fields.map(({ name, label }, index) => (
     <TextInput
-      key={name} label={label} isWide={!areNumbers} isFirst={index === 0 && form.builder !== 'matrix'} value={form.values[name] ?? ''} problem={problems[name]} onChange={setValue(name)}
+      key={name} label={label} isWide={!areNumbers} isFirst={index === 0} value={form.values[name] ?? ''} problem={problems[name]} onChange={setValue(name)}
       name={areNumbers ? `Coordinate ${name}` : label === 'Equation' ? label : `Formula for ${name === 'formula' ? label.replace(/\s*=$/, '') : name}`}
     />
   ))
   if (!areNumbers) return <div className="space-y-2">{inputs}</div>
   return (
     <fieldset>
-      <legend className="mb-1 text-sm font-medium">{form.builder === 'matrix' ? 'Place' : 'Where it points'}</legend>
+      <legend className="mb-1 text-sm font-medium">Where it points</legend>
       <div className={`grid gap-2 ${fields.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>{inputs}</div>
     </fieldset>
+  )
+}
+
+function LongInput({ label, isCode, value, problem, onChange }: { label: string; isCode: boolean; value: string; problem?: string; onChange: (value: string) => void }) {
+  const id = useId()
+  const input = useFirstInput<HTMLTextAreaElement>(true)
+  return (
+    <div>
+      <textarea
+        ref={input} value={value} aria-label={label} aria-invalid={problem !== undefined} aria-describedby={problem ? id : undefined} rows={2} maxLength={LIMITS.textCharacters}
+        autoCapitalize={isCode ? 'off' : undefined} autoCorrect={isCode ? 'off' : undefined} spellCheck={!isCode} onChange={({ target }) => onChange(target.value)}
+        className={`field resize-y ${isCode ? 'font-mono' : ''}`}
+      />
+      {problem && <p id={id} className="mt-1 text-xs text-error">{problem}</p>}
+    </div>
   )
 }
 

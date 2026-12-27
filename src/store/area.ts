@@ -29,6 +29,12 @@ export function freeSize(): Size {
   return { width: Math.max(1, width - covered.left), height: Math.max(1, height - covered.bottom) }
 }
 
+/** The same, in a frame that fills the area. */
+export function freeBox(): { min: [number, number]; max: [number, number] } {
+  const { width, height } = areaSize()
+  return { min: [covered.left, 0], max: [Math.max(covered.left + 1, width), Math.max(1, height - covered.bottom)] }
+}
+
 /** A view has the middle of the whole area. This one has the middle of the free part, with the same picture. */
 export const toFree = ({ x, y, zoom }: View): View => ({ x: x + covered.left / 2 / zoom, y: y + covered.bottom / 2 / zoom, zoom })
 export const fromFree = ({ x, y, zoom }: View): View => ({ x: x - covered.left / 2 / zoom, y: y - covered.bottom / 2 / zoom, zoom })

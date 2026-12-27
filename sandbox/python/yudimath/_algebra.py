@@ -96,7 +96,7 @@ def draw_eigenvectors(matrix, color=None):
         _space(drawing, space, colour)
         for direction in space:
             drawing.arrow(direction, colour)
-        drawing.label(rf"\lambda = {_latex(value)}", 2.5 * unit(space.sum(axis=0)), colour)
+        drawing.formula(rf"\lambda = {_latex(value)}", 2.5 * unit(space.sum(axis=0)), colour)
     return [(value, direction) for value, space in found for direction in space]
 
 

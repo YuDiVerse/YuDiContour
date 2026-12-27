@@ -2,35 +2,41 @@ import type { Layout, PlacedFrame } from '../core/board/layout'
 import { boxOf, viewWithBox } from '../core/board/place'
 import type { View } from '../core/board/schema'
 import type { Size } from '../core/math/camera'
+import type { Box } from '../core/math/curve'
 import type { Vec2 } from '../core/math/vec'
 import { createSpaceLayer } from '../render3d/layer'
 import { screenSpace } from '../render3d/screen'
 import { useDraft } from '../store/draft'
-import { freeSize, fromFree, setAreaSize, toFree } from '../store/area'
+import { freeBox, freeSize, fromFree, setAreaSize, toFree } from '../store/area'
 import { startBuilding } from '../store/building'
+import { forgetWords } from '../text/blocks'
+import { areFormulasLoading, onFormulas } from '../text/formulas'
 import { layoutIn, type Shown } from '../store/layout'
 import { fitBoard, keepWhole, maximize, outermost, setBoardView } from '../store/looking'
 import { currentBoard, findFrame, useApp, type AppState } from '../store/state'
 import { useUi } from '../store/ui'
 import { upAxis, usePreferences } from '../store/preferences'
 import { readColours, type Colours } from './colours'
-import { createFormulaLayer } from './formulas'
 import { listenToPointers, type Preview } from './input'
 import { buildWhenNeeded } from './large'
-import { forgetTextWidths, paint, visiblePart } from './paint'
+import { forgetTextWidths, measureIn, paint, visiblePart, type DrawnText } from './paint'
+import { createSpokenTexts } from './spoken'
+import { NOTHING, TextPlacer } from './texts'
 
 /**
  * Draws the board and keeps it right, without React. A picture is drawn when something in it changed,
  * at most once for each picture of the screen, and never while the board is still.
  */
 
+/** The board is still when nothing changed for this long. Then texts look for better places. */
+const REST_MS = 200
 /** A board that is narrower or lower than this many pixels, as on a phone. */
 const SMALL_BOARD = 480
 
 export interface ViewElements {
   canvas: HTMLCanvasElement
-  /** The formulas, above the canvas. */
-  formulas: HTMLElement
+  /** The texts of the picture, for screen readers. */
+  texts: HTMLElement
   /** The coordinates beside the pointer. */
   readout: HTMLElement
   /** The buttons at the selected frame. */
@@ -41,7 +47,10 @@ const sameParts = (a: AppState, b: AppState) =>
   a.history.board.frames === b.history.board.frames && a.history.board.view === b.history.board.view &&
   a.history.board.settings === b.history.board.settings && a.scenes === b.scenes && a.selectedId === b.selectedId && a.maximized === b.maximized
 
-export function startView({ canvas, formulas, readout, tools }: ViewElements): () => void {
+/** The canvas says what it shows, for tests, and only when nothing moves. */
+export type BoardCanvasElement = HTMLCanvasElement & { drawnTexts?: readonly DrawnText[] }
+
+export function startView({ canvas, texts, readout, tools }: ViewElements): () => void {
   const ctx = canvas.getContext('2d', { alpha: false })!
   let size: Size = { width: 0, height: 0 }
   let pixelRatio = 1
@@ -63,9 +72,23 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
 
   const spaceIn = (placed: PlacedFrame) => screenSpace(placed, useApp.getState().history.board.frames, upAxis(), pixelRatio)
 
-  const redraw = () => { request ||= requestAnimationFrame(draw) }
+  const redraw = () => { request ||= requestAnimationFrame(() => draw()) }
+  /** Draws once more when nothing moved for a moment. */
+  let rest: ReturnType<typeof setTimeout> | undefined
+  const settle = () => {
+    clearTimeout(rest)
+    rest = setTimeout(() => draw(true), REST_MS)
+  }
 
-  const layer = createFormulaLayer(formulas, redraw)
+  /** The buttons over the board. Measuring them takes time, so it is done for the first picture of a size and when nothing moves. */
+  let covers: Box<Vec2>[] | null = null
+  const measureCovers = () => [...canvas.parentElement!.querySelectorAll('[data-covers]')].map((element): Box<Vec2> => {
+    const { left, top, right, bottom } = element.getBoundingClientRect()
+    return { min: [left - within.left, top - within.top], max: [right - within.left, bottom - within.top] }
+  }).filter(({ min, max }) => max[0] > min[0])
+
+  const placer = new TextPlacer()
+  const spoken = createSpokenTexts(texts)
   const space = createSpaceLayer(redraw)
   const slowly = buildWhenNeeded(redraw)
 
@@ -82,23 +105,35 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
     tools.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
   }
 
-  function draw() {
+  function draw(isStill = false) {
+    cancelAnimationFrame(request)
     request = 0
     if (!(size.width > 0 && size.height > 0)) return
     const { scenes, selectedId, history: { board: { settings, frames } } } = useApp.getState()
     const now = layout()
     const { draft } = useDraft.getState()
     const spaces = now.frames.filter(({ frame, clip }) => frame.mode === '3d' && clip).map(spaceIn)
+    const isViewer = useUi.getState().isViewer
+    if (isStill) covers = null
+    covers ??= measureCovers()
+    const places = placer.place({
+      layout: now, spaces, scenes, colours, widthOf: measureIn(ctx), free: freeBox(), covers, isStill,
+    })
     const pictures = space.draw(spaces.map(one => ({
       root: one.placed.frame, frames: one.frames, part: visiblePart(one, pixelRatio),
       size: { width: Math.round(one.size.width * pixelRatio), height: Math.round(one.size.height * pixelRatio) },
+      texts: (places.get(one.placed) ?? NOTHING).texts.filter(({ inSpace }) => inSpace), ground: now.board ? colours.panel : colours.background,
       draft: draft && one.frames.some(({ frame }) => frame.id === draft.parentId) ? draft : null,
     })), { frames, scenes, selectedId, colours, up: upAxis(), pixelRatio })
-    paint(ctx, {
-      layout: now, scenes, spaces, pictures, selectedId, colours, pixelRatio, gridStep: settings.gridStep, look: usePreferences.getState(),
-      outline: preview?.kind === 'outline' ? preview.border : null, within, isFixed: useUi.getState().isViewer, slowly,
+    const drawn = paint(ctx, {
+      layout: now, scenes, spaces, pictures, texts: places, selectedId, colours, pixelRatio, gridStep: settings.gridStep, look: usePreferences.getState(),
+      outline: preview?.kind === 'outline' ? preview.border : null, within, isFixed: isViewer, slowly,
     })
-    layer.update(now, spaces, scenes)
+    const isLast = isStill && !placer.isWaiting
+    ;(canvas as BoardCanvasElement).drawnTexts = isLast ? drawn : undefined
+    if (placer.isWaiting && !areFormulasLoading()) redraw()
+    else if (!isStill) settle()
+    else spoken.update(now, spaces, scenes)
     placeTools(now, selectedId)
     // The page of a shared board shows a picture until then
     if (spaces.length === 0 || pictures.canvas || pictures.message === null || !pictures.message.startsWith('Loading')) canvas.dataset.drawn = ''
@@ -168,6 +203,7 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
     const before = size
     size = { width, height }
     pixelRatio = ratio
+    covers = null
     const { left, top } = canvas.getBoundingClientRect()
     within = { left, top, width: window.innerWidth, height: window.innerHeight }
     setAreaSize(size)
@@ -204,12 +240,15 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
   // The numbers were measured with another font
   const onFonts = () => {
     forgetTextWidths()
+    forgetWords()
     redraw()
   }
   document.fonts?.addEventListener('loadingdone', onFonts)
 
   const stops = [
     () => { isOver = true },
+    () => clearTimeout(rest),
+    onFormulas(redraw),
     () => observer.disconnect(),
     () => canvas.removeEventListener('contextrestored', redraw),
     () => document.fonts?.removeEventListener('loadingdone', onFonts),
@@ -241,7 +280,6 @@ export function startView({ canvas, formulas, readout, tools }: ViewElements): (
         readout.style.transform = `translate(${x + (isRight ? -14 : 14)}px, ${y + (isLow ? -14 : 18)}px) translate(${isRight ? '-100%' : '0'}, ${isLow ? '-100%' : '0'})`
       },
     }),
-    () => layer.remove(),
     () => space.remove(),
     () => cancelAnimationFrame(request),
   ]

@@ -161,7 +161,7 @@ def plot_conic(equation, color=None, location=None):
 
     equation: The left side f(x, y) of f(x, y) = 0, as a text or a function of Python.
     color: Such as '#00ff00'.
-    location: Where to write the name. Without it, the name is not written.
+    location: Where to write the name: a point, or a corner such as 'top left'. Without it, the name is not written.
 
     >>> plot_conic('x**2/9 + y**2/4 - 1')
     """
@@ -185,7 +185,7 @@ def plot_conic(equation, color=None, location=None):
     if result.foci:
         drawing.dots(result.foci, AMBER)
     if location is not None:
-        drawing.label(rf"\text{{{result.name}}}", _check.point(location, f"{name}() location"))
+        drawing.note(result.name, location, name)
     return result
 
 
@@ -202,7 +202,7 @@ def plot_quadric(equation, x_min=None, x_max=None, y_min=None, y_max=None, z_min
     z_min: Where z starts.
     z_max: Where z ends.
     color: Such as '#00ff00'. Without it, the color shows the height.
-    location: Where to write the name. Without it, the name is not written.
+    location: Where to write the name: a point, or a corner such as 'top left'. Without it, the name is not written.
     resolution: Cells along each side, up to 120. Without it, 50.
 
     >>> plot_quadric('x**2 + y**2 - z**2 - 1', -4, 4, -4, 4, -4, 4)
@@ -230,7 +230,7 @@ def plot_quadric(equation, x_min=None, x_max=None, y_min=None, y_max=None, z_min
     else:
         drawing.plot({"type": "implicit3d", **spans, "cells": cells, "color": colour, "grid": True}, Values(function, 3, 1, name), name)
     if location is not None:
-        drawing.label(rf"\text{{{result.name}}}", _check.point(location, f"{name}() location"))
+        drawing.note(result.name, location, name)
     return result
 
 
@@ -330,7 +330,7 @@ def draw_angle(a, b, at=None, color=None, size=1):
         if len(corner) == 2:
             drawing.areas([np.vstack([corner, arc])], faint(colour, "38"))
         drawing.lines([arc], colour)
-    drawing.label(rf"{math.degrees(angle):.4g}^\circ", corner + 1.45 * radius * (math.cos(angle / 2) * start + math.sin(angle / 2) * side), colour)
+    drawing.words(f"{text(math.degrees(angle))}°", corner + 1.45 * radius * (math.cos(angle / 2) * start + math.sin(angle / 2) * side), colour, side="center")
     return angle
 
 

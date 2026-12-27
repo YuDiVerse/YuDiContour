@@ -86,7 +86,7 @@ def plot_riemann(formula, x_min=None, x_max=None, count=8, kind="left", color=No
     count: How many areas, up to 1,000.
     kind: The height of a rectangle is the value at its 'left' or 'right' side or in the middle, with 'midpoint'. 'trapezoid' takes both sides.
     color: Such as '#00ff00'.
-    location: Where to write the sum and the error. Without it, they are not written.
+    location: Where to write the sum and the error: a point, or a corner such as 'top left'. Without it, they are not written.
 
     >>> plot_riemann('x**2/4', 0, 4, 8, 'midpoint', location=[1, 4])
     """
@@ -132,9 +132,7 @@ def plot_riemann(formula, x_min=None, x_max=None, count=8, kind="left", color=No
     drawing.areas(below, faint(RED))
     drawing.lines(outlines, faint(colour, "a0"))
     if location is not None:
-        # The braces keep a minus sign beside its number
-        note = rf"\text{{sum }} {{{_latex(total)}}} \quad \text{{error }} {{{_latex(error)}}}"
-        drawing.label(note, _check.point(location, f"{name}() location"))
+        drawing.note(f"sum {_text_of(total)}\nerror {_text_of(error)}", location, name)
     return Sum(total, error)
 
 
@@ -503,8 +501,8 @@ def _name_of(formula):
     return f"({', '.join(str(part)[:30] for part in formula)})"
 
 
-def _latex(value):
-    return r"\text{not known}" if math.isnan(value) else f"{value + 0.0:.4g}"
+def _text_of(value):
+    return "not known" if math.isnan(value) else text(value)
 
 
 def _pair(value, name):

@@ -45,7 +45,7 @@ export function MaximizedHeader() {
   const frame = useApp(state => findFrame(state, state.maximized?.id ?? null))
   if (!frame) return null
   return (
-    <div className="absolute left-3 top-1 flex items-center gap-1 max-w-[calc(100%-1.5rem)]">
+    <div data-covers className="absolute left-3 top-1 flex items-center gap-1 max-w-[calc(100%-1.5rem)]">
       <button className="key key-flat" onClick={minimize} title="Back to the board (Esc)"><Icon name="smaller" className="w-4.5 h-4.5" />Show the board</button>
       <h2 className="sr-only">{nameOfFrame(frame)}</h2>
     </div>

@@ -105,8 +105,8 @@ export interface Label {
 }
 
 const LABEL_HEIGHT = 12
-/** Between a label and its axis. */
-const GAP = 5
+/** Between a label and its axis. The head of a base vector fits between them. */
+const GAP = 7
 /** Between two labels. */
 const [SPACE_X, SPACE_Y] = [14, 12]
 /** Between two labels along the axis, also when they are short. */
@@ -171,13 +171,17 @@ export function labelsOf({ toScreen, visible, gridStep, angles }: GridPlace, wid
     // Away from the other base vector, so below a horizontal axis and left of a vertical one
     const side: Vec2 = [-along[1] / size, along[0] / size]
     const sign = side[0] * other[0] + side[1] * other[1] > 0 ? -1 : 1
-    const normal: Vec2 = [sign * side[0], sign * side[1]]
+    let normal: Vec2 = [sign * side[0], sign * side[1]]
 
     // Where the numbers stand when the axis itself is somewhere else
     let start = toScreen.origin
     if (isUpright(toScreen)) {
       const across = Math.abs(normal[0]) > 0.5 ? 0 : 1
       const room = 2 * GAP + (across === 0 ? width : LABEL_HEIGHT)
+      const [low, high] = [start[across] - visible.min[across], visible.max[across] - start[across]]
+      // An axis at the border has them on its other side. Otherwise they would lie on the axis and on its base vector
+      const [here, there] = normal[across] > 0 ? [high, low] : [low, high]
+      if (here >= 0 && here < room && there >= room) normal = [-normal[0], -normal[1]]
       const [least, most] = normal[across] > 0
         ? [visible.min[across], visible.max[across] - room]
         : [visible.min[across] + room, visible.max[across]]

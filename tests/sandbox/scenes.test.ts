@@ -59,7 +59,7 @@ describe.each(STAGED)('the scene $name', ({ name, slider, make }) => {
     ofType(mine, 'formula').forEach((one, index) => {
       const other = ofType(scene, 'formula')[index]
       expect(one.formula).toBe(other.formula)
-      expect(farthest(one.position, other.position)).toBeLessThan(1e-9)
+      expect(farthest(one.position!, other.position!)).toBeLessThan(1e-9)
     })
     // Python's curve has other points on the same path
     ofType(mine, 'curve').forEach((one, index) => {

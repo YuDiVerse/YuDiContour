@@ -14,6 +14,7 @@ export const TOOLS: readonly { name: ToolName; label: string; icon: IconName; he
   { name: 'curve', label: 'Curve', icon: 'curve', help: 'A path of a point, or the curve of an equation' },
   { name: 'surface', label: 'Surface', icon: 'surface', help: 'A surface in 3D' },
   { name: 'matrix', label: 'Matrix', icon: 'matrix', help: 'The area that its columns span, or its numbers' },
+  { name: 'text', label: 'Text', icon: 'text', help: 'Words or a formula, beside a point or in a corner' },
   { name: 'parameter', label: 'Slider', icon: 'parameter', help: 'A number that you can move' },
   { name: 'data', label: 'Data', icon: 'data', help: 'A table from a file or a spreadsheet, and its picture' },
 ]

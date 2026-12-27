@@ -8,9 +8,9 @@ const vectors = (count: number): Scene => Array.from({ length: count }, () => ve
 const text = (length: number): SceneObject => ({ type: 'formula', formula: 'x'.repeat(length), position: [0, 0], color: '#ffffff' })
 
 describe('what the frames of a board draw together', () => {
-  it('counts objects, points and formulas', () => {
-    expect(amountOf([])).toEqual({ objects: 0, points: 0, formulas: 0 })
-    expect(amountOf([[dots(5), vector], [text(7), dots(2)]])).toEqual({ objects: 4, points: 7, formulas: 7 })
+  it('counts objects, points and texts', () => {
+    expect(amountOf([])).toEqual({ objects: 0, points: 0, texts: 0 })
+    expect(amountOf([[dots(5), vector], [text(7), dots(2), { type: 'text', text: 'abc', corner: 'top left' }]])).toEqual({ objects: 5, points: 7, texts: 10 })
   })
 
   it('has room up to the limit, and not for one more', () => {
@@ -19,7 +19,7 @@ describe('what the frames of a board draw together', () => {
     expect(whyTooMuch(others, [dots(100_001)], [])).toMatch(/1,000,000 points, and with this it would be 1,000,001/)
     expect(whyTooMuch([vectors(2000), vectors(1999)], [vector], [])).toBeNull()
     expect(whyTooMuch([vectors(2000), vectors(2000)], [vector], [])).toMatch(/4,000 objects/)
-    expect(whyTooMuch([[text(4000)]], [text(46_001)], [])).toMatch(/characters in formulas/)
+    expect(whyTooMuch([[text(4000)]], [text(46_001)], [])).toMatch(/characters in texts and formulas/)
     expect(isWithinBoard(amountOf([...others, [dots(100_000)]]))).toBe(true)
     expect(isWithinBoard(amountOf([...others, [dots(100_001)]]))).toBe(false)
   })

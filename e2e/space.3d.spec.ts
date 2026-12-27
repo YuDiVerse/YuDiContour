@@ -60,7 +60,7 @@ test('shows what the code of a 3D frame on the board draws, with z up, and is st
   await board.drawFrame('3d')
   await board.run(EVERYTHING)
   for (const colour of [GREEN, BLUE, PINK]) await expect.poll(() => amount(page, colour)).toBeGreaterThan(300)
-  await expect(page.locator('.formula-group .katex')).toBeVisible()
+  await board.showsTexts(1)
   await expect(page.locator('main canvas')).toHaveCount(1)
 
   // The vector goes along z. The frame goes from x = -7 to 2 and from y = -3 to 4 on the board, and zero is in its middle
