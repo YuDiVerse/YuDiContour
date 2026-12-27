@@ -40,7 +40,7 @@ What each action costs is measured, see [Boards](#boards-phase-10) and [Measured
 
 ## Traffic
 
-The first visit downloads about 9 MB for Python with NumPy, if the host compresses the WebAssembly file, and 16 MB if not. At 10,000 new visitors that is 90 to 160 GB. The other packages are downloaded when code imports them: SciPy 14 MB, scikit-learn 4 MB more, SymPy 5 MB, pandas 5 MB. The help of the editor adds 1.7 MB for Jedi and 8 KB of our own, only when somebody puts the cursor into the code. The largest file has 13.4 MiB, below the limit of 25 MiB. A release has 50 MB in about 200 files, and 1.6 MB of them are the still pictures of the start page, the examples and the lessons.
+The first visit downloads about 9 MB for Python with NumPy, if the host compresses the WebAssembly file, and 16 MB if not. At 10,000 new visitors that is 90 to 160 GB. The other packages are downloaded when code imports them: SciPy 14 MB, scikit-learn 4 MB more, SymPy 5 MB, pandas 5 MB. The help of the editor adds 1.7 MB for Jedi and 10 KB of our own, only when somebody puts the cursor into the code. What it says about a large package is 59 KB for pandas, 86 KB for scikit-learn, 105 KB for SciPy and 126 KB for SymPy, only when the code imports it. The largest file has 13.4 MiB, below the limit of 25 MiB. A release has 53 MB in about 200 files, and 1.6 MB of them are the still pictures of the start page, the examples and the lessons.
 
 Python also loads ahead on the pages without a board, 1.5 seconds after the page is there, so that the first example moves at once. So a visitor who only looks around downloads it too. It does not happen when the browser saves data, on a mobile connection, or on a small machine.
 

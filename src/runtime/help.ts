@@ -27,7 +27,11 @@ type Ask = HelpQuestion['ask']
 interface Asked { question: HelpQuestion; resolve(answer: unknown): void }
 
 /** What somebody waits for comes first. */
-const ORDER: readonly Ask[] = ['prepare', 'complete', 'item', 'call', 'about', 'check']
+const ORDER: readonly Ask[] = ['complete', 'item', 'call', 'about', 'check']
+
+/** The large packages. What there is to say about each one is in a file, which loads when the code imports it. */
+const IMPORT = /^[^\S\n]*(?:import|from)\b[^\n#]*/gm
+const PACKAGE = /\b(?:scipy|sympy|pandas|sklearn)\b/g
 
 let isWanted = false
 /** The worker that has loaded the help. */
@@ -35,6 +39,10 @@ let prepared: PythonWorker | null = null
 /** The worker that has downloaded it, which is the first step. */
 let fetched: PythonWorker | null = null
 let current: (Asked & { worker: PythonWorker; id: number; timer: ReturnType<typeof setTimeout> }) | null = null
+/** The packages that the code has imported since the start, and those that each worker knows. */
+const imported = new Set<string>()
+const known = new WeakMap<PythonWorker, Set<string>>()
+let packagesRestUntil = 0
 /** One of each kind. A newer one takes its place, because the text has changed. */
 const waiting = new Map<Ask, Asked>()
 let lastId = 0
@@ -74,14 +82,16 @@ function failed() {
   done(null)
 }
 
+const isLoading = ({ question: { ask } }: Asked) => ask === 'prepare' || ask === 'package'
+
 function send(worker: PythonWorker, asked: Asked) {
   const id = ++lastId
   const timer = setTimeout(() => {
     failed()
     spare.end(worker)
-  }, asked.question.ask === 'prepare' ? MOST_PREPARING_MS : MOST_MS)
+  }, isLoading(asked) ? MOST_PREPARING_MS : MOST_MS)
   current = { ...asked, worker, id, timer }
-  if (asked.question.ask !== 'prepare') {
+  if (!isLoading(asked)) {
     worker.helpingSince = Date.now()
     worker.hasRead = true
   }
@@ -106,11 +116,27 @@ function prepare(worker: PythonWorker) {
   })
 }
 
+/** Everything that the code imports comes before the next question, because the answer needs it. */
+function addPackage(worker: PythonWorker, name: string) {
+  worker.isFetching = true
+  send(worker, {
+    question: { ask: 'package', name },
+    resolve(isThere) {
+      if (isThere === true) known.set(worker, (known.get(worker) ?? new Set()).add(name))
+      else packagesRestUntil = Date.now() + MOST_PREPARING_MS
+    },
+  })
+}
+
 /** Asks the next question when there is somebody who can answer it. */
 function next() {
   if (current) return
   const worker = spare.ready()
   if (worker && prepared !== worker && isWanted && !spare.isRunning() && Date.now() >= restsUntil) return prepare(worker)
+  if (worker && prepared === worker && !spare.isRunning() && Date.now() >= packagesRestUntil) {
+    const missing = [...imported].find(name => !known.get(worker)?.has(name))
+    if (missing) return addPackage(worker, missing)
+  }
   for (const ask of ORDER) {
     const asked = waiting.get(ask)
     if (!asked) continue
@@ -132,6 +158,7 @@ spare.onChange = () => {
 }
 
 function ask(question: HelpQuestion): Promise<unknown> {
+  if ('code' in question) for (const line of question.code.match(IMPORT) ?? []) for (const name of line.match(PACKAGE) ?? []) imported.add(name)
   if (!isHelpReady()) {
     next()
     return Promise.resolve(null)
@@ -155,7 +182,7 @@ const KINDS: readonly unknown[] = ['function', 'class', 'module', 'keyword', 'va
 const PLACES: readonly unknown[] = ['any', 'many', 'named', 'others'] satisfies Argument['place'][]
 
 const readNames = (value: unknown): Names | null =>
-  (isObject(value) && isList(value.names, 1000, one => Array.isArray(one) && isText(one[0], 100) && KINDS.includes(one[1]))
+  (isObject(value) && isList(value.names, 2000, one => Array.isArray(one) && isText(one[0], 100) && KINDS.includes(one[1]))
     ? { names: value.names as [string, Kind][], isAll: value.is_all === true } : null)
 
 const isArgument = (value: unknown) => isObject(value) && isText(value.name, 100) && isText(value.label, 200) && isText(value.about, 500) && PLACES.includes(value.place)

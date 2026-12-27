@@ -225,7 +225,7 @@ describe('code of a stranger', () => {
   it('has answers with an end', () => {
     const many = Array.from({ length: 3000 }, (_, index) => `name_${index} = 1`).join('\n')
     const { names, is_all } = help.ask({ ask: 'complete', ...place(`${many}\n|`), names: [], is_private: false }) as { names: unknown[]; is_all: boolean }
-    expect(names).toHaveLength(1000)
+    expect(names).toHaveLength(2000)
     expect(is_all).toBe(false)
     const long = `def f(${'a'.repeat(5000)}):\n    """${'x '.repeat(50_000)}"""\n`
     const answer = JSON.stringify([call(`${long}f(|`), about(`${long}f|`), complete(`${long}|`)])

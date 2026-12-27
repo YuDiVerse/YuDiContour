@@ -22,6 +22,7 @@ description: Running user Python in the browser for YuDiMath with Pyodide in a W
 
 - The spare worker answers it (`src/runtime/help.ts`), and only with Jedi and `sandbox/editor/_help.py`. It reads code and never runs it, because the code can come from a stranger.
 - A question must never go to the worker that runs code. A run says what its variables are (`_values.py`), and the helper makes stand-ins without the values.
+- SciPy, SymPy, pandas and scikit-learn are not there. `sandbox/editor/packages` has a file about each, which `_packages.py` reads. After an update of Pyodide, run `node scripts/package-help.ts`. When a type is not sure, the file says nothing.
 - Answers can be late or missing. The editor always has its own short list.
 
 ## Parameters

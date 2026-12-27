@@ -5,16 +5,19 @@ import { WINDOW } from './draw.ts'
 /** Measures the help of the editor in the real app: from the key to the list of names. */
 
 const CODE = `import random
+import pandas as pd
+import sympy as sp
 def triangle(width, height):
     inside = width * height
     return inside / 2
 a = np.array([[1, 2], [3, 4]]) @ np.eye(2)
+table = pd.DataFrame({'age': [1, 2]})
 text = 'word'
 draw([1, t1])
 `
 
 /** The last sign is the key that is measured. */
-const KEYS = ['np.', 'np.linalg.', 'np.random.', 'a.', 'a.T.', 'text.', 'random.', 't', 'w', 'x = i', 'triangle(1, 2).', 'a.r']
+const KEYS = ['np.', 'np.linalg.', 'np.random.', 'a.', 'a.T.', 'text.', 'random.', 't', 'w', 'x = i', 'triangle(1, 2).', 'a.r', 'pd.', 'sp.', 'table.', "table.groupby('age')."]
 
 /** Median, in milliseconds. */
 export const HELP_TARGET = 100

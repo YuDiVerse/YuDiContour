@@ -44,14 +44,17 @@ export interface SampleRequest { type: 'sample'; id: number; frame: string; view
 
 /**
  * A name of the code, for the editor. `about` is such as `array, 3 × 2`, and `like` lets Python make something of the same
- * type without the value. `members` has those that Python cannot know without a large package, with `()` after a function.
+ * type without the value. `members` has those that Python cannot know without a large package, with `()` after a function,
+ * and `type` is such as `pandas.DataFrame` then.
  */
-export interface KnownName { name: string; about: string; like?: { type: string; shape?: number[] }; members?: string[] }
+export interface KnownName { name: string; about: string; like?: { type: string; shape?: number[] }; type?: string; members?: string[] }
 
 /** What the editor asks. The place is a line from 1 and a column in characters, not in the units of JavaScript. */
 export type HelpQuestion =
   /** Loads the help and makes the first question quick, one short step at a time. The answer says whether another one is left. */
   | { ask: 'prepare' }
+  /** Loads what there is to say about a large package, because the code imports it. */
+  | { ask: 'package'; name: string }
   /** The names that fit where a word begins. */
   | { ask: 'complete'; code: string; line: number; column: number; names: readonly KnownName[]; is_private: boolean }
   /** One name of the last list. */
@@ -117,6 +120,7 @@ const isShort = (value: unknown): value is string => typeof value === 'string' &
 const isNames = (value: unknown) => Array.isArray(value) && value.length <= MOST_NAMES && areAll(value, one =>
   isObject(one) && isShort(one.name) && isShort(one.about) &&
   (one.like === undefined || (isObject(one.like) && isShort(one.like.type) && (one.like.shape === undefined || (Array.isArray(one.like.shape) && one.like.shape.length <= 64 && areAll(one.like.shape, isWhole))))) &&
+  (one.type === undefined || isShort(one.type)) &&
   (one.members === undefined || (Array.isArray(one.members) && one.members.length <= MOST_MEMBERS && areAll(one.members, isShort))))
 
 const isCodeError = (value: unknown): value is CodeError =>

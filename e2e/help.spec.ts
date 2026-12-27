@@ -117,6 +117,36 @@ test('says what a name means, with the mouse and with a key', async ({ board, pa
   await expect(page.locator('.cm-tooltip-hover')).toContainText('reshape')
 })
 
+test('knows the large packages before a run, and loads only what it says about them', async ({ board, page }) => {
+  const files: string[] = [], packages: string[] = []
+  page.on('request', request => {
+    const url = request.url()
+    if (/assets\/(pandas|scipy|sympy|sklearn)/.test(url)) files.push(url)
+    if (/python\/.*(pandas|scipy|sympy|scikit)/.test(url)) packages.push(url)
+  })
+  const { keyboard } = page
+  await openCode(board, page, '', { isRun: false })
+  await keyboard.type('np.sin')
+  await expect(names(page).first()).toHaveText('sin')
+  await keyboard.press('Escape')
+  expect(files).toEqual([])
+  await keyboard.type('(1)\nimport pandas as pd\npd.read_cs')
+  await expect(names(page).first()).toHaveText('read_csv', SLOW)
+  await expect(page.locator('.cm-completionInfo')).toContainText('Read a comma-separated values')
+  await keyboard.press('Escape')
+  await keyboard.type("\ntable = pd.DataFrame({'age': [1, 2]})")
+  await keyboard.press('End')
+  await keyboard.type("\ntable.groupby('age').mea")
+  await expect(names(page).first()).toHaveText('mean')
+  await keyboard.press('Escape')
+  await keyboard.press('Enter')
+  await keyboard.type("table.groupby('age', level")
+  await expect(callHelp(page)).toContainText('by=None')
+  await expect(callHelp(page).locator('.cm-help-active')).toContainText('level=None')
+  expect(files).toHaveLength(1)
+  expect(packages).toEqual([])
+})
+
 test('marks what Python cannot read, before a run', async ({ board, page }) => {
   await openCode(board, page, 'draw([1, 2])\n')
   await page.keyboard.type('x = 3 +* 2')

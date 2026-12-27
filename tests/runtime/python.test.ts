@@ -359,6 +359,54 @@ describe('questions of the editor', () => {
     await vi.waitFor(() => expect(help.isHelpReady()).toBe(true))
   })
 
+  it('loads what there is to say about a package when the code imports it, once, and never during a run', async () => {
+    await helpReady()
+    const running = app.runPython(request)
+    const asking = names('import pandas as pd # sympy\npd.')
+    await vi.waitFor(() => expect(questions(1)).toHaveLength(2))
+    // A run goes on, so the answer comes without the package
+    expect(questions(1)[1].question.ask).toBe('complete')
+    helped(1, list)
+    expect(await asking).toEqual(found)
+    answer(0, result)
+    await running
+    const second = names('import pandas as pd # sympy\npd.')
+    await vi.waitFor(() => expect(questions(1)).toHaveLength(3))
+    expect(questions(1)[2].question).toEqual({ ask: 'package', name: 'pandas' })
+    helped(1, true)
+    await vi.waitFor(() => expect(questions(1)).toHaveLength(4))
+    expect(questions(1)[3].question.ask).toBe('complete')
+    helped(1, list)
+    expect(await second).toEqual(found)
+  })
+
+  it('answers without a package that cannot load, and does not ask for it again at once', async () => {
+    await helpReady()
+    const asking = names('from scipy import stats\nstats.')
+    await vi.waitFor(() => expect(questions(1).at(-1)!.question).toEqual({ ask: 'package', name: 'scipy' }))
+    helped(1, null)
+    await vi.waitFor(() => expect(questions(1).at(-1)!.question.ask).toBe('complete'))
+    helped(1, list)
+    expect(await asking).toEqual(found)
+    const again = names('from scipy import stats\nstats.')
+    await vi.waitFor(() => expect(questions(1)).toHaveLength(4))
+    expect(questions(1)[3].question.ask).toBe('complete')
+    helped(1, list)
+    await again
+  })
+
+  it('gives a run a worker of its own while a package loads', async () => {
+    await helpReady()
+    const asking = names('import sympy\nsympy.')
+    await vi.waitFor(() => expect(questions(1).at(-1)!.question.ask).toBe('package'))
+    const running = app.runPython(request)
+    app.stopPython()
+    await running
+    // The next run would wait for the download there
+    await vi.waitFor(() => expect(ended).toEqual(expect.arrayContaining([started[0].number, started[1].number])))
+    expect(await asking).toBeNull()
+  })
+
   it('asks the worker that waits, also during a run, and never the one that runs', async () => {
     await helpReady()
     const running = app.runPython(request)
@@ -393,7 +441,7 @@ describe('questions of the editor', () => {
 
   it.each([
     ['a list that is none', { names: 'sin', is_all: true }], ['a name with a kind that is not there', { names: [['sin', 'html']] }],
-    ['a name without an end', { names: [['x'.repeat(101), 'value']] }], ['names without an end', { names: Array(1001).fill(['x', 'value']) }], ['nothing', null],
+    ['a name without an end', { names: [['x'.repeat(101), 'value']] }], ['names without an end', { names: Array(2001).fill(['x', 'value']) }], ['nothing', null],
   ])('takes no answer with %s', async (_, wrong) => {
     await helpReady()
     const asking = names()

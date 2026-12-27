@@ -55,9 +55,9 @@ What stays possible: code can use the processor for up to 10 seconds for each ru
 **The help of the editor** reads code that nobody has trusted yet, so it runs nothing of it:
 
 - The worker that waits answers. No code of a board has ever run in it, so nobody can have changed what it says or does.
-- Jedi reads the text. It never imports a module because its name is in the text: `sandbox/editor/_help.py` gives it only what is loaded already, and asks 16 modules that we chose directly.
-- Names, arguments and descriptions of a stranger are plain text in the page, never HTML, and have limits: 1,000 names in a list, 50 arguments, 500 characters for a description. The app checks each answer.
-- Only our short questions go to that worker, and it loads the help in steps of less than half a second, none of them during a run. A worker that is still downloading it never takes over the runs. So the next run after Stop does not wait for the help. A question that takes longer than 5 seconds ends the worker. After two of them the editor goes without help for five minutes.
+- Jedi reads the text. It never imports a module because its name is in the text: `sandbox/editor/_help.py` gives it only what is loaded already, and asks 16 modules that we chose directly. What it says about SciPy, SymPy, pandas and scikit-learn comes from files that we made, so none of them is imported either.
+- Names, arguments and descriptions of a stranger are plain text in the page, never HTML, and have limits: 2,000 names in a list, 50 arguments, 500 characters for a description. The app checks each answer.
+- Only our short questions go to that worker, and it loads the help in steps of less than half a second, none of them during a run. A worker that is still downloading it never takes over the runs. So the next run after Stop does not wait for the help. A question that takes longer than 5 seconds ends the worker, and what a name is gets looked up in at most 300 steps, because each line can double the work of the last one. After two of them the editor goes without help for five minutes.
 - When another board opens, the helper forgets the text of the last one, because the same worker can run the code of the next board. Single names can stay in a table of Python itself, and parts of the text in memory that is free again. The code there has no way to send them anywhere.
 
 `e2e/sandbox.spec.ts` attacks from Python and with plain JavaScript in the worker. Add each new idea for an attack there.

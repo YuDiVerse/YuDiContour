@@ -15,7 +15,7 @@ The owner tested the preview and wrote ten wishes into the notebook, space "YuDi
 | 7 | Formula editor with a circle at the pointer | Nothing. Formulas are typed | [23](phases/phase-23-formula-editor-trial.md), then [24](phases/phase-24-formula-editor.md) |
 | 8 | Animation in Python, in the style of Manim | Sliders have a play button, and the steps of a lesson move from one to the next. There are no objects that change into others, and no timeline | [21](phases/phase-21-animation.md), [22](phases/phase-22-animation-forms.md) |
 | 9 | Limits: guests, accounts, objects | **Done in phase 16.** 2 boards for guests and 25 for accounts, with a question before the next one. All frames of a board together have at most 4,000 objects and 1,000,000 points | [16](phases/phase-16-limits-and-links.md) |
-| 10 | IntelliSense | **Done in phase 17.** Completes modules, own variables and functions, and members such as `np.linalg.` and `a.`, shows the arguments while one types, says what a name means, and marks mistakes before a run. Functions of SciPy, SymPy, pandas and scikit-learn have no arguments, see the [backlog](backlog.md) | [17](phases/phase-17-intellisense.md) |
+| 10 | IntelliSense | **Done in phase 17.** Completes modules, own variables and functions, and members such as `np.linalg.` and `a.`, shows the arguments while one types, says what a name means, and marks mistakes before a run. Also knows SciPy, SymPy, pandas and scikit-learn, before a run too | [17](phases/phase-17-intellisense.md) |
 
 ## What the owner decided
 

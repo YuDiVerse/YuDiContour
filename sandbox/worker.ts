@@ -41,6 +41,8 @@ interface Loaded {
   loadImports(id: number, code: string): Promise<string | null>
   /** Loads a part of the help of the editor. Says whether another one is left, and null when it cannot load. */
   prepareHelp(): Promise<boolean | null>
+  /** What there is to say about a large package. Null when it cannot load. */
+  addPackage(name: string): Promise<true | null>
   help(question: HelpQuestion): unknown
   /** Another board opens. */
   forgetText(): void
@@ -75,6 +77,14 @@ async function load(): Promise<Loaded> {
       } catch (error) {
         console.error('The help of the editor could not load:', error)
         help = null
+        return null
+      }
+    },
+    async addPackage(name) {
+      try {
+        return await help?.addPackage(name) ?? null
+      } catch (error) {
+        console.error('The help for a package could not load:', error)
         return null
       }
     },
@@ -118,7 +128,7 @@ self.onmessage = ({ ports }: MessageEvent) => {
   }
 }
 
-async function answer(request: Request, { session, loadImports, prepareHelp, help, forgetText }: Loaded) {
+async function answer(request: Request, { session, loadImports, prepareHelp, addPackage, help, forgetText }: Loaded) {
   if (request.type === 'ping') return send({ type: 'pong' })
   if (request.type === 'forget') return request.frame === null ? forgetText() : session.forget(request.frame)
   if (request.type === 'data') return session.keepData(request.hash, request.text, request.columns)
@@ -128,7 +138,7 @@ async function answer(request: Request, { session, loadImports, prepareHelp, hel
   }
   if (request.type === 'help') {
     const { id, question } = request
-    return send({ type: 'helped', id, answer: question.ask === 'prepare' ? await prepareHelp() : help(question) })
+    return send({ type: 'helped', id, answer: await (question.ask === 'prepare' ? prepareHelp() : question.ask === 'package' ? addPackage(question.name) : help(question)) })
   }
   const problem = await loadImports(request.id, request.code)
   if (problem) {
