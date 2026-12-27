@@ -83,10 +83,11 @@ The time from a key to the list of names, in the real app and with NumPy, after 
 | | Now | Target |
 |---|---|---|
 | Middle | 31 ms | 100 ms |
-| Slow ones (95th percentile) | 147 ms, the slowest after `text.` | – |
-| The first one, with the help loaded | 37 ms | – |
+| Slow ones (95th percentile) | 157 ms, the slowest after `text.` | – |
+| The first one, with the help loaded | 31 ms | – |
+| After `pd.`, `sp.`, `table.` and `table.groupby('age').` | 22 to 38 ms | – |
 
-Help must never delay a run or a slider. So two sliders are also measured while the editor asks for names all the time: `y = tan(t*x)` changes the picture 54 times a second, and 55 times without the questions. `z = tan(x + t*y)` does it 30 times, and 32 times without. They have the same targets as every slider.
+Help must never delay a run or a slider. So two sliders are also measured while the editor asks for names all the time: `y = tan(t*x)` changes the picture 55 times a second, and 54 times without the questions. `z = tan(x + t*y)` does it 29 times, and 32 times without. They have the same targets as every slider.
 
 ## Correct breaks
 
@@ -151,3 +152,4 @@ One row for each phase from phase 4 on: date, commit, the slowest case compared 
 | 15 | 25 December 2026 | `4d7ead6` | Panning 20 frames: 10.6 ms of 16 ms, slow ones 14.5 ms | All targets are met, and all breaks are right. The maths and rendering reviews changed much of what calculates and draws, and no case became slower. An earlier run missed two targets, with 18.5 ms for the slow pictures of 20 frames and 17.1 ms for those of four 3D frames, while a container of another project used 3.5 cores. In three turns with it, the code of phase 14 was as slow (17.8 to 18.4 ms and 16.9 to 17.4 ms, and the new one 17.3 to 18.9 ms and 17.7 to 18.0 ms). The board of the benchmark is 1411 pixels wide now, and not 1400, because the panel has another width |
 | 16 | 27 December 2026 | `527cc60` | Orbiting four 3D frames: 11.3 ms of 16 ms, slow ones 12.6 ms | Two of three full runs met all targets, and all breaks are right in all three. **The first run missed one target:** the slow pictures of the zoom on 100,000 points with signs took 206.8 ms, with 9.9 ms in the middle. The computer was quiet, and the reason was not found. In 18 more measurements of this case they took 10.9 to 13.1 ms. Look here first when it comes back. No case is more than 25% slower than in phase 15. New in this phase: without a graphics card, frames with 20,000 points or more are drawn in parts, so that a million points stop the page for at most 73 ms and not 14.9 seconds. The benchmark has a graphics card, so it does not measure that |
 | 17 | 27 December 2026 | `4d688c0` | Orbiting four 3D frames: 10.5 ms of 16 ms, slow ones 12.6 ms | All targets are met, and all breaks are right. New: the time from a key to the list of names, and two sliders with questions for names beside them. No file that calculates plots or draws was changed. The derivative of `tan(x)` took 4.6 ms, which is over 25% more than in the table, and 3.4 ms in a run ten minutes earlier. **Three earlier full runs missed targets**, while the tests of another project used the computer: ten, one (20 frames, 16.3 ms) and eight of them. In turns on the quiet computer the code of phase 16 was as fast: the surface 7.1 to 7.7 ms (new 6.9 to 7.8), four 3D frames 10.3 to 10.8 ms (new 9.8 to 11.9) |
+| 17, large packages | 27 December 2026 | `8690344` | Orbiting four 3D frames: 10.9 ms of 16 ms, slow ones 12.8 ms | All targets are met, and all breaks are right. The help knows SciPy, SymPy, pandas and scikit-learn now, and four questions about them are new in its case. No file that calculates plots or draws was changed. Panning 20 frames had 11.4 ms in the middle and 14.2 ms for the slow ones |
