@@ -11,7 +11,7 @@ import { createInterface } from 'node:readline/promises'
 import { fileURLToPath } from 'node:url'
 import { unstable_readConfig as readConfig } from 'wrangler'
 import { LEGAL, missingLegal } from '../src/features/help/contact.ts'
-import { EMBED_PAGE } from '../sandbox/headers.ts'
+import { EMBED_PAGE, sandboxHeaders, viewerHeaders } from '../sandbox/headers.ts'
 import { addHosting } from './hosting.ts'
 import { PLACES } from './places.ts'
 import { isLogin, loginHeaders, readToken, TOKEN_FILE } from './previewLogin.ts'
@@ -188,6 +188,9 @@ async function checkLogin(): Promise<void> {
   console.log(`note  everybody can open ${app}. To close it, follow "The preview behind a login" in docs/accounts.md`)
 }
 
+/** Exactly the policy that our code makes, so that nothing between it and the visitor changes who may show a page. */
+const hasPolicy = (expected: number, headers: Record<string, string>) => (answer: Answer) =>
+  answer.status === expected && answer.headers.get('content-security-policy') === headers['Content-Security-Policy']
 const has = (header: string, part: string) => (answer: Answer) => answer.status === 200 && (answer.headers.get(header) ?? '').includes(part)
 
 if (name === 'production' && missingLegal(LEGAL).length > 0) stop(`visitors cannot get this yet. src/features/help/contact.ts lacks ${missingLegal(LEGAL).join(', ')}`)
@@ -219,16 +222,15 @@ await check('nothing was added to the page', app, answer => answer.status === 20
 await check('a page of the app', `${app}/boards`, has('content-type', 'text/html'))
 await check('the API and its database', `${app}/api/health`, answer => answer.status === 200 && (JSON.parse(answer.text) as { isWorking: boolean }).isWorking)
 // Both come from the Worker, which sets their headers itself. Only the second one may be in the page of somebody else
-for (const [what, path, parents] of [['the page of shared boards', '/s/none', "'none'"], ['the page for embedded boards', '/embed/none', '*']]) {
-  await check(what!, `${app}${path}`, ({ status, headers }) => status === 404 && (headers.get('content-security-policy') ?? '').endsWith(`frame-ancestors ${parents}`))
-}
+await check('the page of shared boards', `${app}/s/none`, hasPolicy(404, viewerHeaders(sandbox, null)))
+await check('the page for embedded boards', `${app}/embed/none`, hasPolicy(404, viewerHeaders(sandbox, app)))
 await check('the gallery', `${app}/api/public/boards`, has('content-type', 'application/json'))
 await check('the administration is closed', `${app}/api/admin`, answer => answer.status === 401)
 await check('an account needs a sign-in', `${app}/api/account`, answer => answer.status === 401)
 await check('an app needs a connection', `${app}/mcp`, ({ status, headers }) => status === 401 && (headers.get('www-authenticate') ?? '').includes(`resource_metadata="${app}/`))
 await check('an app finds the sign-in', `${app}/.well-known/oauth-authorization-server`, ({ status, text }) => status === 200 && (JSON.parse(text) as { client_id_metadata_document_supported?: boolean }).client_id_metadata_document_supported === true)
 await check('the sandbox', sandbox, has('content-security-policy', `frame-ancestors ${app}`))
-await check('the sandbox for embedded boards', `${sandbox}${EMBED_PAGE}`, ({ status, headers }) => status === 200 && (headers.get('content-security-policy') ?? '').endsWith('frame-ancestors *'))
+await check('the sandbox for embedded boards', `${sandbox}${EMBED_PAGE}`, hasPolicy(200, sandboxHeaders({ embeddedAt: sandbox })))
 const wasm = `${sandbox}/python/${PYODIDE_VERSION}/pyodide.asm.wasm`
 await check('Python is compressed', wasm, answer => answer.status === 200 && answer.headers.get('content-encoding') !== null, 'gzip, br, zstd')
 await check('Python is kept by the browser', wasm, has('cache-control', 'immutable'))

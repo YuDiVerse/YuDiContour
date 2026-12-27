@@ -21,7 +21,7 @@ YuDiMath was the working name, and the code and these documents still use it. Ph
 | 13 | [MCP server](phases/phase-13-mcp-server.md) | Boards from Claude and other clients | 10, 12 | Done, on the preview address, tested on this computer with MCP Inspector and Claude Code. Not deployed for visitors yet |
 | 14 | [Statistics and data science](phases/phase-14-statistics-and-data.md) | Data import and 8 lessons | 8 | Done, on the preview address. Not deployed for visitors yet |
 | 15 | [Launch](phases/phase-15-launch.md) | Public site | all | Built and checked, on the preview address. Not deployed for visitors yet: the contact address and a lawyer are missing, see [legal.md](legal.md) |
-| 16 | [Limits, links and storage](phases/phase-16-limits-and-links.md) | 2 boards for guests, 25 for accounts, read-only lessons, links that become an iframe, storage for the administrator | 15 | Done. Not on the preview address yet |
+| 16 | [Limits, links and storage](phases/phase-16-limits-and-links.md) | 2 boards for guests, 25 for accounts, read-only lessons, links that become an iframe, storage for the administrator | 15 | Done. On the preview address since 27 December 2026 |
 | 17 | [IntelliSense](phases/phase-17-intellisense.md) | Completion, arguments and help for all of Python | 16 | Planned |
 | 18 | [Text as a real object](phases/phase-18-text.md) | Texts that can be behind others, a new font, more control | 16 | Planned |
 | 19 | [Coordinate systems](phases/phase-19-coordinates.md) | Polar, logarithmic, cylindrical, spherical and own ones | 18 | Planned |
