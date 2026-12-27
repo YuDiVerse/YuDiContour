@@ -306,7 +306,8 @@ describe('several boards', () => {
   it('opens a lesson with its first step, and stores nothing while a guest goes through it', async () => {
     const tab = await openTab()
     tab.navigate({ page: 'lesson', name: 'squares' })
-    await vi.waitFor(() => expect(tab.board().lesson?.at).toBe(0))
+    // The code of the lessons loads first, which takes longer while the browser tests run beside it
+    await vi.waitFor(() => expect(tab.board().lesson?.at).toBe(0), { timeout: 5000 })
     // Two frames stay beside each other on the board, and all of them run
     expect(tab.state().maximized).toBeNull()
     await vi.waitFor(() => expect(new Set(ran).size).toBe(2))
