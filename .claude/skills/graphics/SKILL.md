@@ -8,7 +8,7 @@ description: 2D canvas and Three.js rendering in YuDiMath, covering cameras, the
 ## Rendering
 
 - Draw on demand. Request a frame when the scene, the camera or the size changes. An idle board must use no CPU.
-- Keep React out of the frame loop. Do not call `setState` for each frame. Numbers are text on the canvas, and formulas move by changing `transform` on existing elements.
+- Keep React out of the frame loop. Do not call `setState` for each frame. Numbers, words and formulas are drawn on the canvas, and `src/render2d/texts.ts` decides where.
 - Moving the camera changes the camera only. Do not rebuild geometry for it.
 - Budget: 16 ms per frame while dragging with 20 frames on the board, on a mid-range laptop.
 

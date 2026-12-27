@@ -68,11 +68,9 @@ Points were followed from Python to the pixel, and the browser's process for the
 | What | Weight | Why it stays |
 |---|---|---|
 | Refused requests of one address count for the free 100,000 a day | Medium | Only a rule in the Cloudflare dashboard stops them before the Worker. The steps are in [accounts.md](accounts.md), step 14 |
-| Numbers of the y axis lie on the axis and its base vector when the axis is near the left border of its frame, such as in the lesson "Which direction says the most?" from step 4 on. A legend covers numbers in the same lesson | Medium | Phase 18 |
-| Texts lie above everything in 3D, also when a surface is in front of them | Medium | Phase 18. They are elements of the page, see decision 31 |
 | A hidden shared board can be made again with a new link | Low | An administrator can block the account |
 | `hideKeys` looks at a text once for each kind of key, so its time grows with both | Low | 512 KB is the limit of a board, and that takes milliseconds |
-| Trusted Types are not turned on | Low | KaTeX, CodeMirror and Three.js would need a policy each. The content policy allows no inline script |
+| Trusted Types are not turned on | Low | CodeMirror and Three.js would need a policy each. The content policy allows no inline script |
 | Seven messages of `npm audit` of medium weight | Low | All of them are in tools of the development, and none is in what visitors get |
 | `fit_polynomial(…, 30).coefficients` are useless as powers of x | Low | The curve itself is right, because it is calculated in another way |
 | `plot_levels(levels=[])`, and `draw_regions` with only empty values, draw nothing without a message | Low | – |

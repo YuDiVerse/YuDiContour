@@ -53,3 +53,6 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 - Transparent points of one cloud, sorted by distance
 - A connected app sees whether the code that it wrote ran, and with which error, after the user has opened the board
 - "Open in Contour" inside of a frame that WordPress makes. The sandbox there stops new windows, but the page around it opens an address that it gets in a message
+- On a phone, a lesson with two frames shows a part of them under the toolbar and the buttons for the zoom
+- The value of a slider in a text of the form, such as `{a}`. Today only the code can do that
+- Fonts of the user for texts

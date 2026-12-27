@@ -23,7 +23,7 @@ YuDiMath was the working name, and the code and these documents still use it. Ph
 | 15 | [Launch](phases/phase-15-launch.md) | Public site | all | Built and checked, on the preview address. Not deployed for visitors yet: the contact address and a lawyer are missing, see [legal.md](legal.md) |
 | 16 | [Limits, links and storage](phases/phase-16-limits-and-links.md) | 2 boards for guests, 25 for accounts, read-only lessons, links that become an iframe, storage for the administrator | 15 | Done. On the preview address since 27 December 2026 |
 | 17 | [IntelliSense](phases/phase-17-intellisense.md) | Completion, arguments and help for all of Python | 16 | Done. On the preview address since 27 December 2026 |
-| 18 | [Text as a real object](phases/phase-18-text.md) | Texts that can be behind others, a new font, more control | 16 | Planned |
+| 18 | [Text as a real object](phases/phase-18-text.md) | Texts that can be behind others, a new font, more control | 16 | Done on 27 December 2026 |
 | 19 | [Coordinate systems](phases/phase-19-coordinates.md) | Polar, logarithmic, cylindrical, spherical and own ones | 18 | Planned |
 | 20 | [Drag and place](phases/phase-20-drag-and-place.md) | Objects move with the pointer, and the code follows | 18, 19 | Planned |
 | 21 | [Animation, the timeline](phases/phase-21-animation.md) | `play` in Python, and a player that goes both ways | 18, 19 | Planned |

@@ -64,9 +64,11 @@ What stays possible: code can use the processor for up to 10 seconds for each ru
 
 ## Formulas
 
-A LaTeX formula can come from a stranger too. KaTeX builds page elements from it with `trust: false`, so it makes no link, picture or script, and nothing is put into the page as HTML text. The browser needs twice as long for each level of nesting, so a formula with more than 10 levels, 30,000 elements or 5,000 characters is not shown, and it cannot define commands. The slowest ones within these limits take about half a second, once.
+A LaTeX formula can come from a stranger too. MathJax reads it and writes a tree of its own, which is never in the page. `src/text/typeset.ts` takes only numbers from it: the points of the letters, their places and their colours, and a colour must look like one. The picture, the 3D space, the export and the assistant draw these numbers. So a formula cannot make a link, a script or an element.
 
-`tests/render2d/formula.test.ts` and `e2e/board.spec.ts` have the hostile formulas.
+The parts of MathJax that define commands, load something or make links are not in the app. A formula has at most 5,000 characters and 10 levels, and it is given up after 0.4 seconds. The page then says why in the place of the formula. What a screen reader gets is built from a fixed list of MathML elements.
+
+`tests/text/typeset.test.ts` and `e2e/board.spec.ts` have the hostile formulas.
 
 ## API keys
 

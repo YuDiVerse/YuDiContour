@@ -10,7 +10,7 @@ Read `docs/security-model.md` for the full model. The rules in short:
 ## Untrusted content
 
 - A shared board is code written by a stranger. It runs only in the Python worker on the sandbox origin. That origin has no cookies, no keys, no account and no network access beyond our own static files.
-- Never use `eval`, `new Function`, or `dangerouslySetInnerHTML` with board text. KaTeX runs with `trust: false` and a limit on size and expansion.
+- Never use `eval`, `new Function`, or `dangerouslySetInnerHTML` with board text. MathJax reads formulas without the parts that define commands, load or link, and only numbers of its result are used (`src/text/typeset.ts`).
 - Check every board against the schema with size limits when it is imported, loaded, received by the API, or produced by an AI tool. One schema serves all four.
 - Do not run a stranger's board until the viewer presses Run, unless the output is already stored.
 

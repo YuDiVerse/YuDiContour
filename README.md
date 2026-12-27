@@ -42,4 +42,4 @@ This runs the types, lint, a search for unused files and exports, unit tests, bu
 
 ## Built with
 
-React, TypeScript, Vite, Tailwind CSS, CodeMirror, Three.js, KaTeX and Pyodide. The API runs on Cloudflare Workers with Hono and D1, and the sign-in is Firebase Authentication.
+React, TypeScript, Vite, Tailwind CSS, CodeMirror, Three.js, MathJax and Pyodide. The API runs on Cloudflare Workers with Hono and D1, and the sign-in is Firebase Authentication.
