@@ -8,7 +8,7 @@ import json
 
 _packages = {}
 
-_FUNCTION = "sympy.core.function.Function"
+FUNCTION = "sympy.core.function.Function"
 
 #: The types of Python and NumPy that a call can give. `_help.py` knows them
 PLAIN = ("ndarray", "int", "float", "bool", "complex", "str", "list", "tuple", "dict", "set")
@@ -88,7 +88,7 @@ class Listed:
         """The type of what a call gives, or an empty text."""
         if self.sort == "class":
             # `sin(0)` is 0 and `factorial(5)` is 120
-            return "sympy.core.expr.Expr" if _FUNCTION in self._type()[3] else self.thing[1]
+            return "sympy.core.expr.Expr" if FUNCTION in self._type()[3] else self.thing[1]
         if self.sort == "function":
             return self.owner if self.thing[3] == "self" else self.thing[3]
         call = self._call()

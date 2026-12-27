@@ -50,7 +50,7 @@ _EXAMPLES = {
         e.conjugate() e.removeO() e.is_constant() e.lseries(x) e.as_poly() N(e) det(M) divisors(12) Poly(x**2).coeffs() Poly(x**2).degree() Poly(x**2).as_expr() Poly(x**2).all_coeffs() Integral(x, x).doit() Sum(x, (x, 1, 3)).doit()
         M.det() M.inv() M.transpose() M.T M.H M.C M.eigenvals() M.eigenvects() M.diagonalize() M.rref() M.rank() M.trace() M.nullspace() M.columnspace() M.charpoly() M.applyfunc(sin) M.subs(x, 1)
         M.row(0) M.col(0) M.norm() M.simplify() M.jordan_form() M.LUdecomposition() M.QRdecomposition() M.tolist() M.evalf() M.diff(x) M.copy() M.adjugate() M.shape
-        M.exp() M.solve(Matrix([1, 2]))""",
+        solveset(sin(x), x) solveset(x > 1, x, S.Reals) solve([x + y - 1, x - y], [x, y]) M.exp() M.solve(Matrix([1, 2]))""",
     ),
     "pandas": (
         "import pandas as pd\ndf = pd.DataFrame({'a': [1, 2], 'b': [3.0, 4.0]})\ns = df['a']\ng = df.groupby('a')",
@@ -58,7 +58,9 @@ _EXAMPLES = {
         df.apply(sum) df.agg('sum') df.to_dict() df.to_numpy() df.isna() df.idxmax() df.idxmin() df.cumsum() df.quantile() df.value_counts() df.sort_values('a') df.loc df.iloc
         s.index s.values s.shape s.dtype s.unique() s.value_counts() s.to_numpy() s.to_dict() s.tolist() s.apply(abs) s.map(abs) s.cumsum() s.describe() s.mode() s.sort_values()
         df.rolling(2) s.rolling(2) s.mean() s.sum() s.std() s.max() s.min() s.isna() s.quantile() s.to_list() g['b'].sum() g['b'].mean() g['b'].count() g['b'].agg('sum')
-        g.max() g.min() g.first() g.last() g.median() g.std() g.describe() g['b'].max() g['b'].min() g.mean() g.sum() g.size() g.count() g.agg('sum') pd.concat([df, df]) pd.to_datetime(s) pd.to_numeric(s) pd.date_range('2020', periods=2) pd.get_dummies(s) pd.cut(s, 2)""",
+        g.max() g.min() g.first() g.last() g.median() g.std() g.describe() g['b'].max() g['b'].min() g.mean() g.sum() g.size() g.count() g.agg('sum') pd.concat([df, df]) pd.to_datetime(s) pd.to_numeric(s) pd.date_range('2020', periods=2) pd.get_dummies(s) pd.cut(s, 2)
+        df.apply(lambda one: one * 2) df.agg(['sum', 'mean']) s.agg(['sum', 'mean']) s.agg('sum') g['b'].agg(['sum', 'mean']) pd.to_datetime('2020') pd.to_numeric('1') s.quantile([0.1, 0.9])
+        df.quantile([0.1, 0.9]) pd.Series(['x']).unique() pd.Series(['x']).values pd.cut([1, 2], 2)""",
     ),
     "scipy": (
         "import numpy as np\nfrom scipy import stats, integrate, optimize, spatial\na = np.arange(9.0)\nd = stats.norm(0, 1)\np = stats.poisson(2)",
@@ -196,7 +198,7 @@ class _Maker:
             return ""
         first, *more = [line for line in match[1].split("\n") if line[:1].strip() and (" : " in line or line == match[1].split("\n")[0])] or [""]
         name, _, kind = first.partition(" : ")
-        if "," in name:
+        if kind and re.fullmatch(r"\w+(?:, \w+)+", name.strip()):
             return "tuple"
         if more:
             # A tuple, or the first one alone, because the others only come when one asks for them
@@ -221,7 +223,7 @@ class _Maker:
         if callable(value) and (inspect.isroutine(value) or not self.is_own(type(value)) or not type(value).__name__[0].isalpha()):
             return self.add(["f", _help._summary(value.__doc__), self.arguments(value, own is not None), self.result(value, own, name)])
         kind = self.type_of(type(value)) if self.is_own(type(value)) else type(value).__name__ if type(value).__name__ in _BUILTIN else ""
-        doc = value.__doc__ if value.__doc__ is not type(value).__doc__ else None
+        doc = value.__doc__ if value.__doc__ != type(value).__doc__ else None
         if kind == "" and callable(value):
             return self.add(["f", _help._summary(value.__doc__), self.arguments(value), ""])
         return self.add(["v", kind, _help._summary(doc)])
@@ -310,7 +312,11 @@ class _Maker:
             if isinstance(called, type):
                 continue
             kind = next((one for one in wide if isinstance(value, one) and example != "symbols('x')"), type(value))
-            self.results[called] = kind
+            if isinstance(value, np.generic):
+                # It has all that an array has, and the same function gives an array for an array
+                kind = np.ndarray
+            # Another example can give something else. Then nobody knows
+            self.results[called] = kind if self.results.get(called, kind) is kind else type(None)
 
     def make(self):
         modules = self.find_modules(self.root)

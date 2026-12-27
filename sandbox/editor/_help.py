@@ -201,8 +201,9 @@ def _imported(code):
 
 def _step(value, name):
     """An attribute of something that we made or imported ourselves, so reading it runs nothing of the code."""
+    value = _of_type(value)
     if isinstance(value, _packages.Listed):
-        return _of_type(value.step(name))
+        return value.step(name) or _missing
     if value is np and name in _NUMPY_PARTS:
         # NumPy loads some of them only when they are used
         return _import(f"numpy.{name}")
@@ -234,11 +235,9 @@ def _sample(like):
     return _SAMPLES.get(like["type"], _missing)
 
 
-def _of_type(listed):
-    """A value of a package can have a type of Python or NumPy. Then it is something of that type."""
-    if listed is None:
-        return _missing
-    return _plain(listed.type) if listed.type in _packages.PLAIN else listed
+def _of_type(value):
+    """A value of a package can have a type of Python or NumPy. Then this gives something of that type, which has its members, but not its value."""
+    return _plain(value.type) if isinstance(value, _packages.Listed) and value.type in _packages.PLAIN else value
 
 
 def _plain(kind):
@@ -295,6 +294,10 @@ class _Known:
         self.looks = 0
         #: Where the line of the question starts. What stands below it is not true yet
         self.start = sum(len(line) + 1 for line in code.split("\n")[: question["line"] - 1])
+        # As long as the code
+        self.blank = _TEXTS.sub(lambda text: re.sub(r"[^\n]", " ", text[0]), code)
+        # In `table = (`, with the question in the next line, the assignment is not finished
+        self.start = min([self.start, *(self.blank.rfind("\n", 0, first) + 1 for first, last in _brackets(self.blank) if first < self.start < last)])
 
     def is_hidden(self, name):
         """The code gives this name to something else."""
@@ -339,7 +342,10 @@ class _Known:
             return _missing
         if self.assignments is None:
             pattern = rf"^[ \t]*({_NAME}(?:[ \t]*,[ \t]*{_NAME})*)[ \t]*(?::[^=\n]*)?=(?!=)[ \t]*"
-            self.assignments = [(match.start(), re.split(r"\s*,\s*", match[1]), match.end()) for match in re.finditer(pattern, self.code, re.MULTILINE)]
+            inside = {place for first, last in _brackets(self.blank) for place in range(first, last)}
+            # A line such as `table=table,` in the brackets of a call gives the name to nothing
+            self.assignments = [
+                (match.start(), re.split(r"\s*,\s*", match[1]), match.end()) for match in re.finditer(pattern, self.blank, re.MULTILINE) if match.end() not in inside]
         for start, names, end in reversed(self.assignments):
             if start >= before or name not in names:
                 continue
@@ -349,7 +355,7 @@ class _Known:
             if isinstance(node, ast.Tuple) and len(node.elts) == len(names):
                 return self.infer(node.elts[names.index(name)], start, depth + 1)
             value = self.infer(node, start, depth + 1, is_many=True)
-            return value if isinstance(value, _packages.Listed) and value.type == _SYMBOL else _missing
+            return value if isinstance(value, _packages.Listed) and value.type in (_SYMBOL, _packages.FUNCTION) else _missing
         return _missing
 
     def infer(self, node, before=None, depth=0, is_many=False):
@@ -369,7 +375,11 @@ class _Known:
                 chain = _dotted(node.func) or ""
                 return np.zeros(1) if called is not _missing and re.fullmatch(rf"(?:np|numpy)\.(?:{_ARRAYS})", chain) else _missing
             value = _result(called)
-            if isinstance(value, _packages.Listed) and value.type == _SYMBOL and called.sort == "function" and not is_many:
+            is_symbols = isinstance(value, _packages.Listed) and value.type == _SYMBOL and called.sort == "function"
+            if is_symbols and (kind := next((one.value for one in node.keywords if one.arg == "cls"), None)):
+                # `symbols('f g', cls=Function)`
+                value = _packages.value_of(_packages.FUNCTION) if (_dotted(kind) or "").split(".")[-1] == "Function" else _missing
+            if is_symbols and not is_many:
                 # `symbols('x y')` gives two
                 names = node.args[0] if node.args else None
                 return value if isinstance(names, ast.Constant) and re.fullmatch(r"\s*\w+\s*", str(names.value)) else _missing
@@ -381,7 +391,9 @@ class _Known:
             return self.infer(node.operand, before, depth + 1)
         if isinstance(node, (ast.BinOp, ast.Compare)):
             right = node.right if isinstance(node, ast.BinOp) else node.comparators[0]
-            return _joined(self.infer(node.left, before, depth + 1), self.infer(right, before, depth + 1))
+            value = _joined(_of_type(self.infer(node.left, before, depth + 1)), _of_type(self.infer(right, before, depth + 1)))
+            # `x > 0` is no formula that one can derive
+            return _missing if isinstance(node, ast.Compare) and isinstance(value, _packages.Listed) and value.type.startswith("sympy.") else value
         return _missing
 
     def jedi(self, line, column):
@@ -398,6 +410,28 @@ _SYMBOL = "sympy.core.symbol.Symbol"
 _FORMULA = "sympy.core.expr.Expr"
 _TABLE, _COLUMN = "pandas.DataFrame", "pandas.Series"
 _GROUPS, _GROUP = "pandas.api.typing.DataFrameGroupBy", "pandas.api.typing.SeriesGroupBy"
+
+
+def _brackets(text):
+    """From where to where a bracket is open, with everything in it."""
+    found, depth, start = [], 0, 0
+    for match in re.finditer(r"[()\[\]{}]|\n(?=[^\W\d])", text):
+        if match[0] == "\n":
+            # Somebody forgot to close one, and a new statement starts
+            if depth:
+                found.append((start, match.start()))
+            depth = 0
+        elif match[0] in "([{":
+            if depth == 0:
+                start = match.start()
+            depth += 1
+        elif depth:
+            depth -= 1
+            if depth == 0:
+                found.append((start, match.start()))
+    if depth:
+        found.append((start, len(text) + 1))
+    return found
 
 
 def _dotted(node):
@@ -443,9 +477,12 @@ def _joined(left, right):
         for one in (left, right):
             if isinstance(one, _packages.Listed) and one.type == kind:
                 return one
-    for one in (left, right):
-        if isinstance(one, _packages.Listed) and one.type:
-            return _packages.value_of(_FORMULA) if one.is_a(_FORMULA) else one if one.type.startswith("sympy.matrices") else _missing
+    listed = [one for one in (left, right) if isinstance(one, _packages.Listed)]
+    for one in listed:
+        if one.type.startswith("sympy.matrices"):
+            return one
+    if listed:
+        return _packages.value_of(_FORMULA) if any(one.is_a(_FORMULA) for one in listed) else _missing
     return next((one for one in (left, right) if isinstance(one, np.ndarray)), _missing)
 
 
@@ -469,17 +506,17 @@ def _tail(text):
 
 
 def _found(known, text):
-    """The name for a title, and the value of what stands at the end of the text."""
+    """The name for a title, the value of what stands at the end of the text, and whether that is only names. The run knows those."""
     chain = _chain(text)
     if chain:
-        return chain, known.find(chain)
+        return chain, known.find(chain), True
     node = _tail(text)
     if node is None:
-        return None, _missing
+        return None, _missing, False
     value = known.infer(node, known.start)
     # Another one of the same line, such as in `a = 1; a.b(2).c`, is not worth a search
     known.exact = "type"
-    return getattr(node, "attr", ""), value
+    return getattr(node, "attr", ""), value, False
 
 
 def _before(question):
@@ -505,8 +542,9 @@ def _kind(value):
 
 
 def _members(value):
+    value = _of_type(value)
     if isinstance(value, _packages.Listed):
-        return {name: _of_type(one) for name, one in value.names().items()}
+        return value.names()
     if isinstance(value, ModuleType):
         names = getattr(value, "__all__", None) or [name for name in vars(value) if name[0] != "_"]
     else:
@@ -523,7 +561,7 @@ def _imports(before):
     if match := re.match(r"\s*from\s+([\w.]+)\s+import\s+[\w\s,(]*$", before):
         module = _packages.module(match[1])
         return module.names() if module else {}
-    match = re.match(r"\s*(?:import\s+(?:[\w.\s]+,\s*)*|from\s+)([\w.]+)\.$", before)
+    match = re.match(r"\s*(?:import\s(?:[^,]*,)*\s*|from\s+)([\w.]+)\.$", before)
     module = _packages.module(match[1]) if match else None
     return {name: one for name, one in module.names().items() if one.sort == "module"} if module else {}
 
@@ -542,12 +580,13 @@ def _complete(question):
         _offered = _imports(before)
         names = [(name, one.sort) for name, one in _offered.items()]
     elif is_member:
-        chain, value = _found(known, before[:-1])
-        _exact = known.exact
+        chain, value, is_name = _found(known, before[:-1])
+        _exact = known.exact if value is _of_type(value) else "type"
+        is_listed = isinstance(value, _packages.Listed)
         if value is not _missing:
             _offered = _members(value)
             names = [(name, _kind(one)) for name, one in _offered.items()]
-        if chain in known.members and not known.is_changed(chain) and (value is _missing or isinstance(value, _packages.Listed)):
+        if is_name and chain in known.members and not known.is_changed(chain) and (value is _missing or is_listed):
             # The run knows more, such as the columns of a table
             given = ((name.removesuffix("()"), "function" if name.endswith("()") else "value") for name in known.members[chain])
             names = [*(one for one in given if one[0] not in _offered), *names]
@@ -563,7 +602,8 @@ def _complete(question):
         found = known.jedi(line, column).complete(line, column)
         _offered = {_back(one.name): one for one in found}
         # Jedi has not read the packages, so it knows only the names of what comes from there
-        _offered.update({name: one for name, one in known.modules.items() if isinstance(one, _packages.Listed) and not is_member and not known.is_hidden(name)})
+        if not is_member and not is_import:
+            _offered.update({name: one for name, one in known.modules.items() if isinstance(one, _packages.Listed) and not known.is_hidden(name)})
         kinds = {_back(one.name): _KINDS.get(one.type, "value") for one in found}
         names = [(name, _kind(one) if isinstance(one, _packages.Listed) else kinds[name]) for name, one in _offered.items()]
         if starts_line:
@@ -591,10 +631,15 @@ def _summary(doc):
     """The first paragraph that is not the signature again."""
     if not isinstance(doc, str):
         return ""
-    for part in re.split(r"\n\s*\n", inspect.cleandoc(doc[:20_000])):
+    is_note = False
+    for part in re.split(r"\n[^\S\n]*\n+", inspect.cleandoc(doc[:20_000])):
+        # The text of a mark such as `.. deprecated:: 1.6` is farther in
+        is_note = part.startswith(".. ") or (is_note and part.startswith(" "))
+        if is_note:
+            continue
         # The lines around a heading, and marks such as `.. _label:`
         part = re.sub(r"^[=\-~*#]{3,}$", "", part, flags=re.MULTILINE)
-        if part.strip() and not re.match(r"[\w.]+\(.*|\s*\.\. ", part):
+        if part.strip() not in ("", "Explanation") and not re.match(r"[\w.]+\(.*", part):
             return _short(part)
     return ""
 
@@ -735,7 +780,7 @@ def _item(question):
 def _call(question):
     """What the call needs whose bracket ends at the place."""
     known = _Known(question)
-    chain, value = _found(known, _before(question).removesuffix("(").rstrip())
+    chain, value, _ = _found(known, _before(question).removesuffix("(").rstrip())
     if isinstance(value, _packages.Listed):
         return _describe(chain, value) if value.is_callable else None
     if value is not _missing:
@@ -750,8 +795,8 @@ def _call(question):
 def _about(question):
     """What the name means that ends at the place."""
     known = _Known(question)
-    chain, value = _found(known, _before(question))
-    if chain in known.about and not known.is_changed(chain):
+    chain, value, is_name = _found(known, _before(question))
+    if is_name and chain in known.about and not known.is_changed(chain):
         return {"title": chain, "arguments": None, "about": known.about[chain]}
     if value is not _missing:
         return _describe(chain, value, known.exact)

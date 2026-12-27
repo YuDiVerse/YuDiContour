@@ -36,6 +36,12 @@ it('knows the variables of the user also after everything of SymPy', () => {
   expect(known('f')).toMatchObject({ about: 'Add', members: expect.arrayContaining(['diff()', 'args']) })
 })
 
+it('keeps the result of a run with a very long name of a class', () => {
+  const known = run(`import sympy\nlong = type('a' * 300, (), {'__module__': 'sympy'})()`)
+  expect(known('long')).toBeDefined()
+  expect(known('long')!.type).toBeUndefined()
+})
+
 it('imports nothing more to describe SciPy', () => {
   session.importPackages('import scipy.special')
   const before = loaded()

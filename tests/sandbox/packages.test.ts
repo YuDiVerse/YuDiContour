@@ -90,6 +90,32 @@ describe('names before a run', () => {
     expect(complete(`${PD}${Array.from({ length: 200 }, (_, index) => `a${index + 1} = a${index}`).join('\n')}\na200.|`)).toEqual({})
   })
 
+  it('reads assignments and not what looks like one', () => {
+    const table = `${PD}df = pd.DataFrame({'a': [1]})\n`
+    expect(complete(`${table}show(\n    df=df,\n)\ndf.|`)).toHaveProperty('groupby')
+    expect(complete(`${table}text = '''\ndf = 5\n'''\ndf.|`)).toHaveProperty('groupby')
+    // The usual start of a chain, which is not finished
+    expect(complete(`${table}df = (\n    df.|`)).toHaveProperty('groupby')
+    expect(complete(`${PD}x = (1, 2\ndf = pd.DataFrame()\ndf.|`)).toHaveProperty('groupby')
+  })
+
+  it('knows matrices, comparisons and functions of SymPy', () => {
+    const start = `${SP}x = sp.Symbol('x')\nM = sp.Matrix([[1, 2], [3, 4]])\n`
+    expect(complete(`${start}N = x * M\nN.|`)).toHaveProperty('det')
+    expect(complete(`${start}c = x > 0\nc.|`)).not.toHaveProperty('diff')
+    expect(complete(`${start}f, g = sp.symbols('f g', cls=sp.Function)\ny = f(x)\ny.|`)).toHaveProperty('diff')
+    expect(complete(`${start}s = sp.solveset(x, x)\ns.|`)).not.toHaveProperty('args')
+  })
+
+  it('offers in an import only what is there', () => {
+    expect(complete('from sympy import *\nfrom numpy import |')).not.toHaveProperty('symbols')
+    expect(complete(`${PD}import |`)).not.toHaveProperty('pd')
+    const start = performance.now()
+    complete(`import ${Array.from({ length: 200 }, (_, index) => `a${index}`).join(', ')}, |`)
+    expect(performance.now() - start).toBeLessThan(3000)
+    expect(complete('import numpy, scipy.|')).toHaveProperty('stats')
+  })
+
   it('has an end for code that doubles the work with each line', () => {
     const start = performance.now()
     complete(`${SP}a0 = f(sp)\n${Array.from({ length: 28 }, (_, index) => `a${index + 1} = a${index} + a${index}`).join('\n')}\na28.|`)
@@ -120,6 +146,26 @@ describe('arguments and descriptions', () => {
     expect(about(`${PD}df = pd.DataFrame()\ndf.groupby('a').mean|`)).toMatchObject({ title: 'mean', about: expect.stringMatching(/mean/i) })
     expect(about(`${PD}df = pd.DataFrame()\ndf|`)!.about).toBe('DataFrame')
     expect(about('import scipy.stats\nscipy.stats|')!.about).toMatch(/[Ss]tatistic/)
+  })
+
+  it('never makes up a value', () => {
+    expect(about('from scipy.constants import c\nc|')!.about).toBe('float')
+    expect(about('from scipy import constants\nconstants.pi|')!.about).toBe('float')
+    complete('from scipy import constants\nconstants.|')
+    expect(help.ask({ ask: 'item', name: 'pi' })).toMatchObject({ about: 'float' })
+    complete(`${PD}df.|`, [{ name: 'df', about: 'DataFrame, 2 × 1', type: 'pandas.DataFrame', members: ['age'] }])
+    expect((help.ask({ ask: 'item', name: 'size' }) as Description).about).not.toMatch(/0/)
+  })
+
+  it('does not take a method for a variable with the same name', () => {
+    const names: KnownName[] = [{ name: 'mean', about: 'float, 3.2' }, { name: 'stats', about: 'Odd', members: ['turn()'] }]
+    expect(about(`${PD}df = pd.DataFrame()\ndf.groupby('a').mean|`, names)!.about).toMatch(/mean of/i)
+    expect(complete('foo(1).stats.|', names)).not.toHaveProperty('turn')
+  })
+
+  it('says what a function does, and not only what is old in it', () => {
+    expect(about(`${SP}sp.integrate|`)!.about).toMatch(/Compute definite or indefinite integral/)
+    expect(complete(`${PD}s = pd.Series(['a b'])\nparts = s.str.split(' ')\nparts.|`)).toEqual({})
   })
 
   it('describes one name of the last list', () => {

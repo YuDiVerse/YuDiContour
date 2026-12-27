@@ -292,7 +292,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
         if (tooMuch) forget(frame)
         return {
           type: 'result', id, scene: tooMuch ? [] : scene, warnings: tooMuch ? [] : textsOf(state), output, error: tooMuch, rounds,
-          ...(values && !tooMuch && { names: values.names.map(({ members, own = [], ...one }) => ({ ...one, ...(members !== undefined && { type: members, members: [...own, ...values.members[members]] }) })) }),
+          ...(values && !tooMuch && { names: values.names.map(({ members, own = [], ...one }) => ({ ...one, ...(members !== undefined && { ...(members.length <= 200 && { type: members }), members: [...own, ...values.members[members]] }) })) }),
         }
       } finally {
         current = null
