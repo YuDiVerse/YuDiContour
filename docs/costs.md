@@ -121,6 +121,7 @@ Counted in the same way. `tests/worker/shares.test.ts` fails when one of these n
 | A search in the gallery | 1 | 1 for each approved board | 0 | – |
 | A report | 1 | 5 | 1 | – |
 | **Somebody pastes a link into another page** (phase 16) | 2: the page and the answer of oEmbed | 3 each | 0 | – |
+| Somebody with an account copies a shared board (phase 16) | 1, before the usual ones of a new board | 1 for each board, and 1 | 0 | – |
 | The share window of a shared board, with its picture (phase 16) | 1 | 3 | 0 | 1 read, or none when the data centre has it |
 
 - **A shared board that many people open** is the first thing that can use up a day. 100,000 requests are about 33,000 views. After that the API and the shared pages stop until midnight UTC, and the app itself and its boards go on, because they are static files and in the browser. The paid plan has no such limit, and a million views cost about $0.90 there.
@@ -129,6 +130,7 @@ Counted in the same way. `tests/worker/shares.test.ts` fails when one of these n
 - **The worst case for storage.** An account can share 50 boards, and 200 MB together. One can have at most 18.6 MB, and 23.6 MB with its data. So 48 accounts that want to do harm fill the free 10 GB, and each further one costs less than half a cent a month. An administrator can block them.
 - **One visitor** gets at most 900 requests a minute for shared boards, because a whole school can have one address. This limit is counted inside the Worker, so refused requests use up the free 100,000 too. One computer can use up the day in less than an hour, and the API stops then. It costs nothing, and the boards in the browsers go on. A rule of the Cloudflare firewall stops it earlier, see step 14 in [accounts.md](accounts.md).
 - **oEmbed** (phase 16). WordPress asks twice when somebody writes a post with the link, and keeps the answer for a day or longer. After that each reader of the post is a visitor of the board, with the 3 requests above. Active users who share 2 boards a month, and each of them is pasted twice, make 8 requests a month. For 1,000 users that is 270 a day, a quarter of a percent of the free 100,000, and 800 rows. For 10,000 users it is 2,700 requests a day. It stops where all shared boards stop, at the end of the free day, and costs $0.0008 a day on the paid plan. Pasted links share the limit of 900 requests a minute for one address, because the servers of a large service come from a few.
+- **Copying a shared board** asks for the list of the account first (phase 16), because a browser that has never seen it does not know that the account is full. An account has at most 25 boards and 25 in the trash, so that is one request and at most 51 rows. If every active user copies 2 boards a month, 1,000 users make 67 requests and 3,400 rows a day.
 - **Reports** are limited to 5 a minute for one address and 20 for one board.
 
 Cost: **$0** up to about 3,000 active users, as before.

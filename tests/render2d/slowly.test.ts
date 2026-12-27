@@ -55,11 +55,16 @@ describe('a picture that is built slowly', () => {
   let now = 0
   let texts: string[] = []
   let copies = 0
+  /** Where the last picture was copied to: left, top, and width and height when it was moved */
+  let copiedTo: number[] = []
   /** Records what it is told, and each use of the time costs some. */
   const context = () => new Proxy({}, {
     get: (_, name) => (...values: unknown[]) => {
       if (name === 'fillText') texts.push(String(values[0]))
-      if (name === 'drawImage') copies++
+      if (name === 'drawImage') {
+        copies++
+        copiedTo = values.slice(1) as number[]
+      }
       if (name === 'fill') now += 0.01
     },
     set: () => true,
@@ -72,11 +77,11 @@ describe('a picture that is built slowly', () => {
   })
   afterEach(() => { vi.restoreAllMocks() })
 
-  const draw = (slow: SlowPictures, scene: Scene, at: object = place) => {
+  const draw = (slow: SlowPictures, scene: Scene, at: object = place, pixelRatio = 1) => {
     texts = []
     copies = 0
     slow.begin(new Set(['a']))
-    slow.draw(context(), 'a', scene, at as never, 1, colours)
+    slow.draw(context(), 'a', scene, at as never, pixelRatio, colours)
   }
 
   it('takes a short time for each picture, says how much is there, and ends', () => {
@@ -115,6 +120,15 @@ describe('a picture that is built slowly', () => {
     slow.begin(new Set())
     draw(slow, scene, moved)
     expect(texts).toHaveLength(1)
+  })
+
+  it('keeps the size of the last picture when the browser gets another zoom', () => {
+    const scene = [cloudOf(30_000)]
+    const slow = new SlowPictures(() => {})
+    do draw(slow, scene); while (texts.length > 0)
+    // The new one has twice as many pixels, and the old one still fills the same 400 by 300
+    draw(slow, scene, place, 2)
+    expect([copies, copiedTo]).toEqual([1, [0, 0, 400, 300]])
   })
 
   it('loads its code with the first frame that needs it', async () => {

@@ -122,7 +122,8 @@ export function runShared(): void {
 
 /** Puts the board, as it is now, to the boards of this browser and of the account, and opens it there. Gives the room when there is none. */
 export async function copyShared(): Promise<Room | null> {
-  const [{ storeBoard }, { readRoom }] = await Promise.all([import('./cloud'), import('./room')])
+  const [{ storeBoard }, { accountIsKnown, readRoom }] = await Promise.all([import('./cloud'), import('./room')])
+  await accountIsKnown()
   const room = await readRoom()
   if (room.isFull) return room
   const shown = currentBoard()

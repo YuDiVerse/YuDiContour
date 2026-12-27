@@ -50,8 +50,17 @@ test('asks before the 26th board of an account, for every way to one, and goes o
     await expect(page, name).toHaveURL(/\/boards$/)
   }
 
-  // From the page of a shared board
+  // From the page of a shared board, in a browser that has never seen the boards of the account
   await page.goto(`/s/${link}`)
+  await page.evaluate(() => new Promise<void>((resolve, reject) => {
+    const opening = indexedDB.open('yudimath')
+    opening.onsuccess = () => {
+      const work = opening.result.transaction(['boards', 'cloud'], 'readwrite')
+      for (const name of ['boards', 'cloud']) work.objectStore(name).clear()
+      work.oncomplete = () => { opening.result.close(); resolve() }
+      work.onerror = () => reject(work.error)
+    }
+  }))
   await page.getByRole('button', { name: 'Copy to my boards' }).click()
   await expect(ask(page)).toBeVisible()
   await expectNoProblems(page, 'the question on the page of a shared board')

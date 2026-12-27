@@ -105,7 +105,8 @@ describe('a key', () => {
     const [entry] = (await stored()).keys
     await change({ ...entry, address: 'https://thief.example.org/v1' })
     expect(await reload()).toEqual({})
-    await change({ ...entry, sealed: `A${String(entry.sealed).slice(1)}`.replace(/^AA/, 'AB') })
+    const sealed = String(entry.sealed)
+    await change({ ...entry, sealed: `${sealed.startsWith('A') ? 'B' : 'A'}${sealed.slice(1)}` })
     expect(await reload()).toEqual({})
     await change(entry)
     expect((await reload()).compatible?.key).toBe(KEY)

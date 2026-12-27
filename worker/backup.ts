@@ -11,7 +11,7 @@ import type { D1Database, R2Bucket } from '@cloudflare/workers-types'
 
 type Row = readonly [rows: number, last: string | null, text: string | null]
 interface Table {
-  /** The first ones are the key, in its order. `*` marks bytes, which JSON cannot have. */
+  /** The first ones are the key, in its order. `*` marks bytes, which JSON cannot have. A new one goes to the end, because the copies from before it have to work too. */
   columns: string
   key: number
   /** What a row takes in the file, beside a little. In SQL. */

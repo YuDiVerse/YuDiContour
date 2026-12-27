@@ -31,8 +31,8 @@ const waiting = new Map<string, Wanted>()
 /** The frames whose curves are needed for another view. */
 const waitingForView = new Set<string>()
 const fineTimers = new Map<string, ReturnType<typeof setTimeout>>()
-/** The view that the curves of a frame were sampled for. */
-const sampledFor = new Map<string, SeenIn>()
+/** The view that the curves of a frame were sampled for. Null when finer ones were too much for the board. */
+const sampledFor = new Map<string, SeenIn | null>()
 let isWorking = false
 /** For a picture, nothing of the app shows the run. */
 let running: { id: string; isPreview: boolean; isForPicture?: boolean } | null = null
@@ -332,10 +332,11 @@ async function sampleFrame(id: string) {
     if (hasFinished(frame)) requestRun(id)
     return
   }
-  sampledFor.set(id, view)
-  if (result.curves.length === 0) return
   const finer = withCurves(scene, result.curves)
   const problem = whyNoRoom(id, finer)
+  // Curves that were refused are right for no view. The next change of the board tries it again, also after a zoom back
+  sampledFor.set(id, problem === null ? view : null)
+  if (result.curves.length === 0) return
   const next = problem === null ? finer : scene
   useApp.setState(({ scenes }) => ({ scenes: { ...scenes, [id]: next } }))
   if (useApp.getState().runs[id]?.status === 'done') {
@@ -347,7 +348,7 @@ async function sampleFrame(id: string) {
 /** The frame has curves, which Python can sample again, and which are too coarse or end too early for this view. */
 function needsCurves(id: string, view: SeenIn): boolean {
   const sampled = sampledFor.get(id)
-  return sampled !== undefined && !isStillGood(sampled, view) && useApp.getState().scenes[id]?.some(object => object.type === 'curve' && object.source !== 'drawn') === true
+  return sampled !== undefined && (sampled === null || !isStillGood(sampled, view)) && useApp.getState().scenes[id]?.some(object => object.type === 'curve' && object.source !== 'drawn') === true
 }
 
 /**

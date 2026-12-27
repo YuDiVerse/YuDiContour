@@ -25,14 +25,19 @@ export const removeAllShared = (bucket: R2Bucket, owner: string, board?: string)
 /** How long a data centre keeps a copy that nobody can ask for any more. */
 const CACHE_SECONDS = 24 * 3600
 
-/** Reads a part, from the data centre of the visitor when it is there. `later` does something after the answer. */
-export async function readShared(bucket: R2Bucket, place: Place, part: Part, later: (work: Promise<unknown>) => void): Promise<ArrayBuffer | null> {
+/**
+ * Opens a part, from the data centre of the visitor when it is there. `later` does something after the answer. The answer is a
+ * stream, because one copy can have 16 MB, and all requests of one moment share 128 MB of memory.
+ */
+export async function openShared(bucket: R2Bucket, place: Place, part: Part, later: (work: Promise<unknown>) => void): Promise<Response | null> {
   // Not everywhere, for example not in the tests
   const cache = typeof caches === 'undefined' ? null : (caches as unknown as { default: Cache }).default
   const key = `https://shared.contour.invalid/${place.files}/${part}`
   const kept = await cache?.match(key).catch(() => undefined)
-  if (kept) return kept.arrayBuffer()
-  const bytes = await (await bucket.get(nameOf(place, part)))?.arrayBuffer() ?? null
-  if (bytes && cache) later(cache.put(key, new Response(bytes, { headers: { 'Cache-Control': `max-age=${CACHE_SECONDS}` } })).catch(error => console.error('cache', error)))
-  return bytes
+  if (kept) return kept
+  const found = await bucket.get(nameOf(place, part))
+  if (!found) return null
+  const answer = new Response(found.body as unknown as ReadableStream, { headers: { 'Cache-Control': `max-age=${CACHE_SECONDS}` } })
+  if (cache) later(cache.put(key, answer.clone()).catch(error => console.error('cache', error)))
+  return answer
 }

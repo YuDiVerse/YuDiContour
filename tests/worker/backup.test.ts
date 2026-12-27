@@ -170,9 +170,18 @@ describe('a copy of the database', () => {
   })
 })
 
+it('takes a copy from before the last column was added', () => {
+  // As it was until phase 16, without the bytes
+  const old = ['ada', 'one', 'link', 'link', 'waiting', 'Title', 'title', '', 'AI', 'mark', 'files', 5, 0]
+  expect(statementsOf('shares', JSON.stringify(old))).toEqual([
+    "INSERT INTO shares (owner, board, link, visibility, review, title, search, about, subject, mark, files, shared_at, has_data) VALUES ('ada', 'one', 'link', 'link', 'waiting', 'Title', 'title', '', 'AI', 'mark', 'files', 5, 0);",
+  ])
+})
+
 it('does not turn a damaged copy into a database', () => {
   expect(() => statementsOf('nothing', '[]')).toThrow('Unknown table')
-  expect(() => statementsOf('switches', '["a"]')).toThrow('1 values and not 2')
+  expect(() => statementsOf('switches', '["a",1,2]')).toThrow('3 values and not 2')
+  expect(() => statementsOf('shares', '["a"]')).toThrow('1 values and not 14')
   expect(() => statementsOf('switches', '["a",{"b":1}]')).toThrow('Not a value')
   expect(() => statementsOf('board_content', '["a","b",1,1,"XYZ"]')).toThrow('damaged')
 })

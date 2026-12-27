@@ -6,7 +6,7 @@ import { clearBoard, dispatch, runByUser, select } from '../../src/store/actions
 import { setBoardView } from '../../src/store/looking'
 import { scenesFor, stopRun, watchViews } from '../../src/store/runner'
 import { seenIn, seenInPicture } from '../../src/store/seen'
-import { useApp } from '../../src/store/state'
+import { useApp, type Run } from '../../src/store/state'
 import { done, failed, python, setStatus, stopped } from './fakePython'
 import { frameNow, frameOf, startWith } from './helpers'
 
@@ -190,6 +190,43 @@ describe('another view', () => {
     await vi.waitFor(() => expect(getState().scenes.a).toEqual([vector, finer]))
     expect(getState().runs.a).toMatchObject({ status: 'done', warnings: ['new'] })
     expect(runs).not.toHaveBeenCalled()
+  })
+
+  it('keeps curves that would be too much for the board, and tries the finer ones again', async () => {
+    startWith(frameOf('a'), frameOf('b'))
+    runs.mockResolvedValue(done([{ type: 'points', color: '#000000', dimension: 2, size: 1, points: new Float64Array(2 * 999_997) }]))
+    runByUser('b')
+    await isDone('b')
+    await start([curve])
+    const finer = { ...curve, points: new Float64Array(8), ends: Uint32Array.of(4) }
+    python.samplePython.mockResolvedValue({ type: 'sampled', id: 1, curves: [{ index: 0, curve: finer }], warnings: [] })
+    const warnings = () => (getState().runs.a as Extract<Run, { status: 'done' }>).warnings
+    zoom(3)
+    await vi.waitFor(() => expect(warnings()).toEqual([expect.stringMatching(/as they were before you moved.*1,000,001/)]))
+    expect(getState().scenes.a).toEqual([curve])
+    // It waits for a change, and does not ask Python all the time
+    await pause()
+    expect(python.samplePython).toHaveBeenCalledOnce()
+    dispatch({ type: 'deleteFrames', ids: ['b'] })
+    await vi.waitFor(() => expect(getState().scenes.a).toEqual([finer]))
+    expect(warnings()).toEqual([])
+    await pause()
+    expect(python.samplePython).toHaveBeenCalledTimes(2)
+    expect(runs).not.toHaveBeenCalled()
+  })
+
+  it('takes the warning about such curves away when the view is back', async () => {
+    startWith(frameOf('a'), frameOf('b'))
+    runs.mockResolvedValue(done([{ type: 'points', color: '#000000', dimension: 2, size: 1, points: new Float64Array(2 * 999_997) }]))
+    runByUser('b')
+    await isDone('b')
+    await start([curve])
+    python.samplePython.mockResolvedValueOnce({ type: 'sampled', id: 1, curves: [{ index: 0, curve: { ...curve, points: new Float64Array(8), ends: Uint32Array.of(4) } }], warnings: [] })
+    python.samplePython.mockResolvedValueOnce({ type: 'sampled', id: 2, curves: [{ index: 0, curve }], warnings: [] })
+    zoom(3)
+    await vi.waitFor(() => expect(getState().runs.a).toMatchObject({ warnings: [expect.any(String)] }))
+    zoom(1)
+    await vi.waitFor(() => expect(getState().runs.a).toMatchObject({ warnings: [] }))
   })
 
   it('runs the code when the functions are gone', async () => {

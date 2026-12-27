@@ -54,7 +54,8 @@ async function takeBoard(context, folder, name) {
     const database = await new Promise(resolve => { indexedDB.open('yudimath').onsuccess = ({ target }) => resolve(target.result) })
     const { light, dark } = await new Promise(resolve => { database.transaction('pictures').objectStore('pictures').get(id).onsuccess = ({ target }) => resolve(target.result) })
     // There are more examples and lessons than an account has room for
-    database.transaction('boards', 'readwrite').objectStore('boards').delete(id)
+    const stores = database.transaction(['boards', 'cloud'], 'readwrite')
+    for (const name of ['boards', 'cloud']) stores.objectStore(name).delete(id)
     return Promise.all([light, dark].map(async blob => {
       const canvas = Object.assign(document.createElement('canvas'), size)
       const ctx = canvas.getContext('2d')

@@ -3,7 +3,7 @@ import { sizeOf } from '../src/core/board/pictureFile'
 import { CARD_SIZE, EMBED_SIZE, embedCode, LONGEST_REPORT, REASONS, SUBJECTS } from '../src/core/board/shareFile'
 import type { Env } from './app'
 import { Problem } from './errors'
-import { readShared, type Part } from './platform/sharedFiles'
+import { openShared, type Part } from './platform/sharedFiles'
 import { listGallery, openShare, report, type Shown } from './platform/shares'
 import { bodyOf, textOf } from './request'
 
@@ -27,10 +27,10 @@ async function shareOf(context: Context<Env>, link = context.req.param('link') ?
   return found
 }
 
-async function partOf(context: Context<Env>, part: Part): Promise<ArrayBuffer> {
-  const bytes = await readShared(context.env.PICTURES, await shareOf(context), part, work => later(context, work))
-  if (!bytes) throw new Problem('not-found')
-  return bytes
+async function partOf(context: Context<Env>, part: Part): Promise<Response> {
+  const found = await openShared(context.env.PICTURES, await shareOf(context), part, work => later(context, work))
+  if (!found) throw new Problem('not-found')
+  return found
 }
 
 /** The link of a board in the address that somebody pasted, or a text that is none. */
@@ -87,14 +87,14 @@ export function publicRoutes() {
     return context.json({ boards, next: hasMore && last ? `${last.sharedAt}.${last.link}` : null })
   })
 
-  app.get('/boards/:link', async context => context.body(await partOf(context, 'board'), 200, { 'Content-Type': 'application/octet-stream' }))
+  app.get('/boards/:link', async context => context.body((await partOf(context, 'board')).body!, 200, { 'Content-Type': 'application/octet-stream' }))
 
   // Only when a visitor runs code that uses it
-  app.get('/boards/:link/data', async context => context.body(await partOf(context, 'data'), 200, { 'Content-Type': 'application/octet-stream' }))
+  app.get('/boards/:link/data', async context => context.body((await partOf(context, 'data')).body!, 200, { 'Content-Type': 'application/octet-stream' }))
 
   app.get('/boards/:link/:picture{light|dark|card}', async context => {
     const part = context.req.param('picture') as Part
-    const bytes = await partOf(context, part)
+    const bytes = await (await partOf(context, part)).arrayBuffer()
     // All three were checked when the board was shared, and the first bytes say it again. So it never is a page
     return context.body(bytes, 200, { 'Content-Type': sizeOf(new Uint8Array(bytes))?.type ?? 'application/octet-stream' })
   })

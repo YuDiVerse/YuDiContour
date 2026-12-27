@@ -77,6 +77,7 @@ interface Job {
   key: readonly unknown[]
   scene: Scene
   canvas: HTMLCanvasElement
+  pixelRatio: number
   left: number
   top: number
   toScreen: Affine<Vec2>
@@ -121,7 +122,7 @@ export class SlowPictures {
     if (!job || !isSame(job.key, key)) {
       const [left, top] = [Math.floor(min[0] * pixelRatio), Math.floor(min[1] * pixelRatio)]
       const canvas = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.ceil(max[0] * pixelRatio) - left), height: Math.max(1, Math.ceil(max[1] * pixelRatio) - top) })
-      job = { key, scene, canvas, left, top, toScreen: place.toScreen, parts: partsOf(scene), current: null, done: 0, all: pointsOf(scene) }
+      job = { key, scene, canvas, pixelRatio, left, top, toScreen: place.toScreen, parts: partsOf(scene), current: null, done: 0, all: pointsOf(scene) }
       this.jobs.set(id, job)
     }
     const isReady = this.build(job, place, pixelRatio)
@@ -131,7 +132,7 @@ export class SlowPictures {
       return copy(ctx, job, pixelRatio)
     }
     // A picture of the same objects says more than a part of the new one
-    if (old?.scene === scene) copyMoved(ctx, old, place.toScreen, pixelRatio)
+    if (old?.scene === scene) copyMoved(ctx, old, place.toScreen)
     else copy(ctx, job, pixelRatio)
     drawProgress(ctx, job, place, colours)
     this.redraw()
@@ -159,8 +160,8 @@ function copy(ctx: CanvasRenderingContext2D, { canvas, left, top }: Job, pixelRa
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
 }
 
-/** The old picture where its points are now. */
-function copyMoved(ctx: CanvasRenderingContext2D, { canvas, left, top, toScreen }: Job, now: Affine<Vec2>, pixelRatio: number) {
+/** The old picture where its points are now. The page can have another zoom since then, so its own pixels count. */
+function copyMoved(ctx: CanvasRenderingContext2D, { canvas, pixelRatio, left, top, toScreen }: Job, now: Affine<Vec2>) {
   const back = reverse(toScreen)
   if (!back) return
   const at = ([x, y]: Vec2) => apply(now, back.point([x, y]))

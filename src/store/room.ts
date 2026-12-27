@@ -3,7 +3,7 @@ import { create } from 'zustand'
 import { LIMITS } from '../core/board/limits'
 import { loadAllStored, loadRecords, type StoredBoard } from '../storage/boards'
 import { listOf, useBoardList, type BoardList } from './boardList'
-import { useCloud } from './cloud'
+import { loadSync, useCloud } from './cloud'
 import { accountIdNow, useSignedIn } from './signedIn'
 import { openDialog } from './ui'
 
@@ -18,7 +18,7 @@ export interface Room {
   used: number
   most: number
   isFull: boolean
-  /** The trash counts too, so putting something into it would not help */
+  /** There are few enough boards, but the trash counts too, and only deleting something from it for ever helps */
   isTrashFull: boolean
 }
 
@@ -27,7 +27,7 @@ function roomOf({ boards, trash }: Pick<BoardList, 'boards' | 'trash'>, accountI
   const most = isGuest ? LIMITS.guestBoards : maxBoards ?? LIMITS.accountBoards
   // A board that is only in this browser takes no room in the account
   const used = isGuest ? boards.length : boards.filter(({ isOfAccount }) => isOfAccount).length
-  const isTrashFull = !isGuest && used + trash.length >= 2 * most
+  const isTrashFull = !isGuest && used < most && used + trash.length >= 2 * most
   return { isGuest, used, most, isFull: used >= most || isTrashFull, isTrashFull }
 }
 
@@ -55,11 +55,15 @@ export async function accountIsKnown(): Promise<void> {
     const { state, maxBoards, records } = useCloud.getState()
     return maxBoards !== null || (state !== 'idle' && state !== 'working') || Object.values(records).some(record => record.owner === owner)
   }
-  if (isOver()) return
+  // The page of a shared board does not follow the account, so nobody else asks there
+  const isAlone = useCloud.getState().state === 'off'
+  if (isOver() && !isAlone) return
   await new Promise<void>(resolve => {
     const end = () => { clearTimeout(timer); stop(); resolve() }
     const timer = setTimeout(end, LIST_WAIT_MS)
-    const stop = useCloud.subscribe(() => { if (isOver()) end() })
+    const stop = useCloud.subscribe(() => { if (!isAlone && isOver()) end() })
+    // Without an answer the board stays in this browser, and the account says later that it is full
+    if (isAlone) loadSync().then(sync => sync.learnBoards()).then(end, end)
   })
 }
 
@@ -72,10 +76,11 @@ function askForRoom(goOn: () => void): void {
   openDialog('room')
 }
 
-/** Whether one more board can be made now. If not, the user is asked, and `goOn` happens after there is room. */
-export async function hasRoom(goOn: () => void): Promise<boolean> {
+/** Whether one more board can be made now. If not, the user is asked, and `goOn` happens after there is room. Nobody is asked who does not want it any more. */
+export async function hasRoom(goOn: () => void, isStillWanted = () => true): Promise<boolean> {
   await accountIsKnown()
   if (!(await readRoom()).isFull) return true
+  if (!isStillWanted()) return false
   askForRoom(goOn)
   return false
 }

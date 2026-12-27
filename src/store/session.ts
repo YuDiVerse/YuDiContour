@@ -361,12 +361,11 @@ async function openLesson(name: string): Promise<boolean> {
 
 /** Shows a board that we made. */
 async function openMade(board: Board): Promise<void> {
-  await accountIsKnown()
   show(board, { finished: board.frames.map(({ id }) => id) })
   isMade = true
-  // Until the database has answered nobody can change it
+  // Until it is known whether there is room, everybody can read it and nobody can change it
   useUi.setState({ isViewer: true })
-  await followRoom()
+  void accountIsKnown().then(followRoom)
   useUi.setState({ fitsNext: true })
   // A space fills the board, because that is the best way to look at it
   const [frame, ...others] = board.frames
@@ -378,9 +377,11 @@ async function openMade(board: Board): Promise<void> {
 const openRouteNow = (route: Route) => inOrder(async () => {
   if (route !== routeNow() || route === openRoute || !isBoardPage(route.page)) return
   // It opens above the list of the boards, and the last one stays as it was
-  if (route.page === 'board' && route.id === null && !await hasRoom(() => navigate(route))) {
-    if (route === routeNow()) replaceRoute({ page: 'boards' })
-    return
+  if (route.page === 'board' && route.id === null) {
+    const isRoom = await hasRoom(() => navigate(route), () => route === routeNow())
+    // The answer can take some seconds, and the user can be somewhere else since then
+    if (route !== routeNow()) return
+    if (!isRoom) return replaceRoute({ page: 'boards' })
   }
   if (route.page === 'board' && route.id !== null && route.id === currentBoard().id && openRoute) {
     openRoute = route

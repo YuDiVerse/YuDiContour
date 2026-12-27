@@ -62,11 +62,15 @@ test('shares a board as it is, and later changes only when they are sent', async
   await visitor.reload()
   await drawn(visitor)
   await expect(visitor.getByText(/vector/i)).toHaveCount(0)
+  await page.getByLabel('Name of the board').fill('Another name')
   await openWindow(page)
   await expect(window(page)).toContainText('without your later changes')
+  // A messenger shows the name that was shared
+  await expect(window(page).getByRole('figure')).toContainText('My curve')
   await button(page, 'Update shared version').click()
   await expect(window(page)).toContainText('it has not changed since then', SLOW)
   await expect(linkIn(page)).toHaveValue(address)
+  await expect(window(page).getByRole('figure')).toContainText('Another name')
   // The old picture can be there for a minute
   await expect.poll(async () => {
     await visitor.reload()

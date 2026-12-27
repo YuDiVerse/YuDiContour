@@ -17,11 +17,13 @@ const plain = (value: unknown): string => {
 /** The statements for one file. A value that is too long for one statement follows in pieces. */
 export function statementsOf(table: string, lines: string): string[] {
   if (!(table in COPIED)) throw new Error(`Unknown table ${table}`)
-  const columns = columnsOf(table)
+  const all = columnsOf(table)
   const { key } = COPIED[table]!
   return lines.split('\n').filter(Boolean).flatMap(line => {
     const row = JSON.parse(line) as unknown[]
-    if (row.length !== columns.length) throw new Error(`A row of ${table} has ${row.length} values and not ${columns.length}`)
+    // The copy can be from before the last columns were added. The database has a value for them, or refuses the row
+    if (row.length < key || row.length > all.length) throw new Error(`A row of ${table} has ${row.length} values and not ${all.length}`)
+    const columns = all.slice(0, row.length)
     const later: string[] = []
     const where = columns.slice(0, key).map(({ name }, index) => `${name} = ${plain(row[index])}`).join(' AND ')
     const values = row.map((value, index) => {

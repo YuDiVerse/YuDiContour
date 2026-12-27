@@ -95,8 +95,106 @@ describe('an account without room', () => {
       await saved(page)
       await page.send()
       expect(page.recordOf(one)?.problem).toBeNull()
+      // Two of one is as many as boards and trash can have together, but the trash is empty and cannot help
+      expect(await (await import('../../src/store/room')).readRoom()).toMatchObject({ used: 2, most: 1, isFull: true, isTrashFull: false })
     })
     expect((await onServer())[one]).toEqual(['one', 'more'])
+  })
+})
+
+/** As on a new device before the first list is there. */
+const forget = (page: Page, state: 'idle' | 'off' = 'idle') => page.useCloud.setState({ state, maxBoards: null, records: {} })
+const isViewer = (page: Page) => page.useUi.getState().isViewer
+/** Opens a lesson while the account has not answered yet. */
+async function readLesson(page: Page) {
+  forget(page)
+  page.navigate({ page: 'lesson', name: 'squares' })
+  await vi.waitFor(() => expect(page.board().lesson?.at).toBe(0), { timeout: 5000 })
+  await page.settled()
+  expect([page.useCloud.getState().maxBoards, isViewer(page)]).toEqual([null, true])
+}
+
+describe('an account that has not answered yet', () => {
+  it('shows a lesson at once, and lets the user change it when there is room', async () => {
+    await phone.on(async page => {
+      await readLesson(page)
+      await page.sync.refresh(0)
+      await vi.waitFor(() => expect(isViewer(page)).toBe(false))
+      page.draw('mine')
+      await saved(page)
+      await page.send()
+    })
+    expect(Object.values(await onServer())).toEqual([expect.arrayContaining(['mine'])])
+  })
+
+  it('leaves the lesson as it is when there is no room', async () => {
+    await make(laptop, 'one')
+    await make(laptop, 'two')
+    await send(laptop)
+    await phone.on(async page => {
+      await readLesson(page)
+      await page.sync.refresh(0)
+      await page.settled()
+      expect([page.useCloud.getState().maxBoards, isViewer(page), page.useUi.getState().dialog]).toEqual([2, true, null])
+    })
+    expect(await inBrowser(phone)).toEqual({})
+  })
+
+  it('loses no change to a lesson when its answer gets lost and the page closes', async () => {
+    await phone.on(page => page.settled())
+    phone.net('lost')
+    const id = await phone.on(async page => {
+      await readLesson(page)
+      await page.sync.refresh(0)
+      await vi.waitFor(() => expect(isViewer(page)).toBe(false))
+      page.draw('mine')
+      await saved(page)
+      return page.board().id
+    })
+    phone.close()
+    phone.net('good')
+    await send(phone)
+    expect((await inBrowser(phone))[id]).toContain('mine')
+    expect((await onServer())[id]).toContain('mine')
+  })
+
+  it('asks nobody who has gone somewhere else meanwhile', async () => {
+    await make(laptop, 'one')
+    await make(laptop, 'two')
+    await send(laptop)
+    await phone.on(async page => {
+      forget(page)
+      page.navigate({ page: 'board', id: null })
+      await new Promise(resolve => setTimeout(resolve, 20))
+      page.navigate({ page: 'lessons' })
+      await page.sync.refresh(0)
+      await page.settled()
+      expect([page.useUi.getState().dialog, page.routeNow().page]).toEqual([null, 'lessons'])
+    })
+  })
+
+  it('is asked by the page of a shared board, once and without sending a board', async () => {
+    await make(laptop, 'one')
+    await make(laptop, 'two')
+    await send(laptop)
+    phone.net('offline')
+    const waiting = await make(phone, 'waiting')
+    phone.close()
+    await phone.on(async page => {
+      const { accountIsKnown, readRoom } = await import('../../src/store/room')
+      // This page follows the account too, so it ends that first
+      await page.send()
+      forget(page, 'off')
+      phone.machine.asked.length = 0
+      // Without an answer the copy is made, and the account says later that it is full
+      await accountIsKnown()
+      expect([(await readRoom()).isFull, phone.machine.asked.length]).toEqual([false, 1])
+      phone.net('good')
+      await accountIsKnown()
+      expect(await readRoom()).toMatchObject({ used: 3, most: 2, isFull: true })
+      expect(phone.machine.asked.every(one => one.startsWith('GET /api/boards'))).toBe(true)
+    })
+    expect(await inBrowser(phone)).toEqual({ [waiting]: ['waiting'] })
   })
 })
 

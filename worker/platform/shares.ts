@@ -12,6 +12,8 @@ export interface ShareRow {
   link: string
   visibility: Visibility
   review: Review
+  /** The name that the board had when it was shared. */
+  title: string
   about: string
   subject: string
   mark: string
@@ -19,7 +21,7 @@ export interface ShareRow {
   /** 1: others get the tables of the board too. */
   hasData: number
 }
-const COLUMNS = 'board, link, visibility, review, about, subject, mark, shared_at AS sharedAt, has_data AS hasData'
+const COLUMNS = 'board, link, visibility, review, title, about, subject, mark, shared_at AS sharedAt, has_data AS hasData'
 
 /** Of one account. */
 export const MOST_SHARED = 50

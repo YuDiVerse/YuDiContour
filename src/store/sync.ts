@@ -465,6 +465,9 @@ export interface Theirs { version: number; updatedAt: number; deletedAt: number 
 
 const connected = async () => connection ?? inCloud(async cloud => cloud)
 
+/** Gets the list of the boards for a page that does not follow the account. It sends no board and tries only once. */
+export const learnBoards = async (): Promise<void> => { await alone(async () => { connection ??= await connect() }) }
+
 async function read(bytes: Uint8Array<ArrayBuffer>, id: string): Promise<Content> {
   const result = await unpackContent(bytes)
   if (!result.ok) {

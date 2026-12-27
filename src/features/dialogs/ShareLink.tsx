@@ -51,7 +51,7 @@ function useMark(hasData: boolean): string | null {
 }
 
 /** As a messenger shows the link. The picture is the one that it gets. */
-function LinkCard({ name, share: { link, about, sharedAt } }: { name: string; share: ShareRow }) {
+function LinkCard({ share: { link, title, about, sharedAt } }: { share: ShareRow }) {
   return (
     <figure>
       <figcaption className="mb-1 text-sm font-medium">In a messenger it looks like this</figcaption>
@@ -59,7 +59,7 @@ function LinkCard({ name, share: { link, about, sharedAt } }: { name: string; sh
         {/* The address stays the same after an update, so the browser would keep the old picture */}
         <img src={`${shownPicture(link, 'card')}?${sharedAt}`} alt="The picture of the board" {...CARD_SIZE} className="w-44 max-sm:w-32 h-auto self-center aspect-1200/630 object-cover" />
         <div className="flex-1 min-w-0 px-3 py-2 self-center text-sm">
-          <p className="truncate font-medium">{name}</p>
+          <p className="truncate font-medium">{title}</p>
           <p className="line-clamp-2 text-text-secondary">{about || NO_ABOUT}</p>
           <p className="truncate text-xs text-text-secondary">{location.host}</p>
         </div>
@@ -69,18 +69,17 @@ function LinkCard({ name, share: { link, about, sharedAt } }: { name: string; sh
 }
 
 function Shared({ share, isChanged }: { share: ShareRow; isChanged: boolean }) {
-  const name = useApp(state => state.history.board.settings.name)
   const [now] = useState(() => Date.now())
   const { isBusy, problem, run } = useTask()
-  const { board: id, link, visibility, review, sharedAt } = share
+  const { board: id, link, title, visibility, review, sharedAt } = share
   return (
     <div className="space-y-4">
       <Copied label="Link" text={`${location.origin}/s/${link}`} />
-      <LinkCard name={name} share={share} />
+      <LinkCard share={share} />
       {visibility === 'public' && <p className="message">{review === 'approved' ? 'It is in the gallery.' : 'It waits until an administrator has looked at it. Until then only people with the link see it.'}</p>}
       <p className="text-sm text-text-secondary">Others see the board as it was {timeText(sharedAt, now)}{isChanged ? ', without your later changes.' : ', and it has not changed since then. Update it if you want another view or a newer picture.'}</p>
       <div>
-        <Copied label="Code for your own page" text={embedCode(location.origin, link, name, { width: '100%', height: EMBED_SIZE.height })} />
+        <Copied label="Code for your own page" text={embedCode(location.origin, link, title, { width: '100%', height: EMBED_SIZE.height })} />
         <p className="text-sm text-text-secondary">It shows the board itself, which readers can move. In WordPress and in other places that know oEmbed the link alone does the same.</p>
       </div>
       <details className="[&>summary]:font-medium text-sm">
