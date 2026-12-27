@@ -66,8 +66,12 @@ export const licences = (): Plugin => ({
     const folders = new Set(ids.map(folderOf).filter(folder => folder !== null))
     // Fonts and other files that are not code
     for (const id of this.getModuleIds()) {
-      const folder = folderOf(id)
-      if (folder && /\.css$/.test(id.replace(/\?.*$/, ''))) folders.add(folder)
+      const file = id.replace(/\?.*$/, '')
+      if (!file.endsWith('.css') || !existsSync(file)) continue
+      const folder = folderOf(file)
+      if (folder) folders.add(folder)
+      // Our own styles import those of the packages, and the build makes one file of them
+      else for (const [, name] of readFileSync(file, 'utf8').matchAll(/@import "((?:@[^/"]+\/)?[^./"][^/"]*)/g)) folders.add(join('node_modules', name!))
     }
     this.emitFile({ type: 'asset', fileName: 'licences.txt', source: textOf([...folders].map(read)) })
   },
