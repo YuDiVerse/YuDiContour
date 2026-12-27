@@ -8,13 +8,13 @@ The owner tested the preview and wrote ten wishes into the notebook, space "YuDi
 |---|---|---|---|
 | 1 | Drag objects on the frame | Only frames can be dragged. No object of a flat frame can be picked. New objects come from a form with numbers | [20](phases/phase-20-drag-and-place.md) |
 | 2 | Other coordinate systems | Only straight axes: any base vectors, also skewed ones | [19](phases/phase-19-coordinates.md) |
-| 3 | No older versions without an account | **Works.** The button appears only for a board that is in an account. A test and a sentence in the help are missing | [16](phases/phase-16-limits-and-links.md) |
+| 3 | No older versions without an account | **Done in phase 16.** The button appears only for a board that is in an account, a test checks it, and the help says why | [16](phases/phase-16-limits-and-links.md) |
 | 4 | Better text overlay | Texts are elements of the page above the picture, so nothing can ever hide them | [18](phases/phase-18-text.md) |
-| 5 | Shared links with a preview or an iframe | **Mostly works.** A link has a title and a picture for messengers, and Share has the code for an iframe under "Put it into your own page". No website can see any of it yet, because the preview is behind a login. The automatic iframe (oEmbed) is missing | [16](phases/phase-16-limits-and-links.md) |
-| 6 | Storage for the administrator, used and free | **Partly.** `/admin` has it after the button "Show the numbers". The files appear only with a token, see step 15 in [accounts.md](accounts.md) | [16](phases/phase-16-limits-and-links.md) |
+| 5 | Shared links with a preview or an iframe | **Done in phase 16.** A pasted link becomes the board itself on every website that asks for oEmbed, such as WordPress. Share shows how the link looks in a messenger, and has the code for a page of one's own. Other websites see it only after the launch, because the preview is behind a login | [16](phases/phase-16-limits-and-links.md) |
+| 6 | Storage for the administrator, used and free | **Done in phase 16.** `/admin` shows both bars without a click, and the accounts that use most. The one for the files needs a token, see step 15 in [accounts.md](accounts.md) | [16](phases/phase-16-limits-and-links.md) |
 | 7 | Formula editor with a circle at the pointer | Nothing. Formulas are typed | [23](phases/phase-23-formula-editor-trial.md), then [24](phases/phase-24-formula-editor.md) |
 | 8 | Animation in Python, in the style of Manim | Sliders have a play button, and the steps of a lesson move from one to the next. There are no objects that change into others, and no timeline | [21](phases/phase-21-animation.md), [22](phases/phase-22-animation-forms.md) |
-| 9 | Limits: guests, accounts, objects | 200 boards for an account and no limit for guests. A run has at most 2,000 objects and 500,000 points, but a board can have 100 frames with as much each | [16](phases/phase-16-limits-and-links.md) |
+| 9 | Limits: guests, accounts, objects | **Done in phase 16.** 2 boards for guests and 25 for accounts, with a question before the next one. All frames of a board together have at most 4,000 objects and 1,000,000 points | [16](phases/phase-16-limits-and-links.md) |
 | 10 | IntelliSense | Completes our own functions, the sliders and a list of NumPy names. Nothing after `np.linalg.` or for own variables | [17](phases/phase-17-intellisense.md) |
 
 ## What the owner decided

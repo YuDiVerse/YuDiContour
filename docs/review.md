@@ -16,6 +16,8 @@ On 25 December 2026, at commit `72f0ca9`, three reviews looked at the whole app:
 
 A review of the changes themselves then found six more mistakes, all repaired in `e2e5423`: an account at its limit for the day could not end the sharing of a board, one full account could stop a restore, copies of the database could stay too long, a heat map in a very thin frame stopped the drawing, a p-value for a huge count needed all of the memory, and the list of boards did not say that the server rests.
 
+A review of phase 16 on 27 December 2026 found nine mistakes, all repaired in `b8363fc`. The heaviest: many large shared copies at the same time could have used up the memory of the Worker, a weekly copy from before a new column could not be restored, a full account could copy a shared board in a browser that had never seen its list, and a lesson waited up to four seconds for the account.
+
 ### Security
 
 Nothing critical. The review used the API as a signed-in user, as a stranger and as the owner, and read the sandbox, the pages of shared boards and the MCP server. The hostile boards of phase 11 still do no harm.

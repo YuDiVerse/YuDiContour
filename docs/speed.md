@@ -59,18 +59,18 @@ At most 16 ms per frame on the development computer, with its real graphics card
 
 | Case | Phase | Before | Now | Slow ones now |
 |---|---|---|---|---|
-| Panning a board with 20 frames and 100 curves | 5 | 39 ms | 11.0 ms | 14.7 ms |
-| Zooming on an implicit curve with 25,000 points | 5 | 13 ms | 5.9 ms | 8.0 ms |
-| Orbiting a surface with 100,000 triangles | 6 | – | 7.3 ms | 8.4 ms |
-| Orbiting four 3D frames with 100,000 triangles in total | 6 | – | 11.3 ms | 13.0 ms |
-| Orbiting 100,000 transparent triangles | 6 | – | 8.1 ms | 9.5 ms |
-| Panning four frames with 14,400 arrows in total | 8 | 140 ms | 7.0 ms | 8.5 ms |
-| Panning four frames with 800 rectangles in total | 8 | – | 9.4 ms | 10.8 ms |
-| Orbiting 1,728 arrows in 3D | 8 | – | 6.9 ms | 7.7 ms |
-| Orbiting 3,600 columns | 8 | 36 ms | 6.5 ms | 7.4 ms |
-| Panning 100,000 points | 14 | – | 8.7 ms | 10.3 ms |
-| Zooming on 100,000 points with a sign for each group | 14 | – | 8.0 ms | 11.0 ms |
-| Orbiting 100,000 points in 3D | 14 | – | 10.7 ms | 11.9 ms |
+| Panning a board with 20 frames and 100 curves | 5 | 39 ms | 10.8 ms | 14.5 ms |
+| Zooming on an implicit curve with 25,000 points | 5 | 13 ms | 5.2 ms | 7.2 ms |
+| Orbiting a surface with 100,000 triangles | 6 | – | 7.1 ms | 8.1 ms |
+| Orbiting four 3D frames with 100,000 triangles in total | 6 | – | 11.3 ms | 12.6 ms |
+| Orbiting 100,000 transparent triangles | 6 | – | 9.8 ms | 10.8 ms |
+| Panning four frames with 14,400 arrows in total | 8 | 140 ms | 7.1 ms | 8.3 ms |
+| Panning four frames with 800 rectangles in total | 8 | – | 8.2 ms | 10.5 ms |
+| Orbiting 1,728 arrows in 3D | 8 | – | 5.9 ms | 6.9 ms |
+| Orbiting 3,600 columns | 8 | 36 ms | 6.5 ms | 7.5 ms |
+| Panning 100,000 points | 14 | – | 9.4 ms | 10.6 ms |
+| Zooming on 100,000 points with a sign for each group | 14 | – | 9.3 ms | 11.9 ms |
+| Orbiting 100,000 points in 3D | 14 | – | 9.5 ms | 10.4 ms |
 
 The time is from one picture to the next in the real app, at a pixel ratio of 2 and without the limit of 60 pictures a second. "Now" is the median. "Slow ones" is the 95th percentile. "Before" is the renderer of phase 4, which did not draw the code of a 3D frame. For the cases of phase 8 it is the first version of the function.
 
@@ -137,3 +137,4 @@ One row for each phase from phase 4 on: date, commit, the slowest case compared 
 | 13 | 24 December 2026 | `474f31b` | Panning 20 frames: 19.5 ms of 16 ms, slow ones 23.1 ms | **Not all targets were met, because the laptop ran on battery.** No file that calculates or draws was changed, and all breaks are right. Nearly every case took about twice as long as in the table, and 8 missed a target: the drafts of `tan(50x)`, `cot(50x)`, `tan(1/x)` and the gyroid, the slider of `tan(xy) = t`, 20 frames, four 3D frames and 800 rectangles. In turns with it, the code of phase 12 was as slow: 20 frames 20.9 to 24.0 ms (new 21.4 to 24.7, both 22.5 in the middle of six runs), `tan(50x)` 90 to 172 ms (94 to 208), four 3D frames 11.0 to 20.0 ms (15.9 to 20.5). The next phase should measure with the charger connected and compare with phase 12 |
 | 14 | 25 December 2026 | `bc51574` | Orbiting four 3D frames: 11.3 ms of 16 ms, slow ones 13.0 ms | All targets are met, and all breaks are right, with the charger connected. Three new cases for 100,000 points, all below 11 ms. Everything else is as fast as in phase 12. Three runs right after an hour of tests missed up to four drawing targets, with 16.8 to 18.1 ms for orbiting the points. In three turns with them, the code of phase 12 was as slow (four 3D frames 16.7 ms, and the new one 16.3 ms). After ten minutes without work the full run met everything |
 | 15 | 25 December 2026 | `4d7ead6` | Panning 20 frames: 10.6 ms of 16 ms, slow ones 14.5 ms | All targets are met, and all breaks are right. The maths and rendering reviews changed much of what calculates and draws, and no case became slower. An earlier run missed two targets, with 18.5 ms for the slow pictures of 20 frames and 17.1 ms for those of four 3D frames, while a container of another project used 3.5 cores. In three turns with it, the code of phase 14 was as slow (17.8 to 18.4 ms and 16.9 to 17.4 ms, and the new one 17.3 to 18.9 ms and 17.7 to 18.0 ms). The board of the benchmark is 1411 pixels wide now, and not 1400, because the panel has another width |
+| 16 | 27 December 2026 | `527cc60` | Orbiting four 3D frames: 11.3 ms of 16 ms, slow ones 12.6 ms | Two of three full runs met all targets, and all breaks are right in all three. **The first run missed one target:** the slow pictures of the zoom on 100,000 points with signs took 206.8 ms, with 9.9 ms in the middle. The computer was quiet, and the reason was not found. In 18 more measurements of this case they took 10.9 to 13.1 ms. Look here first when it comes back. No case is more than 25% slower than in phase 15. New in this phase: without a graphics card, frames with 20,000 points or more are drawn in parts, so that a million points stop the page for at most 73 ms and not 14.9 seconds. The benchmark has a graphics card, so it does not measure that |
