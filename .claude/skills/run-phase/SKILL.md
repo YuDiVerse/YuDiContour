@@ -17,5 +17,6 @@ Carry out this phase of the plan: $ARGUMENTS
 9. From phase 4 on, run `npm run bench` with nothing else running, and follow the rules in `docs/speed.md`. Add a row to its history.
 10. Update the docs: mark the phase done in `docs/README.md`, remove fixed items from `docs/review.md`, record a changed decision in `docs/architecture.md`, and update `docs/costs.md` if costs changed.
 11. Commit. Do not push.
+12. Deploy the commit to the preview with `npm run deploy -- --preview`. The user agreed to this for every phase. Say in the report that it is there, or why not. The deploy for visitors always needs a new yes.
 
 Finish with a short report: what works now, each **Done when** line with its evidence, anything that is not done, steps only the user can take (accounts, DNS, secrets), and the prompt for the next phase from `docs/prompts.md`.

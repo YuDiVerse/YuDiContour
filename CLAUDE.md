@@ -16,7 +16,7 @@ It was a proof of concept and was rebuilt in 15 phases. Start at [docs/README.md
 | `npm run questions` | The 20 questions for the assistant with made-up answers, after a fresh build. `npm run questions -- --real` asks a real model and costs money: only after the user said yes |
 | `npx playwright test cloud.spec` | The sign-in, the boards of an account and the API as Cloudflare serves them. Needs a fresh build too |
 | `npm run check:preview` | Opens the live preview in a browser: its login, Python and the sign-in window. Changes nothing |
-| `npm run deploy -- --preview` | Checks everything, asks, and deploys to the preview. Without `--preview` for visitors. Only after the user said yes |
+| `npm run deploy -- --preview` | Checks everything, asks, and deploys to the preview. Do this after every phase, without asking again. Without `--preview` it is for visitors: only after the user said yes |
 | `npm run restore -- --preview` | Makes a new database from the newest weekly copy, beside the one in use. How to undo a deploy and more is in [docs/operations.md](docs/operations.md) |
 
 Browser tests need Chromium once per machine: `npx playwright install chromium`. The development server needs ports 3000 to 3005.
