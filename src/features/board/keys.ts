@@ -85,7 +85,13 @@ function goBack(): boolean {
   return true
 }
 
-const nudging = () => import('../../store/nudging')
+/** One promise for all presses. With one for each of them, Enter can come before the arrow that was pressed first. */
+let coming: Promise<typeof import('../../store/nudging')> | null = null
+const nudging = () => (coming ??= import('../../store/nudging').catch((error: unknown) => {
+  // Without a connection the next press tries again
+  coming = null
+  throw error
+}))
 
 /** How many presses still wait for their code. An Enter after them must wait too, and not end the form. */
 let waiting = 0

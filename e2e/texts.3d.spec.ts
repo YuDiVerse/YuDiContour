@@ -19,7 +19,8 @@ test('hides a formula behind a surface, and shows it when the camera looks from 
   await page.mouse.click(x, y)
   await board.drag([x, y], [x, y - 250])
   await board.shows('red', 1000)
-  await board.drag([x, y], [x, y + 250])
+  // Beside the formula, which would move now that one sees it
+  await board.drag([x + 150, y], [x + 150, y + 250])
   await board.shows('red', 0)
 })
 
