@@ -13,7 +13,7 @@ from ._algebra import (
     draw_svd,
     partway,
 )
-from ._animate import change, drawing, fade_in, fade_out, play, wait
+from ._animate import change, drawing, fade_in, fade_out, play, wait, write
 from ._calculus import (
     fill_between,
     plot_columns,
@@ -48,6 +48,7 @@ from ._geometry import (
     draw_intersection,
     draw_line,
     draw_plane,
+    draw_polygon,
     draw_segment,
     plot_conic,
     plot_quadric,
@@ -110,6 +111,7 @@ __all__ = [
     "draw_pca",
     "draw_plane",
     "draw_points",
+    "draw_polygon",
     "draw_projection",
     "draw_regions",
     "draw_regression",
@@ -157,4 +159,5 @@ __all__ = [
     "t_test",
     "train_network",
     "wait",
+    "write",
 ]

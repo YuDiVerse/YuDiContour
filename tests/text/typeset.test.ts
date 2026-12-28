@@ -1,14 +1,7 @@
 import { boxOfGlyph, type FormulaOutline } from '../../src/core/text/outline'
 import { vi } from 'vitest'
-import { typeset } from '../../src/text/typeset'
+import { outlineOf } from './outlines'
 
-const outlineOf = async (formula: string): Promise<FormulaOutline> => {
-  for (;;) {
-    const result = typeset(formula)
-    if (!(result instanceof Promise)) return result
-    await result
-  }
-}
 const problemOf = (formula: string) => outlineOf(formula).then(() => null, error => (error as Error).message)
 
 describe('LaTeX as outlines', () => {

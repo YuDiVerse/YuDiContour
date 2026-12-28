@@ -1,5 +1,7 @@
 import type { Place, Turn } from '../math/place'
 import { LIMITS } from './limits'
+import type { Names } from '../text/changing'
+import type { Mark } from '../text/marks'
 import { areAll, isAmount, isColour, isObject, isPart, isPoint, type Scene } from './scene'
 
 /**
@@ -19,6 +21,10 @@ export interface Way {
   turn?: Turn
   /** Between two objects that cannot turn into each other, one takes the place of the other in the middle, without fading. */
   isCut?: true
+  /** It is written from its start to its end, and does not only get stronger. */
+  isWritten?: true
+  /** What the author says about two formulas: the parts of the first one, and what they become. */
+  names?: Names
 }
 
 /** How a thing is at a moment, and stays until the way to the next state begins. */
@@ -32,6 +38,8 @@ export interface State {
   color?: string
   /** 0 is not there. */
   opacity?: number
+  /** Colours and frames for parts of a formula. */
+  marks?: readonly Mark[]
   way?: Way
 }
 
@@ -60,8 +68,15 @@ const isPlace = (value: unknown) => isObject(value) && isVec3(value.origin) && A
 const isTurn = (value: unknown) => isObject(value) && isAmount(value.angle) && isVec3(value.center) && isVec3(value.by) &&
   isVec3(value.axis) && Math.abs(Math.hypot(...value.axis as number[]) - 1) < 1e-6
 
+const isYes = (value: unknown) => value === undefined || value === true
+const isLatex = (value: unknown) => typeof value === 'string' && value.length > 0 && value.length <= LIMITS.formulaLength
+const isListOf = (value: unknown, isOne: (one: unknown) => boolean): value is unknown[] => Array.isArray(value) && value.length <= LIMITS.formulaParts && areAll(value, isOne)
+const isMark = (value: unknown) => isObject(value) && isLatex(value.part) && (value.number === undefined || (Number.isSafeInteger(value.number) && (value.number as number) > 0)) &&
+  (value.color === undefined || isColour(value.color)) && (value.box === undefined || isColour(value.box))
+
 const isWay = (value: unknown, after: number, at: number) => isObject(value) && isAmount(value.from) && value.from >= after && value.from < at &&
-  (EASES as readonly unknown[]).includes(value.ease) && (value.turn === undefined || isTurn(value.turn)) && (value.isCut === undefined || value.isCut === true)
+  (EASES as readonly unknown[]).includes(value.ease) && (value.turn === undefined || isTurn(value.turn)) && isYes(value.isCut) && isYes(value.isWritten) &&
+  (value.names === undefined || (isListOf(value.names, one => isListOf(one, isLatex) && one.length === 2)))
 
 /** True when the value is a timeline for this scene within the limits, whatever the sandbox or a stranger sent. */
 export function isTimeline(value: unknown, scene: Scene): value is Timeline {
@@ -85,11 +100,11 @@ export function isTimeline(value: unknown, scene: Scene): value is Timeline {
     let before = -1
     return areAll(track, state => {
       if (!isObject(state) || !isMoment(state.at) || state.at > length || state.at <= before) return false
-      const { at, object, place, color, opacity, way } = state
+      const { at, object, place, color, opacity, marks, way } = state
       if (!Number.isSafeInteger(object) || scene[object as number] === undefined || scene[object as number].type === 'grid') return false
       if ((trackOf.get(object) ?? number) !== number) return false
       trackOf.set(object, number)
-      const isGood = (place === undefined || isPlace(place)) && (color === undefined || isColour(color)) && isPart(opacity) &&
+      const isGood = (place === undefined || isPlace(place)) && (color === undefined || isColour(color)) && isPart(opacity) && (marks === undefined || isListOf(marks, isMark)) &&
         (way === undefined || (before >= 0 && isWay(way, before, at)))
       before = at
       return isGood

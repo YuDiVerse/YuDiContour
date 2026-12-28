@@ -7,11 +7,11 @@ import type { SpaceFrame } from '../core/board/space'
 import { apply, applyToDirection, type Affine } from '../core/math/affine'
 import { boxAround, intersection } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
-import { add, length, scale, type Vec, type Vec2, type Vec3 } from '../core/math/vec'
+import { add, length, mix, scale, type Vec, type Vec2, type Vec3 } from '../core/math/vec'
 import { areNear, boxAt, Corners, freeSide, overlaps, withoutOverlaps, type Around } from '../core/text/place'
 import type { ScreenSpace } from '../render3d/screen'
 import { formulaBlock, wordsBlock, type Block } from '../text/blocks'
-import { formulaNow } from '../text/formulas'
+import { formulaNow, momentsNow } from '../text/formulas'
 import type { Colours } from './colours'
 import type { Stamps } from './stamps'
 import { axisNamesOf, coveredIn, sizeOfLegend, type AxisName, type WidthOf } from './legend'
@@ -89,7 +89,7 @@ export interface PlaceOrder {
   layout: Layout
   spaces: readonly ScreenSpace[]
   scenes: Readonly<Record<string, Scene>>
-  colours: Pick<Colours, 'warning'>
+  colours: Pick<Colours, 'warning' | 'text'>
   /** Measures the numbers and legends. */
   widthOf: WidthOf
   /** Legends and the names of the axes grow with their frame, and do not keep their size on the screen. */
@@ -186,6 +186,13 @@ function writersOf(placed: PlacedFrame, spaces: readonly ScreenSpace[], scenes: 
   }))
 }
 
+/** From its point to its middle. A formula that turns into one with another side goes there evenly. */
+function wayOnSide(object: TextObject, size: Vec2, distance: number): Vec2 {
+  const way = (side: Side | undefined) => wayTo(side ?? 'above right', size, distance)
+  const { into } = object.type === 'formula' ? object : {}
+  return into?.from.side && into.to.side ? mix(way(into.from.side), way(into.to.side), into.part) : way(object.side)
+}
+
 const isLyingIn = (box: Box<Vec2>, visible: Box<Vec2>) => areNear(box, visible)
 
 export class TextPlacer {
@@ -208,14 +215,22 @@ export class TextPlacer {
   }
 
   private blockFor(key: string, object: TextObject, size: number, zoom: number, most: number, { colours, isStill }: PlaceOrder, isLate: () => boolean): Block | null {
-    if (object.type === 'text') return wordsBlock(object, Math.min(most, object.width === undefined ? Infinity : (object.width * zoom) / size), linesOn(object))
+    // While its code loads, a text looks as it does without its animation
+    const isMoving = object.written !== undefined || (object.type === 'formula' && (object.into !== undefined || object.marks !== undefined))
+    const moments = isMoving ? momentsNow() : null
+    if (isMoving && !moments) this.isWaiting = true
+    if (object.type === 'text') {
+      const words = wordsBlock(object, Math.min(most, object.width === undefined ? Infinity : (object.width * zoom) / size), linesOn(object))
+      return moments ? moments.writtenWords(words, object.written ?? 1) : words
+    }
     // A still picture waits for all of its formulas
-    const formula = formulaNow(latexOf(object), isStill ? undefined : isLate)
+    const get = (latex: string) => formulaNow(latex, isStill ? undefined : isLate)
+    const formula = moments ? moments.formulaAt(object, colours.text, get) : get(latexOf(object))
     if (!formula) {
       this.isWaiting = true
       return this.blocks.get(key) ?? null
     }
-    const block = formulaBlock(formula, colours.warning)
+    const block = moments ? moments.blockOfMoment(object, formula, colours.warning) : formulaBlock(formula, colours.warning)
     this.blocks.set(key, block)
     return block
   }
@@ -367,7 +382,7 @@ export class TextPlacer {
     const anchor = space && apply(space.frame.toWorld, deep(position))
     if (space && anchor && plane) return this.inPlane(text, anchor, plane, space)
     // A free side is found later, when everything else has its place
-    const [x, y] = wayTo(object.side ?? 'above right', turned, distance)
+    const [x, y] = wayOnSide(object, turned, distance)
     const middle: Vec2 = [point[0] + x, point[1] + y]
     return { ...text, middle, box: boxAt(middle, turned), ...(anchor && { inSpace: { anchor, isScaled: !fixed }, offset: [x, -y] }) }
   }
@@ -381,7 +396,7 @@ export class TextPlacer {
     const [right, up] = ways.map(way => scale(way, 1 / pixels / length(way))) as Vec3[]
     const turnedRight = add(scale(right, Math.cos(turn)), scale(up, Math.sin(turn)))
     const turnedUp = add(scale(up, Math.cos(turn)), scale(right, -Math.sin(turn)))
-    const [x, y] = wayTo(object.side ?? 'above right', turnedSize(whole, turn), distance)
+    const [x, y] = wayOnSide(object, turnedSize(whole, turn), distance)
     const middle = add(anchor, add(scale(right, x), scale(up, -y)))
     const plane = { middle, right: scale(turnedRight, whole[0] / 2), up: scale(turnedUp, whole[1] / 2) }
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => screen.camera.project(add(middle, add(scale(plane.right, a), scale(plane.up, b)))))

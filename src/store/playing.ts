@@ -1,7 +1,11 @@
 import { create } from 'zustand'
 import { withDescendants } from '../core/board/commands'
 import type { Film } from '../core/board/film'
-import type { Scene } from '../core/board/scene'
+import { fromPixels } from '../core/board/layout'
+import { isText, type Scene } from '../core/board/scene'
+import type { Frame } from '../core/board/schema'
+import type { FormulaOutline } from '../core/text/outline'
+import { formulaNow, momentsNow } from '../text/formulas'
 import { useBuilding } from './building'
 import { forget, useMoving } from './moving'
 import { usePreferences, wantsStillness } from './preferences'
@@ -151,11 +155,22 @@ export const chosenMoment = (): number | null => (getState().direction === 0 ? g
 /** Another picture than the last one is there, and nothing of it is where the code says. */
 export const isElsewhere = (frameId: string): boolean => getState().time !== null && useApp.getState().films[frameId] !== undefined
 
+/** The outline of a formula when it is ready, for a film. */
+function outlineOf(latex: string): FormulaOutline | null {
+  const formula = formulaNow(latex)
+  return formula && !('problem' in formula) ? formula : null
+}
+
 /** The scenes at a moment. `textColour` is that of a text without one. */
-export function scenesAt({ scenes, films }: Pick<AppState, 'scenes' | 'films'>, time: number | null, textColour: string): Readonly<Record<string, Scene>> {
+export function scenesAt({ scenes, films }: Pick<AppState, 'scenes' | 'films'>, time: number | null, textColour: string, frames: readonly Frame[]): Readonly<Record<string, Scene>> {
   const ids = Object.keys(films)
   if (time === null || ids.length === 0) return scenes
-  return { ...scenes, ...Object.fromEntries(ids.map(id => [id, films[id].at(time, textColour)])) }
+  return {
+    ...scenes, ...Object.fromEntries(ids.map(id => {
+      const frame = frames.find(one => one.id === id)
+      return [id, films[id].at(time, { textColour, outlines: { outlineOf, toFrame: frame?.mode === '2d' ? fromPixels(frames, frame) : null } })]
+    })),
+  }
 }
 
 useApp.subscribe(({ films, history }, before) => {
@@ -163,6 +178,8 @@ useApp.subscribe(({ films, history }, before) => {
     stop()
     setState({ time: null, wasUsed: false })
   } else if (films !== before.films && Object.keys(films).length === 0) goTo(null)
+  // Before it is needed
+  if (films !== before.films && all(films).some(({ scene }) => scene.some(isText))) momentsNow()
 })
 
 onUserRunsEnd(() => playAlone('run'))

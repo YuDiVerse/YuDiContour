@@ -315,7 +315,7 @@ export function createObjectInput(host: ObjectHost) {
   /** A click on a 3D frame, where nothing was in the way that can be moved. */
   function selectInSpace(space: ScreenSpace, at: Vec2) {
     const state = useApp.getState()
-    const scenes = scenesAt(state, usePlaying.getState().time, '#808080')
+    const scenes = scenesAt(state, usePlaying.getState().time, '#808080', state.history.board.frames)
     const { frame, object } = pickInSpace(space.frames, scenes, space.camera, inPicture(space, at))
     if (object === null || isElsewhere(frame)) select(frame)
     else pick(frame, scenes[frame], { index: object, handle: null })

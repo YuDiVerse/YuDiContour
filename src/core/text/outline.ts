@@ -27,6 +27,10 @@ export interface Glyph {
   color?: string
   /** The innermost part that it belongs to, by its index. */
   part: number
+  /** What kind of sign it is: the name of its element in MathML, such as `mi` for a letter and `mo` for a plus. */
+  role?: string
+  /** From 0 to 1, while an animation lets it appear. */
+  opacity?: number
 }
 
 /** Letters that the font of the formulas does not have, such as Chinese ones. The canvas has them. */
@@ -36,6 +40,7 @@ export interface Letters {
   size: number
   color?: string
   part: number
+  opacity?: number
 }
 
 /** A piece of a formula that has LaTeX of its own. */

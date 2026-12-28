@@ -1,13 +1,16 @@
 import { alignLines, type Aligned } from '../math/morph'
-import type { Lines } from '../math/lines'
+import { firstPart, type Lines } from '../math/lines'
 import { mixColours, type Rgba } from '../math/mixColours'
 import { applyToDirection } from '../math/affine'
 import { atPlace, isInPlane, placeBetween, pointsAtPlace, STAYS, type Place } from '../math/place'
 import { length, mix, type Vec, type Vec3 } from '../math/vec'
-import { splitColour } from './colour'
-import { isText, type AreaObject, type CellsObject, type CurveObject, type DeterminantObject, type MeshObject, type PointsObject, type Scene, type SceneObject, type TextObject, type VectorObject } from './scene'
+import type { Names } from '../text/changing'
+import type { Mark, ShownMark } from '../text/marks'
+import { fainter, mixedColour, rgbaOf, splitColour } from './colour'
+import { isText, type FormulaObject, type IntoFormula, type AreaObject, type CellsObject, type CurveObject, type DeterminantObject, type MeshObject, type PointsObject, type Scene, type SceneObject, type TextObject, type VectorObject } from './scene'
+import { shapeBetween, type Outlines } from './shapes'
 import { USUAL_SIZE } from './text'
-import type { Ease, State, Timeline } from './timeline'
+import type { Ease, State, Timeline, Way } from './timeline'
 
 /**
  * The picture of an animation at a moment. It only depends on the moment, so it is the same forwards, backwards and
@@ -19,16 +22,24 @@ export interface FilmData {
   timeline: Timeline
 }
 
+/** What a picture depends on besides the moment. */
+export interface Sight {
+  /** That of a text that has none, which depends on the theme. */
+  textColour?: string
+  /** For a formula that turns into something else. */
+  outlines?: Outlines
+}
+
 /** It brings its own functions, so that a board without an animation does not have to load this file. */
 export interface Film extends FilmData {
   /** The picture at a moment, see `pictureAt`. */
-  at(time: number, textColour?: string): Scene
+  at(time: number, sight?: Sight): Scene
   /** The same film with finer curves. */
   withScene(scene: Scene): Film
 }
 
 export function createFilm({ scene, timeline }: FilmData): Film {
-  const film: Film = { scene, timeline, at: (time, textColour) => pictureAt(film, time, textColour), withScene: next => createFilm({ scene: next, timeline }) }
+  const film: Film = { scene, timeline, at: (time, sight) => pictureAt(film, time, sight), withScene: next => createFilm({ scene: next, timeline }) }
   return film
 }
 
@@ -82,34 +93,36 @@ function stateBefore(track: readonly State[], time: number): number {
 }
 
 /**
- * The picture at a moment, in seconds. `textColour` is the colour of a text that has none, which depends on the theme.
+ * The picture at a moment, in seconds.
  * What does not change at the moment is the same object as before, so nothing of it has to be made again.
  */
-export function pictureAt(film: FilmData, time: number, textColour = '#808080'): Scene {
+export function pictureAt(film: FilmData, time: number, { textColour = '#808080', outlines }: Sight = {}): Scene {
   const at = Math.min(film.timeline.length, Math.max(0, time))
   const { plan } = memoryOf(film)
   return film.scene.flatMap((object, index): readonly SceneObject[] => {
     const track = plan[index]
     if (track === undefined) return [object]
-    return track === null ? [] : partOf(film, track, at, textColour)
+    return track === null ? [] : partOf(film, track, at, textColour, outlines)
   })
 }
 
-function partOf(film: FilmData, track: readonly State[], time: number, textColour: string): readonly SceneObject[] {
+function partOf(film: FilmData, track: readonly State[], time: number, textColour: string, outlines: Outlines | undefined): readonly SceneObject[] {
   const index = stateBefore(track, time)
   if (index < 0) return []
   const [before, after] = [track[index], track[index + 1] as State | undefined]
   const way = after?.way
   if (!after || !way || time <= way.from) return restingAt(film, track, index)
   const part = eased((time - way.from) / (after.at - way.from), way.ease)
+  if (way.isWritten && before.object === after.object) return writtenTo(stateOf(film, after), part)
   if (before.object !== after.object) {
     const [a, b] = [stateOf(film, before), stateOf(film, after)]
-    const found = before.opacity === 0 || after.opacity === 0 ? null : between(a, b, part, textColour, way.isCut === true)
+    const found = before.opacity === 0 || after.opacity === 0 ? null : between(a, b, part, textColour, way, outlines)
     return (found ?? (way.isCut ? [part < 0.5 ? a : b] : [...faded(a, 1 - part), ...faded(b, part)])).filter(isSeen)
   }
   const object = film.scene[before.object]
   const place = before.place || after.place ? placeBetween(before.place ?? STAYS, after.place ?? STAYS, part, way.turn) : undefined
-  return mixedLook(place ? placed(object, place) : object, before, after, part, textColour).filter(isSeen)
+  const marks = marksBetween(before.marks, after.marks, part)
+  return mixedLook(place ? placed(object, place) : object, before, after, part, textColour).filter(isSeen).map(one => withMarks(one, marks))
 }
 
 /** What is invisible is not in the picture, so nobody can hear or touch it either. */
@@ -140,7 +153,7 @@ function stateOf(film: FilmData, state: State): SceneObject {
   let found = states.get(state)
   if (!found) {
     const object = film.scene[state.object]
-    found = coloured(state.place ? placed(object, state.place) : object, state.color, state.opacity ?? 1)
+    found = withMarks(coloured(state.place ? placed(object, state.place) : object, state.color, state.opacity ?? 1), state.marks)
     states.set(state, found)
   }
   return found
@@ -200,20 +213,6 @@ function placedText<T extends TextObject>(object: T, place: Place): T {
 }
 
 // Colours
-
-const rgbaOf = (colour: string): Rgba => {
-  const { rgb, alpha } = splitColour(colour)
-  const number = parseInt(rgb.slice(1), 16)
-  return [number >> 16, (number >> 8) & 255, number & 255, alpha]
-}
-const two = (value: number) => Math.round(Math.min(255, Math.max(0, value))).toString(16).padStart(2, '0')
-const colourOf = ([red, green, blue, alpha]: Rgba) => `#${two(red)}${two(green)}${two(blue)}${Math.round(255 * alpha) >= 255 ? '' : two(255 * alpha)}`
-
-const mixedColour = (a: string, b: string, part: number) => (a === b ? a : colourOf(mixColours(rgbaOf(a), rgbaOf(b), part)))
-const fainter = (colour: string, opacity: number) => {
-  const [red, green, blue, alpha] = rgbaOf(colour)
-  return opacity === 1 ? colour : colourOf([red, green, blue, alpha * opacity])
-}
 
 function fainterBytes(colors: Uint8Array, opacity: number): Uint8Array {
   const next = colors.slice()
@@ -295,21 +294,60 @@ function mixedBytes(a: Uint8Array, b: Uint8Array, part: number): Uint8Array {
   return mixed
 }
 
+// Parts of a formula, and things that are written
+
+const withMarks = (object: SceneObject, marks: readonly ShownMark[] | undefined): SceneObject => (marks && marks.length > 0 && object.type === 'formula' ? { ...object, marks } : object)
+
+/** Marks that come and go. One that stays the same is as it was, so its formula does not have to be made again. */
+function marksBetween(a: readonly Mark[] = [], b: readonly Mark[] = [], part: number): readonly ShownMark[] {
+  if (a === b) return a
+  const keyOf = ({ part, number }: Mark) => `${number ?? ''} ${part}`
+  const [from, to] = [a, b].map(list => new Map(list.map(mark => [keyOf(mark), mark])))
+  const mixed = (one: string | undefined, other: string | undefined) => (one !== undefined && other !== undefined ? { value: mixedColour(one, other, part), amount: 1 } : { value: one ?? other, amount: one === undefined ? part : 1 - part })
+  return [...new Map([...from, ...to]).entries()].map(([key, mark]): ShownMark => {
+    const [one, other] = [from.get(key), to.get(key)]
+    const [color, box] = [mixed(one?.color, other?.color), mixed(one?.box, other?.box)]
+    return {
+      part: mark.part, ...(mark.number !== undefined && { number: mark.number }),
+      ...(color.value !== undefined && { color: color.value, strength: color.amount }), ...(box.value !== undefined && { box: box.value, drawn: box.amount }),
+    }
+  })
+}
+
+/** A thing that is written from its start to its end: a text letter by letter, a line along its length, an arrow from where it starts. */
+function writtenTo(object: SceneObject, part: number): SceneObject[] {
+  if (part <= 0) return []
+  switch (object.type) {
+    case 'formula': case 'text': return [{ ...object, written: part }]
+    case 'vector': return [{ ...object, end: mix(object.start, object.end, part) }]
+    case 'curve': {
+      const lines = firstPart(object, part)
+      return lines ? [{ ...object, ...lines }] : []
+    }
+    case 'points': {
+      const count = Math.round(part * object.points.length / object.dimension)
+      return count > 0 ? [{ ...object, points: object.points.subarray(0, count * object.dimension), ...(object.colors && { colors: object.colors.subarray(0, 4 * count) }) }] : []
+    }
+    default: return faded(object, part)
+  }
+}
+
 // One object that turns into another one
 
 /** What lies between two objects, or null when they are too different and one has to disappear while the other appears. */
-function between(a: SceneObject, b: SceneObject, part: number, textColour: string, isCut: boolean): SceneObject[] | null {
+function between(a: SceneObject, b: SceneObject, part: number, textColour: string, way: Way, outlines: Outlines | undefined): SceneObject[] | null {
   if (part <= 0) return [a]
   if (part >= 1) return [b]
+  const isCut = way.isCut === true
   if (a.type === 'vector' && b.type === 'vector') return [mixedVector(a, b, part)]
   if (a.type === 'determinant' && b.type === 'determinant' && a.dimension === b.dimension) return [mixedDeterminant(a, b, part)]
-  if (isText(a) && isText(b)) return mixedText(a, b, part, textColour, isCut)
+  if (isText(a) && isText(b)) return mixedText(a, b, part, textColour, isCut, way.names)
   if (a.type === 'points' && b.type === 'points') return [mixedPoints(a, b, part)]
   if (a.type === 'arrows' && b.type === 'arrows') return [{ ...a, ...mixedFlat(a, b, 2, part), color: mixedColour(a.color, b.color, part) }]
   if ((a.type === 'curve' && b.type === 'curve') || (a.type === 'area' && b.type === 'area')) return mixedLines(a, b, part)
   if (a.type === 'mesh' && b.type === 'mesh') return mixedMesh(a, b, part)
   if (a.type === 'cells' && b.type === 'cells' && a.columns === b.columns && a.rows === b.rows) return [mixedCells(a, b, part)]
-  return null
+  return isCut ? null : shapeBetween(a, b, part, textColour, outlines)
 }
 
 /** Two points, in the plane or in space. */
@@ -330,12 +368,21 @@ function mixedDeterminant(a: DeterminantObject, b: DeterminantObject, part: numb
 
 const wordsOf = (object: TextObject) => (object.type === 'formula' ? object.formula : object.text)
 
-function mixedText(a: TextObject, b: TextObject, part: number, textColour: string, isCut: boolean): SceneObject[] | null {
+/** What a formula has to know about the one that it comes from or goes to. */
+const endOf = ({ formula, bold, marks, side }: FormulaObject): IntoFormula['from'] => ({ formula, ...(bold && { bold }), ...(marks && { marks }), ...(side && { side }) })
+
+function mixedText(a: TextObject, b: TextObject, part: number, textColour: string, isCut: boolean, names?: Names): SceneObject[] | null {
+  const isSame = a.type === b.type && wordsOf(a) === wordsOf(b) && a.bold === b.bold
+  const into = a.type === 'formula' && b.type === 'formula' && !isCut && !(isSame && a.marks === b.marks) ? { into: { from: endOf(a), to: endOf(b), part, ...(names && { names }) } } : null
+  const isPlain = a.color === undefined && b.color === undefined
+  const color = !isPlain && { color: mixedColour(a.color ?? textColour, b.color ?? textColour, part) }
+  const mixedOpacity = mixedNumber(a.opacity ?? 1, b.opacity ?? 1, part)
   if (!a.position || !b.position) {
     if (a.corner !== b.corner) return null
+    if (into) return [{ ...(part < 0.5 ? a : b), size: mixedNumber(a.size ?? USUAL_SIZE, b.size ?? USUAL_SIZE, part), ...into, ...color, ...(mixedOpacity < 1 && { opacity: mixedOpacity }) }]
     const one = part < 0.5 ? a : b
     // Two texts in a corner stand below each other, so the second one comes when the first one is gone
-    return a.type === b.type && wordsOf(a) === wordsOf(b) ? [one] : [{ ...one, opacity: (one.opacity ?? 1) * Math.abs(1 - 2 * part) }].filter(isSeen)
+    return isSame ? [one] : [{ ...one, opacity: (one.opacity ?? 1) * Math.abs(1 - 2 * part) }].filter(isSeen)
   }
   const position = mixedPoint(a.position, b.position, part)
   const half = 360 * Math.round(((b.turn ?? 0) - (a.turn ?? 0)) / 360)
@@ -346,11 +393,7 @@ function mixedText(a: TextObject, b: TextObject, part: number, textColour: strin
     ...(a.plane && b.plane && { plane: a.plane.map((vector, index) => mixedPoint(vector, b.plane![index], part)) }),
   }
   const [opacityA, opacityB] = [a.opacity ?? 1, b.opacity ?? 1]
-  if (isCut || (a.type === b.type && wordsOf(a) === wordsOf(b))) {
-    const isPlain = a.color === undefined && b.color === undefined
-    const opacity = mixedNumber(opacityA, opacityB, part)
-    return [{ ...(part < 0.5 ? a : b), ...shared, ...(!isPlain && { color: mixedColour(a.color ?? textColour, b.color ?? textColour, part) }), ...(opacity < 1 && { opacity }) }]
-  }
+  if (into || isCut || isSame) return [{ ...(part < 0.5 ? a : b), ...shared, ...into, ...color, ...(mixedOpacity < 1 && { opacity: mixedOpacity }) }]
   return [{ ...a, ...shared, opacity: opacityA * (1 - part) }, { ...b, ...shared, opacity: opacityB * part }].filter(isSeen)
 }
 

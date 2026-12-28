@@ -193,6 +193,47 @@ it('goes along the axes in bent coordinates', () => {
   for (const time of [0, 0.5, 1, 1.5, 2]) expect(at(one, time, 'vector')[0].end).toEqual([expect.closeTo(2 * Math.cos(time / 2 * Math.PI), 1), expect.closeTo(2 * Math.sin(time / 2 * Math.PI), 1)])
 })
 
+describe('formulas', () => {
+  const PYTHAGORAS = "f = show_formula('a^2 + b^2 = c^2', [0, 2])\n"
+
+  it('turns one into another one, and says what the author has named', () => {
+    const one = film(`${PYTHAGORAS}play(f.to(show_formula('a^2 = c^2 - b^2', [0, 2]), pairs={'a': 'c'}))`)
+    expect(one.timeline.tracks[0][1].way).toMatchObject({ names: [['a', 'c']] })
+    expect(at(one, 0.5, 'formula')).toMatchObject([{ into: { from: { formula: 'a^2 + b^2 = c^2' }, to: { formula: 'a^2 = c^2 - b^2' }, part: 0.5, names: [['a', 'c']] } }])
+    expect(at(one, 1, 'formula')).toMatchObject([{ formula: 'a^2 = c^2 - b^2' }])
+    expect(at(one, 1, 'formula')[0].into).toBeUndefined()
+  })
+
+  it('gives a part a colour and a frame, and takes the frame away', () => {
+    const one = film(`${PYTHAGORAS}play(f.part('b^2').color('#ef4444'), f.part('b^2').box())\nplay(f.part('b^2').box(None))`)
+    const marks = (time: number) => at(one, time, 'formula')[0].marks
+    expect(marks(0)).toBeUndefined()
+    expect(marks(0.5)).toEqual([{ part: 'b^2', color: '#ef4444', strength: 0.5, box: '#f59e0b', drawn: 0.5 }])
+    expect(marks(1)).toEqual([{ part: 'b^2', color: '#ef4444', box: '#f59e0b' }])
+    expect(marks(1.5)).toEqual([{ part: 'b^2', color: '#ef4444', strength: 1, box: '#f59e0b', drawn: 0.5 }])
+    expect(marks(2)).toEqual([{ part: 'b^2', color: '#ef4444' }])
+  })
+
+  it('writes a formula, a text, a curve and a vector, and none of them is there before', () => {
+    const one = film("wait(1)\nplay(write(show_formula('x', [0, 0])), write(show_text('abc', [1, 1])), write(plot('x', -4, 4)), write(draw([2, 1])), ease='linear')")
+    expect(pictureAt(one, 1)).toEqual([])
+    const half = pictureAt(one, 1.5)
+    expect(half.map(object => object.type)).toEqual(['formula', 'text', 'curve', 'vector'])
+    expect(half[0]).toMatchObject({ written: 0.5 })
+    expect(only(half, 'curve')[0].points.at(-2)).toBeCloseTo(0, 6)
+    expect(only(half, 'vector')[0].end).toEqual([1, 0.5])
+    expect(pictureAt(one, 2).some(object => 'written' in object)).toBe(false)
+  })
+
+  it('becomes a polygon and a circle', () => {
+    const one = film("f = show_formula('8', [0, 0], side='center')\nplay(f.to(draw_polygon([[0, 0], [2, 0], [0, 2]])))")
+    expect(at(one, 1, 'area')).toHaveLength(1)
+    expect(at(one, 1, 'curve')).toHaveLength(1)
+    // Without the outlines of the formula it fades
+    expect(pictureAt(one, 0.5).map(({ type }) => type)).toContain('formula')
+  })
+})
+
 describe('says what is wrong', () => {
   it.each([
     ['play(3)', 'play() needs changes such as v.move([1, 0]), not int'],
@@ -200,6 +241,13 @@ describe('says what is wrong', () => {
     ['play()', 'play() needs a change, such as play(v.move([1, 0])) for v = draw([2, 1])'],
     ['v = draw([1, 1])\nplay(v.move([1, 0]), time=0)', 'play() time must be more than 0, not 0'],
     ['v = draw([1, 1])\nplay(v.move([1, 0]), ease="fast")', "play() ease must be 'smooth', 'linear', 'slow start', 'slow end', not 'fast'"],
+    ["f = show_formula('a + b', [0, 0])\nplay(f.part('c').color('#ef4444'))", 'c is not a part of a + b'],
+    ["f = show_formula('a + b', [0, 0])\nplay(f.part('a'))", "play() needs a change of the part, such as f.part('b^2').color('#ef4444') or f.part('b^2').box()"],
+    ["v = draw([1, 1])\nplay(v.part('a').box())", "part() is for a formula, such as f = show_formula('a^2 + b^2', [0, 2])"],
+    ["f = show_formula('a', [0, 0])\nplay(f.to(show_formula('b', [0, 0]), pairs={'c': 'b'}))", 'to() pairs: c is not a part of a'],
+    ["v = draw([1, 1])\nplay(v.to(draw([1, 2]), pairs={'a': 'b'}))", 'to() pairs are for a formula that becomes another formula'],
+    ["f = show_formula('a', [0, 0])\nplay(f.to(show_formula('b', [0, 0]), pairs=['a', 'b']))", "to() pairs must be such as {'a': 'b'}: a part of the first formula, and what it becomes"],
+    ["v = draw([1, 1])\nplay(write(v))\nplay(write(v))", 'write() is for something that is not there, and this is there already'],
     ['wait(400)\nwait(400)', 'An animation can take up to 10 minutes'],
     ['v = draw([1, 1])\nplay(fade_in(v))\nplay(fade_in(v))', 'fade_in() is for something that is not there, and this is there already'],
     ['fade_out(fill_determinant([[1, 0], [0, 1]]))', 'fade_out() needs something drawn, such as v = draw([2, 1]), not the numbers of a drawing. A function that gives numbers gets a name with: with drawing() as v:'],

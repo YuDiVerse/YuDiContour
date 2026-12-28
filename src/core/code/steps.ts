@@ -32,6 +32,14 @@ function changesBetween(a: State, b: State): string[] {
   const [before, after] = [a.opacity ?? 1, b.opacity ?? 1]
   if (after < before) texts.push('fades')
   else if (after > before) texts.push('gets stronger')
+  for (const { part, number, color, box } of b.marks ?? []) {
+    const old = a.marks?.find(one => one.part === part && one.number === number)
+    if (color !== undefined && color !== old?.color) texts.push(`colours ${part}`)
+    if (box !== undefined && box !== old?.box) texts.push(`shows a frame around ${part}`)
+  }
+  for (const { part, number, box } of a.marks ?? []) {
+    if (box !== undefined && b.marks?.find(one => one.part === part && one.number === number)?.box === undefined) texts.push(`takes the frame from ${part}`)
+  }
   return texts
 }
 
@@ -49,7 +57,7 @@ export function tellStep({ scene, timeline: { tracks } }: FilmData, { from, to }
     if (inside.length === 0) return []
     const last = inside[inside.length - 1]
     const before = track[track.indexOf(inside[0]) - 1] as State | undefined
-    if (!before || !isThere(before)) return isThere(last) ? [`${nameOf(last)} appears`] : []
+    if (!before || !isThere(before)) return isThere(last) ? [`${nameOf(last)} ${last.way?.isWritten ? 'is written' : 'appears'}`] : []
     if (!isThere(last)) return [`${nameOf(before)} disappears`]
     if (before.object !== last.object) {
       const [a, b] = [nameOf(before), nameOf(last)]

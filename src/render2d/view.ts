@@ -115,13 +115,16 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
 
   /** The scenes at the moment that is shown, with what the pointer moves. The same as long as nothing of it changes, because what is made for 3D is kept by them. */
   let shown: { parts: readonly unknown[]; scenes: AppState['scenes'] } | null = null
+  /** A formula that turns into a circle needs its outline, which can come later. */
+  let formulasMade = 0
   function scenesNow() {
     const state = useApp.getState()
     const { time } = usePlaying.getState()
     const { held } = useMoving.getState()
     const { building } = useBuilding.getState()
-    const parts = [state.scenes, state.films, time, colours, held, building, hand]
-    if (!shown || shown.parts.some((part, index) => part !== parts[index])) shown = { parts, scenes: shownScenes(scenesAt(state, time, colours.text), { held }, building && hand ? hand.paleOf(building) : null) }
+    const { frames } = state.history.board
+    const parts = [state.scenes, state.films, time, colours, held, building, hand, ...(time === null ? [null, 0] : [frames, formulasMade])]
+    if (!shown || shown.parts.some((part, index) => part !== parts[index])) shown = { parts, scenes: shownScenes(scenesAt(state, time, colours.text, frames), { held }, building && hand ? hand.paleOf(building) : null) }
     return shown.scenes
   }
 
@@ -287,7 +290,10 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
     () => { isOver = true },
     () => clearTimeout(rest),
     () => clearTimeout(handTimer),
-    onFormulas(redraw),
+    onFormulas(() => {
+      formulasMade++
+      redraw()
+    }),
     () => observer.disconnect(),
     () => canvas.removeEventListener('contextrestored', redraw),
     () => document.fonts?.removeEventListener('loadingdone', onFonts),

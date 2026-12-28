@@ -20,7 +20,7 @@ function placerOf(which = flat) {
   const [placed] = layout.frames
   const placer = new TextPlacer()
   return (scene: Scene, more: Partial<PlaceOrder> = {}) => placer.place({
-    layout, spaces: which.mode === '3d' ? [screenSpace(placed, [which], 'z', 1)] : [], scenes: { [which.id]: scene }, colours: { warning: '#000000' },
+    layout, spaces: which.mode === '3d' ? [screenSpace(placed, [which], 'z', 1)] : [], scenes: { [which.id]: scene }, colours: { warning: '#000000', text: '#000000' },
     widthOf: text => 6 * text.length, isStill: true, ...more,
   }).get(placed)!
 }
@@ -122,7 +122,7 @@ describe('the size of texts', () => {
     const one = frame('one', null, { bounds: { x: -4, y: -3, width: 8, height: 6 }, view: { x: 0, y: 0, zoom: frameZoom } })
     const layout = layoutOf([one], { x: 0, y: 0, zoom: boardZoom }, { width: 2000, height: 1500 })
     const scene = [words('four', { fixed: undefined, size: 20, ...more })]
-    return new TextPlacer().place({ layout, spaces: [], scenes: { one: scene }, colours: { warning: '#000000' }, widthOf: text => 6 * text.length, isStill: true }).get(layout.frames[0])!.texts[0]
+    return new TextPlacer().place({ layout, spaces: [], scenes: { one: scene }, colours: { warning: '#000000', text: '#000000' }, widthOf: text => 6 * text.length, isStill: true }).get(layout.frames[0])!.texts[0]
   }
 
   it('is a part of the drawing at a point: it grows with the board and with the frame', () => {
@@ -150,7 +150,7 @@ describe('the size of texts', () => {
       const one = frame('one', null, { origin: [4, -3, 0], bounds: { x: 0, y: -6, width: 8, height: 6 } })
       const layout = layoutOf([one], view, WINDOW)
       const placer = new TextPlacer()
-      const found = placer.place({ layout, spaces: [], scenes: { one: scene }, colours: { warning: '#000000' }, widthOf: text => 6 * text.length, isStill: true, growsLabels })
+      const found = placer.place({ layout, spaces: [], scenes: { one: scene }, colours: { warning: '#000000', text: '#000000' }, widthOf: text => 6 * text.length, isStill: true, growsLabels })
       return { around: layout.frames[0].box, ...found.get(layout.frames[0])! }
     }
     const inCorner = words('four', { corner: 'top left', size: 20, fixed: undefined, background: true })
@@ -229,7 +229,7 @@ describe('the size of texts in space', () => {
     const layout = layoutOfMaximized([one], 'solid', { x: 0, y: 0, zoom: 20 }, size)
     const scene = [words('four', { position: [0, 0, 0], side: 'center', size: 25, fixed: undefined, ...more })]
     return new TextPlacer().place({
-      layout, spaces: [screenSpace(layout.frames[0], [one], 'z', 1)], scenes: { solid: scene }, colours: { warning: '#000000' }, widthOf: text => 6 * text.length, isStill: true,
+      layout, spaces: [screenSpace(layout.frames[0], [one], 'z', 1)], scenes: { solid: scene }, colours: { warning: '#000000', text: '#000000' }, widthOf: text => 6 * text.length, isStill: true,
     }).get(layout.frames[0])!.texts[0].size
   }
 

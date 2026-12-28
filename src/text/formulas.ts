@@ -106,8 +106,24 @@ export function formulaNow(formula: string, isLate = () => false): Formula | nul
   }
 }
 
+type Moments = typeof import('./moments')
+let moments: Moments | null = null
+let momentsLoading: Promise<void> | null = null
+
+/** What draws formulas in the middle of an animation, or null while it loads. Most boards have none. */
+export function momentsNow(): Moments | null {
+  if (!moments) {
+    momentsLoading ??= import('./moments').then(module => { moments = module }, (error: unknown) => {
+      console.error('[text] Could not load the animation of formulas:', error)
+      // The next picture tries again
+      momentsLoading = null
+    }).finally(tell)
+  }
+  return moments
+}
+
 /** Whether MathJax or a part of its font is on the way. `onFormulas` tells when it is there. */
-export const areFormulasLoading = () => (!mathJax && loading !== null) || waiting.size > 0
+export const areFormulasLoading = () => (!mathJax && loading !== null) || waiting.size > 0 || (!moments && momentsLoading !== null)
 
 /** The same, for a caller that can wait. */
 export function formulaSoon(formula: string): Promise<Formula> {

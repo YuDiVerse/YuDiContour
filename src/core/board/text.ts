@@ -34,6 +34,8 @@ export interface TextLook {
   opacity?: number
   /** In 3D: the directions to the right and up of a plane that the text lies in. Without it, it turns to the viewer. */
   plane?: Vec[]
+  /** How much of it an animation has written, from 0 to 1. Only `film.ts` writes this. */
+  written?: number
 }
 
 /** In pixels at 100%. */

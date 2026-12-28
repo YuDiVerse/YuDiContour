@@ -28,7 +28,7 @@ const film = (length: number): Film => createFilm({
 const animated = (length: number) => done([vector(length)], { film: film(length) })
 const { getState } = usePlaying
 const show = (films: Record<string, Film>) => useApp.setState({ films, scenes: Object.fromEntries(Object.keys(films).map(id => [id, [vector(films[id].timeline.length)] as Scene])) })
-const xNow = (id = 'a') => (scenesAt(useApp.getState(), getState().time, '#000000')[id][0] as { end: number[] }).end[0]
+const xNow = (id = 'a') => (scenesAt(useApp.getState(), getState().time, '#000000', [])[id][0] as { end: number[] }).end[0]
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] })

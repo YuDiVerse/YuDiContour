@@ -46,6 +46,8 @@ export const LIMITS = {
   textCharacters: 50_000,
   /** Of the LaTeX of one formula, or of one text */
   formulaLength: 5_000,
+  /** Of the parts of a formula that have a colour, a frame or a name for an animation */
+  formulaParts: 50,
   /** From a point to its text, in pixels */
   textDistance: 1_000,
   /** Of the text that says what one call drew */

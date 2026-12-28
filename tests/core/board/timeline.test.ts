@@ -38,6 +38,10 @@ describe('a hostile timeline', () => {
     ['with a place that is no place', track({ at: 0, object: 0, place: { origin: [0, 0, 0], basis: [[1, 0, 0], [0, NaN, 0], [0, 0, 1]] } })],
     ['with a place at the end of all numbers', track({ at: 0, object: 0, place: { origin: [1e200, 0, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] } })],
     ['with an axis that has no direction', track({ at: 0, object: 0 }, { at: 1, object: 0, way: { ...way, turn: { angle: 1, axis: [0, 0, 0], center: [0, 0, 0], by: [0, 0, 0] } } })],
+    ['with names that are no text', track({ at: 0, object: 0 }, { at: 1, object: 1, way: { ...way, names: [['a', 1]] } })],
+    ['with a million names', track({ at: 0, object: 0 }, { at: 1, object: 1, way: { ...way, names: Array(1e6).fill(['a', 'b']) } })],
+    ['with a mark whose colour is a script', track({ at: 0, object: 0, marks: [{ part: 'a', color: 'url(//evil)' }] })],
+    ['with a mark that is nowhere', track({ at: 0, object: 0, marks: [{ color: '#ff0000' }] })],
     ['with a line that is no line', { steps: [{ from: 0, to: 1, line: '<b>' }] }],
     ['that is a list', []], ['without tracks', { tracks: undefined }], ['with tracks that only look like a list', { tracks: { length: 1, 0: [{ at: 0, object: 0 }] } }],
   ])('is refused: %s', (_, change) => {

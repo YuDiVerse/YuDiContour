@@ -83,6 +83,28 @@ def draw_segment(start, end, color=None):
     return float(np.linalg.norm(second - first))
 
 
+def draw_polygon(points, color=None, filled=True):
+    """Draw a polygon through points in the plane. The last one is connected with the first one.
+
+    points: Three or more points, each with two numbers.
+    color: Such as '#00ff00'.
+    filled: False draws only its sides.
+
+    >>> draw_polygon([[0, 0], [3, 0], [1, 2]])
+    """
+    name = "draw_polygon"
+    needs(2, name)
+    corners = np.array([vector(one, f"{name}() point", 2) for one in points])
+    if len(corners) < 3:
+        raise ValueError(f"{name}() needs at least three points")
+    colour = _check.colour(color)
+    drawing = Drawing(f"Polygon with {len(corners)} corners")
+    if filled:
+        drawing.areas([corners], faint(colour))
+    drawing.lines([np.vstack([corners, corners[:1]])], colour)
+    return drawing.drawn()
+
+
 def draw_line(point, direction, color=None, reach=None):
     """Draw the line through a point along a direction. Gives the line, for draw_intersection and others.
 

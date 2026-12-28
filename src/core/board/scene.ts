@@ -4,6 +4,8 @@ import type { Vec } from '../math/vec'
 import { parseColour } from './colour'
 import { LIMITS } from './limits'
 import { SIGNS, type Sign } from './sign'
+import type { Names } from '../text/changing'
+import type { ShownMark } from '../text/marks'
 import { FONTS, isLook, type FontName, type TextLook } from './text'
 
 /**
@@ -47,6 +49,17 @@ export interface FormulaObject extends FromCode, TextLook {
   type: 'formula'
   /** LaTeX */
   formula: string
+  /** What an animation does with its signs at this moment. Only `film.ts` writes these two. */
+  marks?: readonly ShownMark[]
+  into?: IntoFormula
+}
+
+/** A formula on its way to another one. `formula` of the object is the nearer one. */
+export interface IntoFormula {
+  from: Pick<FormulaObject, 'formula' | 'bold' | 'marks' | 'side'>
+  to: Pick<FormulaObject, 'formula' | 'bold' | 'marks' | 'side'>
+  part: number
+  names?: Names
 }
 
 /** Words, which stand as they are. */
@@ -170,7 +183,7 @@ export function pointCount(object: SceneObject): number {
 }
 
 /** What MathJax gets for it. */
-export const latexOf = ({ formula, bold }: FormulaObject) => (bold ? `\\boldsymbol{${formula}}` : formula)
+export const latexOf = ({ formula, bold }: Pick<FormulaObject, 'formula' | 'bold'>) => (bold ? `\\boldsymbol{${formula}}` : formula)
 
 export const isText = (object: SceneObject): object is TextObject => object.type === 'formula' || object.type === 'text'
 
@@ -259,6 +272,9 @@ const isLegend = ({ title, entries, scale, axes }: Record<string, unknown>) =>
 /** Nothing, or a number from 0 to 1. */
 export const isPart = (value: unknown) => value === undefined || (isAmount(value) && value >= 0 && value <= 1)
 
+/** What only an animation writes does not come from the sandbox. */
+const isAtRest = ({ marks, into, written }: Record<string, unknown>) => marks === undefined && into === undefined && written === undefined
+
 function isMesh({ source, positions, normals, triangles, grid, opacity }: Record<string, unknown>): boolean {
   if (typeof grid !== 'boolean' || !isPart(opacity)) return false
   if (!MESH_SOURCES.includes(source)) return false
@@ -287,9 +303,9 @@ function isSceneObject(value: unknown): value is SceneObject {
         Array.isArray(vectors) && vectors.length === dimension && areAll(vectors, vector => isPoint(vector, [dimension]))
     }
     case 'formula':
-      return typeof value.formula === 'string' && value.formula.length <= LIMITS.formulaLength && isLook(value, isPoint, isColour)
+      return typeof value.formula === 'string' && value.formula.length <= LIMITS.formulaLength && isAtRest(value) && isLook(value, isPoint, isColour)
     case 'text':
-      return typeof value.text === 'string' && value.text.length <= LIMITS.formulaLength && isLook(value, isPoint, isColour) &&
+      return typeof value.text === 'string' && value.text.length <= LIMITS.formulaLength && isAtRest(value) && isLook(value, isPoint, isColour) &&
         (value.width === undefined || (isAmount(value.width) && value.width > 0)) && isMark(value.italic) && isMark(value.yields) &&
         (value.font === undefined || (FONTS as readonly unknown[]).includes(value.font))
     case 'points': return isPoints(value)

@@ -3,7 +3,8 @@ import { createFilm, pictureAt, type FilmData } from '../../../src/core/board/fi
 import type { CurveObject, PointsObject, Scene, SceneObject, SceneObjectOf } from '../../../src/core/board/scene'
 import { isTimeline, type State, type Timeline } from '../../../src/core/board/timeline'
 import { sampleGraph } from '../../../src/core/math/curve'
-import { linesOf } from '../../../src/core/math/lines'
+import { firstPart, linesOf } from '../../../src/core/math/lines'
+import { polygonShape, type FormulaOutline } from '../../../src/core/text/outline'
 import { STAYS, turned } from '../../../src/core/math/place'
 
 const vector = (start: [number, number], end: [number, number], color = '#3b82f6'): SceneObject => ({ type: 'vector', start, end, color })
@@ -36,10 +37,17 @@ describe('the picture of a moment', () => {
   })
 
   it('has never two texts in one corner while one becomes the other, because they would stand below each other', () => {
-    const [a, b]: SceneObject[] = [{ type: 'formula', formula: 'a', corner: 'top left' }, { type: 'formula', formula: 'b', corner: 'top left', opacity: 0.5 }]
+    const [a, b]: SceneObject[] = [{ type: 'text', text: 'a', corner: 'top left' }, { type: 'text', text: 'b', corner: 'top left', opacity: 0.5 }]
     const one = film([a, b], [[{ at: 0, object: 0 }, { at: 2, object: 1, way: { from: 0, ease: 'linear' } }]])
-    const shown = [0, 0.5, 1, 1.5, 2].map(time => only(pictureAt(one, time), 'formula').map(({ formula, opacity = 1 }) => [formula, opacity]))
+    const shown = [0, 0.5, 1, 1.5, 2].map(time => only(pictureAt(one, time), 'text').map(({ text, opacity = 1 }) => [text, opacity]))
     expect(shown).toEqual([[['a', 1]], [['a', 0.5]], [], [['b', 0.25]], [['b', 0.5]]])
+  })
+
+  it('has one formula in a corner all the time, which turns into the other one', () => {
+    const [a, b]: SceneObject[] = [{ type: 'formula', formula: 'a', corner: 'top left' }, { type: 'formula', formula: 'b', corner: 'top left', color: '#ff0000' }]
+    const one = film([a, b], [[{ at: 0, object: 0 }, { at: 2, object: 1, way: { from: 0, ease: 'linear' } }]])
+    expect(pictureAt(one, 0.5)).toMatchObject([{ corner: 'top left', formula: 'a', into: { from: { formula: 'a' }, to: { formula: 'b' }, part: 0.25 } }])
+    expect(pictureAt(one, 1.5)).toMatchObject([{ corner: 'top left', formula: 'b', into: { part: 0.75 } }])
   })
 
   it('turns along a circle, so the length stays', () => {
@@ -219,5 +227,50 @@ describe('things of other kinds', () => {
     const one = film([vector([0, 0], [1, 0]), { type: 'legend', title: '', entries: [], axes: ['a'] }], [[{ at: 0, object: 1 }, { at: 1, object: 1, opacity: 0, way: { from: 0, ease: 'smooth' } }]])
     expect(createFilm(one).at(2)).toEqual([one.scene[0]])
     expect(pictureAt(one, 0.2)).toHaveLength(2)
+  })
+})
+
+describe('one outline that becomes another one', () => {
+  const ways: State[][] = [[{ at: 0, object: 0 }, { at: 2, object: 1, way: { from: 0, ease: 'linear' } }]]
+  const square: SceneObject = { type: 'area', color: '#ff000080', points: Float64Array.of(-1, -1, 1, -1, 1, 1, -1, 1), ends: Uint32Array.of(4) }
+  const circle: SceneObject = { type: 'curve', source: 'drawn', color: '#0000ff', ...linesOf([Array.from({ length: 65 }, (_, index): [number, number] => [2 * Math.cos(index % 64 * Math.PI / 32), 2 * Math.sin(index % 64 * Math.PI / 32)])], 2) }
+
+  it('goes from a filled square to the line of a circle, corner by corner', () => {
+    const picture = pictureAt(film([square, circle], ways), 1)
+    expect(picture.map(({ type }) => type)).toEqual(['area', 'curve'])
+    // The colour of the area goes while the line comes
+    expect(picture).toMatchObject([{ color: '#ff000040' }, { color: '#0000ff80' }])
+    const { points } = only(picture, 'area')[0]
+    const far = Array.from({ length: points.length / 2 }, (_, index) => Math.hypot(points[2 * index], points[2 * index + 1]))
+    // In the middle between the square, which is 1 to 1.41 away, and the circle
+    expect(Math.min(...far)).toBeGreaterThan(1.45)
+    expect(Math.max(...far)).toBeCloseTo((2 + Math.SQRT2) / 2, 2)
+  })
+
+  it('takes the outline of a formula where the text stands, and fades without one', () => {
+    // A letter that is a square as wide as the text is high, with its middle at the point
+    const box = polygonShape([[0, -1], [1, -1], [1, 0], [0, 0]])
+    const outline: FormulaOutline = { width: 1, ascent: 1, descent: 0, glyphs: [{ shape: box, scale: [1, 1], at: [0, 0], part: -1 }], letters: [], parts: [], meaning: ['math'] }
+    const letter: SceneObject = { type: 'formula', formula: 'x', position: [3, 0], side: 'center', size: 100, color: '#00ff00' }
+    const one = film([letter, square], ways)
+    const toFrame = ([x, y]: [number, number]): [number, number] => [x / 50, -y / 50]
+    const [area] = only(pictureAt(one, 1e-9, { outlines: { outlineOf: () => outline, toFrame } }), 'area')
+    const xs = [...area.points].filter((_, index) => index % 2 === 0)
+    // 100 pixels are two units
+    expect([Math.min(...xs), Math.max(...xs)]).toEqual([expect.closeTo(2, 6), expect.closeTo(4, 6)])
+    expect(pictureAt(one, 1).map(({ type }) => type)).toEqual(['formula', 'area'])
+  })
+})
+
+describe('the first part of a line', () => {
+  it('counts the length, and for the graph of a function only the way to the right', () => {
+    const angle = linesOf([[[0, 0], [0, 3], [1, 3]]], 2)
+    expect([...firstPart(angle, 0.5)!.points]).toEqual([0, 0, 0, 2])
+    expect([...firstPart(angle, 0.875)!.points]).toEqual([0, 0, 0, 3, 0.5, 3])
+    // Two pieces with a break between them
+    const graphOf = linesOf([[[0, 0], [1, 1000]], [[1, -1000], [2, 0]]], 2)
+    expect(firstPart(graphOf, 0.5)).toMatchObject({ points: Float64Array.of(0, 0, 1, 1000), ends: Uint32Array.of(2) })
+    expect(firstPart(graphOf, 0.75)).toMatchObject({ points: Float64Array.of(0, 0, 1, 1000, 1, -1000, 1.5, -500), ends: Uint32Array.of(2, 4) })
+    expect(firstPart(graphOf, 1)).toEqual(graphOf)
   })
 })

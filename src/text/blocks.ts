@@ -16,6 +16,8 @@ export interface Block {
   descent: number
   /** The left end of the first base line is at zero, and the size is 1 after `ctx.scale`. */
   draw(ctx: Context, size: number, colour: string): void
+  /** The first part of it, from 0 to 1, letter by letter. Only words have it, because a formula is written with its outlines. */
+  drawPart?(ctx: Context, size: number, colour: string, part: number): void
   /** Made of outlines, which take longer to draw than letters of the browser. */
   isOutline?: true
 }
@@ -50,18 +52,22 @@ function textBlock(text: string, width: number, align: 'left' | 'center' | 'righ
   const lines = linesOf(text, width, widthOf)
   const widths = lines.map(widthOf)
   const widest = Math.max(...widths)
+  const drawPart = (ctx: Context, size: number, usual: string, part: number) => {
+    ctx.font = `${style}${size}px ${font}`
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'alphabetic'
+    ctx.fillStyle = colour ?? usual
+    let left = part >= 1 ? Infinity : part * lines.reduce((sum, line) => sum + [...line].length, 0)
+    lines.forEach((line, index) => {
+      const free = size * (widest - widths[index])
+      const shown = left === Infinity ? line : [...line].slice(0, Math.round(left)).join('')
+      if (shown) ctx.fillText(shown, align === 'left' ? 0 : align === 'center' ? free / 2 : free, index * LINE * size)
+      left = Math.max(0, left - [...line].length)
+    })
+  }
   block = {
-    width: widest, ascent: ASCENT, descent: DESCENT + (lines.length - 1) * LINE,
-    draw(ctx, size, usual) {
-      ctx.font = `${style}${size}px ${font}`
-      ctx.textAlign = 'left'
-      ctx.textBaseline = 'alphabetic'
-      ctx.fillStyle = colour ?? usual
-      lines.forEach((line, index) => {
-        const free = size * (widest - widths[index])
-        if (line) ctx.fillText(line, align === 'left' ? 0 : align === 'center' ? free / 2 : free, index * LINE * size)
-      })
-    },
+    width: widest, ascent: ASCENT, descent: DESCENT + (lines.length - 1) * LINE, drawPart,
+    draw: (ctx, size, usual) => { drawPart(ctx, size, usual, 1) },
   }
   // More than a board can have, so that no picture makes room for its own texts
   if (kept.size > 2 * LIMITS.objectsPerBoard) kept.clear()
@@ -76,14 +82,14 @@ const withMinus = (text: string) => text.replace(/(?<![\p{L}\d)\]-])-(?=\.?\d)/g
 export const wordsBlock = ({ text, bold, italic, font = 'sans' }: Pick<WordsObject, 'text' | 'bold' | 'italic' | 'font'>, width: number, align: 'left' | 'center' | 'right'): Block =>
   textBlock(withMinus(text), width, align, FONTS[font], { style: `${italic ? 'italic ' : ''}${bold ? '700 ' : ''}` })
 
-interface Inked { color?: string; path: Path2D }
+interface Inked { color?: string; opacity: number; path: Path2D }
 
-/** Glyphs beside each other that have the same colour. */
+/** Glyphs beside each other that have the same colour and shine through as much. */
 function runsOf(glyphs: readonly Glyph[]): Glyph[][] {
   const runs: Glyph[][] = []
   for (const glyph of glyphs) {
     const last = runs.at(-1)
-    if (last?.[0].color === glyph.color && last) last.push(glyph)
+    if (last && last[0].color === glyph.color && last[0].opacity === glyph.opacity) last.push(glyph)
     else runs.push([glyph])
   }
   return runs
@@ -98,7 +104,7 @@ function pathsOf(outline: FormulaOutline): readonly Inked[] {
     paths = runsOf(outline.glyphs).map(glyphs => {
       const path = new Path2D()
       for (const glyph of glyphs) traceGlyph(glyph, 0, 0, 1, path)
-      return { color: glyphs[0].color, path }
+      return { color: glyphs[0].color, opacity: glyphs[0].opacity ?? 1, path }
     })
     inked.set(outline, paths)
   }
@@ -116,9 +122,11 @@ export function formulaBlock(formula: Formula, errorColour: string): Block {
   const block: Block = {
     width, ascent, descent, isOutline: true,
     draw(ctx, size, usual) {
+      const opacity = ctx.globalAlpha
       if ('drawPixels' in ctx) {
         // The writer of an SVG has its own numbers
         for (const glyphs of runsOf(formula.glyphs)) {
+          ctx.globalAlpha = opacity * (glyphs[0].opacity ?? 1)
           ctx.fillStyle = glyphs[0].color ?? usual
           ctx.beginPath()
           for (const glyph of glyphs) traceGlyph(glyph, 0, 0, size, ctx)
@@ -127,7 +135,8 @@ export function formulaBlock(formula: Formula, errorColour: string): Block {
       } else {
         ctx.save()
         ctx.scale(size, size)
-        for (const { color, path } of pathsOf(formula)) {
+        for (const { color, opacity: own, path } of pathsOf(formula)) {
+          ctx.globalAlpha = opacity * own
           ctx.fillStyle = color ?? usual
           ctx.fill(path)
         }
@@ -135,11 +144,13 @@ export function formulaBlock(formula: Formula, errorColour: string): Block {
       }
       ctx.textAlign = 'left'
       ctx.textBaseline = 'alphabetic'
-      for (const { text, at: [x, y], size: part, color } of letters) {
+      for (const { text, at: [x, y], size: part, color, opacity: own = 1 } of letters) {
+        ctx.globalAlpha = opacity * own
         ctx.font = `${part * size}px ${WORDS_FONT}`
         ctx.fillStyle = color ?? usual
         ctx.fillText(text, x * size, y * size)
       }
+      ctx.globalAlpha = opacity
     },
   }
   blocks.set(formula, block)

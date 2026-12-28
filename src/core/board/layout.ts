@@ -94,6 +94,20 @@ export function layoutOf(frames: readonly Frame[], view: View, size: Size): Layo
   return { size, board, frames: found }
 }
 
+/** The base vectors of a frame together with those of all frames around it. */
+function shapeOf(byId: ReadonlyMap<string, Frame>, frame: Frame): Affine<Vec2> {
+  let shape = placement(frame)
+  for (let next = byId.get(frame.parentId ?? ''); next; next = byId.get(next.parentId ?? '')) shape = compose(placement(next), shape)
+  return shape
+}
+
+/** From a way in pixels at 100%, with y down, to the coordinates of a frame in the plane. Null when there is no way back. */
+export function fromPixels(frames: readonly Frame[], frame: Frame): ((way: Vec2) => Vec2) | null {
+  const { basis } = shapeOf(new Map(frames.map(one => [one.id, one])), frame)
+  const back = reverse<Vec2>({ origin: [0, 0], basis: basis.map(([x, y]): Vec2 => [UNIT_PIXELS * x, -UNIT_PIXELS * y]) })
+  return back && back.direction
+}
+
 /**
  * One frame that fills the window, and what is inside it. Only its own view pans and zooms, with
  * the zoom in pixels per unit. The base vectors of the frames around it still give it its shape.
@@ -102,8 +116,7 @@ export function layoutOfMaximized(frames: readonly Frame[], id: string, view: Vi
   const byId = new Map(frames.map(frame => [frame.id, frame]))
   const frame = byId.get(id)
   if (!frame) return { size, board: null, frames: [] }
-  let shape = placement(frame)
-  for (let next = byId.get(frame.parentId ?? ''); next; next = byId.get(next.parentId ?? '')) shape = compose(placement(next), shape)
+  const shape = shapeOf(byId, frame)
   const outer: Affine<Vec2> = { origin: [size.width / 2, size.height / 2], basis: [[1, 0], [0, -1]] }
   const box = windowBox(size)
   const placed: PlacedFrame = {

@@ -20,6 +20,9 @@ LONGEST = 600
 #: The pictures of a `change`: so many in a second, and at least and at most so many without `states`
 EACH_SECOND, FEWEST, USUAL_MOST, MOST = 12, 12, 60, 500
 
+#: The color of a frame around a part of a formula
+BOX = "#f59e0b"
+
 #: A `change` calls the function of the user, and in there no time passes
 _is_changing = False
 #: 2 or 3, as the frame whose code runs
@@ -44,24 +47,31 @@ class Drawn:
     def _change(self, kind, **values):
         return Change({"do": kind, "what": self._what(), **values})
 
-    def to(self, target):
+    def to(self, target, pairs=None):
         """Turn it into another drawing, or let it go to another point.
 
         The other drawing is only there as the end of this change. Afterwards the first name still means what one sees.
+        In a formula, the signs that both have move to their new places. A formula can also become a circle or a polygon.
 
         target: Another drawing, such as plot('sin(x)', -5, 5). For a vector, a point or a text also its new numbers.
+        pairs: For two formulas, which part becomes which one, such as {'a': 'b'}. Without it, equal parts find each other.
 
         >>> v = draw([2, 1])
         ... play(v.to([1, 3]))
         >>> p = plot('x**2', -3, 3)
         ... play(p.to(plot('x**3', -3, 3)))
+        >>> f = show_formula('a^2 + b^2 = c^2', [0, 2])
+        ... play(f.to(show_formula('a^2 = c^2 - b^2', [0, 2])), time=2)
         """
         if isinstance(target, Changing):
             raise TypeError("to() cannot turn something into a change(). Play the change() by itself")
         if isinstance(target, Drawn):
-            return self._change("to", into=target._what())
+            names = {} if pairs is None else {"names": _names(pairs)}
+            return self._change("to", into=target._what(), **names)
         if isinstance(target, Change):
             raise TypeError("to() needs a drawing or numbers, not a change")
+        if pairs is not None:
+            raise ValueError("to() pairs are for a formula that becomes another formula")
         return self._change("place", at=_point(target, "to() target"))
 
     def move(self, by):
@@ -133,6 +143,41 @@ class Drawn:
         if not 0 <= part <= 1:
             raise ValueError(f"opacity() opacity must be from 0 to 1, not {opacity}")
         return self._change("opacity", opacity=part)
+
+    def part(self, latex, number=None):
+        """Take a part of a formula, to give it a color or a frame.
+
+        Its two changes are part(...).color('#ef4444') and part(...).box(), which draws a frame around it.
+        A frame can have a color, and box(None) takes it away.
+
+        latex: The part as it is written in the formula, such as 'b^2'.
+        number: Which one, when the formula has it more than once: 1 is the first. Without it, all of them.
+
+        >>> f = show_formula('a^2 + b^2 = c^2', [0, 2])
+        ... play(f.part('b^2').color('#ef4444'), f.part('c^2').box())
+        """
+        if not isinstance(latex, str):
+            raise TypeError(f"part() latex must be a text such as 'b^2', not {type(latex).__name__}")
+        if not latex.strip():
+            raise ValueError("part() needs a part of the formula, such as 'b^2'")
+        return Part(self, latex, None if number is None else whole(number, "part() number", 1, 1000))
+
+
+class Part:
+    """A part of a formula. The app looks for it in the formula that is there then."""
+
+    def __init__(self, thing, latex, number):
+        self._thing, self._mark = thing, {"part": latex, **({} if number is None else {"number": number})}
+
+    def color(self, color):
+        """Give it another color."""
+        if color is None:
+            raise ValueError("color() needs a color such as '#ef4444'")
+        return self._thing._change("mark", mark={**self._mark, "color": _check.colour(color)})
+
+    def box(self, color=BOX):
+        """Draw a frame around it. None takes the frame away."""
+        return self._thing._change("mark", mark={**self._mark, "box": None if color is None else _check.colour(color)})
 
 
 class Change:
@@ -206,6 +251,8 @@ def play(*changes, time=1, ease="smooth"):
             one = _Way(one, one._end)
         if isinstance(one, Drawn):
             raise TypeError("play() needs a change and not a drawing. Write fade_in(…) around it to let it appear, or a change such as v.move([1, 0])")
+        if isinstance(one, Part):
+            raise TypeError("play() needs a change of the part, such as f.part('b^2').color('#ef4444') or f.part('b^2').box()")
         if isinstance(one, _Way):
             _play_states(one, seconds, ease)
         elif isinstance(one, Change):
@@ -235,6 +282,18 @@ def fade_in(drawn):
     >>> play(fade_in(draw([2, 1])))
     """
     return _drawn(drawn, "fade_in")._change("show")
+
+
+def write(drawn):
+    """Write something from its start to its end. It is not there before.
+
+    A formula is written sign by sign, a text letter by letter, a curve along its length, and a vector grows.
+
+    drawn: What a drawing function gave, such as f = show_formula('a^2', [1, 1]).
+
+    >>> play(write(show_formula('a^2 + b^2 = c^2', [0, 2])), time=2)
+    """
+    return _drawn(drawn, "write")._change("write")
 
 
 def fade_out(drawn):
@@ -327,6 +386,12 @@ def hint(problem):
     if not is_way or not isinstance(problem.obj, (int, float, np.ndarray, np.number, tuple, list, type(None))):
         return None
     return f"To change a drawing whose function gives numbers, write it below with drawing() as v: and then v.{problem.name}(...)"
+
+
+def _names(pairs):
+    if not isinstance(pairs, dict) or not all(isinstance(text, str) and text.strip() for both in pairs.items() for text in both):
+        raise TypeError("to() pairs must be such as {'a': 'b'}: a part of the first formula, and what it becomes")
+    return [[before, after] for before, after in pairs.items()]
 
 
 def _straight(name, instead="Use change() with a function that draws it"):

@@ -1,4 +1,5 @@
-import type { Lines } from './lines'
+import { goesRight, type Lines } from './lines'
+import type { Vec2 } from './vec'
 
 /**
  * How one curve turns into another. Both get the same number of points, and then every moment only needs the points
@@ -43,16 +44,8 @@ function areSame(a: Uint32Array, b: Uint32Array): boolean {
   return true
 }
 
-/** A curve that goes to the right all the time, over all of its parts, such as the graph of a function. */
-function isGraph({ dimension, points, ends }: Lines): boolean {
-  if (dimension !== 2 || ends.length === 0) return false
-  const isStart = new Set(ends)
-  for (let index = 1; index < points.length / 2; index++) {
-    // The two sides of a break can be at the same place
-    if (isStart.has(index) ? points[2 * index] < points[2 * index - 2] : points[2 * index] <= points[2 * index - 2]) return false
-  }
-  return ends[0] > 1 && partsOf({ dimension, points, ends }).every(({ from, to }) => to - from > 1)
-}
+/** The graph of a function, whose parts all go to the right. */
+const isGraph = (lines: Lines): boolean => goesRight(lines) && lines.ends[0] > 1 && partsOf(lines).every(({ from, to }) => to - from > 1)
 
 function inSpace({ dimension, points, ends }: Lines): Lines {
   if (dimension === 3) return { dimension, points, ends }
@@ -235,7 +228,7 @@ function pathOf({ points, dimension }: Lines, { from, to }: Part, isRing: boolea
 const squareBetween = (a: readonly number[], b: readonly number[]) => a.reduce((sum, value, axis) => sum + (value - b[axis]) ** 2, 0)
 
 /** Where the other line begins, and its direction, so that the points have the shortest ways. The place itself does not count, only the shape. */
-function bestStart(a: Path, b: Path): { offset: number; direction: 1 | -1 } {
+function bestStart(a: Path, b: Path, directions: readonly (1 | -1)[] = [1, -1]): { offset: number; direction: 1 | -1 } {
   if (!a.isClosed || !b.isClosed) {
     const [startA, endA, startB, endB] = [a.point(0), a.point(1), b.point(0), b.point(1)]
     const isBackwards = squareBetween(startA, endB) + squareBetween(endA, startB) < (1 - 1e-9) * (squareBetween(startA, startB) + squareBetween(endA, endB))
@@ -250,7 +243,7 @@ function bestStart(a: Path, b: Path): { offset: number; direction: 1 | -1 } {
     // The first one of nearly equal ones, so that a circle does not turn
     if (found < best.cost * (1 - 1e-6) - 1e-12 * a.length ** 2) best = { offset, direction, cost: found }
   }
-  for (const direction of [1, -1] as const) for (let index = 0; index < BEGINNINGS; index++) take(index / BEGINNINGS, direction)
+  for (const direction of directions) for (let index = 0; index < BEGINNINGS; index++) take(index / BEGINNINGS, direction)
   const { offset, direction } = best
   for (let index = 1 - FINER; index < FINER; index++) take(offset + index / FINER / BEGINNINGS, direction)
   return best
@@ -303,18 +296,30 @@ function alignPaths(a: Lines, b: Lines, areClosed: boolean): Aligned {
   rest(pathsB, new Set(pairs.map(([, other]) => other)), arriving)
   return aligned(dimension, shared, leaving, arriving)
 
-  function join(one: Path, other: Path, { offset, direction }: { offset: number; direction: 1 | -1 }) {
-    const whole = (at: number) => at - Math.floor(at)
-    const isTurned = one.isClosed && other.isClosed
-    /** From a place on the first line to that on the second one, and back. */
-    const there = (at: number) => (isTurned ? whole(offset + direction * at) : direction === 1 ? at : 1 - at)
-    const back = (at: number) => (isTurned ? whole(direction * (at - offset)) : direction === 1 ? at : 1 - at)
-    for (const at of merged([[...one.steps], [...other.steps].map(back)], 0, 1)) {
-      shared.add(0, one.point(at))
-      shared.add(1, other.point(there(at)))
+  function join(one: Path, other: Path, start: ReturnType<typeof bestStart>) {
+    for (const [from, to] of joined(one, other, start)) {
+      shared.add(0, from)
+      shared.add(1, to)
     }
     shared.end()
   }
+}
+
+/** The points of two lines that belong together. */
+function joined(one: Path, other: Path, { offset, direction }: ReturnType<typeof bestStart>): [number[], number[]][] {
+  const whole = (at: number) => at - Math.floor(at)
+  const isTurned = one.isClosed && other.isClosed
+  /** From a place on the first line to that on the second one, and back. */
+  const there = (at: number) => (isTurned ? whole(offset + direction * at) : direction === 1 ? at : 1 - at)
+  const back = (at: number) => (isTurned ? whole(direction * (at - offset)) : direction === 1 ? at : 1 - at)
+  return merged([[...one.steps], [...other.steps].map(back)], 0, 1).map(at => [one.point(at), other.point(there(at))])
+}
+
+/** Two closed lines in the plane that go round the same way, and still do at every moment. */
+export function alignRings(a: readonly Vec2[], b: readonly Vec2[]): { from: Vec2[]; to: Vec2[] } {
+  const [one, other] = [a, b].map(ring => pathOf({ dimension: 2, points: Float64Array.from(ring.flat()), ends: Uint32Array.of(ring.length) }, { from: 0, to: ring.length }, true))
+  const pairs = joined(one, other, bestStart(one, other, [1])) as [Vec2, Vec2][]
+  return { from: pairs.map(([from]) => from), to: pairs.map(([, to]) => to) }
 }
 
 const along = (path: Path, start: number, end: number) => (at: number) => path.point(start + at * (end - start))

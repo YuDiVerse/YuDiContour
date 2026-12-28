@@ -27,6 +27,10 @@ it('says what each kind of change does', () => {
   expect(to({ opacity: 0 })).toBe('Vector (2, 1) disappears')
   expect(to({ object: 1 })).toBe('Vector (2, 1) becomes Vector (1, 3)')
   expect(told([{ at: 0, object: 0, opacity: 0 }, { at: 2, object: 0, way }])).toBe('Vector (2, 1) appears')
+  expect(told([{ at: 0, object: 0, opacity: 0 }, { at: 2, object: 0, way: { ...way, isWritten: true } }])).toBe('Vector (2, 1) is written')
+  const marks = [{ part: 'b^2', color: '#ff0000', box: '#00ff00' }]
+  expect(to({ marks })).toBe('Vector (2, 1) colours b^2 and shows a frame around b^2')
+  expect(told([{ at: 0, object: 0, marks }, { at: 2, object: 0, way, marks: [{ part: 'b^2', color: '#ff0000' }] }])).toBe('Vector (2, 1) takes the frame from b^2')
 })
 
 it('knows the formulas of drawings that have a name, or that others turn into', () => {

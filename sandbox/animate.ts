@@ -2,10 +2,12 @@ import { outlineOf } from '../src/core/board/bounds'
 import { eased, lookBetween, placed } from '../src/core/board/film'
 import { LIMITS } from '../src/core/board/limits'
 import type { SceneObject } from '../src/core/board/scene'
-import type { Ease, State, Step, Timeline } from '../src/core/board/timeline'
+import type { Ease, State, Step, Timeline, Way } from '../src/core/board/timeline'
 import { compose } from '../src/core/math/affine'
 import { enlargedBy, isInPlane, movedBy, STAYS, turned, type Place, type Turn } from '../src/core/math/place'
 import { add, type Vec, type Vec2, type Vec3 } from '../src/core/math/vec'
+import type { Mark } from '../src/core/text/marks'
+import { plainLatex } from '../src/core/text/parts'
 
 /**
  * Makes the timeline of a frame from what `play` and `wait` say. The other side is `sandbox/python/yudimath/_animate.py`.
@@ -22,14 +24,15 @@ type Order =
   /** `sets`: from where to where in the scene the objects of each picture are. `change`: the number that it got when it was played before. */
   | { do: 'states'; sets: [number, number][]; change: number | null }
   | { what: What } & (
-    | { do: 'to'; into: What }
+    | { do: 'to'; into: What; names?: [string, string][] }
     | { do: 'place'; at: Vec }
     | { do: 'move'; by: Vec3 }
     | { do: 'turn'; angle: number; axis: Vec3; around?: Vec3 }
     | { do: 'scale'; factor: number; around?: Vec3 }
     | { do: 'color'; color: string }
     | { do: 'opacity'; opacity: number }
-    | { do: 'show' | 'hide' }
+    | { do: 'mark'; mark: Omit<Mark, 'box'> & { box?: string | null } }
+    | { do: 'show' | 'hide' | 'write' }
   )
 
 /** What the scene does for it. */
@@ -53,7 +56,7 @@ export interface Animator {
 /** Stops the change that is not possible. The code gets the message. */
 class Impossible extends Error {}
 
-interface Draft { state: Omit<State, 'at' | 'way'>; done: Set<string>; angle: number; turn: Omit<Turn, 'angle' | 'by'> | null; by: Vec3; growth: Place | null; bentWay: BentWay | null }
+interface Draft { state: Omit<State, 'at' | 'way'>; done: Set<string>; angle: number; turn: Omit<Turn, 'angle' | 'by'> | null; by: Vec3; growth: Place | null; bentWay: BentWay | null; way: Pick<Way, 'isWritten' | 'names'> }
 
 /** The numbers of a thing go straight to others, so it goes along the bent axes. `start` is the thing as the code gave it. */
 interface BentWay { start: SceneObject; from: readonly number[]; at: Vec }
@@ -84,6 +87,22 @@ function withNumbers(object: SceneObject, numbers: Vec): SceneObject {
 }
 
 const isMovable = (object: SceneObject) => object.type !== 'legend' && object.type !== 'grid' && !((object.type === 'text' || object.type === 'formula') && !object.position)
+
+const latexIn = (object: SceneObject) => (object.type === 'formula' ? object.formula : '')
+
+/** Whether the text of a formula has this part. The app finds out whether it is a part of its own, because only that knows LaTeX. */
+const hasPart = (object: SceneObject, part: string) => object.type === 'formula' && plainLatex(object.formula).includes(plainLatex(part).trim())
+
+function checkNames(names: readonly [string, string][], pairs: readonly [SceneObject, SceneObject][]) {
+  const formulas = pairs.filter(([a, b]) => a.type === 'formula' && b.type === 'formula')
+  if (formulas.length === 0) throw new Impossible('to() pairs are for a formula that becomes another formula')
+  if (names.length > LIMITS.formulaParts) throw new Impossible(`to() can have up to ${LIMITS.formulaParts} pairs`)
+  for (const [from, to] of names) {
+    const [first, last] = formulas[0]
+    if (!formulas.some(([one]) => hasPart(one, from))) throw new Impossible(`to() pairs: ${from} is not a part of ${latexIn(first)}`)
+    if (!formulas.some(([, other]) => hasPart(other, to))) throw new Impossible(`to() pairs: ${to} is not a part of ${latexIn(last)}`)
+  }
+}
 
 export function createAnimator(host: Host): Animator {
   const { scene } = host
@@ -131,8 +150,8 @@ export function createAnimator(host: Host): Animator {
     let draft = play!.drafts.get(key)
     if (!draft) {
       if (play!.states.has(key)) throw new Impossible(ALONE)
-      const { object, place, color, opacity } = stateOf(key)
-      draft = { state: { object, place, color, opacity }, done: new Set(), angle: 0, turn: null, by: [0, 0, 0], growth: null, bentWay: null }
+      const { object, place, color, opacity, marks } = stateOf(key)
+      draft = { state: { object, place, color, opacity, marks }, done: new Set(), angle: 0, turn: null, by: [0, 0, 0], growth: null, bentWay: null, way: {} }
       play!.drafts.set(key, draft)
     }
     return draft
@@ -168,7 +187,7 @@ export function createAnimator(host: Host): Animator {
       case 'end': return end()
       case 'states': return playStates(order.sets, order.change)
       case 'to':
-        turnInto(membersOf(order.what), order.into)
+        turnInto(membersOf(order.what), order.into, order.names)
         return
       case 'place':
         placeAt(membersOf(order.what), order.at)
@@ -215,14 +234,32 @@ export function createAnimator(host: Host): Animator {
           state.opacity = 'opacity' in order ? order.opacity : 0
         }
         return
+      case 'mark': {
+        const { mark } = order
+        const formulas = members.filter(key => scene[stateOf(key).object].type === 'formula')
+        if (formulas.length === 0) throw new Impossible('part() is for a formula, such as f = show_formula(\'a^2 + b^2\', [0, 2])')
+        const having = formulas.filter(key => hasPart(scene[stateOf(key).object], mark.part))
+        if (having.length === 0) throw new Impossible(`${mark.part} is not a part of ${latexIn(scene[stateOf(formulas[0]).object])}`)
+        for (const key of having) {
+          const { state } = draftOf(key)
+          const isSame = (one: Mark) => one.part === mark.part && one.number === mark.number
+          const { box, ...next }: typeof mark = { ...state.marks?.find(isSame), ...mark }
+          const others = (state.marks ?? []).filter(one => !isSame(one))
+          if (others.length >= LIMITS.formulaParts) throw new Impossible(`Up to ${LIMITS.formulaParts} parts of a formula can have a color or a frame`)
+          state.marks = [...others, ...(next.color !== undefined || box ? [{ ...next, ...(box && { box }) }] : [])]
+        }
+        return
+      }
       case 'show':
+      case 'write':
         for (const key of members) {
           const track = trackOf(key)
           // Nothing has happened to it, so it waits until now
           if (track.length === 1 && track[0].opacity === undefined && track[0].object === key) track[0] = { at: now, object: key, opacity: 0 }
-          else if (stateOf(key).opacity !== 0) throw new Impossible('fade_in() is for something that is not there, and this is there already')
+          else if (stateOf(key).opacity !== 0) throw new Impossible(`${order.do === 'show' ? 'fade_in' : 'write'}() is for something that is not there, and this is there already`)
           const draft = draftOf(key)
           draft.state.opacity = undefined
+          if (order.do === 'write') draft.way.isWritten = true
         }
     }
   }
@@ -275,7 +312,7 @@ export function createAnimator(host: Host): Animator {
   }
 
   /** The states along a bent way. Whatever else changes at the same time is in `look`, which is how the thing looks at the end. */
-  function statesAlong(key: number, { start, from, at }: BentWay, look: Pick<State, 'color' | 'opacity'>): State[] {
+  function statesAlong(key: number, { start, from, at }: BentWay, look: Pick<State, 'color' | 'opacity' | 'marks'>): State[] {
     const { time, ease } = play!
     const before = stateOf(key)
     const own = 'color' in start ? start.color : undefined
@@ -286,12 +323,12 @@ export function createAnimator(host: Host): Animator {
       const done = eased(part, ease)
       const bent = host.bent!.bend(withNumbers(start, from.map((value, axis) => value + done * ((at[axis] ?? 0) - value)) as Vec))
       if (!bent) throw new Impossible('A part of the way has no place in these coordinates. On a logarithmic axis only positive numbers have one')
-      states.push({ at: now + part * time, object: addOne(bent), ...lookBetween(before, look, own, done), way: { from: now + (step - 1) / many * time, ease: 'linear' } })
+      states.push({ at: now + part * time, object: addOne(bent), ...lookBetween(before, look, own, done), ...(look.marks && { marks: look.marks }), way: { from: now + (step - 1) / many * time, ease: 'linear' } })
     }
     return states
   }
 
-  function turnInto(members: readonly number[], into: What) {
+  function turnInto(members: readonly number[], into: What, names?: [string, string][]) {
     const targets = membersOf(into)
     if (targets.some(key => members.includes(key))) throw new Impossible('to() needs another drawing')
     if (targets.some(key => (tracks.get(key)?.length ?? 1) > 1 || play!.drafts.has(key))) throw new Impossible('to() needs a drawing that has not changed yet')
@@ -301,9 +338,11 @@ export function createAnimator(host: Host): Animator {
       return
     }
     const { pairs, rest, more } = paired(members, targets, key => scene[stateOf(key).object])
+    if (names) checkNames(names, pairs.map(([key, target]) => [scene[stateOf(key).object], scene[target]]))
     for (const [key, target] of pairs) {
       const draft = draftOf(key)
       note(draft, 'to')
+      if (names) draft.way.names = names
       tracks.delete(target)
       used.add(target)
       // It looks like the other drawing then, unless the same play() says something else
@@ -387,7 +426,7 @@ export function createAnimator(host: Host): Animator {
     const { time, ease, line, drafts, states } = play!
     const to = now + time
     const next = new Map<number, State[]>(states)
-    for (const [key, { state, angle, turn, by, growth, bentWay }] of drafts) {
+    for (const [key, { state, angle, turn, by, growth, bentWay, way }] of drafts) {
       if (bentWay) {
         next.set(key, statesAlong(key, bentWay, state))
         continue
@@ -401,10 +440,10 @@ export function createAnimator(host: Host): Animator {
         if (isFlat && !isInPlane(place)) throw new Impossible('An area stays in the plane of the first two axes')
         if (type === 'cells' && turn) throw new Impossible('Colored cells cannot turn')
       }
-      const { object, color, opacity } = state
+      const { object, color, opacity, marks } = state
       next.set(key, [{
-        at: to, object, ...(place && { place }), ...(color !== undefined && { color }), ...(opacity !== undefined && { opacity }),
-        way: { from: now, ease, ...(turn && { turn: { ...turn, angle, by } }) },
+        at: to, object, ...(place && { place }), ...(color !== undefined && { color }), ...(opacity !== undefined && { opacity }), ...(marks && marks.length > 0 && { marks }),
+        way: { from: now, ease, ...way, ...(turn && { turn: { ...turn, angle, by } }) },
       }])
     }
     if (steps.length >= LIMITS.animationSteps) throw new Impossible(`An animation can have up to ${LIMITS.animationSteps} play()`)

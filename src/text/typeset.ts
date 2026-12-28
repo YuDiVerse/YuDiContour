@@ -137,7 +137,7 @@ function shapeOf(path: string): Shape {
 const COLOUR = /^(#([0-9a-f]{3,4}){1,2}|(?!(?:inherit|initial|unset|revert)$)[a-z]{3,20}|rgb\([\d., %]+\))$/i
 const isColour = (text: string) => COLOUR.test(text) && (typeof CSS === 'undefined' || CSS.supports('color', text))
 
-interface Place { scale: Vec2; at: Vec2; color?: string; part: number; /** What is outside is not drawn. Moves and scales with the rest. */ cut?: Box<Vec2> }
+interface Place { scale: Vec2; at: Vec2; color?: string; part: number; role?: string; /** What is outside is not drawn. Moves and scales with the rest. */ cut?: Box<Vec2> }
 
 /** Only moves and scales. MathJax turns nothing but the arrow of \cancelto, see `read`. */
 function moved(place: Place, transform: string): Place {
@@ -195,10 +195,12 @@ function read(svg: LiteElement): Pick<FormulaOutline, 'glyphs' | 'letters' | 'pa
       parts.push({ latex, parent: place.part, box: null })
       place = { ...place, part: parts.length - 1 }
     }
+    const role = text('data-mml-node')
+    if (role) place = { ...place, role }
     const add = (shape: Shape) => {
       if (shape.points.length === 0) return
-      const { scale, at, color, part, cut } = place
-      glyphs.push({ shape: cut ? cutShape(shape, cut) : shape, scale, at, part, ...(color && { color }) })
+      const { scale, at, color, part, role, cut } = place
+      glyphs.push({ shape: cut ? cutShape(shape, cut) : shape, scale, at, part, ...(role && { role }), ...(color && { color }) })
     }
     const isDashed = () => /dashed|dotted/.test(text('class'))
     switch (kind) {

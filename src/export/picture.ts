@@ -98,7 +98,7 @@ export async function makePreview({ width, height }: Size): Promise<Blob | null>
 
 function drawCard(layout: Layout, drawn: Drawn, moment: number | null, theme: 'light' | 'dark', kind: Pick<Drawing, 'format' | 'pixelRatio'>): Promise<Blob> {
   const colours = coloursOf(theme)
-  return draw(layout, scenesAt(drawn, moment, colours.text), {
+  return draw(layout, scenesAt(drawn, moment, colours.text, useApp.getState().history.board.frames), {
     ...kind, title: useApp.getState().history.board.settings.name, isBare: true,
     // It lies on a card
     colours: { ...colours, background: colours.panel }, look: { ...usePreferences.getState(), showsNumbers: false },
@@ -128,7 +128,7 @@ export async function makeFramePicture(board: Board, frame: Frame, size: Size, d
   const layout = layoutOfFrame(board.frames, frame, size)
   const others = [...seenInPicture(layout, board.frames)].filter(([id]) => !Object.hasOwn(drawn, id))
   const colours = readColours(document.documentElement)
-  const scenes = { ...scenesAt(await patiently(scenesFor(new Map(others))), chosenMoment(), colours.text), ...drawn }
+  const scenes = { ...scenesAt(await patiently(scenesFor(new Map(others))), chosenMoment(), colours.text, board.frames), ...drawn }
   return draw(layout, scenes, { format: 'webp', pixelRatio: 2, colours, look: usePreferences.getState(), title: nameOfFrame(frame) }, board, Object.keys(drawn))
 }
 
@@ -150,7 +150,7 @@ const drawnFor = (layout: Layout): Promise<Drawn> => patiently(scenesFor(seenInP
 /** An animation shows the moment that the user has chosen, or else its end. */
 const scenesOf = async (layout: Layout, { text }: Colours): Promise<Scenes> => {
   const moment = chosenMoment()
-  return scenesAt(await drawnFor(layout), moment, text)
+  return scenesAt(await drawnFor(layout), moment, text, useApp.getState().history.board.frames)
 }
 
 const patiently = async (drawn: Promise<Drawn>): Promise<Drawn> =>
