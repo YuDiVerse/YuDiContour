@@ -83,6 +83,8 @@ export interface CellsObject extends FromCode {
   rows: number
   /** Red, green, blue and the opacity of each cell. */
   colors: Uint8Array
+  /** A picture of cells that the coordinates bend, so its own cells are pixels. */
+  isPicture?: true
 }
 
 /** What the colours and signs of a frame mean. It stands in a corner of the frame and does not move with its coordinates. */
@@ -154,7 +156,8 @@ export type SceneObjectOf<T extends SceneObject['type']> = Extract<SceneObject, 
 export function pointCount(object: SceneObject): number {
   if (object.type === 'curve' || object.type === 'points' || object.type === 'arrows' || object.type === 'grid') return object.points.length / object.dimension
   if (object.type === 'area') return object.points.length / 2
-  if (object.type === 'cells') return object.columns * object.rows
+  // The code did not ask for the pixels of a picture, and they cost much less than points
+  if (object.type === 'cells') return Math.ceil(object.columns * object.rows / (object.isPicture ? 10 : 1))
   return object.type === 'mesh' ? object.positions.length / 3 : 0
 }
 
@@ -231,9 +234,9 @@ function isPoints({ dimension, points, size, sign, colors }: Record<string, unkn
 
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0
 
-const isCells = ({ corner, size, columns, rows, colors }: Record<string, unknown>) =>
+const isCells = ({ corner, size, columns, rows, colors, isPicture }: Record<string, unknown>) =>
   isPoint(corner, [2]) && isPoint(size, [2]) && size.every(value => value > 0) && isCount(columns) && isCount(rows) &&
-  colors instanceof Uint8Array && colors.length === 4 * columns * rows
+  colors instanceof Uint8Array && colors.length === 4 * columns * rows && isMark(isPicture)
 
 /** Python counts characters. Some, such as an emoji, are two units of a text here. */
 const isShortText = (value: unknown) => typeof value === 'string' && value.length <= 2 * LIMITS.legendText && [...value].length <= LIMITS.legendText

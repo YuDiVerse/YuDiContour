@@ -261,7 +261,10 @@ def box_plot(groups, labels=None, points=True, color=None):
     if singles:
         drawing.dots(singles, colour[:7], 7.0)
     if labels is not None:
-        _write_below(drawing, names(labels, "box_plot() labels"), min(at for _, at in [*(row[0] for row in lines), *singles]))
+        low = [at for _, at in [*(row[0] for row in lines), *singles]]
+        if _bent.is_logarithm("y", "box_plot"):
+            low = [at for at in low if at > 0] or low
+        _write_below(drawing, names(labels, "box_plot() labels"), min(low))
     return np.array(result)
 
 
@@ -312,7 +315,14 @@ def bar_chart(heights, labels=None, errors=None, meaning=None, color=None):
     if errors is not None:
         _errors(drawing, "bar_chart", at, values, errors, meaning, 0.12)
     if labels is not None:
-        _write_below(drawing, names(labels, "bar_chart() labels"), min(0.0, float(np.nanmin(values))))
+        labels = names(labels, "bar_chart() labels")
+        if _bent.is_logarithm("y", "bar_chart"):
+            # The bars go down without an end, so their names are above them
+            tops = shown + (0 if errors is None else np.nan_to_num(np.broadcast_to(np.asarray(errors, dtype=float), (2, len(values)))[1]))
+            for name, x, top in zip(labels, at, tops):
+                drawing.words(short(name), [x, top], size=18, side="above", distance=8, yields=True)
+        else:
+            _write_below(drawing, labels, min(0.0, float(np.nanmin(values))))
 
 
 def error_bars(x, y, errors, meaning=None, color=None):

@@ -18,6 +18,11 @@ describe('what should not become public', () => {
     for (const line of ['api_key = "f81d4fae7dec11d0a765"', "PASSWORD: 'correct4horse9battery'", '{"access_token": "0f8fad5bd9cb469fa165"}']) expect(inCode(line)).toHaveLength(1)
   })
 
+  it('looks into the formulas of a mapping', () => {
+    const coordinates = { type: 'own' as const, x: 'u', y: `v + ${key('sk-', 48)}`, u: [0, 1] as [number, number], v: [0, 1] as [number, number] }
+    expect(warningsOf(boardOf(frame('one', null, { name: 'Data', coordinates })))).toEqual(['The mapping of “Data” has text that looks like a key or a password.'])
+  })
+
   it('says in which line a private key begins', () => {
     expect(inCode('x = 1\n\n-----BEGIN ' + 'PRIVATE KEY-----\nMIIEabc')).toEqual(['“Data”, line 3, has text that looks like a key or a password.'])
   })

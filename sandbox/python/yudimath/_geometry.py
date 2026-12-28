@@ -13,8 +13,8 @@ from . import _bent, _check, _host
 from ._evaluate import Values, function_of, values_at
 from ._plot import IMPLICIT_3D_CELLS, IMPLICIT_3D_MOST
 from ._shapes import (
-    AMBER, BLUE, GREEN, GREY, PINK, TINY, VIOLET, Drawing, across, faint, far, marked, needs, positive, shape, text, tuple_text, unit,
-    vector,
+    AMBER, BLUE, FARTHEST, GREEN, GREY, PINK, TINY, VIOLET, Drawing, across, faint, far, marked, needs, positive, shape, text, tuple_text,
+    unit, vector,
 )  # fmt: skip
 
 #: What rounding leaves of numbers that take each other away
@@ -634,6 +634,11 @@ def _reduced(square, linear, constant, noise):
     return _Form(values, np.vstack([directions[:rank], forward, others]), rank, center - rest / slope * forward, slope, 0.0)
 
 
+def _far(center):
+    """On a logarithmic axis every power that there is can be seen."""
+    return FARTHEST if _bent.system() == "logarithmic" else far(center)
+
+
 def _conic(form):
     """The name and the numbers of a conic, its parts as functions of t with their ranges, its lines and its points."""
     values, (first, second), rank, center, slope, rest = form
@@ -646,7 +651,7 @@ def _conic(form):
         focal = -slope / (4 * values[0])
         # As for a hyperbola, equal steps of t are larger ones far away
         path = lambda t: _on(center, (2 * focal * np.sinh(t), first), (focal * np.sinh(t) ** 2, second))
-        most = math.asinh(far(center) / abs(focal))
+        most = math.asinh(_far(center) / abs(focal))
         return Conic("Parabola", None, [], [center + focal * second], 1.0), [(path, (-most, most))], [], []
     if rank == 1:
         ratio = -rest / values[0]
@@ -676,7 +681,7 @@ def _conic(form):
         return Conic("Two lines that cross", center, [], [], None), [], [(center, first + sign * steep * second) for sign in (1, -1)], []
     (reach, width), (one, other) = (np.sqrt(np.abs(ratios)), (first, second)) if ratios[0] > 0 else (np.sqrt(np.abs(ratios[::-1])), (second, first))
     # To where it is as far away as the end of an endless line
-    most = math.asinh(far(center) / min(reach, width))
+    most = math.asinh(_far(center) / min(reach, width))
     branch = lambda sign: (lambda t: _on(center, (sign * reach * np.cosh(t), one), (width * np.sinh(t), other)), (-most, most))
     away = math.hypot(reach, width)
     return Conic("Hyperbola", center, [float(reach), float(width)], [center - away * one, center + away * one], float(away / reach)), [branch(1), branch(-1)], [], []

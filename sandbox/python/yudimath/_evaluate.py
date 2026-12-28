@@ -50,12 +50,18 @@ class Values:
         self.variables = variables
         self.outputs = outputs
         self.name = name
+        #: Such as "plot()", or words for what is no function
+        self.title = name if " " in name else f"{name}()"
         self.one_by_one = False
         self.checked = False
         #: What the function raised. It stops the run
         self.error = None
         #: Why there was no value for some inputs, such as "division by zero"
         self.problem = None
+
+    def reason(self):
+        """The error as a text, for one that no line of the user's code raises."""
+        return str(self.error) or type(self.error).__name__
 
     def fill(self, count, inputs=INPUTS, outputs=OUTPUTS):
         """Reads `count` inputs and writes the values. Gives False when the function has an error."""
@@ -120,18 +126,18 @@ class Values:
         except TypeError:
             size = 1
         if size != self.outputs:
-            raise TypeError(f"{self.name}() needs a function that returns {self.outputs} values, but it returned {size}")
+            raise TypeError(f"{self.title} needs a function that returns {self.outputs} values, but it returned {size}")
         return [self._row(part, count) for part in result]
 
     def _row(self, values, count):
         if values is None:
-            raise TypeError(f"{self.name}() needs numbers, but the function returned None. Does it have a return?")
+            raise TypeError(f"{self.title} needs numbers, but the function returned None. Does it have a return?")
         row = np.asarray(values)
         if row.dtype != np.float64:
             if np.iscomplexobj(row):
                 if np.any(row.imag != 0):
                     raise TypeError(
-                        f"{self.name}() needs real numbers, but the function returned complex ones. "
+                        f"{self.title} needs real numbers, but the function returned complex ones. "
                         "Use np.real() or np.abs()"
                     )
                 row = row.real
@@ -139,14 +145,14 @@ class Values:
                 row = row.astype(np.float64)
             except (TypeError, ValueError):
                 kind = type(values).__name__
-                raise TypeError(f"{self.name}() needs numbers, but the function returned {kind}") from None
+                raise TypeError(f"{self.title} needs numbers, but the function returned {kind}") from None
         if row.shape == (count,) or row.ndim == 0:
             return row
         if row.size == 1:
             return row.reshape(())
         if row.size == count:
             return row.reshape(count)
-        raise TypeError(f"{self.name}() needs one number for each input, but the function returned the shape {row.shape}")
+        raise TypeError(f"{self.title} needs one number for each input, but the function returned the shape {row.shape}")
 
 
 def use_mapping(formulas):

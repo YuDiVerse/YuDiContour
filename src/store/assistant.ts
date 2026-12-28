@@ -159,7 +159,7 @@ function rebased(proposal: Proposal): Proposal | null {
 
 /** The names of the frames that the user changed after the model saw them, so that keeping the proposal would take something back. */
 export function changedSince({ base, changedIds }: Proposal, board: Board): string[] {
-  const work = ({ code, parameters, name, mode, origin, basis }: Frame) => JSON.stringify([code, parameters, name, mode, origin, basis])
+  const work = ({ code, parameters, name, mode, origin, basis, coordinates }: Frame) => JSON.stringify([code, parameters, name, mode, origin, basis, coordinates])
   const now = new Map(board.frames.map(frame => [frame.id, frame]))
   return base.frames.filter(frame => changedIds.includes(frame.id) && (!now.has(frame.id) || work(now.get(frame.id)!) !== work(frame))).map(nameOfFrame)
 }

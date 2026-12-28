@@ -30,6 +30,13 @@ describe('the numbers on a logarithmic axis', () => {
     }
   })
 
+  it('are there at the ends of all numbers', () => {
+    for (const [base, power] of [[1000, 103], [1000, -110], [10, 309], [10, -324]]) {
+      for (const least of [0.7, 0.2, 0.01]) for (const { value } of logTicks(power - 1, power + 1, least, base)) expect(Number.isFinite(value)).toBe(true)
+      expect(() => logLines(power - 0.1, power + 0.1, 4000, base)).not.toThrow()
+    }
+  })
+
   it('are written as people write them', () => {
     expect([powerLabel(10, 4), powerLabel(10, 5), powerLabel(10, -4), powerLabel(10, -12), powerLabel(10, 7, 2)]).toEqual(['10000', '10⁵', '0.0001', '10⁻¹²', '2·10⁷'])
     expect([-1, 0, 1, 2].map(power => powerLabel(Math.E, power))).toEqual(['e⁻¹', '1', 'e', 'e²'])

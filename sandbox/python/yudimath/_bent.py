@@ -65,10 +65,15 @@ def span_of(letter, function):
     return _coordinates["ranges"][_axis("xyz".index(letter), function)]
 
 
+def is_logarithm(letter, function):
+    """Only positive numbers have a place on this axis."""
+    return system() == "logarithmic" and _coordinates["logs"][_axis("xyz".index(letter), function)]
+
+
 def steps(span, count, letter, function):
     """Numbers from one end to the other that have about the same distance on the axis."""
     low, high = span
-    if system() != "logarithmic" or not _coordinates["logs"][_axis("xyz".index(letter), function)] or high <= 0:
+    if not is_logarithm(letter, function) or high <= 0:
         return np.linspace(low, high, count)
     # What is not positive has no place, so most of the numbers are for the rest
     return np.geomspace(low if low > 0 else high * 1e-12, high, count)

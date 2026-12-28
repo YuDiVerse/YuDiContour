@@ -88,7 +88,7 @@ export function bendObject(given: SceneObject, isTurned: boolean, bending: Bendi
       const cells = bendCells(object, bending, view.seen, isRough)
       const none: CellsObject = { ...object, columns: 1, rows: 1, colors: new Uint8Array(4) }
       const hasLogs = bending.logs.some((base, axis) => base !== null && object.corner[axis] < 0)
-      return { object: cells ? { ...object, corner: [...cells.corner], size: [...cells.size], columns: cells.columns, rows: cells.rows, colors: cells.colors } : none, lost: lostOf(hasLogs), followsView: true }
+      return { object: cells ? { ...object, corner: [...cells.corner], size: [...cells.size], columns: cells.columns, rows: cells.rows, colors: cells.colors, isPicture: true } : none, lost: lostOf(hasLogs), followsView: true }
     }
     case 'mesh': return bentMesh(object)
     case 'legend': case 'grid': return { object, lost: null, followsView: false }

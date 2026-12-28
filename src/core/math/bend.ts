@@ -121,9 +121,9 @@ export function inOrder(points: Float64Array, dimension: number, { graphOrder }:
 /** A straight piece in the coordinates, and whether the next one goes on where it ends. */
 interface Piece { from: readonly number[]; to: readonly number[]; goesOn: boolean }
 
-/** Which part of a piece lies in the ranges, from 0 to 1. */
-function partIn(from: readonly number[], to: readonly number[], ranges: readonly (Range | null)[]): Range | null {
-  let [first, last] = [0, 1]
+/** Which part of a piece lies in the ranges, from 0 to 1. One without an end goes on on both sides, as far as the ranges go. */
+function partIn(from: readonly number[], to: readonly number[], ranges: readonly (Range | null)[], goesOn = false): Range | null {
+  let [first, last] = goesOn ? [-Infinity, Infinity] : [0, 1]
   for (const [axis, range] of ranges.entries()) {
     if (!range) continue
     const step = to[axis] - from[axis]
@@ -136,6 +136,29 @@ function partIn(from: readonly number[], to: readonly number[], ranges: readonly
     last = Math.min(last, Math.max(a, b))
   }
   return first < last ? [first, last] : null
+}
+
+/**
+ * The point of a piece at a part that `partIn` gave. It lies on the end of a range exactly, because on a logarithmic axis
+ * nothing is too small to be seen, and a line that goes far has rounding errors that are larger.
+ */
+function pointAt(from: readonly number[], to: readonly number[], ranges: readonly (Range | null)[], part: number): readonly number[] {
+  if (part === 0) return from
+  if (part === 1) return to
+  for (const [axis, range] of ranges.entries()) {
+    const step = to[axis] - from[axis]
+    const limit = step === 0 ? undefined : range?.find(end => (end - from[axis]) / step === part)
+    if (limit === undefined) continue
+    return from.map((value, other) => {
+      if (other === axis) return limit
+      const slope = (to[other] - value) / step
+      const [there, back] = [value, from[axis] * slope]
+      // A line through zero goes through it, and not beside it
+      const start = Math.abs(there - back) <= 8 * Number.EPSILON * Math.max(Math.abs(there), Math.abs(back)) ? 0 : there - back
+      return start + slope * limit
+    })
+  }
+  return from.map((value, axis) => value + part * (to[axis] - value))
 }
 
 /** More turns than these cannot be told apart. */
@@ -186,12 +209,13 @@ export function bendLines<V extends Vec>(lines: Lines, bending: Bending, options
         pieces.push({ from: from.map((value, axis) => (value === to[axis] ? value : 0)), to: from.map((value, axis) => (value === to[axis] ? value : 2 * Math.PI)), goesOn: false })
         continue
       }
-      const part = partIn(from, to, rangesFor(bending, isEndless, from.map((value, axis) => (value + to[axis]) / 2)))
-      const cut = (t: number) => (t === 0 ? from : t === 1 ? to : from.map((value, axis) => value + t * (to[axis] - value)))
-      const isCut = part === null || part[0] > 0 || part[1] < 1
+      const ranges = rangesFor(bending, isEndless, from.map((value, axis) => (value + to[axis]) / 2))
+      const part = partIn(from, to, ranges, isEndless && end - first === 2)
+      const cut = (t: number) => pointAt(from, to, ranges, t)
+      const isCut = part === null || part[0] !== 0 || part[1] !== 1
       if (isCut) {
         lost ||= [from, to].some(point => bending.logs.some((base, axis) => base !== null && !(point[axis] > 0)))
-        if (pieces.length > 0 && (part === null || part[0] > 0)) pieces[pieces.length - 1].goesOn = false
+        if (pieces.length > 0 && (part === null || part[0] !== 0)) pieces[pieces.length - 1].goesOn = false
       }
       if (part) pieces.push({ from: cut(part[0]), to: cut(part[1]), goesOn: index + 2 < end && part[1] === 1 })
     }
@@ -277,9 +301,17 @@ const EVERYWHERE: Box<Vec2> = { min: [-Infinity, -Infinity], max: [Infinity, Inf
 /** Rows and columns of cells that show where a mapping of the user folds. */
 const FOLD_CELLS = 48
 
+/** What of an angle has to be filled. More than a turn would lie on itself. */
+function oneTurn(angles: readonly number[]): Range {
+  const [low, high] = [Math.min(...angles), Math.max(...angles)]
+  const turn = 2 * Math.PI
+  if (high - low < turn) return [-Infinity, Infinity]
+  return low <= 0 && high >= turn ? [0, turn] : [low, low + turn]
+}
+
 /**
  * Bends filled polygons. All of them go around in the same direction then, because a fold and a
- * negative r turn an area around, and two that lie on each other would take each other away.
+ * negative r turn an area around, and two that lie on each other would take each other away. A side without an end can be at Infinity.
  */
 export function bendAreas({ points, ends }: Pick<Lines, 'points' | 'ends'>, bending: Bending, options: BendOptions<Vec2>): { polygons: Vec2[][]; lost: boolean } {
   const { isEndless = false, seen, isRough = false } = options
@@ -352,10 +384,13 @@ export function bendAreas({ points, ends }: Pick<Lines, 'points' | 'ends'>, bend
     let polygon: Vec2[] = Array.from({ length: end - first }, (_, index) => [points[2 * (first + index)], points[2 * (first + index) + 1]])
     first = end
     const [across, up] = bending.window.map((range, axis): Range => {
-      if (isEndless) return bending.angles.includes(axis) && !bending.isStraight ? [0, 2 * Math.PI] : bending.isStraight ? wider(range, 2) : range
-      return bending.logs[axis] !== null ? range : [-Infinity, Infinity]
+      if (!isEndless) return bending.logs[axis] !== null ? range : [-Infinity, Infinity]
+      if (bending.isStraight) return wider(range, 2)
+      return bending.angles.includes(axis) ? oneTurn(polygon.map(point => point[axis as 0 | 1])) : range
     })
-    if (bending.logs.some((base, axis) => base !== null && polygon.some(point => !(point[axis as 0 | 1] > 0)))) lost = true
+    if (bending.logs.some((base, axis) => base !== null && polygon.some(point => !(point[axis as 0 | 1] > 0) && point[axis as 0 | 1] !== -Infinity))) lost = true
+    const inside = (value: number, [low, high]: Range) => (value === -Infinity ? low : value === Infinity ? high : value)
+    polygon = polygon.map(([x, y]): Vec2 => [inside(x, across), inside(y, up)])
     polygon = clipPolygon(polygon, { min: [across[0], up[0]], max: [across[1], up[1]] })
     if (bending.isStraight) {
       const { places } = placesOf(polygon.flat(), 2, bending)

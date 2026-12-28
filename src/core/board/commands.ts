@@ -1,6 +1,6 @@
 import { add, type Vec3 } from '../math/vec'
 import { renewFrames, tooLarge, writeBoard } from './file'
-import { coordinatesInMode } from './coordinates'
+import { coordinatesInMode, isOfMapping, withSliderName } from './coordinates'
 import { byteLength, LIMITS } from './limits'
 import { STEP_SLIDER } from './lesson'
 import { describeIssues, structureProblems } from './problems'
@@ -112,8 +112,9 @@ export function applyCommand(board: Board, command: Command): CommandResult {
       const all = lesson ? board.frames : [frame]
       if (!has(frame, name) || name === to) return { ok: true, board }
       if ((lesson && to === STEP_SLIDER) || all.some(one => has(one, to))) return failed(`There is a slider ${to} already.`)
+      if (isOfMapping(to) && all.some(one => has(one, name) && one.coordinates?.type === 'own')) return failed(`${to} is a coordinate of the mapping. Choose another name.`)
       for (const one of all) {
-        if (has(one, name)) changed.set(one.id, { ...one, code: codes[one.id] ?? one.code, parameters: one.parameters.map(slider => (slider.name === name ? { ...slider, name: to } : slider)) })
+        if (has(one, name)) changed.set(one.id, { ...withCoordinates(one, withSliderName(one.coordinates, name, to)), code: codes[one.id] ?? one.code, parameters: one.parameters.map(slider => (slider.name === name ? { ...slider, name: to } : slider)) })
       }
       if (!lesson) break
       const newName = (old: string) => (old === name ? to : old)

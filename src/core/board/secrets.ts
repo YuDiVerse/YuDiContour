@@ -55,6 +55,7 @@ export function warningsOf(board: Board): string[] {
     const name = `“${nameOfFrame(frame)}”`
     look(frame.name ?? '', `The name of ${name}`)
     look(frame.code, name)
+    if (frame.coordinates?.type === 'own') look([frame.coordinates.x, frame.coordinates.y, frame.coordinates.z ?? ''].join(' '), `The mapping of ${name}`)
     const numbers = frame.code.match(NUMBER)?.length ?? 0
     if (numbers >= MANY_NUMBERS) warnings.push(`${name} has ${numbers.toLocaleString('en')} numbers in its code. Everybody who opens the board can copy them.`)
   }

@@ -31,6 +31,8 @@ interface PythonValues extends PyProxy {
   variables: number
   outputs: number
   error: unknown
+  /** What the error says, for one that Python does not raise again itself. */
+  reason(): string
   problem: string | null
   copy(): PythonValues
 }
@@ -58,7 +60,8 @@ const partOf = (order: PlotOrder, { mode, seen }: SeenIn, bending?: Bending) =>
 
 /** The largest coordinate in the visible part of a frame in 2D. What has no end must go farther. */
 function farthestSeen(view: SeenIn, coordinates?: ShownCoordinates): number {
-  // The app cuts what is endless in bent coordinates, so any length is enough
+  // The app ends a line without an end where one stops seeing it. On a logarithmic axis a short one is more exact near zero
+  if (coordinates?.type === 'logarithmic') return 0
   if (coordinates) return Math.min(LIMITS.coordinate, Math.max(...usualRanges(coordinates, view.mode).flat().map(Math.abs)))
   const back = view.mode === '2d' ? reverse(view.seen.toScreen) : null
   const all = view.mode === '2d' && back ? cornersOf(view.seen.visible).flatMap(corner => back.point(corner)).map(Math.abs) : [0]
@@ -82,6 +85,8 @@ interface FrameState {
 
 /** Thrown through the maths when the user's function has an error. Python knows the error already. */
 class CodeFailed extends Error {}
+/** The formulas of an own mapping have an error. No function of the user is running, so Python cannot raise it. */
+class MappingFailed extends CodeFailed {}
 
 const KNOWN_INPUTS = 8
 
@@ -179,6 +184,8 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
       const { evaluate, end } = evaluatorOf(values)
       try {
         return evaluate(given)
+      } catch (error) {
+        throw error instanceof CodeFailed ? new MappingFailed(values.reason()) : error
       } finally {
         end()
       }
@@ -201,7 +208,14 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     const { bending, view, draft, state, scene } = current
     if (!bending) return addToScene(whole)
     if (pointCount(whole) > LIMITS.pointsPerRun) return TOO_MANY_POINTS
-    const { object: bent, lost, followsView } = bendObject(whole, isTurned, bending, view, draft)
+    let result: ReturnType<typeof bendObject>
+    try {
+      result = bendObject(whole, isTurned, bending, view, draft)
+    } catch (error) {
+      if (error instanceof MappingFailed) return error.message
+      throw error
+    }
+    const { object: bent, lost, followsView } = result
     if (lost) {
       const place = `${line === null ? '' : `Line ${line}: `}`
       state.warnings.push({ index: null, text: `${place}${lost === 'a part' ? 'a part of what it draws' : lost.of === 1 ? 'what it draws' : `${lost.count.toLocaleString('en')} of ${lost.of.toLocaleString('en')} points`} ${NOWHERE(lost !== 'a part' && lost.of > 1)}` })
@@ -294,6 +308,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     try {
       result = plotWith(order, values, view, draft, bending)
     } catch (error) {
+      if (error instanceof MappingFailed) return error.message
       if (error instanceof CodeFailed) return
       throw error
     }
@@ -345,9 +360,15 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
         const { scene, points, characters } = current
         // The code can catch the error of a limit, but the run still drew too much
         const isTooMuch = scene.length > LIMITS.objectsPerRun || points > LIMITS.pointsPerRun || characters > LIMITS.textCharacters
-        const tooMuch = isTooMuch && !error ? { message: 'The run drew more than is allowed', line: null, details: '' } : error
-        // Its grid is also there when the code has a mistake, because the frame would be empty without it
-        const grid = isOwn && current.bending ? gridOf(current.bending, coordinates, view) : null
+        let tooMuch = isTooMuch && !error ? { message: 'The run drew more than is allowed', line: null, details: '' } : error
+        let grid: SceneObject | null = null
+        try {
+          // Its grid is also there when the code has a mistake, because the frame would be empty without it
+          if (isOwn && current.bending) grid = gridOf(current.bending, coordinates, view)
+        } catch (failure) {
+          if (!(failure instanceof MappingFailed)) throw failure
+          tooMuch ??= { message: failure.message, line: null, details: '' }
+        }
         if (!tooMuch && grid) {
           state.grid = scene.length
           scene.push(grid)

@@ -1,5 +1,7 @@
 """What the teaching functions draw with. All objects of one call belong together, and the app lists them as one."""
 
+import math
+
 import numpy as np
 
 from . import _bent, _check, _host
@@ -201,13 +203,15 @@ class Drawing:
 
     def band(self, axis, low, high, colour):
         """Everything between two values of x (axis 0) or y (axis 1)."""
-        end = far(low, high)
+        # The app ends it where the user does not see it any more
+        end = far(low, high) if _bent.system() is None else math.inf
         corners = np.array([[low, -end], [high, -end], [high, end], [low, end]])
         self.areas([corners if axis == 0 else corners[:, ::-1]], colour, endless=True)
 
     def everything(self, colour):
         """All of the plane."""
-        self.band(0, -far(), far(), colour)
+        end = far() if _bent.system() is None else math.inf
+        self.band(0, -end, end, colour)
 
     def surface(self, positions, normals, triangles, colour):
         self.add(

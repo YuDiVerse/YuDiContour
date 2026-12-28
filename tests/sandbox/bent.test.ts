@@ -1,8 +1,10 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { axesOf } from '../../bench/cases'
 import type { Session } from '../../sandbox/session'
-import type { ShownCoordinates } from '../../src/core/board/coordinates'
+import { planeSeen, type ShownCoordinates } from '../../src/core/board/coordinates'
 import type { AreaObject, CurveObject, MeshObject, PointsObject, SceneObject } from '../../src/core/board/scene'
+import type { Seen } from '../../src/core/math/bend'
+import type { Vec2 } from '../../src/core/math/vec'
 import { startPython, VIEW_2D, VIEW_3D } from './python'
 
 let session: Session
@@ -168,7 +170,65 @@ describe('an own mapping', () => {
     draw('', POLAR)
     expect(answers([1, 0])).toBe('changed')
   })
+  it('says that a formula has no real numbers, with code and without, and Python goes on', () => {
+    const complex: ShownCoordinates = { ...own, x: 'a**0.5*u' } as ShownCoordinates
+    for (const code of ['', 'draw([1, 1])', "plot('u')", 'draw_points([[1, 1]])']) {
+      const { error, scene } = run(code, complex, { sliders: { a: -1 } })
+      expect(error?.message).toMatch(/^The mapping needs real numbers/)
+      expect(scene).toEqual([])
+    }
+    expect(draw('draw([1, 1])', complex, { sliders: { a: 4 } })[0]).toMatchObject({ end: [2, 1] })
+  })
   it('says what is wrong with a formula', () => {
     expect(run('', { ...own, x: 'q*u' }).error?.message).toMatch(/uses 'q'.*The mapping of a frame has the variables u, v/s)
+  })
+})
+
+describe('what has no end', () => {
+  const far = { ...VIEW_2D, seen: { ...VIEW_2D.seen, toScreen: { ...VIEW_2D.seen.toScreen, basis: [[20, 0], [0, -20]] } } } as typeof VIEW_2D
+  const highest = (points: Float64Array) => Math.max(...points.filter((_, index) => index % 2 === 1))
+  it('goes on over a logarithmic axis as far as one sees, also after a zoom', () => {
+    const place = (view: typeof VIEW_2D) => planeSeen(view.seen as Seen<Vec2>)!.max[1]
+    expect(place(far)).toBeGreaterThan(20)
+    const code = 'draw_line([1, 1], [0, 1])\nplot_limit("1/x", 2, 0.5)'
+    expect(run(code, logarithmic(false, true)).error).toBeNull()
+    const reply = session.sample({ id: 1, frame: 'f', view: far })
+    if (reply.type !== 'sampled') throw new Error(reply.type)
+    const [line] = reply.objects.map(({ object }) => object) as CurveObject[]
+    expect(highest(line.points)).toBeGreaterThan(place(far))
+    const bands = reply.objects.map(({ object }) => object).filter((object): object is AreaObject => object.type === 'area')
+    expect(Math.max(...bands.map(({ points }) => highest(points)))).toBeGreaterThan(place(far))
+  })
+  it('keeps a line through zero straight on two logarithmic axes, also where the numbers are tiny', () => {
+    const [line] = run('draw_line([1, 2], [1, 2])', logarithmic(true, true), { view: far }).scene as CurveObject[]
+    // y = 2x is y = x + log 2 there
+    for (let index = 0; index < line.points.length; index += 2) expect(line.points[index + 1] - line.points[index]).toBeCloseTo(Math.log10(2), 9)
+    expect(Math.min(...line.points)).toBeLessThan(-20)
+  })
+  it('fills a band around an angle on both sides of it', () => {
+    const bands = draw("plot_taylor('cos(theta)', 0, 4, -np.pi, np.pi, radius=1)", POLAR).filter((object): object is AreaObject => object.type === 'area')
+    expect(bands).toHaveLength(1)
+    const angles = Array.from({ length: bands[0].points.length / 2 }, (_, index) => [bands[0].points[2 * index], bands[0].points[2 * index + 1]])
+      .filter(([x]) => x > 0.1).map(([x, y]) => Math.atan2(y, x))
+    expect(Math.min(...angles)).toBeCloseTo(-1, 6)
+    expect(Math.max(...angles)).toBeCloseTo(1, 6)
+  })
+})
+
+describe('what is left out or cannot be written', () => {
+  it('is told for an implicit curve on a logarithmic axis', () => {
+    const { warnings } = run("plot_implicit('x - y', -5, 5, -5, 5)", logarithmic(false, true))
+    expect(warnings.join()).toContain('without a place')
+    const nothing = run("plot_implicit('x - y', -5, -1, -5, -1)", logarithmic(false, true))
+    expect(nothing.warnings.join()).toContain('only positive numbers')
+    expect(run("plot_implicit('x - y', 1, 5, 1, 5)", logarithmic(false, true)).warnings).toEqual([])
+  })
+  it('shows the names of bars above them', () => {
+    const names = draw("bar_chart({'apples': 3, 'pears': 50, 'plums': 2000})", logarithmic(false, true)).filter(object => object.type === 'text')
+    expect(names.map(({ text, position }) => [text, position!.map(value => Number(value.toFixed(6)))])).toEqual([['apples', [1, 0.477121]], ['pears', [2, 1.69897]], ['plums', [3, 3.30103]]])
+  })
+  it('counts the picture of bent cells as few points', () => {
+    const code = "draw_regions(lambda points: points[:, 0] > points[:, 1], 0.1, 4, 0.1, 4)\n".repeat(5)
+    expect(run(code, logarithmic(false, true)).error).toBeNull()
   })
 })

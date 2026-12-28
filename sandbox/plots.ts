@@ -55,7 +55,7 @@ const MARGIN = 0.25
  * The part of the ranges on which an implicit curve is traced. After a zoom it is the visible one, so
  * the same number of cells shows more detail. Otherwise it is everything.
  */
-export function tracedRanges({ x, y }: { x: Range; y: Range }, seen: Seen<Vec2>, bending?: Bending): { x: Range; y: Range; isPart: boolean } {
+export function tracedRanges({ x, y }: { x: Range; y: Range }, seen: Seen<Vec2>, bending?: Bending): { x: Range; y: Range; isPart: boolean; lost?: boolean } {
   if (bending) return tracedSteps({ x, y }, seen, bending)
   const { toScreen, visible } = seen
   const back = reverse(toScreen)
@@ -79,17 +79,19 @@ const stepsOf = ([low, high]: Range, base: number | null, window: Range): Range 
 const fromSteps = (steps: Float64Array, base: number | null) => (base === null ? steps : steps.map(step => base ** step))
 
 /** The same for bent axes. The ranges are in steps of the axes. */
-function tracedSteps({ x, y }: { x: Range; y: Range }, seen: Seen<Vec2>, bending: Bending): { x: Range; y: Range; isPart: boolean } {
+function tracedSteps({ x, y }: { x: Range; y: Range }, seen: Seen<Vec2>, bending: Bending): { x: Range; y: Range; isPart: boolean; lost: boolean } {
   const [whole, other] = [x, y].map((range, axis) => stepsOf(range, bending.logs[axis], bending.window[axis]))
-  if (!whole || !other) return { x: [0, 1], y: [0, 1], isPart: true }
+  // A range that the user gave and that has numbers without a place, as in `sampleBentGraph`
+  const lost = [x, y].some(([low], axis) => bending.logs[axis] !== null && low <= 0)
+  if (!whole || !other) return { x: [0, 1], y: [0, 1], isPart: true, lost }
   const place = (steps: readonly Float64Array[]) => bending.map(steps.map((one, axis) => fromSteps(one, bending.logs[axis])))
   const found = seenRanges([whole, other], place, seen)
-  if (!found) return { x: whole, y: other, isPart: false }
+  if (!found) return { x: whole, y: other, isPart: false, lost }
   const [partX, partY] = found.map((part, axis): Range => {
     const all = [whole, other][axis]
     return part[1] - part[0] < (all[1] - all[0]) / 2 ? part : all
   })
-  return { x: partX, y: partY, isPart: partX !== whole || partY !== other }
+  return { x: partX, y: partY, isPart: partX !== whole || partY !== other, lost }
 }
 
 const NAMES = {
@@ -121,13 +123,14 @@ export function calculate(order: PlotOrder, evaluate: Evaluate, view: SeenIn, dr
   }
   if (view.mode !== '2d') return null
   const cells = draft && order.levels.length > FEW_LEVELS ? Math.min(order.cells, DRAFT_LEVEL_CELLS) : cellsFor(order, draft)
-  const options = { ...tracedRanges(order, view.seen, bending), columns: cells, rows: cells, isRough: draft }
+  const { lost = false, ...traced } = tracedRanges(order, view.seen, bending)
+  const options = { ...traced, columns: cells, rows: cells, isRough: draft }
   const [baseX, baseY] = bending?.logs ?? [null, null]
   return traceContours((x, y) => evaluate([fromSteps(x, baseX), fromSteps(y, baseY)])[0], order.levels.map(({ value }) => value), options).map(({ lines, isolated, touches, isNarrow }, index) => {
-    const traced = [...lines.map(({ points, closed }) => (closed ? [...points, points[0]] : points)), ...isolated.map(point => [point])]
+    const found = [...lines.map(({ points, closed }) => (closed ? [...points, points[0]] : points)), ...isolated.map(point => [point])]
     const inNumbers = ([x, y]: Vec2): Vec2 => [baseX === null ? x : baseX ** x, baseY === null ? y : baseY ** y]
-    const parts = bending ? bendLines(linesOf(traced.map(part => part.map(inNumbers)), 2), bending, { seen: view.seen, isRough: draft }).parts : traced
-    return { object: { type: 'curve', source: 'plot_implicit', color: order.levels[index].color, ...linesOf(parts, 2) }, missing: isNarrow ? NARROW : touches ? TOUCHES : null }
+    const parts = bending ? bendLines(linesOf(found.map(part => part.map(inNumbers)), 2), bending, { seen: view.seen, isRough: draft }).parts : found
+    return { object: { type: 'curve', source: 'plot_implicit', color: order.levels[index].color, ...linesOf(parts, 2) }, missing: isNarrow ? NARROW : touches ? TOUCHES : lost ? NO_PLACE : null }
   })
 }
 

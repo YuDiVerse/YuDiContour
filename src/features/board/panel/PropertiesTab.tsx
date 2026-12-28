@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react'
+import { formulasOf } from '../../../core/board/coordinates'
 import { STEP_SLIDER } from '../../../core/board/lesson'
 import { LIMITS } from '../../../core/board/limits'
 import type { Frame, Mode, Parameter } from '../../../core/board/schema'
@@ -185,7 +186,10 @@ function SliderItem({ frame: { id, parameters }, slider }: { frame: Frame; slide
     const { frames } = currentBoard()
     const drawn = frames.filter(frame => hasFinished(frame))
     if (!dispatch({ type: 'renameSlider', id, name: slider.name, to: name, codes: renamedCodes(frames, slider.name, name) })) return setName(slider.name)
-    for (const { id, code } of drawn) if (findFrame(useApp.getState(), id)?.code !== code) runByUser(id)
+    for (const before of drawn) {
+      const after = findFrame(useApp.getState(), before.id)
+      if (after?.code !== before.code || formulasOf(after.coordinates) !== formulasOf(before.coordinates)) runByUser(before.id)
+    }
   }
   return (
     <li className="rounded-[13px] bg-raised">

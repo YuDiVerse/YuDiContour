@@ -267,6 +267,11 @@ function formulasIn(tokens: readonly Token[], closing: ReadonlyMap<number, numbe
   return found
 }
 
+const inFormula = (name: string) => new RegExp(`(?<![\\w.])${name}(?!\\w)`, 'g')
+
+/** A formula with another name for one of the sliders in it. */
+export const renamedInFormula = (formula: string, name: string, to: string): string => formula.replace(inFormula(name), to)
+
 /**
  * The code with another name for one of its sliders, also in the formulas and in the fields of f-strings. A name after a
  * point, the name of an argument and the variable of a function belong to something else. So does a variable that the
@@ -291,7 +296,7 @@ export function renamed(code: string, name: string, to: string): string {
   const formulas = formulasIn(tokens, closing, statements)
   const inFormulas = tokens.flatMap(({ parts = [] }, index) => {
     if (parts.length === 0 || code[parts[0][0]] === '#' || !formulas.has(index)) return []
-    return parts.flatMap(([from, end]) => [...code.slice(from, end).matchAll(new RegExp(`(?<![\\w.])${name}(?!\\w)`, 'g'))]
+    return parts.flatMap(([from, end]) => [...code.slice(from, end).matchAll(inFormula(name))]
       .map(match => ({ index, at: from + match.index })))
   })
 

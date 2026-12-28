@@ -31,8 +31,11 @@ export function logTicks(min: number, max: number, least: number, base: number):
   }
   if (least > (base === 10 ? 0.301 : EVEN)) return all([1])
   // Near the largest number they are nearest to each other
-  const step = niceStep(least * Math.log(base) * base ** max)
-  if (!(stepValue(step) > 0) || !Number.isFinite(base ** max)) return []
+  const size = least * Math.log(base) * base ** max
+  // Beyond the largest and the smallest number that there is, only the powers can be written
+  if (!(size > 0 && Number.isFinite(base ** max) && base ** min > 0)) return all([1])
+  const step = niceStep(size)
+  if (!(stepValue(step) > 0)) return all([1])
   const even = ticks(base ** min, base ** max, step).filter(({ value }) => value > 0).map(({ value, label }) => ({ value: Math.log(value) / Math.log(base), label }))
   const own = all([1]).filter(power => !even.some(({ value }) => Math.abs(value - power.value) < least))
   return [...own, ...even]

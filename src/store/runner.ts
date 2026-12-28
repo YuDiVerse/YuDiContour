@@ -339,8 +339,11 @@ async function runFor(id: string, { isByUser, isDraft }: Wanted) {
 
   const result = withinBoard(id, answer)
   const isGood = result.type === 'result' && result.error === null
+  // After a stop nothing starts by itself
+  if (result.type === 'stopped') moves.delete(id)
+  const isOnWay = result.type === 'result' && coordinates?.bend !== undefined
   // Some functions refuse bent coordinates, and they can work at the end of the way
-  if (!isGood && coordinates?.bend !== undefined && moves.delete(id)) return requestRun(id, { isByUser })
+  if (!isGood && isOnWay && moves.delete(id)) return requestRun(id, { isByUser })
   if (isGood) {
     if (preview) finishedCodes.add(keyOf(work))
     else {
@@ -363,7 +366,7 @@ async function runFor(id: string, { isByUser, isDraft }: Wanted) {
     // The user typed on, or closed the form
     if (previews.get(id) !== preview) return
     if (isGood && result.type === 'result') setScene(id, result.scene, work.code, coordinates)
-    if (coordinates?.bend !== undefined) requestRun(id)
+    if (isOnWay) requestRun(id)
     const problem = result.type === 'stopped' ? result.message : result.error?.message
     useApp.setState({
       preview: problem ? { id, status: 'failed', message: problem }
@@ -373,7 +376,7 @@ async function runFor(id: string, { isByUser, isDraft }: Wanted) {
   }
   // After a mistake or a stop the last picture stays, so that the user does not lose sight of it
   if (result.type === 'result' && isGood) setScene(id, result.scene, work.code, coordinates)
-  if (coordinates?.bend !== undefined) requestRun(id, { isByUser: waiting.get(id)?.isByUser })
+  if (isOnWay) requestRun(id, { isByUser: waiting.get(id)?.isByUser })
   // The user pressed Run again, so this is not the result to wait for
   if (waiting.get(id)?.isByUser) return
   if (result.type === 'stopped') return setRun(id, { status: 'stopped', message: result.message })
@@ -474,19 +477,22 @@ let sought: { id: string; at: readonly number[]; resolve: (answers: number[][] |
 /** Which coordinates of an own mapping lie at a place. Null when nobody can say it, or when another place was asked for meanwhile. */
 export function locate(id: string, at: readonly number[]): Promise<number[][] | null> {
   sought?.resolve(null)
-  if (pythonStatus().state !== 'ready') return Promise.resolve(sought = null)
+  sought = null
+  if (pythonStatus().state !== 'ready') return Promise.resolve(null)
   return new Promise(resolve => {
-    const isFirst = sought === null
     sought = { id, at, resolve }
-    if (!isFirst) return
-    tasks.push(async () => {
-      const wanted = sought!
-      sought = null
-      // It has the formulas since the last run that worked
-      wanted.resolve(sampledFor.has(wanted.id) ? await locateInPython({ id: ++lastId, frame: wanted.id, at: wanted.at }).catch(() => null) : null)
-    })
+    if (!tasks.includes(answerSought)) tasks.push(answerSought)
     resumeRuns()
   })
+}
+
+async function answerSought() {
+  // Python can have stopped since the question, and then nobody waits for the answer
+  if (!sought) return
+  const { id, at, resolve } = sought
+  sought = null
+  // It has the formulas since the last run that worked
+  resolve(sampledFor.has(id) ? await locateInPython({ id: ++lastId, frame: id, at }).catch(() => null) : null)
 }
 
 /**

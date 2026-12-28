@@ -65,6 +65,8 @@ describe('the coordinates of a frame', () => {
     const own = newCoordinates('own', '2d')
     expect(problemsOf(coordinatesInMode(own, '3d'), '3d')).toEqual([])
     expect(coordinatesInMode(coordinatesInMode(own, '3d')!, '2d')).toEqual(own)
+    // There is no w in 2D
+    expect(coordinatesInMode(newCoordinates('own', '3d'), '2d')).toEqual(own)
   })
 
   it('need a new run, and the grid of an own mapping needs one without code', () => {

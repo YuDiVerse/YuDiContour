@@ -38,7 +38,7 @@ export function findByRef(frames: readonly Frame[], ref: string): Frame | undefi
 const isUsual = (basis: Frame['basis']) => basis.every((vector, row) => vector.every((value, column) => value === Number(row === column)))
 
 /** In the words of the tools, so that a model can give it back with a change. */
-export function coordinatesForModel(coordinates: Coordinates, hide: (text: string) => string = text => text) {
+function coordinatesForModel(coordinates: Coordinates, hide: (text: string) => string = text => text) {
   const { type: system, bendsShapes } = coordinates
   const shapes = bendsShapes && { bends_shapes: true }
   if (coordinates.type === 'logarithmic') {

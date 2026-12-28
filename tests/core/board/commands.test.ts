@@ -131,3 +131,18 @@ describe('checks', () => {
     [{ type: 'changeSettings', changes: { name: '  ' } }, 'settings.name must not be empty'],
   ])('refuses %j', (command, message) => expect(refusal(family(), command)).toContain(message))
 })
+
+describe('another name for a slider in an own mapping', () => {
+  const slider = { name: 'a', value: 2, min: 0, max: 5, step: 0.1 }
+  const own = { type: 'own' as const, x: 'a*u + exp(v)*sin(a)', y: 'v/a', u: [-3, 3] as [number, number], v: [-2, 2] as [number, number] }
+  const board = boardOf(frame('one', null, { parameters: [slider], coordinates: own }), frame('two', null, { coordinates: own }))
+  const rename = (to: string) => applyCommand(board, { type: 'renameSlider', id: 'one', name: 'a', to, codes: {} })
+  it('changes the formulas of the frame that has it', () => {
+    const result = rename('k')
+    if (!result.ok) throw new Error(result.message)
+    expect(result.board.frames.map(one => one.coordinates)).toEqual([{ ...own, x: 'k*u + exp(v)*sin(k)', y: 'v/k' }, own])
+  })
+  it('cannot be that of a coordinate', () => {
+    expect(rename('v')).toEqual({ ok: false, message: 'v is a coordinate of the mapping. Choose another name.' })
+  })
+})

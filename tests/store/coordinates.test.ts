@@ -3,9 +3,9 @@ import { newCoordinates } from '../../src/core/board/coordinates'
 import type { GridObject, SceneObject } from '../../src/core/board/scene'
 import type { Coordinates } from '../../src/core/board/schema'
 import { dispatch, markForeign, runByUser, undoChange } from '../../src/store/actions'
-import { hasFinished, watchViews } from '../../src/store/runner'
+import { hasFinished, locate, watchViews } from '../../src/store/runner'
 import { coordinatesShown, useApp } from '../../src/store/state'
-import { done, failed, python, setStatus } from './fakePython'
+import { done, failed, python, setStatus, stopped } from './fakePython'
 import { frameNow, frameOf, startWith } from './helpers'
 
 vi.mock('../../src/runtime/python', async () => (await import('./fakePython')).python)
@@ -129,6 +129,30 @@ describe('an own mapping', () => {
   })
 })
 
+describe('the question for the coordinates of a place', () => {
+  it('does not stop the runs when Python starts again meanwhile', async () => {
+    bend(own)
+    await ranOnce()
+    let finish = () => {}
+    runs.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(done([vector])) }))
+    runByUser('a')
+    await vi.waitFor(() => expect(runs).toHaveBeenCalledTimes(1))
+    const first = locate('a', [1, 1])
+    setStatus({ state: 'loading' } as Parameters<typeof setStatus>[0])
+    expect(await locate('a', [1, 2])).toBeNull()
+    expect(await first).toBeNull()
+    finish()
+    await pause()
+    setStatus({ state: 'ready' })
+    python.locateInPython.mockResolvedValueOnce([[3, 4]])
+    expect(await locate('a', [1, 3])).toEqual([[3, 4]])
+    expect(python.locateInPython).toHaveBeenCalledTimes(1)
+    runs.mockClear()
+    runByUser('a')
+    await vi.waitFor(() => expect(runs).toHaveBeenCalledTimes(1))
+  })
+})
+
 describe('the way to straight axes and back', () => {
   it('has many pictures between, and ends with the right one', async () => {
     bend({ type: 'polar' })
@@ -156,6 +180,17 @@ describe('the way to straight axes and back', () => {
     await isDone()
     await vi.waitFor(() => expect(shown()).toEqual({ type: 'polar', straight }))
     expect(runs).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not start again after a stop', async () => {
+    bend({ type: 'polar' })
+    await ranOnce()
+    runs.mockImplementation(async () => stopped())
+    bend({ type: 'polar', straight })
+    await vi.waitFor(() => expect(getState().runs.a.status).toBe('stopped'))
+    await pause()
+    expect(runs).toHaveBeenCalledTimes(1)
+    expect(shown()).toEqual({ type: 'polar', straight })
   })
 
   it('moves the grid of a frame without code alone', async () => {

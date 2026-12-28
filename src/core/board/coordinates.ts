@@ -1,7 +1,8 @@
+import { renamedInFormula } from '../code/rename'
 import { reverse } from '../math/affine'
 import type { Bending, Seen } from '../math/bend'
 import { boxAround, cornersOf } from '../math/clip'
-import { ANGLES, between, coordinatesAt, GRAPH_ORDER, mappingOf, SHOWN_NAMES, straightCoordinatesAt, straightFor, straightMapping, type KnownSystem, type Mapping, type Straight } from '../math/coordinates'
+import { ANGLES, between, CODE_NAMES, coordinatesAt, GRAPH_ORDER, mappingOf, SHOWN_NAMES, straightCoordinatesAt, straightFor, straightMapping, type KnownSystem, type Mapping, type Straight } from '../math/coordinates'
 import type { Range } from '../math/evaluate'
 import type { Vec, Vec2, Vec3 } from '../math/vec'
 import type { Coordinates, Mode } from './schema'
@@ -55,11 +56,23 @@ export function coordinatesInMode(coordinates: Coordinates, mode: Mode): Coordin
     case 'own': {
       if (mode === '3d') return { ...rest, z: 'w', w: [-5, 5] }
       const { z: _z, w: _w, ...flat } = rest
-      return flat
+      // In 2D there is no w, so formulas with it could never run
+      return [flat.x, flat.y].some(formula => /\bw\b/.test(formula)) ? newCoordinates('own', mode) : flat
     }
     default: return undefined
   }
 }
+
+/** The coordinates with another name for a slider, which the formulas of an own mapping can use. */
+export function withSliderName<T extends Coordinates | undefined>(coordinates: T, name: string, to: string): T {
+  if (coordinates?.type !== 'own' || isOfMapping(name)) return coordinates
+  const { x, y, z } = coordinates
+  const renamed = (formula: string) => renamedInFormula(formula, name, to)
+  return { ...coordinates, x: renamed(x), y: renamed(y), ...(z !== undefined && { z: renamed(z) }) }
+}
+
+/** A formula of an own mapping means its coordinate with this name, also when there is such a slider. */
+export const isOfMapping = (name: string): boolean => (CODE_NAMES.own as readonly string[]).includes(name)
 
 /** The coordinates that a frame shows when nothing says how far they go: those of a drawing of a usual size. */
 export function usualRanges(coordinates: Coordinates, mode: Mode): Range[] {
