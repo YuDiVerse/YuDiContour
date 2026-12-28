@@ -1,9 +1,10 @@
 import { useId } from 'react'
-import { changeWay, fieldsOf, modesFor, resizeMatrix, WAYS, wayOf, type Field, type Form, type Range } from '../../../core/code/builders'
+import { changeWay, fieldsOf, modesFor, rangesOf, resizeMatrix, WAYS, wayOf, type Field, type Form, type Range } from '../../../core/code/builders'
 import { LIMITS } from '../../../core/board/limits'
 import { isName } from '../../../core/code/call'
 import { nameOfFrame } from '../../../core/code/describe'
-import type { Mode } from '../../../core/board/schema'
+import type { Frame, Mode } from '../../../core/board/schema'
+import { axisNames } from '../../../core/code/axes'
 import { addSliders, cancelBuilding, changeForm, chooseTarget, finishBuilding, frameOf, slidersIn, targetsOf, useBuilding, writtenBy, type Building } from '../../../store/building'
 import { nextColour } from '../../../store/preferences'
 import { useApp } from '../../../store/state'
@@ -27,6 +28,17 @@ const HELP: Record<string, string> = {
   'matrix numbers': 'The matrix as it is written on paper.',
   'text words': 'Press Enter for a new line.',
   'text formula': 'Write it in LaTeX, for example \\frac{a}{b}, x^2 or \\sqrt{x}.',
+}
+
+/** Where the coordinates are not x, y and z, the formulas are other ones. */
+function helpFor(kind: string, frame: Frame): string | undefined {
+  const { shown, order } = axisNames(frame)
+  const over = order.slice(0, -1).map(axis => shown[axis]).join(' and ')
+  const angles = shown.filter(name => name === 'θ' || name === 'φ')
+  const unit = angles.length > 0 ? ` ${angles.join(' and ')} ${angles.length > 1 ? 'are' : 'is'} in radians, so a whole turn is 2π.` : ''
+  if (kind === 'function graph' || kind === 'surface height') return `How ${shown[order.at(-1)!]} follows from ${over}.${unit}`
+  if (kind === 'curve path') return `The coordinates ${shown.join(', ')} of a point at the time t.${unit}`
+  return kind.endsWith('equation') ? `All points whose coordinates make the equation true.${unit}` : undefined
 }
 
 const EMPTY: readonly never[] = []
@@ -54,27 +66,29 @@ function OpenForm({ building }: { building: Building }) {
   const shownProblems = missing.length > 0 ? Object.fromEntries(Object.entries(problems).filter(([, text]) => !text.endsWith('no value yet.'))) : problems
   const sliders = slidersIn(frame, building)
   const ways = Object.entries(WAYS[form.builder])
+  const kind = `${form.builder} ${form.way}`
+  const help = (frame.coordinates && helpFor(kind, frame)) ?? HELP[kind]
 
   return (
     <FormShell title={line === null ? `New ${tool.label.toLowerCase()}` : `Change the ${tool.label.toLowerCase()}`} icon={tool.icon} action={line === null ? 'Add to the board' : 'Save the change'} isReady={written.line !== null} onSubmit={finishBuilding} onCancel={cancelBuilding}>
       {ways.length > 1 && line === null && (
         <Choice
           label="Kind" isLabelHidden value={form.way} options={ways.map(([value, { label }]) => ({ value, text: label }))}
-          onChange={next => changeForm(changeWay(form, next, nextColour(0)))}
+          onChange={next => changeForm(changeWay(form, next, nextColour(0), frame))}
         />
       )}
-      {HELP[`${form.builder} ${form.way}`] && <p className="text-sm text-text-secondary">{HELP[`${form.builder} ${form.way}`]}</p>}
+      {help && <p className="text-sm text-text-secondary">{help}</p>}
 
       {form.builder === 'matrix' && <MatrixFields form={form} mode={frame.mode} problems={shownProblems} />}
-      <Fields key={`${form.way} ${frame.mode}`} fields={fieldsOf(form, frame.mode).filter(({ kind }) => !way.isText || kind !== 'number')} form={form} problems={shownProblems} setValue={setValue} />
-      {way.isText && <LookFields form={form} mode={frame.mode} problems={shownProblems} setValue={setValue} />}
+      <Fields key={`${form.way} ${frame.mode} ${frame.coordinates?.type}`} fields={fieldsOf(form, frame).filter(({ kind }) => !way.isText || kind !== 'number')} form={form} problems={shownProblems} setValue={setValue} />
+      {way.isText && <LookFields form={form} frame={frame} problems={shownProblems} setValue={setValue} />}
       {missing.length > 0 && (
         <div className="message tone-warning flex items-center gap-3">
           <span className="flex-1">{missing.length === 1 ? `Shall ${missing[0]} be a number that you can move?` : `Shall ${missing.join(' and ')} be numbers that you can move?`}</span>
           <button type="button" className="key" onClick={() => addSliders(missing)}>{missing.length === 1 ? `Make a slider for ${missing[0]}` : 'Make sliders'}</button>
         </div>
       )}
-      {way.ranges.map(range => <RangeFields key={range.variable} range={range} form={form} problems={shownProblems} setValue={setValue} />)}
+      {rangesOf(form, frame).map(range => <RangeFields key={range.variable} range={range} form={form} problems={shownProblems} setValue={setValue} />)}
       {sliders.length > 0 && <p className="text-xs text-text-secondary">You can use {sliders.map(({ name }) => name).join(', ')} in every field.</p>}
 
       <ColourField value={form.color} none={way.noColor} onChange={color => changeForm({ ...form, color })} />
@@ -107,7 +121,7 @@ function Fields({ fields, form, problems, setValue }: PartProps & { fields: read
   const inputs = fields.map(({ name, label }, index) => (
     <TextInput
       key={name} label={label} isWide={!areNumbers} isFirst={index === 0} value={form.values[name] ?? ''} problem={problems[name]} onChange={setValue(name)}
-      name={areNumbers ? `Coordinate ${name}` : label === 'Equation' ? label : `Formula for ${name === 'formula' ? label.replace(/\s*=$/, '') : name}`}
+      name={areNumbers ? `Coordinate ${label}` : label === 'Equation' ? label : `Formula for ${label.replace(/\s*=$/, '')}`}
     />
   ))
   if (!areNumbers) return <div className="space-y-2">{inputs}</div>
@@ -134,12 +148,12 @@ function LongInput({ label, isCode, value, problem, onChange }: { label: string;
   )
 }
 
-function RangeFields({ range: { variable, from, to }, form, problems, setValue }: PartProps & { range: Range }) {
+function RangeFields({ range: { name, from, to }, form, problems, setValue }: PartProps & { range: Range & { name: string } }) {
   return (
     <fieldset className="grid grid-cols-2 gap-2">
-      <legend className="sr-only">Range of {variable}</legend>
-      <TextInput label={`${variable} from`} value={form.values[from] ?? ''} problem={problems[from]} onChange={setValue(from)} />
-      <TextInput label="to" name={`${variable} to`} value={form.values[to] ?? ''} problem={problems[to]} onChange={setValue(to)} />
+      <legend className="sr-only">Range of {name}</legend>
+      <TextInput label={`${name} from`} value={form.values[from] ?? ''} problem={problems[from]} onChange={setValue(from)} />
+      <TextInput label="to" name={`${name} to`} value={form.values[to] ?? ''} problem={problems[to]} onChange={setValue(to)} />
     </fieldset>
   )
 }

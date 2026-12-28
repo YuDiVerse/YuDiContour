@@ -6,11 +6,13 @@ import { nameOfFrame } from '../core/code/describe'
 import { apply, reverse, type Affine } from '../core/math/affine'
 import { boxAround, clipLine, clipPolygon, clipSegment, cornersOf, enlarged, isInPolygon, traceLines } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
+import type { AngleUnit } from '../core/math/ticks'
 import { length, scale, type Vec2, type Vec3 } from '../core/math/vec'
+import { spaceGridOf, type SpaceGrid } from '../render3d/bent'
 import { spaceLabels } from '../render3d/labels'
 import type { SpacePictures } from '../render3d/layer'
 import type { ScreenSpace } from '../render3d/screen'
-import type { Preferences } from '../store/preferences'
+import { angleUnit, type Preferences } from '../store/preferences'
 import { areNear } from '../core/text/place'
 import { gridFor, type ShownGrid } from './bent'
 import type { Colours } from './colours'
@@ -119,6 +121,8 @@ export function paint(ctx: Context, { layout, scenes, coordinatesOf, spaces, pic
   const curves = hasOnlyStrokes ? new Map<PlacedFrame, Aside>() : drawCurvesAside(shown, scenes, size, pixelRatio)
   /** Those of the board itself always have their usual size, because they say where one is. */
   const sizeOfLabels = (placed: PlacedFrame) => (look.growsLabels ? placed.paper : 1)
+  const drawnGrid = ({ frame }: PlacedFrame) => (scenes[frame.id] ?? []).find(object => object.type === 'grid')
+  const spaceGridOfFrame = (placed: PlacedFrame) => spaceGridOf(coordinatesOf(placed.frame), drawnGrid(placed), angleUnit(look))
   const grids = new Map<PlacedFrame, ShownGrid>()
   /** The numbers of the board itself are places and no angles. */
   const gridOfFrame = (placed: PlacedFrame): ShownGrid => {
@@ -127,14 +131,14 @@ export function paint(ctx: Context, { layout, scenes, coordinatesOf, spaces, pic
       const { frame, toScreen, clip } = placed
       const place = { toScreen, visible: clip!, gridStep: frame.gridStep }
       const coordinates = frame.mode === '2d' ? coordinatesOf(frame) : null
-      shown = coordinates ? gridFor(place, coordinates, (scenes[frame.id] ?? []).find(object => object.type === 'grid'), look.angles === 'degrees' ? 'degrees' : 'pi')
+      shown = coordinates ? gridFor(place, coordinates, drawnGrid(placed), angleUnit(look))
         : { place: { ...place, ...(look.angles !== 'numbers' && { units: [look.angles, undefined] }) } }
       grids.set(placed, shown)
     }
     return shown
   }
   const labels = look.showsNumbers
-    ? chooseLabels(ctx, board && { toScreen: board, visible: all, gridStep }, shown, sizeOfLabels, gridOfFrame, pictures.canvas ? spaces : [], placed => [...takenIn(placed), ...shown.filter(({ parent }) => parent === placed).map(nameBoxOf)])
+    ? chooseLabels(ctx, board && { toScreen: board, visible: all, gridStep }, shown, sizeOfLabels, gridOfFrame, spaceGridOfFrame, angleUnit(look), pictures.canvas ? spaces : [], placed => [...takenIn(placed), ...shown.filter(({ parent }) => parent === placed).map(nameBoxOf)])
     : new Map<PlacedFrame | null, Label[]>()
 
   if (board) {
@@ -654,7 +658,7 @@ function drawParentGrid(ctx: Context, { frame, outer, toScreen, clip }: PlacedFr
  * The labels that are drawn. The frame on top chooses first. A label is left out when it would lie on
  * another one, under a frame, or when a border would cut it.
  */
-function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly PlacedFrame[], sizeIn: (placed: PlacedFrame) => number, gridOfFrame: (placed: PlacedFrame) => ShownGrid, spaces: readonly ScreenSpace[], takenIn: (placed: PlacedFrame | null) => readonly Box<Vec2>[]): Map<PlacedFrame | null, Label[]> {
+function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly PlacedFrame[], sizeIn: (placed: PlacedFrame) => number, gridOfFrame: (placed: PlacedFrame) => ShownGrid, spaceGridOfFrame: (placed: PlacedFrame) => SpaceGrid, angles: AngleUnit, spaces: readonly ScreenSpace[], takenIn: (placed: PlacedFrame | null) => readonly Box<Vec2>[]): Map<PlacedFrame | null, Label[]> {
   const widthOf = measureIn(ctx)
   const taken = new TakenPlaces()
   const chosen = new Map<PlacedFrame | null, Label[]>()
@@ -679,7 +683,7 @@ function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly Pla
     // Found as if they had their usual size, in a picture that is so much smaller or larger
     const labelSize = placed ? sizeIn(placed) : 1
     if (labelSize < LEAST_LABELS) continue
-    const labels = space ? labelsInSpace(space, labelSize, widthOf).map(label => larger(label, labelSize))
+    const labels = space ? labelsInSpace(space, spaceGridOfFrame(placed!), angles, labelSize, widthOf).map(label => larger(label, labelSize))
       : grid.bent ? grid.bent.labels(text => labelSize * widthOf(text)).map(label => ({ ...label, height: label.height * labelSize }))
         : labelsOf(smaller(place, labelSize), widthOf).map(label => larger(label, labelSize))
     const others = takenIn(placed)
@@ -701,7 +705,7 @@ const smaller = (place: GridPlace, by: number): GridPlace => {
 }
 const larger = ({ x, y, width, height, ...label }: Label, by: number): Label => ({ ...label, x: x * by, y: y * by, width: width * by, height: height * by })
 
-function labelsInSpace({ frames: [root], camera, corner, size, placed }: ScreenSpace, by: number, widthOf: (text: string) => number): Label[] {
+function labelsInSpace({ frames: [root], camera, corner, size, placed }: ScreenSpace, grid: SpaceGrid, angles: AngleUnit, by: number, widthOf: (text: string) => number): Label[] {
   const { min, max } = placed.clip!
   const [left, top] = scale(corner, 1 / by)
   const visible: Box<Vec2> = { min: [min[0] / by - left, min[1] / by - top], max: [max[0] / by - left, max[1] / by - top] }
@@ -712,7 +716,7 @@ function labelsInSpace({ frames: [root], camera, corner, size, placed }: ScreenS
     },
     pixelsAt: (point: Vec3) => camera.pixelsAt(point) / by,
   }
-  return spaceLabels(root, seen, { width: size.width / by, height: size.height / by }, visible, widthOf).map(label => ({ ...label, x: label.x + left, y: label.y + top }))
+  return spaceLabels(root, seen, { width: size.width / by, height: size.height / by }, visible, widthOf, grid, angles).map(label => ({ ...label, x: label.x + left, y: label.y + top }))
 }
 
 const boxOf = ({ x, y, width, height }: Label): Box<Vec2> => ({ min: [x - width / 2, y - height / 2], max: [x + width / 2, y + height / 2] })

@@ -14,7 +14,7 @@ import ThemeButton from '../../ui/ThemeButton'
 import { useTask } from '../../ui/useTask'
 import { ZoomButtons } from '../board/Dock'
 import { useKeys } from '../board/keys'
-import LessonCard, { useHasLesson } from '../board/LessonCard'
+import LessonCard from '../board/LessonCard'
 import { Announcer, BoardText, MaximizedHeader, PythonState, RunNews } from '../board/Overlays'
 import Sliders, { useHasSliders } from '../board/Sliders'
 
@@ -136,7 +136,7 @@ function Cover() {
 
 function SharedBoard() {
   const description = useId()
-  const [hasSliders, hasLesson] = [useHasSliders(), useHasLesson()]
+  const [hasSliders, hasLesson] = [useHasSliders(), useApp(state => state.history.board.lesson !== undefined)]
   const isRunning = useViewer(state => state.isRunning)
   const isSingle = useApp(state => state.history.board.frames.length === 1)
   useKeys({ run: runShared, canEdit: false })

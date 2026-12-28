@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { fromPython, toPython } from '../../../src/core/code/formula'
+import { toPython } from '../../../src/core/code/formula'
+import { fromPython } from '../../../src/core/code/fromPython'
 
 const graph = (text: string, sliders: string[] = []) => toPython(text, { variables: ['x'], sliders, result: 'y' })
 const equation = (text: string) => toPython(text, { variables: ['x', 'y'] })
@@ -87,6 +88,10 @@ describe('toPython', () => {
     ['y = x = 1', /more than one equals/],
     ['y =', /side of the equation is empty/],
     ['x $ 2', /"\$" has no meaning/],
+    ['x + ', /missing after "\+"/],
+    ['2(x -)', /missing after the minus sign/],
+    ['x^', /missing after the power sign/],
+    ['2 sin', /what sin is of/],
   ])('says what is wrong with "%s"', (text, message) => {
     expect(graph(text).problem).toMatch(message)
   })

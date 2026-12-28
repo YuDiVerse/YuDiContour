@@ -5,7 +5,7 @@ import type { Range } from '../math/evaluate'
 import { linesOf } from '../math/lines'
 import { angleTicks, niceAngle, niceStep, ticks, type AngleUnit, type Tick } from '../math/ticks'
 import type { Vec, Vec2, Vec3 } from '../math/vec'
-import { usualRanges, type ShownCoordinates } from './coordinates'
+import { anglesOf, usualRanges, type ShownCoordinates } from './coordinates'
 import { LIMITS } from './limits'
 import type { GridObject } from './scene'
 
@@ -36,10 +36,10 @@ function numbersIn([low, high]: Range, least: number, whole: Range, unit: AngleU
   return [...round.map(one => ({ ...one, hasLabel: true })), ...ends.map(value => ({ value, label: '', hasLabel: false }))]
 }
 
-/** `angles` says how to write the coordinates that are angles. The numbers of an own mapping are only numbers. */
+/** `angles` says how to write the coordinates that are angles. */
 export function gridOf(bending: Bending, coordinates: ShownCoordinates, view: { mode: '2d'; seen: Seen<Vec2> } | { mode: '3d'; seen: Seen<Vec3> }, angles: AngleUnit = 'pi'): GridObject {
   const ranges = usualRanges(coordinates, view.mode)
-  const unitOf = (axis: number) => (bending.angles.includes(axis) ? angles : null)
+  const unitOf = (axis: number) => (anglesOf(coordinates).includes(axis) ? angles : null)
   return view.mode === '2d' ? flatGrid(bending, [ranges[0], ranges[1]], view.seen, unitOf) : spaceGrid(bending, ranges, view.seen, unitOf)
 }
 

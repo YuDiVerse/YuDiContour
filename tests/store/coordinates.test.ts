@@ -90,6 +90,15 @@ describe('an own mapping', () => {
     await vi.waitFor(() => expect(getState().scenes.a).toBeUndefined())
   })
 
+  it('starts with a new frame that the user adds, but code never does', async () => {
+    startWith(frameOf('a', { code: '', coordinates: own }))
+    await vi.waitFor(() => expect(orders()).toEqual([own]))
+    runs.mockClear()
+    startWith(frameOf('a', { coordinates: own }))
+    await pause()
+    expect(runs).not.toHaveBeenCalled()
+  })
+
   it('is code: formulas that never ran do not start by themselves', async () => {
     await ranOnce()
     bend(own)

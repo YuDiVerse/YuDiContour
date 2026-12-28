@@ -1,20 +1,19 @@
 import { drawnOf, type DrawnObject, type Scene } from '../board/scene'
 import type { Frame } from '../board/schema'
+import { coordinatesOfPlace } from '../board/coordinates'
+import { numberText } from '../math/ticks'
 import type { Vec } from '../math/vec'
+import { axisNames, coordinateText, type FrameAxes } from './axes'
 import { isName, lineOf, readCall, type Call } from './call'
-import { fromPython } from './formula'
+import { fromPython } from './fromPython'
 
 /** What a frame shows, in words. For the object list, and for people who cannot see the board. */
 
-const number = (value: number) => {
-  const text = Math.abs(value) >= 1e6 || (value !== 0 && Math.abs(value) < 1e-3) ? value.toExponential(2) : String(Math.round(value * 1000) / 1000)
-  return text.replace('-', '−')
-}
-const tuple = (vector: Vec) => `(${[...vector].map(number).join(', ')})`
+const tuple = (vector: Vec) => `(${[...vector].map(numberText).join(', ')})`
 const shorter = (text: string, most = 60) => (text.length > most ? `${text.slice(0, most - 1)}…` : text)
 
 /** The formulas that a call has as texts. A function of Python has none that can be shown. */
-const formulasOf = (call: Call | null) => (call?.positional ?? []).flatMap(({ value }) => (typeof value === 'string' ? [fromPython(value).replaceAll('-', '−')] : []))
+const formulasOf = (call: Call | null, greek: readonly string[]) => (call?.positional ?? []).flatMap(({ value }) => (typeof value === 'string' ? [fromPython(value, greek).replaceAll('-', '−')] : []))
 
 /** The ends come after the functions, and only a colour comes after them. */
 function rangeOf(call: Call | null, names: readonly string[]): string {
@@ -36,43 +35,56 @@ export interface Description {
   detail: string
 }
 
-/** `call` is the code that drew the object, when it is known. */
-export function describeObject(object: DrawnObject, call: Call | null = null): Description {
-  const [first, second, third] = formulasOf(call)
+/** Where something is, in the coordinates of its frame. Only Python knows those of an own mapping, and then it is the place itself. */
+function placed({ coordinates }: FrameAxes, place: Vec): string {
+  // The way back needs both numbers of the plane, and in space all three
+  const at = coordinates && coordinatesOfPlace(coordinates, coordinates.type === 'cylindrical' || coordinates.type === 'spherical' ? [place[0], place[1], place[2] ?? 0] : place)
+  return at ? `(${[...at].map((value, axis) => coordinateText(coordinates, axis, value)).join(', ')})` : `${coordinates ? 'the place ' : ''}${tuple(place)}`
+}
+
+/** `call` is the code that drew the object, when it is known. `axes` is the frame, whose coordinates can have other names. */
+export function describeObject(object: DrawnObject, call: Call | null = null, axes: FrameAxes = { mode: '3d' }): Description {
+  const { shown, code: greek, order } = axisNames(axes)
+  const [first, second, third] = formulasOf(call, greek)
+  const height = axes.coordinates ? shown[order[order.length - 1]] : null
   const titled = (title: string, detail = ''): Description => ({ title: shorter(title), detail: shorter(detail) })
   if (object.about !== undefined) return titled(object.about)
   switch (object.type) {
     case 'vector': {
       const { start, end } = object
-      const from = start.some(value => value !== 0) ? ` from ${tuple(start)}` : ''
+      const hasStart = start.some(value => value !== 0)
+      if (axes.coordinates) return titled(`Vector to ${placed(axes, end)}`, hasStart ? `From ${placed(axes, start)}` : '')
+      const from = hasStart ? ` from ${tuple(start)}` : ''
       return titled(`Vector ${tuple(end.map((value, axis) => value - (start[axis] ?? 0)) as unknown as Vec)}${from}`)
     }
-    case 'determinant': return titled(`${object.dimension === 2 ? 'Area' : 'Volume'} of ${object.vectors.map(tuple).join(' and ')}`, `Determinant ${number(object.determinant)}`)
+    case 'determinant': return titled(`${object.dimension === 2 ? 'Area' : 'Volume'} of ${object.vectors.map(tuple).join(' and ')}`, `Determinant ${numberText(object.determinant)}`)
     case 'points': {
       const count = object.points.length / object.dimension
-      return titled(count === 1 ? `Point ${tuple([...object.points] as unknown as Vec)}` : `${count} points`)
+      return titled(count === 1 ? `Point ${axes.coordinates ? 'at ' : ''}${placed(axes, [...object.points] as unknown as Vec)}` : `${count} points`)
     }
     case 'arrows': return titled(`${object.points.length / object.dimension / 2} arrows`)
     case 'area': return titled('Area')
     case 'cells': return titled(`${object.columns * object.rows} coloured cells`)
     case 'legend': return titled(`Legend${object.title && ` of ${object.title}`}`, (object.axes ?? object.entries.map(({ text }) => text)).join(', ') || object.scale?.texts.join(' to '))
     case 'formula': case 'text': {
-      const place = object.position ? `At ${tuple(object.position)}` : `In the ${object.corner} corner`
+      const place = object.position ? `At ${placed(axes, object.position)}` : `In the ${object.corner} corner`
       if (object.type === 'text') return titled(`Text ${object.text}`, place)
       return titled(call?.name === 'draw_matrix' ? 'Matrix as numbers' : `Formula ${object.formula}`, place)
     }
     case 'curve': switch (object.source) {
       case 'plot': {
-        const formula = first ?? namedFunction(call, 'x')
-        return titled(formula ? `y = ${formula}` : 'Function', rangeOf(call, ['x']))
+        const variable = shown[order[0]]
+        const formula = first ?? namedFunction(call, variable)
+        return titled(formula ? `${height ?? 'y'} = ${formula}` : 'Function', rangeOf(call, [variable]))
       }
-      case 'plot_implicit': return titled(first ? `${first} = 0` : 'Curve of an equation', rangeOf(call, ['x', 'y']))
+      case 'plot_implicit': return titled(first ? `${first} = 0` : 'Curve of an equation', rangeOf(call, shown.slice(0, 2)))
       default: return titled(second ? `Path (${[first, second, third].filter(Boolean).join(', ')})` : 'Path', rangeOf(call, ['t']))
     }
     case 'mesh': {
-      if (object.source !== 'plot_surface') return titled(first ? `${first} = 0` : 'Surface of an equation', rangeOf(call, ['x', 'y', 'z']))
-      const formula = first ?? namedFunction(call, 'x, y')
-      return titled(formula ? `z = ${formula}` : 'Surface', rangeOf(call, ['x', 'y']))
+      if (object.source !== 'plot_surface') return titled(first ? `${first} = 0` : 'Surface of an equation', rangeOf(call, shown))
+      const variables = order.slice(0, 2).map(axis => shown[axis])
+      const formula = first ?? namedFunction(call, variables.join(', '))
+      return titled(formula ? `${height ?? 'z'} = ${formula}` : 'Surface', rangeOf(call, variables))
     }
   }
 }
@@ -108,7 +120,7 @@ export interface ListedObject extends Description {
  * one item. `code` is the code that drew them, or null when the user changed it since then, because its lines can be
  * others now. The objects of one call that belong together are one item too.
  */
-export function listObjects(all: Scene, code: string | null): ListedObject[] {
+export function listObjects(all: Scene, code: string | null, axes?: FrameAxes): ListedObject[] {
   const scene = drawnOf(all)
   const keyOf = (object: DrawnObject) => `${object.line} ${object.about ?? manyOf(object)}`
   const counts = new Map<string, number>()
@@ -131,7 +143,7 @@ export function listObjects(all: Scene, code: string | null): ListedObject[] {
     const text = line !== null && onLine.get(object.line) === 1 ? lineOf(code!, line) : undefined
     // A line in a loop or an `if` can be alone and still belong to more
     const call = text !== undefined && !/^\s/.test(text) ? readCall(text) : null
-    return [{ object, ...describeObject(object, call), line, isAlone: call !== null }]
+    return [{ object, ...describeObject(object, call, axes), line, isAlone: call !== null }]
   })
 }
 
@@ -146,3 +158,5 @@ export function describeObjects(objects: readonly Description[]): string {
 
 /** For a screen reader. */
 export const describeFrame = (frame: Frame, objects: readonly Description[]) => `${nameOfFrame(frame)}, ${frame.mode.toUpperCase()}. ${describeObjects(objects)}`
+
+export const countText = (count: number) => (count === 1 ? '1 object' : `${count} objects`)

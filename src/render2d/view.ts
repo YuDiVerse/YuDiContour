@@ -1,4 +1,5 @@
 import type { Layout, PlacedFrame } from '../core/board/layout'
+import type { Frame } from '../core/board/schema'
 import { boxOf, viewWithBox } from '../core/board/place'
 import type { View } from '../core/board/schema'
 import type { Size } from '../core/math/camera'
@@ -15,7 +16,7 @@ import { layoutIn, type Shown } from '../store/layout'
 import { fitBoard, keepWhole, maximize, outermost, setBoardView } from '../store/looking'
 import { coordinatesShown, currentBoard, findFrame, useApp, type AppState } from '../store/state'
 import { useUi } from '../store/ui'
-import { upAxis, usePreferences } from '../store/preferences'
+import { angleUnit, upAxis, usePreferences } from '../store/preferences'
 import { readColours, type Colours } from './colours'
 import { listenToPointers, type Preview } from './input'
 import { buildWhenNeeded } from './large'
@@ -114,21 +115,23 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
     const { scenes, selectedId, history: { board: { settings, frames } } } = useApp.getState()
     const now = layout()
     const { draft } = useDraft.getState()
+    const look = usePreferences.getState()
+    const coordinatesOf = (frame: Frame) => coordinatesShown(useApp.getState(), frame)
     const spaces = now.frames.filter(({ frame, clip }) => frame.mode === '3d' && clip).map(spaceIn)
     const isViewer = useUi.getState().isViewer
     if (isStill) covers = null
     covers ??= measureCovers()
     const places = placer.place({
-      layout: now, spaces, scenes, colours, widthOf: measureIn(ctx), free: freeBox(), covers, isStill, growsLabels: usePreferences.getState().growsLabels,
+      layout: now, spaces, scenes, colours, widthOf: measureIn(ctx), free: freeBox(), covers, isStill, growsLabels: look.growsLabels,
     })
     const pictures = space.draw(spaces.map(one => ({
       root: one.placed.frame, frames: one.frames, part: visiblePart(one, pixelRatio),
       size: { width: Math.round(one.size.width * pixelRatio), height: Math.round(one.size.height * pixelRatio) },
       texts: (places.get(one.placed) ?? NOTHING).texts.filter(({ inSpace }) => inSpace), ground: now.board ? colours.panel : colours.background,
       draft: draft && one.frames.some(({ frame }) => frame.id === draft.parentId) ? draft : null,
-    })), { frames, scenes, selectedId, colours, up: upAxis(), pixelRatio, isStill })
+    })), { frames, scenes, coordinatesOf, angles: angleUnit(look), selectedId, colours, up: upAxis(), pixelRatio, isStill })
     const drawn = paint(ctx, {
-      layout: now, scenes, coordinatesOf: frame => coordinatesShown(useApp.getState(), frame), spaces, pictures, texts: places, selectedId, colours, pixelRatio, gridStep: settings.gridStep, look: usePreferences.getState(),
+      layout: now, scenes, coordinatesOf, spaces, pictures, texts: places, selectedId, colours, pixelRatio, gridStep: settings.gridStep, look,
       outline: preview?.kind === 'outline' ? preview.border : null, within, isFixed: isViewer, slowly, stamps, isStill,
     })
     const isLast = isStill && !placer.isWaiting

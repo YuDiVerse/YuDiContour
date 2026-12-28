@@ -12,7 +12,7 @@ import { SlowPictures } from '../render2d/slowly'
 import { NOTHING, TextPlacer } from '../render2d/texts'
 import { createSpaceLayer } from '../render3d/layer'
 import { screenSpace } from '../render3d/screen'
-import { upAxis, usePreferences, type Preferences } from '../store/preferences'
+import { angleUnit, upAxis, usePreferences, type Preferences } from '../store/preferences'
 import { scenesFor } from '../store/runner'
 import { seenInPicture } from '../store/seen'
 import { coordinatesShown, useApp, type AppState } from '../store/state'
@@ -168,7 +168,7 @@ async function draw(layout: Layout, scenes: Scenes, { format, pixelRatio, colour
     const drawSpaces = () => space.draw(spaces.map(one => ({
       root: one.placed.frame, frames: one.frames, part: visiblePart(one, pixelRatio), draft: null, texts: (texts.get(one.placed) ?? NOTHING).texts.filter(({ inSpace }) => inSpace), ground: layout.board ? colours.panel : colours.background,
       size: { width: Math.round(one.size.width * pixelRatio), height: Math.round(one.size.height * pixelRatio) },
-    })), { frames, scenes, selectedId: null, colours, up: upAxis(), pixelRatio, isBare, isStill: true })
+    })), { frames, scenes, coordinatesOf, angles: angleUnit(look), selectedId: null, colours, up: upAxis(), pixelRatio, isBare, isStill: true })
 
     const end = performance.now() + PATIENCE_MS
     let pictures = drawSpaces()

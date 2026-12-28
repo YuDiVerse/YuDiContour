@@ -102,16 +102,17 @@ const hide = (text: string) => hideKeys(text, knownKeys())
 const printedText = (output: string) => hide(output).slice(0, MOST_PRINTED)
 
 const inWords = ({ title, detail }: Description) => (detail ? `${title} (${detail})` : title)
-const showsOf = (scene: Scene, code: string) => {
-  const objects = listObjects(scene, code).map(one => hide(inWords(one)))
+const showsOf = (scene: Scene, frame: Frame) => {
+  const objects = listObjects(scene, frame.code, frame).map(one => hide(inWords(one)))
   return objects.length > MOST_OBJECTS ? [...objects.slice(0, MOST_OBJECTS), `and ${objects.length - MOST_OBJECTS} more`] : objects
 }
 const errorText = ({ message, line }: { message: string; line: number | null }) => hide(line === null ? message : `Line ${line}: ${message}`)
 
-function factsNow({ scenes, drawnBy, runs, foreignIds }: AppState, { id, code }: Frame): FrameFacts {
+function factsNow({ scenes, drawnBy, runs, foreignIds }: AppState, frame: Frame): FrameFacts {
+  const { id, code } = frame
   const run = runs[id]
   return {
-    ...(scenes[id] && drawnBy[id] === code && { shows: showsOf(scenes[id], code) }),
+    ...(scenes[id] && drawnBy[id] === code && { shows: showsOf(scenes[id], frame) }),
     ...(run?.status === 'failed' && { error: errorText(run.error) }),
     ...(run?.status === 'stopped' && { error: run.message }),
     ...(run?.status === 'done' && { warnings: run.warnings.map(hide) }),
@@ -120,11 +121,11 @@ function factsNow({ scenes, drawnBy, runs, foreignIds }: AppState, { id, code }:
   }
 }
 
-function factsOf(result: RunResult, code: string): FrameFacts {
+function factsOf(result: RunResult, frame: Frame): FrameFacts {
   if (result.type === 'stopped') return { error: result.message }
   const { scene, error, warnings, output } = result
   return {
-    ...(error ? { error: errorText(error) } : { shows: showsOf(scene, code) }),
+    ...(error ? { error: errorText(error) } : { shows: showsOf(scene, frame) }),
     warnings: warnings.map(hide), ...(output && { printed: printedText(output) }),
   }
 }
@@ -177,7 +178,7 @@ async function run(frames: readonly Frame[], frame: Frame, signal: AbortSignal):
   // One that lies outside of the picture is seen as if it was alone
   const view = viewIn(frames, outerFrame(frames, frame)) ?? viewIn([alone], alone)!
   const result = await runApart(frame, view, signal)
-  return { scene: result.type === 'result' && !result.error ? result.scene : null, facts: factsOf(result, frame.code) }
+  return { scene: result.type === 'result' && !result.error ? result.scene : null, facts: factsOf(result, frame) }
 }
 
 // The tools

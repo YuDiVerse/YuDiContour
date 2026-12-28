@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type CSSProperties } from 'react'
+import { Suspense, useEffect, useId, useRef, type CSSProperties } from 'react'
 import BoardCanvas from '../../render2d/BoardCanvas'
 import { loadPython } from '../../runtime/python'
 import { usePreferences } from '../../store/preferences'
@@ -6,10 +6,10 @@ import { WIDE } from '../../store/screen'
 import { useSignedIn } from '../../store/signedIn'
 import { useApp } from '../../store/state'
 import { useUi } from '../../store/ui'
+import { lazyPart } from '../../ui/lazyPart'
 import Dock, { ZoomButtons } from './Dock'
 import FrameButtons from './FrameButtons'
 import { useKeys } from './keys'
-import LessonCard, { useHasLesson } from './LessonCard'
 import { Announcer, BoardText, CloudNews, EmptyBoard, MaximizedHeader, PythonState, RunNews } from './Overlays'
 import PanelGrip from './panel/PanelGrip'
 import SidePanel from './panel/SidePanel'
@@ -19,6 +19,8 @@ import TopBar from './TopBar'
 import { useOpenTool } from './tools'
 import { useMedia } from './useMedia'
 import { useSeenHeight } from './useSeenHeight'
+
+const LessonCard = lazyPart('lesson', () => import('./LessonCard'))
 
 /** The first pictures of the board come before the code of the forms. */
 const CALM_MS = 1000
@@ -31,7 +33,7 @@ export default function BoardPage() {
   const hasForm = useOpenTool() !== null
   const isSignedIn = useSignedIn(state => state.accountId !== null)
   const hasSliders = useHasSliders()
-  const hasLesson = useHasLesson()
+  const hasLesson = useApp(state => state.history.board.lesson !== undefined)
   const hasPanel = isPanelOpen || hasForm
   // A form needs the picture beside it, because that shows what the form makes
   const isLarge = useUi(state => state.isLarge) && isPanelOpen && !hasForm
@@ -45,8 +47,10 @@ export default function BoardPage() {
   // The board is there first. Two pictures later the browser has shown it
   useEffect(() => {
     let request = requestAnimationFrame(() => { request = requestAnimationFrame(() => loadPython()) })
-    // So that a form is there at once when somebody has drawn a frame
-    const timer = setTimeout(() => void import('./panel/ToolForm').catch(() => {}), CALM_MS)
+    // So that a form is there at once when somebody has drawn a frame, and the code when they choose it
+    const timer = setTimeout(() => {
+      for (const load of [() => import('./panel/ToolForm'), () => import('./panel/CodeTab')]) void load().catch(() => {})
+    }, CALM_MS)
     return () => {
       cancelAnimationFrame(request)
       clearTimeout(timer)
@@ -82,7 +86,7 @@ export default function BoardPage() {
       {(hasLesson || hasSliders || hasPanel) && (
         <div className="board-side" data-both={(hasSliders && isPanelOpen && !hasForm) || undefined}>
           {hasPanel && !isCovered && <PanelGrip />}
-          <LessonCard />
+          {hasLesson && <Suspense fallback={null}><LessonCard /></Suspense>}
           <Sliders />
           {hasPanel && <aside id="panel" aria-label="Panel" className="board-panel"><SidePanel /></aside>}
         </div>

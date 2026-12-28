@@ -62,7 +62,7 @@ export const frameOf = (state: AppState, { frameId }: Building): Frame | undefin
 export const slidersIn = (frame: Frame, { sliders }: Building): readonly Parameter[] => (sliders.length > 0 ? [...frame.parameters, ...sliders] : frame.parameters)
 
 export function writtenBy(building: Building, frame: Frame): Written {
-  return writeForm(building.form, frame.mode, slidersIn(frame, building).map(({ name }) => name))
+  return writeForm(building.form, frame, slidersIn(frame, building).map(({ name }) => name))
 }
 
 /** The code of the frame with the line of the form. */
@@ -106,8 +106,9 @@ export function startBuilding(builder: BuilderName): void {
   if (earlier?.maximized && findFrame(useApp.getState(), earlier.maximized.id)) useApp.setState({ maximized: earlier.maximized, selectedId: earlier.maximized.id })
   const state = useApp.getState()
   const count = state.history.board.frames.reduce((sum, { id }) => sum + drawnOf(state.scenes[id] ?? []).length, 0)
-  const form = startForm(builder, nextColour(count))
-  const selected = targetsOf(state, form).find(({ id }) => id === (state.maximized?.id ?? state.selectedId))
+  const color = nextColour(count)
+  const selected = targetsOf(state, startForm(builder, color)).find(({ id }) => id === (state.maximized?.id ?? state.selectedId))
+  const form = startForm(builder, color, undefined, selected)
   left = earlier ?? { view: state.history.board.view, size: areaSize(), maximized: state.maximized }
   const frameId = selected?.id ?? tryNewFrame(modesFor(form)[0])
   if (frameId === null) return
@@ -138,7 +139,7 @@ function open(building: Building) {
 
 /** Opens the form for a line of code, or asks for a board that can be changed. False when a form cannot change this line. */
 export function editLine(frame: Frame, line: number): boolean {
-  const form = readForm(lineOf(frame.code, line) ?? '')
+  const form = readForm(lineOf(frame.code, line) ?? '', frame)
   if (!form || !modesFor(form).includes(frame.mode)) return false
   if (!mayChange()) return true
   cancelBuilding()
@@ -170,9 +171,15 @@ export function chooseTarget(target: { id: string } | { mode: Mode }): void {
   const building = now()
   if (!building) return
   leaveFrame(building)
+  const before = frameOf(useApp.getState(), building)
   const frameId = 'id' in target ? target.id : tryNewFrame(target.mode)
   if (frameId === null) return stop()
-  set({ ...building, frameId, isNewFrame: 'mode' in target, sliders: 'mode' in target ? building.sliders : withoutTaken(building.sliders, frameId) })
+  const frame = findFrame(useApp.getState(), frameId)
+  // Numbers and formulas mean something else there, so it begins with an example that fits
+  const { form } = building
+  const isOther = building.line === null && before?.coordinates?.type !== frame?.coordinates?.type
+  const next = isOther ? { ...startForm(form.builder, nextColour(0), form.way, frame), color: form.color } : form
+  set({ ...building, form: next, frameId, isNewFrame: 'mode' in target, sliders: 'mode' in target ? building.sliders : withoutTaken(building.sliders, frameId) })
   select(frameId)
   showFrame(frameId)
 }

@@ -3,7 +3,6 @@ import { openPanel, toggleLarge, togglePanel, useUi, type PanelTab } from '../..
 import Icon, { type IconName } from '../../../ui/Icon'
 import { useOpenTool } from '../tools'
 import { lazyPart } from '../../../ui/lazyPart'
-import CodeTab from './CodeTab'
 import ObjectsTab from './ObjectsTab'
 
 const TABS: readonly { name: PanelTab; label: string; icon: IconName }[] = [
@@ -14,6 +13,7 @@ const TABS: readonly { name: PanelTab; label: string; icon: IconName }[] = [
 ]
 
 const AssistantTab = lazyPart('assistant', () => import('./AssistantTab'))
+const CodeTab = lazyPart('code', () => import('./CodeTab'))
 const PropertiesTab = lazyPart('properties', () => import('./PropertiesTab'))
 const ToolForm = lazyPart('form', () => import('./ToolForm'))
 

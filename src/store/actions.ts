@@ -2,7 +2,7 @@ import { applyCommand, copyFrame, withDescendants, type Command } from '../core/
 import { newId, nextFrameName } from '../core/board/create'
 import { renewFrames } from '../core/board/file'
 import { execute, executeAll, redo, startHistory, undo, type ExecuteResult, type History } from '../core/board/history'
-import { hasSameInputs, usesData } from '../core/board/inputs'
+import { hasSameInputs, hasWork, usesData } from '../core/board/inputs'
 import type { Board, Frame } from '../core/board/schema'
 import { wantsStillness } from './preferences'
 import { dropPicture, hasFinished, hasFinishedOnce, isAwaited, moveGrid, requestRun, startMove } from './runner'
@@ -89,7 +89,7 @@ export function dispatch(command: Command, gesture?: string): boolean {
   const mayRun = (frame: Frame, before: Frame | undefined) => command.type !== 'setCode' && before !== undefined &&
     (hasTried(frame) ||
       // The user has written new formulas for the coordinates, or this makes them 3D
-      ((command.type === 'setCoordinates' || command.type === 'setMode') && hasTried(before)) ||
+      ((command.type === 'setCoordinates' || command.type === 'setMode') && (hasTried(before) || !hasWork(before))) ||
       // The picture of an open form uses the sliders too
       (command.type === 'setParameters' && getState().preview?.id === frame.id))
   if (result.history !== history) show(result.history, mayRun, command.type === 'setParameters')
@@ -214,7 +214,10 @@ export function markForeign(ids: readonly string[]): void {
 
 export function addFrame(frame: Frame): void {
   const named = { name: nextFrameName(currentBoard().frames), ...frame }
-  if (dispatch({ type: 'addFrames', frames: [named] })) select(frame.id)
+  if (!dispatch({ type: 'addFrames', frames: [named] })) return
+  select(frame.id)
+  // Only Python knows the grid of an own mapping, which the user has just chosen. Code waits for its button
+  if (!frame.code.trim() && hasWork(frame)) runByUser(frame.id)
 }
 
 export function duplicateFrame(id: string): void {

@@ -11,7 +11,7 @@ import { distance, length, type Vec2, type Vec3 } from '../core/math/vec'
 import type { ScreenSpace } from '../render3d/screen'
 import { clickDraft, hasDraftParent, hasSelection, hoverDraft, panSpace, selectInSpace, turnSpace, zoomSpace } from '../render3d/input'
 import { addFrame, dispatch, select } from '../store/actions'
-import { finishDraft, useDraft } from '../store/draft'
+import { drawnParts, finishDraft } from '../store/draft'
 import { maximize, minimize, setBoardView, setFrameView } from '../store/looking'
 import { usePreferences } from '../store/preferences'
 import { locate } from '../store/runner'
@@ -269,7 +269,7 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
         // Only a click, so the user can try again
         if (!(width > 0 && height > 0)) return
         addFrame(newFrame({
-          id: newId(), parentId: parent?.frame.id ?? null, mode: useDraft.getState().mode,
+          id: newId(), parentId: parent?.frame.id ?? null, ...drawnParts(),
           origin: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, 0],
           bounds: { x: min[0], y: min[1], width, height },
         }))

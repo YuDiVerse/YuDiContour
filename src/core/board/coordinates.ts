@@ -23,7 +23,15 @@ export const isKnown = (coordinates: Coordinates): coordinates is Coordinates & 
 /** From 0 for straight axes to 1. */
 const bendOf = ({ bend, straight }: ShownCoordinates): number => bend ?? (straight ? 0 : 1)
 
-export const anglesOf = ({ type }: Coordinates): readonly number[] => ANGLES[type]
+/** From 0 to 2π, for example. Nobody would choose such a range for something else than an angle. */
+const isPartOfTurn = ([low, high]: Range) => [low, high].every(end => Math.abs(end / (Math.PI / 12) - Math.round(end / (Math.PI / 12))) < 1e-9)
+
+/** Which coordinates are written as angles. */
+export function anglesOf(coordinates: Coordinates): readonly number[] {
+  if (coordinates.type !== 'own') return ANGLES[coordinates.type]
+  return [coordinates.u, coordinates.v, coordinates.w].flatMap((range, axis) => (range && isPartOfTurn(range) ? [axis] : []))
+}
+
 /** The names of the coordinates as people write them. */
 export const namesOf = ({ type }: Coordinates, mode: Mode): readonly string[] => SHOWN_NAMES[type].slice(0, mode === '2d' ? 2 : 3)
 
@@ -65,7 +73,7 @@ export function usualRanges(coordinates: Coordinates, mode: Mode): Range[] {
 }
 
 /** The part of the plane that is seen, in its own numbers. Null when the frame is flat. */
-function planeSeen({ toScreen, visible }: Seen<Vec2>): { min: Vec2; max: Vec2 } | null {
+export function planeSeen({ toScreen, visible }: Seen<Vec2>): { min: Vec2; max: Vec2 } | null {
   const back = reverse(toScreen)
   return back && boxAround(cornersOf(visible).map(back.point))
 }
@@ -110,7 +118,7 @@ export function bendingOf(coordinates: ShownCoordinates, view: { mode: '2d'; see
       const ends = [seen.min, seen.max].map(corner => straightCoordinatesAt(straight, corner)[axis])
       return widened([Math.min(...ends), Math.max(...ends)], MARGIN)
     }
-    if (anglesOf(coordinates).includes(axis) || type === 'own') return range
+    if (type === 'own' || anglesOf(coordinates).includes(axis)) return range
     if (!seen) return [-10, 10]
     if (type === 'polar') {
       const reach = (1 + MARGIN) * Math.max(...cornersOf(seen).map(([x, y]) => Math.hypot(x, y)))
@@ -123,7 +131,7 @@ export function bendingOf(coordinates: ShownCoordinates, view: { mode: '2d'; see
     dimension: mode === '2d' ? 2 : 3, map, logs, isStraight,
     hasOpposite: type === 'polar' && !isStraight, isFree: type === 'own' && !isStraight,
     window: window.map(([low, high], axis): Range => (logs[axis] === null ? [low, high] : [logs[axis] ** Math.max(low, -300 / Math.log10(logs[axis])), logs[axis] ** Math.min(high, 300 / Math.log10(logs[axis]))])),
-    angles: anglesOf(coordinates), graphOrder: GRAPH_ORDER[type].slice(0, mode === '2d' ? 2 : 3),
+    angles: ANGLES[type], graphOrder: GRAPH_ORDER[type].slice(0, mode === '2d' ? 2 : 3),
     // What is drawn with two numbers lies in the plane z = 0, which φ = 90° is
     third: type === 'spherical' ? Math.PI / 2 : 0,
   }

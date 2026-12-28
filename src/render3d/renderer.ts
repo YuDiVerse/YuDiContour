@@ -1,12 +1,15 @@
 import * as THREE from 'three'
+import type { ShownCoordinates } from '../core/board/coordinates'
 import type { Draft } from '../core/board/draft'
 import type { Scene } from '../core/board/scene'
 import type { Camera, Frame } from '../core/board/schema'
 import { cameraFor, longestOf, upVector, viewOf, type SpaceFrame, type UpAxis } from '../core/board/space'
 import type { Affine } from '../core/math/affine'
 import type { Camera as SpaceCamera } from '../core/math/camera'
+import type { AngleUnit } from '../core/math/ticks'
 import { dot, length, scale, subtract, type Vec3 } from '../core/math/vec'
 import type { Colours } from '../render2d/colours'
+import { roundRadius, spaceGridOf, type SpaceGrid } from './bent'
 import { draftObjects } from './draftObjects'
 import { PICTURE } from './materials'
 import type { PlacedText } from '../render2d/texts'
@@ -41,6 +44,9 @@ export interface PictureSettings {
   /** All of the board. */
   frames: readonly Frame[]
   scenes: Readonly<Record<string, Scene>>
+  /** In which coordinates the scene of a frame was calculated. Null for straight axes. */
+  coordinatesOf: (frame: Frame) => ShownCoordinates | null
+  angles: AngleUnit
   selectedId: string | null
   colours: Colours
   up: UpAxis
@@ -65,7 +71,7 @@ interface Space {
   graphs: Map<string, Part>
   looks: Map<string, Part>
   glass: { areas: readonly Area[]; sorted: Glass } | null
-  endless: { colours: Colours; floor: ReturnType<typeof floorObject>; axes: THREE.Object3D[] } | null
+  endless: { colours: Colours; floor: ReturnType<typeof floorObject>; axes: THREE.Object3D[]; turns: THREE.Object3D[] } | null
   draft: { of: Draft; objects: THREE.Object3D[] } | null
   shadow: { of: Shadow; key: readonly unknown[] } | null
   texts: SpaceTexts | null
@@ -91,6 +97,15 @@ function removeAll(objects: readonly THREE.Object3D[]) {
   objects.forEach(free)
 }
 
+const NOWHERE: Affine<Vec3> = { origin: [0, 0, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }
+const TURN_STEPS = 144
+
+/** The line on which one reads an angle, at the distance 1. */
+function turn(colour: string, turns: number, at: (angle: number) => Vec3): THREE.Object3D {
+  const angle = (step: number) => (step / TURN_STEPS) * turns * 2 * Math.PI
+  return segments(Array.from({ length: TURN_STEPS }, (_, step) => ({ from: at(angle(step)), to: at(angle(step + 1)), colour: `${colour}90` })), NOWHERE)
+}
+
 const NOTHING: Scene = []
 const scenesInParts = new WeakMap<Scene, readonly [still: Scene, graphs: Scene]>()
 
@@ -104,6 +119,9 @@ function partsOf(scene: Scene): readonly [still: Scene, graphs: Scene] {
   }
   return parts
 }
+
+const lookOf = (frame: Frame, { scenes, coordinatesOf, angles }: Pick<PictureSettings, 'scenes' | 'coordinatesOf' | 'angles'>): SpaceGrid =>
+  spaceGridOf(coordinatesOf(frame), scenes[frame.id]?.find(object => object.type === 'grid'), angles)
 
 export class SpaceRenderer {
   readonly canvas = document.createElement('canvas')
@@ -160,7 +178,7 @@ export class SpaceRenderer {
     for (const { objects } of [...drawn.values(), ...graphs.values(), ...looks.values()]) removeAll(objects)
     if (glass) this.freeGlass(glass.sorted)
     texts?.free()
-    if (endless) removeAll([endless.floor, ...endless.axes])
+    if (endless) removeAll([endless.floor, ...endless.axes, ...endless.turns])
     if (draft) removeAll(draft.objects)
     shadow?.of.free()
   }
@@ -220,7 +238,7 @@ export class SpaceRenderer {
   }
 
   /** Makes the objects again whose reason changed, and nothing else. True when there was one. */
-  private update(space: Space, frames: readonly SpaceFrame[], { scenes, selectedId, colours, up, isBare = false }: PictureSettings, draft: Draft | null): boolean {
+  private update(space: Space, frames: readonly SpaceFrame[], { scenes, selectedId, colours, up, isBare = false, ...settings }: PictureSettings, draft: Draft | null): boolean {
     let isChanged = false
     const ids = new Set(frames.map(({ frame }) => frame.id))
     const renew = (parts: Map<string, Part>, id: string, key: readonly unknown[], toWorld: Affine<Vec3>, make: () => Pick<Part, 'objects' | 'glass'>) => {
@@ -251,8 +269,10 @@ export class SpaceRenderer {
       const [still, graphs] = partsOf(scenes[id] ?? NOTHING)
       renew(space.drawn, id, [heights, ...lies, ...still], toWorld, () => sceneObjects(still, toWorld, colours))
       renew(space.graphs, id, [...lies, ...graphs], toWorld, () => sceneObjects(graphs, toWorld, colours))
-      renew(space.looks, id, [colours, gridStep, id === selectedId, level, isBare, ...lies], toWorld, () =>
-        ({ objects: isBare ? [] : frameObjects(one, colours, level, id === selectedId), glass: [] }))
+      const look = lookOf(one.frame, { scenes, ...settings })
+      const kind = look.kind === 'lines' ? look.grid : look.kind
+      renew(space.looks, id, [colours, gridStep, id === selectedId, level, isBare, kind, one.frame.showsBasis, ...lies], toWorld, () =>
+        ({ objects: isBare ? [] : frameObjects(one, colours, level, id === selectedId, look), glass: [] }))
     }
 
     const areas = frames.flatMap(({ frame }) => space.drawn.get(frame.id)!.glass)
@@ -264,11 +284,11 @@ export class SpaceRenderer {
     }
 
     if (space.endless?.colours !== colours) {
-      if (space.endless) removeAll([space.endless.floor, ...space.endless.axes])
-      const none: Affine<Vec3> = { origin: [0, 0, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }
-      const axes = [colours.baseI, colours.baseJ, colours.baseK].map(colour => segments([{ from: [-1, 0, 0], to: [1, 0, 0], colour: `${colour}90` }], none))
-      space.endless = { colours, floor: floorObject(colours.grid), axes }
-      space.scene.add(space.endless.floor, ...axes)
+      if (space.endless) removeAll([space.endless.floor, ...space.endless.axes, ...space.endless.turns])
+      const axes = [colours.baseI, colours.baseJ, colours.baseK].map(colour => segments([{ from: [-1, 0, 0], to: [1, 0, 0], colour: `${colour}90` }], NOWHERE))
+      const turns = [turn(colours.baseJ, 1, angle => [Math.cos(angle), Math.sin(angle), 0]), turn(colours.baseK, 0.5, angle => [Math.sin(angle), 0, Math.cos(angle)])]
+      space.endless = { colours, floor: floorObject(colours.grid), axes, turns }
+      space.scene.add(space.endless.floor, ...axes, ...turns)
       isChanged = true
     }
 
@@ -330,7 +350,7 @@ export class SpaceRenderer {
     if (!isChanged && isSame(space.last, now)) return
     space.last = now
 
-    this.placeEndless(space, root, camera, up, pixelRatio, settings.isBare ?? false)
+    this.placeEndless(space, root, camera, up, pixelRatio, settings.isBare ? null : lookOf(root, settings))
     space.shadow?.of.lookFrom(position)
     space.glass?.sorted.sort(camera.axes[2])
 
@@ -367,8 +387,10 @@ export class SpaceRenderer {
   }
 
   /** The axes and the floor of the root have no end. They are moved to the part that the camera sees. */
-  private placeEndless(space: Space, root: Frame, camera: SpaceCamera, up: UpAxis, pixelRatio: number, isBare: boolean) {
-    const { floor, axes } = space.endless!
+  private placeEndless(space: Space, root: Frame, camera: SpaceCamera, up: UpAxis, pixelRatio: number, look: SpaceGrid | null) {
+    const { floor, axes, turns } = space.endless!
+    const isRound = look?.kind === 'round'
+    const isShown = look?.kind === 'straight' || isRound
     const target = root.camera.target as Vec3
     const away = length(subtract(root.camera.position as Vec3, target))
     const basis = root.basis as Vec3[]
@@ -378,16 +400,26 @@ export class SpaceRenderer {
 
     axes.forEach((axis, index) => {
       const vector = basis[index]
-      axis.visible = !isBare && length(vector) > 0
-      if (axis.visible) place(axis, { origin: scale(vector, nearest(vector)), basis: [scale(vector, (AXIS_REACH * away) / length(vector)), [0, 0, 0], [0, 0, 0]] }, axis.renderOrder)
+      const far = (AXIS_REACH * away) / length(vector)
+      // Around the third axis only the line of θ = 0 is an axis
+      const from = isRound && index === 0 ? 0 : nearest(vector) - far
+      const half = (nearest(vector) + far - from) / 2
+      axis.visible = isShown && length(vector) > 0 && !(isRound && index === 1) && half > 0
+      if (axis.visible) place(axis, { origin: scale(vector, from + half), basis: [scale(vector, half), [0, 0, 0], [0, 0, 0]] }, axis.renderOrder)
+    })
+    turns.forEach((line, index) => {
+      line.visible = isRound && (index === 0 || look.hasTop) && length(basis[0]) > 0
+      if (!line.visible) return
+      const radius = roundRadius(away / length(basis[0]), root.gridStep)
+      place(line, { origin: [0, 0, 0], basis: basis.map(vector => scale(vector, radius)) as [Vec3, Vec3, Vec3] }, line.renderOrder)
     })
 
-    // The floor is the plane of the two axes that do not go up
-    const [first, second] = up === 'z' ? [0, 1] : [0, 2]
+    // The floor is the plane of the two axes that do not go up, or the one in which θ turns
+    const [first, second] = up === 'z' || isRound ? [0, 1] : [0, 2]
     const [i, j] = [basis[first], basis[second]]
     const pixels = (camera.pixelsAt(target) / pixelRatio) * Math.min(length(i), length(j))
     const { gridStep } = root
-    floor.visible = !isBare && pixels > 0 && Number.isFinite(pixels) && longestOf(toWorld) > 0
+    floor.visible = isShown && pixels > 0 && Number.isFinite(pixels) && longestOf(toWorld) > 0
     if (!floor.visible) return
     const finest = NEAREST_LINES / pixels / gridStep
     const step = gridStep * 10 ** Math.ceil(Math.log10(finest) - 1e-9)
@@ -395,7 +427,7 @@ export class SpaceRenderer {
     // Where the target is above the floor. For skewed base vectors this is only near it, which is enough
     const center = [0, 1, 2].map(axis => (axis === first ? nearest(i) : axis === second ? nearest(j) : 0)) as Vec3
     setFloor(floor, {
-      toWorld, center, u: along(i, first), v: along(j, second), step,
+      toWorld, center, u: along(i, first), v: along(j, second), step, isRound,
       endless: { weak: Math.min(1, Math.max(0, Math.log10((step * pixels) / NEAREST_LINES))) },
     })
   }

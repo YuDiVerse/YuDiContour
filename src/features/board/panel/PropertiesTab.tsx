@@ -12,12 +12,14 @@ import { hasFinished } from '../../../store/runner'
 import { useCanSeeVersions } from '../../../store/cloud'
 import { useOpenRecord } from '../../../store/saveStatus'
 import { currentBoard, findFrame, useApp } from '../../../store/state'
+import { toggleStraight } from '../../../store/straight'
 import { mayChange, openDialog, useUi } from '../../../store/ui'
 import { Checkbox, Choice, NumberField } from '../../../ui/fields'
 import Icon from '../../../ui/Icon'
 import { chosenFrame } from '../running'
 import { valueText } from '../Sliders'
 import BasisFields from './BasisFields'
+import CoordinatesFields from './CoordinatesFields'
 import SliderFields from './SliderFields'
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -125,6 +127,19 @@ function FrameProperties({ frame }: { frame: Frame }) {
           <button className="key" onClick={() => duplicateFrame(id)}><Icon name="copy" className="w-4 h-4" />Duplicate</button>
           <button className="key key-danger" onClick={() => dispatch({ type: 'deleteFrames', ids: [id] })}><Icon name="trash" className="w-4 h-4" />Delete</button>
         </div>
+      </Section>
+
+      <Section title="Coordinates">
+        <CoordinatesFields
+          mode={mode} coordinates={frame.coordinates ?? null} sliders={frame.parameters.map(({ name }) => name)}
+          onChange={(coordinates, gesture) => dispatch({ type: 'setCoordinates', id, coordinates }, gesture)}
+        />
+        {frame.coordinates && (
+          <Checkbox
+            label="Show with straight axes" help="The same numbers, as if they were x and y. The button above the frame does this too."
+            isOn={frame.coordinates.straight !== undefined} onChange={() => toggleStraight(id)}
+          />
+        )}
       </Section>
 
       <Section title="Sliders">

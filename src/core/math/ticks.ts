@@ -131,3 +131,9 @@ export function angleTicks(min: number, max: number, step: number, unit: AngleUn
     return { value: index * step, label }
   })
 }
+
+/** A number for a list, with three digits after the point. */
+export function numberText(value: number): string {
+  const text = Math.abs(value) >= 1e6 || (value !== 0 && Math.abs(value) < 1e-3) ? value.toExponential(2) : String(Math.round(value * 1000) / 1000)
+  return text.replace('-', '−')
+}

@@ -20,8 +20,8 @@ export type Mapping = (coordinates: readonly Float64Array[]) => Float64Array[]
 
 /** Straight axes instead: the place along each base vector is `shift + scale · coordinate`. */
 export interface Straight {
-  readonly shift: readonly number[]
-  readonly scale: readonly number[]
+  shift: number[]
+  scale: number[]
 }
 
 export const dimensionOf = ({ type }: KnownSystem): 2 | 3 => (type === 'polar' || type === 'logarithmic' ? 2 : 3)

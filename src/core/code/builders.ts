@@ -1,6 +1,7 @@
 import { parseColour } from '../board/colour'
 import type { Mode } from '../board/schema'
 import { CORNERS, FONTS, SIDES } from '../board/text'
+import { axisNames, startValues, type AxisNames, type FrameAxes } from './axes'
 import { partsOf, pythonText, rawText, readCall, writeCall, type Argument, type Call } from './call'
 import { textForForm, toPython, toValue, type Formula } from './formula'
 
@@ -39,16 +40,23 @@ export interface Field {
 
 /** The two ends of a range, which the form shows in one row. */
 export interface Range {
+  /** `x`, `y` and `z` are the variables of a graph or the coordinates of an equation, which can have other names in the frame. */
   variable: string
   from: string
   to: string
 }
 
+/** The names in the frame, and those of a graph in the order in which it uses them. */
+interface Axes extends AxisNames { mode: Mode }
+const axesOf = (frame: FrameAxes): Axes => ({ ...axisNames(frame), mode: frame.mode })
+/** What forms have in common, whatever the frame is. */
+const USUAL: FrameAxes = { mode: '3d' }
+
 interface Way {
   label: string
   /** The function of Python. */
   call: string
-  fields(mode: Mode): readonly Field[]
+  fields(axes: Axes): readonly Field[]
   ranges: readonly Range[]
   /** What the fields have in a new form. */
   start: Readonly<Record<string, string>>
@@ -64,7 +72,14 @@ const ends = (min: string, max: string, ...ranges: Range[]) => Object.fromEntrie
 const number = (name: string, label = name): Field => ({ name, label, kind: 'number' })
 const formula = (name: string, label: string, variables: string[], result?: string): Field => ({ name, label, kind: 'formula', variables, result })
 
-const point = (mode: Mode) => (mode === '3d' ? [number('x'), number('y'), number('z')] : [number('x'), number('y')])
+const LETTERS = ['x', 'y', 'z'] as const
+const point = ({ shown }: Axes) => shown.map((name, axis) => number(LETTERS[axis], name))
+/** The height of a graph over the other coordinates. */
+const height = ({ shown, code, order }: Axes) => {
+  const result = shown[order.at(-1)!]
+  return [formula('formula', `${result} =`, order.slice(0, -1).map(axis => code[axis]), result)]
+}
+const equation = ({ code }: Axes) => [formula('formula', 'Equation', [...code])]
 
 /** Where a text can be, besides a point. */
 export const PLACES = ['point', ...CORNERS] as const
@@ -94,31 +109,31 @@ export const WAYS: { readonly [B in BuilderName]: Readonly<Record<string, Way>> 
   function: {
     graph: {
       label: 'Function', call: 'plot', ranges: [X], noColor: null,
-      fields: () => [formula('formula', 'y =', ['x'], 'y')],
+      fields: height,
       start: { formula: 'sin(x)', ...ends('-5', '5', X) },
     },
   },
   curve: {
     path: {
       label: 'Path', call: 'plot_parametric', ranges: [T], noColor: null,
-      fields: mode => [formula('x', 'x =', ['t'], 'x'), formula('y', 'y =', ['t'], 'y'), ...(mode === '3d' ? [formula('z', 'z =', ['t'], 'z')] : [])],
+      fields: ({ shown }) => shown.map((name, axis) => formula(LETTERS[axis], `${name} =`, ['t'], name)),
       start: { x: '2cos(t)', y: '2sin(t)', z: 't/3', tMin: '0', tMax: '2π' },
     },
     equation: {
       label: 'Equation', call: 'plot_implicit', ranges: [X, Y], noColor: null,
-      fields: () => [formula('formula', 'Equation', ['x', 'y'])],
+      fields: equation,
       start: { formula: 'x² + y² = 4', ...ends('-5', '5', X, Y) },
     },
   },
   surface: {
     height: {
       label: 'Height', call: 'plot_surface', ranges: [X, Y], noColor: 'By height',
-      fields: () => [formula('formula', 'z =', ['x', 'y'], 'z')],
+      fields: height,
       start: { formula: 'sin(x)·cos(y)', ...ends('-5', '5', X, Y) },
     },
     equation: {
       label: 'Equation', call: 'plot_implicit_3d', ranges: [X, Y, Z], noColor: 'By height',
-      fields: () => [formula('formula', 'Equation', ['x', 'y', 'z'])],
+      fields: equation,
       start: { formula: 'x² + y² + z² = 9', ...ends('-4', '4', X, Y, Z) },
     },
   },
@@ -136,12 +151,12 @@ export const WAYS: { readonly [B in BuilderName]: Readonly<Record<string, Way>> 
   text: {
     words: {
       label: 'Words', call: 'show_text', ranges: [], noColor: 'Colour of text', isText: true,
-      fields: mode => [{ name: 'text', label: 'Words', kind: 'text' }, ...point(mode)],
+      fields: axes => [{ name: 'text', label: 'Words', kind: 'text' }, ...point(axes)],
       start: { ...LOOK, side: 'free', text: 'A point', x: '1', y: '1', z: '1' },
     },
     formula: {
       label: 'Formula', call: 'show_formula', ranges: [], noColor: 'Colour of text', isText: true,
-      fields: mode => [{ name: 'latex', label: 'Formula', kind: 'latex' }, ...point(mode)],
+      fields: axes => [{ name: 'latex', label: 'Formula', kind: 'latex' }, ...point(axes)],
       start: { ...LOOK, side: 'free', latex: 'a^2 + b^2 = c^2', x: '1', y: '1', z: '1' },
     },
   },
@@ -150,9 +165,20 @@ export const WAYS: { readonly [B in BuilderName]: Readonly<Record<string, Way>> 
 export const wayOf = ({ builder, way }: Pick<Form, 'builder' | 'way'>): Way => WAYS[builder][way]
 
 /** The fields that the form shows now. A text in a corner has no point. */
-export const fieldsOf = (form: Pick<Form, 'builder' | 'way' | 'values'>, mode: Mode): readonly Field[] => {
+export const fieldsOf = (form: Pick<Form, 'builder' | 'way' | 'values'>, frame: FrameAxes): readonly Field[] => {
   const way = wayOf(form)
-  return way.isText && form.values.place !== 'point' ? way.fields(mode).filter(({ kind }) => kind !== 'number') : way.fields(mode)
+  const fields = way.fields(axesOf(frame))
+  return way.isText && form.values.place !== 'point' ? fields.filter(({ kind }) => kind !== 'number') : fields
+}
+
+/** The ranges of a form with the names that they have in this frame. */
+export function rangesOf(form: Pick<Form, 'builder' | 'way'>, frame: FrameAxes): readonly (Range & { name: string })[] {
+  const { shown, order } = axisNames(frame)
+  const isGraph = form.builder === 'function' || (form.builder === 'surface' && form.way === 'height')
+  return wayOf(form).ranges.map(range => {
+    const axis = (LETTERS as readonly string[]).indexOf(range.variable)
+    return { ...range, name: axis < 0 ? range.variable : shown[isGraph ? order[axis] : axis] }
+  })
 }
 
 /** The frames that can show it. Python says the same when code tries something else. */
@@ -163,20 +189,28 @@ export function modesFor({ builder, way }: Pick<Form, 'builder' | 'way'>): reado
 
 const identity = (size: number) => Array.from({ length: size }, (_, row) => Array.from({ length: size }, (_, column) => (row === column ? '1' : '0')))
 
-export function startForm(builder: BuilderName, color: string, way = Object.keys(WAYS[builder])[0]): Form {
+/** `frame` is where it will be drawn, because a good example depends on what the coordinates are. */
+export function startForm(builder: BuilderName, color: string, way = Object.keys(WAYS[builder])[0], frame: FrameAxes = USUAL): Form {
   const { start, noColor } = WAYS[builder][way]
-  return { builder, way, values: start, matrix: [['2', '1'], ['0', '1']], color: noColor === null ? color : null, rest: {} }
+  const own = startValues(frame, `${builder} ${way}`)
+  const { coordinates } = frame
+  return {
+    builder, way, values: { ...start, ...own }, matrix: [['2', '1'], ['0', '1']], color: noColor === null ? color : null,
+    // An arrow from 0 has no place there
+    rest: builder === 'vector' && coordinates?.type === 'logarithmic' ? { start: `[${[coordinates.x, coordinates.y].map(Number).join(', ')}]` } : {},
+  }
 }
 
 /** The same form with another way. What both have stays. */
-export function changeWay(form: Form, way: string, color: string): Form {
-  const next = startForm(form.builder, form.color ?? color, way)
-  return { ...next, matrix: way === 'area' ? squareOf(form.matrix) : form.matrix, values: { ...next.values, ...sharedValues(form, way) } }
+export function changeWay(form: Form, way: string, color: string, frame: FrameAxes = USUAL): Form {
+  const next = startForm(form.builder, form.color ?? color, way, frame)
+  return { ...next, matrix: way === 'area' ? squareOf(form.matrix) : form.matrix, values: { ...next.values, ...sharedValues(form, way, frame) } }
 }
 
-/** Ranges mean the same in both ways of a surface, and so do the place and the look of a text. Formulas do not. */
-function sharedValues({ builder, values }: Form, way: string) {
+/** Ranges mean the same in both ways of a surface with straight axes, and so do the place and the look of a text. Formulas do not. */
+function sharedValues({ builder, values }: Form, way: string, { coordinates }: FrameAxes) {
   const { ranges, isText } = WAYS[builder][way]
+  if (!isText && coordinates) return {}
   const names = isText ? [...Object.keys(LOOK), 'x', 'y', 'z'] : ranges.flatMap(({ from, to }) => [from, to])
   return Object.fromEntries(names.filter(name => name in values).map(name => [name, values[name]]))
 }
@@ -202,7 +236,7 @@ export interface Written {
   unknown: readonly string[]
 }
 
-export function writeForm(form: Form, mode: Mode, sliders: readonly string[]): Written {
+export function writeForm(form: Form, frame: FrameAxes, sliders: readonly string[]): Written {
   const way = wayOf(form)
   const problems: Record<string, string> = {}
   const unknown = new Set<string>()
@@ -214,7 +248,7 @@ export function writeForm(form: Form, mode: Mode, sliders: readonly string[]): W
   }
   const valueOf = (name: string) => read(name, toValue(form.values[name] ?? '', sliders))
 
-  const fields = fieldsOf(form, mode)
+  const fields = fieldsOf(form, frame)
   const written = (name: string, kind: 'text' | 'latex') => {
     const text = form.values[name] ?? ''
     if (!text.trim()) problems[name] = kind === 'text' ? 'Write some words.' : 'Write a formula.'
@@ -223,9 +257,9 @@ export function writeForm(form: Form, mode: Mode, sliders: readonly string[]): W
   const codes = fields.map(({ name, kind, variables = [], result }) => (kind === 'number'
     ? valueOf(name)
     : kind !== 'formula' ? written(name, kind) : pythonText(read(name, toPython(form.values[name] ?? '', { variables, sliders, result })))))
-  const limits = way.ranges.flatMap(({ variable, from, to }) => {
+  const limits = rangesOf(form, frame).flatMap(({ name, from, to }) => {
     const [low, high] = [valueOf(from), valueOf(to)]
-    if (!problems[from] && !problems[to] && Number(low) >= Number(high)) problems[to] = `The end of ${variable} must be larger than its start.`
+    if (!problems[from] && !problems[to] && Number(low) >= Number(high)) problems[to] = `The end of ${name} must be larger than its start.`
     return [low, high]
   })
 
@@ -238,7 +272,7 @@ export function writeForm(form: Form, mode: Mode, sliders: readonly string[]): W
     const rows = form.matrix.map((row, index) => `[${row.map((value, column) => read(`${index},${column}`, toValue(value, sliders))).join(', ')}]`)
     positional = [`[${rows.join(', ')}]`, ...(way.isText ? [place] : [])]
   }
-  const look = way.isText ? writeLook(form, mode, valueOf) : {}
+  const look = way.isText ? writeLook(form, frame.mode, valueOf) : {}
   const line = writeCall(way.call, positional, { color: form.color === null ? undefined : pythonText(form.color), ...look, ...form.rest })
   return { line: Object.keys(problems).length > 0 ? null : line, problems, unknown: [...unknown] }
 }
@@ -274,27 +308,27 @@ function readLook(way: string, named: Readonly<Record<string, Argument>>, read: 
 }
 
 /** The form that writes this line, or null when only the code editor can change it. */
-export function readForm(line: string): Form | null {
+export function readForm(line: string, frame: FrameAxes = USUAL): Form | null {
   const call = readCall(line)
   if (!call) return null
   for (const builder of BUILDERS) {
     for (const [name, way] of Object.entries(WAYS[builder])) {
-      if (way.call === call.name) return readInto(startForm(builder, '#000000', name), way, call)
+      if (way.call === call.name) return readInto(startForm(builder, '#000000', name), way, call, axisNames(frame).code)
     }
   }
   return null
 }
 
-function readInto(form: Form, way: Way, { positional, named }: Call): Form | null {
+function readInto(form: Form, way: Way, { positional, named }: Call, variables: readonly string[]): Form | null {
   const { color, ...rest } = Object.fromEntries(named)
   if (color && typeof color.value !== 'string') return null
   if (form.builder !== 'surface' && !color && way.noColor === null) return null
   // `x_min=0` stands for a field of the form, so the form would write it twice
-  if (!way.isText && Object.keys(rest).some(name => !['size', 'resolution', 'grid'].includes(name))) return null
+  if (!way.isText && Object.keys(rest).some(name => ![...(form.builder === 'vector' ? ['start'] : []), 'size', 'resolution', 'grid'].includes(name))) return null
   const values: Record<string, string> = { ...form.values }
   let isReadable = true
   const read = (code: string): string => {
-    const text = textForForm(code)
+    const text = textForForm(code, variables)
     isReadable &&= text !== null
     return text ?? ''
   }
@@ -314,7 +348,7 @@ function readInto(form: Form, way: Way, { positional, named }: Call): Form | nul
   if (form.builder === 'text') {
     const text = given.shift()?.value
     if (typeof text !== 'string') return null
-    values[way.fields('2d')[0].name] = text
+    values[way.fields(axesOf(USUAL))[0].name] = text
   }
   const corner = way.isText && given.length === 1 ? given[0].value : undefined
   if (typeof corner === 'string') {
@@ -327,7 +361,7 @@ function readInto(form: Form, way: Way, { positional, named }: Call): Form | nul
   } else if (form.builder !== 'matrix') {
     const formulas: string[] = []
     while (typeof given[0]?.value === 'string') formulas.push(given.shift()!.value as string)
-    const names = way.fields('3d').map(({ name }) => name)
+    const names = way.fields(axesOf(USUAL)).map(({ name }) => name)
     const isPath = form.way === 'path'
     if (isPath ? formulas.length < 2 || formulas.length > 3 : formulas.length !== 1) return null
     if (given.length !== 2 * way.ranges.length) return null

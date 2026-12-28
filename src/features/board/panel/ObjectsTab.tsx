@@ -12,17 +12,17 @@ import { usePython } from '../usePython'
 
 const EMPTY: ListedObject[] = []
 
-function useObjects(frame: Frame): ListedObject[] {
-  const scene = useApp(state => state.scenes[frame.id])
-  const drawnBy = useApp(state => state.drawnBy[frame.id])
-  return useMemo(() => (scene ? listObjects(scene, drawnBy === frame.code ? frame.code : null) : EMPTY), [scene, drawnBy, frame.code])
+function useObjects({ id, code, mode, coordinates }: Frame): ListedObject[] {
+  const scene = useApp(state => state.scenes[id])
+  const drawnBy = useApp(state => state.drawnBy[id])
+  return useMemo(() => (scene ? listObjects(scene, drawnBy === code ? code : null, { mode, coordinates }) : EMPTY), [scene, drawnBy, code, mode, coordinates])
 }
 
 /** The text stands above more than this many objects. */
 const MOST = 50
 
 function ObjectRow({ frame, item: { title, detail, line, isAlone, object } }: { frame: Frame; item: ListedObject }) {
-  const isEditable = isAlone && line !== null && readForm(lineOf(frame.code, line) ?? '') !== null
+  const isEditable = isAlone && line !== null && readForm(lineOf(frame.code, line) ?? '', frame) !== null
   const color = 'color' in object ? object.color : undefined
   const remove = () => {
     if (dispatch({ type: 'setCode', id: frame.id, code: replaceLine(frame.code, line!, null) })) runByUser(frame.id)

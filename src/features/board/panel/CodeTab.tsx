@@ -1,6 +1,6 @@
 import { Suspense, useState } from 'react'
 import { drawnOf } from '../../../core/board/scene'
-import { nameOfFrame } from '../../../core/code/describe'
+import { countText, nameOfFrame } from '../../../core/code/describe'
 import type { DocumentedFunction } from '../../../core/code/reference'
 import { dispatch, redoChange, runByUser, select, undoChange } from '../../../store/actions'
 import { mayChange, openDialog, showPicture, useUi } from '../../../store/ui'
@@ -12,7 +12,7 @@ import { lazyPart } from '../../../ui/lazyPart'
 import Link from '../../../ui/Link'
 import { frameInHand } from '../running'
 import { usePython } from '../usePython'
-import Results, { countText } from './Results'
+import Results from './Results'
 import type { EditorProps } from './Editor'
 
 const Editor = lazyPart<EditorProps>('code editor', () => import('./Editor'))

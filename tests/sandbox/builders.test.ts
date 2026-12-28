@@ -2,8 +2,10 @@ import type { PyodideInterface } from 'pyodide'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { axesOf } from '../../bench/cases'
 import type { Session } from '../../sandbox/session'
-import type { SceneObject } from '../../src/core/board/scene'
-import { modesFor, startForm, WAYS, writeForm, type BuilderName, type Form } from '../../src/core/code/builders'
+import { newCoordinates, systemsIn } from '../../src/core/board/coordinates'
+import { drawnOf, type SceneObject } from '../../src/core/board/scene'
+import type { Coordinates, Mode } from '../../src/core/board/schema'
+import { modesFor, readForm, startForm, WAYS, writeForm, type BuilderName, type Form } from '../../src/core/code/builders'
 import { FORMULA_CONSTANTS, FORMULA_FUNCTIONS, toValue } from '../../src/core/code/formula'
 import { renamed } from '../../src/core/code/rename'
 import { startPython, VIEW_2D, VIEW_3D } from './python'
@@ -15,14 +17,15 @@ let session: Session
 beforeAll(async () => { ({ python, session } = await startPython()) }, 60_000)
 
 let id = 0
-function draw(form: Form, mode: '2d' | '3d', sliders: Record<string, number> = {}): SceneObject {
-  const { line, problems } = writeForm(form, mode, Object.keys(sliders))
+function draw(form: Form, mode: '2d' | '3d', sliders: Record<string, number> = {}, coordinates?: Coordinates): SceneObject {
+  const { line, problems } = writeForm(form, { mode, coordinates }, Object.keys(sliders))
   expect(problems).toEqual({})
   const view = mode === '2d' ? VIEW_2D : VIEW_3D
-  const { error, scene, warnings } = session.run({ id: ++id, frame: 'f', code: line!, sliders, axes: axesOf(view), view, draft: false })
+  const { error, scene, warnings } = session.run({ id: ++id, frame: 'f', code: line!, sliders, axes: axesOf(view), view, draft: false, coordinates })
   expect({ error, warnings }).toEqual({ error: null, warnings: [] })
-  expect(scene).toHaveLength(1)
-  return scene[0]
+  const drawn = drawnOf(scene)
+  expect(drawn).toHaveLength(1)
+  return drawn[0]
 }
 const start = (builder: BuilderName, way?: string, values = {}) => {
   const form = startForm(builder, '#3b82f6', way)
@@ -34,6 +37,23 @@ const all = Object.entries(WAYS).flatMap(([builder, ways]) => Object.keys(ways).
 
 it.each(all)('%s (%s) in a frame that is %s draws one thing without a warning', (builder, way, mode) => {
   draw(start(builder, way), mode)
+})
+
+describe('a new form in a frame with other coordinates', () => {
+  const systems = (['2d', '3d'] as Mode[]).flatMap(mode => systemsIn(mode).flatMap((type): [Mode, Coordinates][] => (type === 'logarithmic'
+    ? [[true, false], [false, true], [true, true]].map(([x, y]) => [mode, { type, x, y, base: 10 }])
+    : [[mode, newCoordinates(type, mode)]])))
+  // An area is a shape, whose sides would not be straight
+  const forms = systems.flatMap(([mode, coordinates]) => all.filter(([, way, one]) => one === mode && way !== 'area')
+    .map(([builder, way]) => [JSON.stringify(coordinates).slice(0, 60), builder, way, mode, coordinates] as const))
+
+  it.each(forms)('%s: %s (%s) draws one thing, and the form can read its line', (_, builder, way, mode, coordinates) => {
+    const form = startForm(builder, '#3b82f6', way, { mode, coordinates })
+    draw(form, mode, {}, coordinates)
+    const { line } = writeForm(form, { mode, coordinates }, [])
+    const again = readForm(line!, { mode, coordinates })
+    expect(again && writeForm(again, { mode, coordinates }, []).line).toBe(line)
+  })
 })
 
 describe('the picture is the one that was asked for', () => {

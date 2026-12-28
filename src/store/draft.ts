@@ -2,7 +2,8 @@ import { create } from 'zustand'
 import { frameFromDraft, startDraft, type Draft, type Plane } from '../core/board/draft'
 import { newId } from '../core/board/create'
 import { rootOf } from '../core/board/space'
-import type { Frame, Mode } from '../core/board/schema'
+import { coordinatesInMode } from '../core/board/coordinates'
+import type { Coordinates, Frame, Mode } from '../core/board/schema'
 import { addFrame } from './actions'
 import { findFrame, type AppState } from './state'
 
@@ -11,13 +12,24 @@ interface DraftState {
   draft: Draft | null
   /** Of a frame that the user draws on the board. Inside a 3D frame it is always 3D. */
   mode: Mode
+  /** What its numbers mean. Null for straight axes. */
+  coordinates: Coordinates | null
   /** Stays for the next frame. */
   plane: Plane
   /** Why the last click changed nothing. */
   problem: string | null
 }
 
-export const useDraft = create<DraftState>(() => ({ draft: null, mode: '2d', plane: 'xy', problem: null }))
+export const useDraft = create<DraftState>(() => ({ draft: null, mode: '2d', coordinates: null, plane: 'xy', problem: null }))
+
+/** Some coordinates have a form in both. */
+export const chooseMode = (mode: Mode) => useDraft.setState(({ coordinates }) => ({ mode, coordinates: (coordinates && coordinatesInMode(coordinates, mode)) ?? null }))
+
+/** What a frame gets that the user draws or adds on the board. */
+export const drawnParts = (): Pick<Frame, 'mode' | 'coordinates'> => {
+  const { mode, coordinates } = useDraft.getState()
+  return { mode, ...(coordinates && { coordinates }) }
+}
 
 /** The 3D frame that a new one would lie in: the selected one. Outside of it, drawing makes a frame on the board. */
 export function draftParent(state: AppState): Frame | null {

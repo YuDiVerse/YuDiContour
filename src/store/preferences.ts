@@ -1,3 +1,4 @@
+import type { AngleUnit } from '../core/math/ticks'
 import { create } from 'zustand'
 import type { ProviderName } from '../ai/provider'
 import type { UpAxis } from '../core/board/space'
@@ -47,6 +48,9 @@ export const STANDARD_PREFERENCES: Preferences = {
   editorSize: 14, panelWidth: 32, panelHeight: 54, palette: 'vivid', usesSingleKeys: true,
   boardsAs: 'grid', boardOrder: 'changed', assistant: 'claude',
 }
+
+/** What a coordinate that is an angle gets when there is no choice. In radians it is a part of π. */
+export const angleUnit = ({ angles }: Pick<Preferences, 'angles'>): AngleUnit => (angles === 'degrees' ? 'degrees' : 'pi')
 
 const KEY = 'yudimath-preferences'
 

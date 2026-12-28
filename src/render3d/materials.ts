@@ -163,7 +163,10 @@ void main() {
   result = vec4(paint.rgb * (0.45 + 0.62 * light) + 0.35 * glance, paint.a * strength);
 }`] as const
 
-/** A plane with a grid. Its corners are -1 and 1, and `start + size * corner` are its coordinates in steps of the grid. */
+/**
+ * A plane with a grid. Its corners are -1 and 1, and `start + size * corner` are its coordinates in steps of the grid. A round one
+ * has circles and rays around its zero.
+ */
 const FLOOR = [`
 uniform vec2 start; uniform vec2 size;
 out vec2 grid; out vec2 corner;
@@ -172,8 +175,9 @@ void main() {
   grid = start + size * position.xy;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`, `
-uniform vec4 colour; uniform float weak; uniform float isEndless; uniform float ratio;
+uniform vec4 colour; uniform float weak; uniform float isEndless; uniform float isRound; uniform float ratio;
 in vec2 grid; in vec2 corner;
+float strengthOfRays = 0.0;
 /* The floor often fills the whole picture, so the change is only calculated once */
 float lines(vec2 at, vec2 change) {
   vec2 line = clamp(0.5 * ratio + 0.5 - abs(fract(at - 0.5) - 0.5) / max(change, vec2(1e-9)), 0.0, 1.0);
@@ -182,10 +186,29 @@ float lines(vec2 at, vec2 change) {
   line *= 1.0 - smoothstep(0.5, 1.0, change);
   return max(line.x, line.y);
 }
+const float QUARTER = 1.5707963267948966;
+/* Rays begin where their neighbours are far enough away, so there are few in the middle */
+float rays(float angle, float change, float apart) {
+  float line = lines(vec2(angle / apart, 0.5), vec2(change / apart, 0.0));
+  return line * smoothstep(20.0, 30.0, apart / (change * ratio));
+}
 void main() {
   vec2 change = fwidth(grid);
-  float strength = weak * lines(grid, change);
-  if (isEndless > 0.0) strength = max(strength, lines(grid / 10.0, change / 10.0));
+  vec2 at = grid;
+  if (isRound > 0.0) {
+    /* The angle jumps after a turn, and its change must not */
+    vec2 dx = dFdx(grid); vec2 dy = dFdy(grid);
+    float r = max(length(grid), 1e-6);
+    float turned = (abs(grid.x * dx.y - grid.y * dx.x) + abs(grid.x * dy.y - grid.y * dy.x)) / (r * r);
+    float angle = atan(grid.y, grid.x);
+    float all = lines(vec2(angle / QUARTER, 0.5), vec2(turned / QUARTER, 0.0));
+    all = max(all, 0.7 * max(rays(angle, turned, QUARTER / 3.0), rays(angle, turned, QUARTER / 6.0)));
+    at = vec2(r, 0.5);
+    change = vec2((abs(dot(grid, dx)) + abs(dot(grid, dy))) / r, 0.0);
+    strengthOfRays = all;
+  }
+  float strength = max(strengthOfRays, weak * lines(at, change));
+  if (isEndless > 0.0) strength = max(strength, lines(isRound > 0.0 ? vec2(at.x / 10.0, 0.5) : at / 10.0, change / 10.0));
   strength *= mix(1.0, 1.0 - smoothstep(0.35, 1.0, length(corner)), isEndless);
   result = vec4(colour.rgb, colour.a * strength);
   if (result.a < 0.004) discard;
@@ -252,7 +275,7 @@ export const clearPointMaterial = make(...POINT, { transparent: true, depthWrite
 export const floorMaterial = make(...FLOOR, {
   uniforms: {
     start: { value: new THREE.Vector2() }, size: { value: new THREE.Vector2() }, colour: { value: new THREE.Vector4() },
-    weak: { value: 1 }, isEndless: { value: 0 },
+    weak: { value: 1 }, isEndless: { value: 0 }, isRound: { value: 0 },
   },
   transparent: true, depthWrite: false,
 })

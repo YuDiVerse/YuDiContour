@@ -1,5 +1,5 @@
+import type { FrameAxes } from '../../../core/code/axes'
 import { FORM_SIDES, fieldsOf, PLACES, PLANES, type Form } from '../../../core/code/builders'
-import type { Mode } from '../../../core/board/schema'
 import { FONTS, USUAL_BACKGROUND, USUAL_SIZE } from '../../../core/board/text'
 import { Checkbox, Choice } from '../../../ui/fields'
 import Slider from '../../../ui/Slider'
@@ -17,19 +17,20 @@ const AROUND = ['above left', 'above', 'above right', 'left', 'center', 'right',
 
 interface Props {
   form: Form
-  mode: Mode
+  frame: FrameAxes
   problems: Readonly<Record<string, string>>
   setValue: (name: string) => (value: string) => void
 }
 
 /** Where a text is and how it looks. Words, formulas and the numbers of a matrix have the same fields. */
-export default function LookFields({ form, mode, problems, setValue }: Props) {
+export default function LookFields({ form, frame, problems, setValue }: Props) {
+  const { mode } = frame
   const { values, way } = form
   const input = (name: string, label: string, usual = '') => (
     <TextInput label={label} value={values[name] ?? ''} placeholder={usual} problem={problems[name]} onChange={setValue(name)} />
   )
   const toggle = (name: string, label: string) => <Checkbox label={label} isOn={values[name] === 'True'} onChange={isOn => setValue(name)(isOn ? 'True' : '')} />
-  const coordinates = fieldsOf(form, mode).filter(({ kind }) => kind === 'number')
+  const coordinates = fieldsOf(form, frame).filter(({ kind }) => kind === 'number')
   return (
     <>
       <div className="space-y-2">
@@ -42,7 +43,7 @@ export default function LookFields({ form, mode, problems, setValue }: Props) {
         {coordinates.length > 0 && (
           <div className={`grid gap-2 ${coordinates.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>
             {coordinates.map(({ name, label }) => (
-              <TextInput key={name} label={label} name={`Coordinate ${name}`} value={values[name] ?? ''} problem={problems[name]} onChange={setValue(name)} />
+              <TextInput key={name} label={label} name={`Coordinate ${label}`} value={values[name] ?? ''} problem={problems[name]} onChange={setValue(name)} />
             ))}
           </div>
         )}

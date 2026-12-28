@@ -1,4 +1,4 @@
-import { bendingOf, isKnown, type ShownCoordinates } from '../core/board/coordinates'
+import { anglesOf, bendingOf, isKnown, type ShownCoordinates } from '../core/board/coordinates'
 import { gridOf } from '../core/board/bentGrid'
 import type { GridObject } from '../core/board/scene'
 import { apply, applyToDirection, compose, reverse } from '../core/math/affine'
@@ -29,8 +29,9 @@ export function gridFor(place: GridPlace, coordinates: ShownCoordinates | null, 
   const { straight, bend } = coordinates
   if (straight && bend === undefined) {
     const [shift, [x, y]] = [straight.shift as Vec2, straight.scale]
+    const unitOf = (axis: number) => (anglesOf(coordinates).includes(axis) ? angles : undefined)
     const toScreen = compose(place.toScreen, { origin: shift, basis: [[x, 0], [0, y]] })
-    return { place: { ...place, toScreen, units: coordinates.type === 'polar' ? [undefined, angles] : undefined } }
+    return { place: { ...place, toScreen, units: [unitOf(0), unitOf(1)] } }
   }
   if (coordinates.type === 'logarithmic' && bend === undefined) {
     const { base } = coordinates

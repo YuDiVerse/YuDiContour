@@ -83,7 +83,7 @@ export function createStage({ canvas, labels, onReady, onSlow }: StageParts) {
     if (!isAwake) return
     const { canvas: picture, cells } = layer.draw(
       [{ root: frame, frames: spaceOf([frame], frame), size, part: { left: 0, top: 0, ...size }, draft: null, texts: [], ground: colours.panel }],
-      { frames, scenes, selectedId: null, colours, up: 'z', pixelRatio: pixelRatio * Math.max(0.5, clientWidth / USUAL_WIDTH), isBare: true, isStill: !isMoving },
+      { frames, scenes, coordinatesOf: () => null, angles: 'pi', selectedId: null, colours, up: 'z', pixelRatio: pixelRatio * Math.max(0.5, clientWidth / USUAL_WIDTH), isBare: true, isStill: !isMoving },
     )
     const cell = cells.get(frame.id)
     if (!picture || !cell) return

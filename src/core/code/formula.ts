@@ -4,6 +4,8 @@
  * message there.
  */
 
+import { fromPython, GREEK, SUPERSCRIPTS } from './fromPython'
+
 /** What `sandbox/python/yudimath/_formula.py` knows. A test compares both. */
 export const FORMULA_FUNCTIONS: ReadonlySet<string> = new Set((
   'sin cos tan arcsin arccos arctan arctan2 sinh cosh tanh arcsinh arccosh arctanh exp exp2 expm1 log log2 log10 log1p ' +
@@ -28,7 +30,6 @@ export interface FormulaNames {
   result?: string
 }
 
-const SUPERSCRIPTS = '⁰¹²³⁴⁵⁶⁷⁸⁹'
 const REPLACED: readonly [RegExp, string][] = [
   [/[−–—]/g, '-'], [/[×·⋅∙]/g, '*'], [/÷/g, '/'], [/π/g, ' pi '], [/τ/g, ' tau '], [/√/g, ' sqrt '], [/∞/g, ' inf '],
   [/≤/g, '<='], [/≥/g, '>='], [/≠/g, '!='],
@@ -42,7 +43,7 @@ interface Token {
   text: string
 }
 
-const plain = (text: string) => REPLACED.reduce(
+const plain = (text: string, greek: typeof GREEK) => [...REPLACED, ...greek.map(([name, letter]): [RegExp, string] => [new RegExp(letter, 'g'), ` ${name} `])].reduce(
   (result, [from, to]) => result.replace(from, to),
   text.replace(/⁻?[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g, power => `**(${[...power].map(digit => (digit === '⁻' ? '-' : SUPERSCRIPTS.indexOf(digit))).join('')})`))
 
@@ -95,6 +96,17 @@ function tokensOf(text: string, known: ReadonlySet<string>, unknown: Set<string>
   }
   if (open.length > 0) return open.at(-1) === '|' ? 'The second | is missing.' : 'A closing bracket is missing.'
   return tokens
+}
+
+/** What somebody has not finished typing. Python would say it too, but with words that are not about the formula. */
+function missingIn(tokens: readonly Token[]): string | null {
+  for (const [index, { kind, text }] of tokens.entries()) {
+    const next = tokens[index + 1]
+    if (next && next.kind !== 'close') continue
+    if (kind === 'sign' && text !== ',') return `Something is missing after ${text === '**' ? 'the power sign' : text === '-' ? 'the minus sign' : `"${text}"`}.`
+    if (kind === 'function') return `Write in brackets what ${text} is of.`
+  }
+  return null
 }
 
 const SPACED = new Set(['+', '-', '=', '==', '<', '>', '<=', '>=', '!=', 'if', 'else', 'and', 'or', 'not', '&'])
@@ -219,10 +231,12 @@ export function toPython(text: string, { variables, sliders = [], result }: Form
     const tokens = tokensOf(part, known, unknown)
     if (typeof tokens === 'string') return { problem: tokens }
     if (tokens.length === 0) return { problem: 'One side of the equation is empty.' }
+    const missing = missingIn(tokens)
+    if (missing) return { problem: missing }
     return write(tokens)
   }
 
-  const sides = sidesOf(plain(text)).map(side => side.trim())
+  const sides = sidesOf(plain(text, GREEK.filter(([name]) => known.has(name)))).map(side => side.trim())
   if (sides.length > 2) return failed('There is more than one equals sign.')
   if (sides.length === 2 && result) {
     const [left, right] = sides
@@ -244,24 +258,13 @@ export function toPython(text: string, { variables, sliders = [], result }: Form
   return { code, unknown: [...unknown] }
 }
 
-/** Python as people write it, for a form or a list: `x**2` is x². In `x**2**3` the 2 has a power of its own, and `2e+3` is a number. */
-export function fromPython(code: string): string {
-  return code
-    .replace(/\b(np|math)\./g, '')
-    .replace(/\bpi\b/g, 'π')
-    .replace(/\s*\*\*\s*(\d+)(?![\d.]|\s*\*\*)/g, (_, digits: string) => [...digits].map(digit => SUPERSCRIPTS[Number(digit)]).join(''))
-    .replace(/\*\*/g, '^')
-    .replace(/(?<![\p{L}\d.])(\d+(?:\.\d+)?)\*(?![eE][+-]?\d)(?=[\p{L}(])/gu, '$1')
-    .replace(/\*/g, '·')
-}
-
 /** A formula or a number without the spaces, brackets and prefixes that `toPython` changes and that mean nothing. */
 const bare = (code: string) => code.replace(/\s+|\b(np|math)\./g, '').replace(/\*\*\((\w+)\)/g, '**$1')
 
 /** The text for a form, or null when the form would write something else back than what the code says. */
-export function textForForm(code: string): string | null {
-  const text = fromPython(code)
-  const back = toPython(text, { variables: [] })
+export function textForForm(code: string, variables: readonly string[] = []): string | null {
+  const text = fromPython(code, variables)
+  const back = toPython(text, { variables })
   return back.problem === undefined && bare(back.code) === bare(code) ? text : null
 }
 

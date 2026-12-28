@@ -3,7 +3,7 @@ import type { Mode } from '../../../src/core/board/schema'
 import { changeWay, readForm, resizeMatrix, startForm, writeForm, type BuilderName, type Form } from '../../../src/core/code/builders'
 
 const start = (builder: BuilderName, way?: string) => startForm(builder, '#3b82f6', way)
-const lineOf = (form: Form, mode: Mode = '2d', sliders: string[] = []) => writeForm(form, mode, sliders).line
+const lineOf = (form: Form, mode: Mode = '2d', sliders: string[] = []) => writeForm(form, { mode }, sliders).line
 
 describe('a new form', () => {
   it.each<[BuilderName, string | undefined, Mode, string]>([
@@ -36,13 +36,13 @@ it('uses sliders in numbers and formulas', () => {
 
 it('says which field has which problem, and which sliders are missing', () => {
   const graph = start('function')
-  expect(writeForm({ ...graph, values: { formula: 'ax + b', xMin: '5', xMax: '1' } }, '2d', [])).toEqual({
+  expect(writeForm({ ...graph, values: { formula: 'ax + b', xMin: '5', xMax: '1' } }, { mode: '2d' }, [])).toEqual({
     line: null, unknown: ['a', 'b'],
     problems: { formula: 'a and b have no value yet.', xMax: 'The end of x must be larger than its start.' },
   })
-  expect(writeForm({ ...start('vector'), values: { x: '', y: '1' } }, '2d', []).problems).toEqual({ x: 'Write a number.' })
+  expect(writeForm({ ...start('vector'), values: { x: '', y: '1' } }, { mode: '2d' }, []).problems).toEqual({ x: 'Write a number.' })
   const matrix = { ...start('matrix'), matrix: [['1', 'k'], ['0', '1']] }
-  expect(writeForm(matrix, '2d', []).problems).toEqual({ '0,1': 'k has no value yet.' })
+  expect(writeForm(matrix, { mode: '2d' }, []).problems).toEqual({ '0,1': 'k has no value yet.' })
 })
 
 it('reads a comma as in 1,5', () => {
@@ -123,7 +123,7 @@ describe('texts', () => {
   })
 
   it('say what is missing', () => {
-    expect(writeForm(change(words, { text: ' ', size: 'k' }), '2d', [])).toMatchObject({ line: null, problems: { text: 'Write some words.', size: 'k has no value yet.' } })
+    expect(writeForm(change(words, { text: ' ', size: 'k' }), { mode: '2d' }, [])).toMatchObject({ line: null, problems: { text: 'Write some words.', size: 'k has no value yet.' } })
   })
 
   it.each([

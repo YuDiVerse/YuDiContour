@@ -4,11 +4,12 @@ import { PLANES } from '../../../core/board/draft'
 import { placedNewFrame } from '../../../core/board/place'
 import { addFrame } from '../../../store/actions'
 import { freeSize, toFree } from '../../../store/area'
-import { choosePlane, draftParent, finishDraft, setDraft, useDraft } from '../../../store/draft'
+import { chooseMode, choosePlane, draftParent, drawnParts, finishDraft, setDraft, useDraft } from '../../../store/draft'
 import { showFrame } from '../../../store/looking'
 import { currentBoard, useApp } from '../../../store/state'
 import { setDrawing, showList } from '../../../store/ui'
 import { Choice } from '../../../ui/fields'
+import CoordinatesFields from './CoordinatesFields'
 import FormShell from './FormShell'
 
 const STEPS = [
@@ -17,6 +18,9 @@ const STEPS = [
   'Click the end of the base vector j.',
   'Click the end of the base vector k. It leaves the plane.',
 ]
+
+/** A new frame has none yet. */
+const NONE: readonly string[] = []
 
 const close = () => setDrawing(false)
 
@@ -28,9 +32,10 @@ export default function FrameForm() {
 
 function OnBoard() {
   const mode = useDraft(state => state.mode)
+  const coordinates = useDraft(state => state.coordinates)
   const add = () => {
     const { frames, view } = currentBoard()
-    const frame = placedNewFrame(frames, toFree(view), freeSize(), { id: newId(), mode })
+    const frame = { ...placedNewFrame(frames, toFree(view), freeSize(), { id: newId(), mode }), ...drawnParts() }
     close()
     addFrame(frame)
     showFrame(frame.id)
@@ -39,7 +44,8 @@ function OnBoard() {
   return (
     <FormShell title="New frame" icon="frame" action="Add it for me" isReady onSubmit={add} onCancel={close}>
       <p className="text-sm text-text-secondary">A frame is a window with its own coordinates. Everything that you draw lies in one.</p>
-      <Choice label="Kind" value={mode} options={[{ value: '2d', text: '2D' }, { value: '3d', text: '3D' }]} onChange={next => useDraft.setState({ mode: next })} />
+      <Choice label="Kind" value={mode} options={[{ value: '2d', text: '2D' }, { value: '3d', text: '3D' }]} onChange={chooseMode} />
+      <CoordinatesFields mode={mode} coordinates={coordinates} sliders={NONE} onChange={next => useDraft.setState({ coordinates: next })} />
       <p className="message">Drag over the board to draw the frame where you want it. Drag inside another frame to put it there.</p>
     </FormShell>
   )

@@ -6,8 +6,6 @@ import Icon from '../../../ui/Icon'
 
 const TEXT = 'max-h-40 overflow-y-auto p-3 rounded-xl bg-raised text-text-primary text-xs font-mono whitespace-pre-wrap break-words'
 
-export const countText = (count: number) => (count === 1 ? '1 object' : `${count} objects`)
-
 /** What the last run of a frame did, when there is more to say than that it worked, and what its code printed. */
 export default function Results({ run, id }: { run: Run; id: string }) {
   const count = useApp(state => drawnOf(state.scenes[id] ?? []).length)

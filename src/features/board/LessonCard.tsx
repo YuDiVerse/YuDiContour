@@ -5,8 +5,6 @@ import { useUi } from '../../store/ui'
 import Icon from '../../ui/Icon'
 import Link from '../../ui/Link'
 
-export const useHasLesson = () => useApp(state => state.history.board.lesson !== undefined)
-
 /** The present step of a lesson, above the sliders. */
 export default function LessonCard() {
   const lesson = useApp(state => state.history.board.lesson)

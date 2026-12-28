@@ -10,6 +10,7 @@ import { niceStep, stepValue } from '../core/math/ticks'
 import { usualRange } from '../core/math/usualRange'
 import { cross, dot, length, type Vec, type Vec3 } from '../core/math/vec'
 import type { Colours } from '../render2d/colours'
+import type { SpaceGrid } from './bent'
 import { arrowMaterial, clearArrow, clearCurve, clearPointMaterial, curveMaterial, floorMaterial, glassCore, glassMaterial, pointMaterial, surfaceMaterial, thinLineMaterial } from './materials'
 import { SURFACE_LAYER } from './shadow'
 
@@ -127,7 +128,7 @@ function clearObjects(mesh: THREE.Mesh, { depth, paint }: typeof clearCurve, toW
   return [mesh, painted].map(one => place(one, toWorld, ORDER.clear))
 }
 
-function curves(all: readonly CurveObject[], toWorld: Affine<Vec3>, isClear: boolean): THREE.Object3D[] {
+function curves(all: readonly Pick<CurveObject, 'points' | 'dimension' | 'ends' | 'color'>[], toWorld: Affine<Vec3>, isClear: boolean, material = curveMaterial): THREE.Object3D[] {
   const count = all.reduce((sum, { points, dimension }) => sum + points.length / dimension, 0)
   if (count < 2) return []
   const center = middleOf(all)
@@ -143,7 +144,7 @@ function curves(all: readonly CurveObject[], toWorld: Affine<Vec3>, isClear: boo
     for (const end of ends) if (first + end - 1 < words.length) words[first + end - 1] = 0
     first += values.length / dimension
   }
-  const mesh = lineObject(points, colours, curveMaterial)
+  const mesh = lineObject(points, colours, material)
   const there = around(toWorld, center)
   return isClear ? clearObjects(mesh, clearCurve, there) : [place(mesh, there, ORDER.lines)]
 }
@@ -460,26 +461,33 @@ export function sceneObjects(scene: Scene, toWorld: Affine<Vec3>, { heights }: P
 
 export type { Area }
 
+/** How strong the lines of a mapping are, as the end of a colour. */
+const LINES_STRENGTH = 'cc'
+
 const UNITS: Vec3[] = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
 
 /** The base vectors, and for a frame inside another one also its floor and axes. */
-export function frameObjects(one: SpaceFrame, colours: Colours, level: number, isSelected: boolean): THREE.Object3D[] {
+export function frameObjects(one: SpaceFrame, colours: Colours, level: number, isSelected: boolean, look: SpaceGrid): THREE.Object3D[] {
   const { frame, parent, toWorld } = one
   const axes = [colours.baseI, colours.baseJ, colours.baseK]
   const objects: THREE.Object3D[] = []
   const long = UNITS.map((end, axis): Arrow => ({ start: [0, 0, 0], end, colour: axes[axis], width: BASIS_WIDTH })).filter((_, axis) => length(toWorld.basis[axis]) > 0)
-  if (long.length > 0) objects.push(...arrows(long, toWorld))
+  const border = isSelected ? colours.primary : colours.levels[level % colours.levels.length]
+  const isLines = look.kind === 'lines'
+  // On axes that are not those of the base vectors, the vectors would only be in the way
+  if (long.length > 0 && (!isLines || frame.showsBasis)) objects.push(...arrows(long, toWorld))
+  if (isLines && look.grid) objects.push(...curves([{ ...look.grid, color: `${splitColour(parent ? border : colours.grid).rgb}${LINES_STRENGTH}` }], toWorld, false, thinLineMaterial))
   if (!parent) return objects
 
   const corners = floorCorners(one)
   const size = corners[2][0]
-  const border = isSelected ? colours.primary : colours.levels[level % colours.levels.length]
   objects.push(segments([
     ...corners.map((from, index) => ({ from, to: corners[(index + 1) % 4], colour: border })),
-    ...UNITS.map((unit, axis) => ({ from: unit.map(value => (axis === 2 ? 0 : -size * value)) as Vec3, to: unit.map(value => size * value) as Vec3, colour: `${axes[axis]}90` })),
+    ...(isLines ? [] : UNITS).map((unit, axis) => ({ from: unit.map(value => (axis === 2 ? 0 : -size * value)) as Vec3, to: unit.map(value => size * value) as Vec3, colour: `${axes[axis]}90` })),
   ], toWorld, isSelected ? curveMaterial : thinLineMaterial))
+  if (isLines) return objects
   const floor = floorObject(border)
-  setFloor(floor, { toWorld, center: [0, 0, 0], u: [size, 0, 0], v: [0, size, 0], step: frame.gridStep })
+  setFloor(floor, { toWorld, center: [0, 0, 0], u: [size, 0, 0], v: [0, size, 0], step: frame.gridStep, isRound: look.kind === 'round' })
   objects.push(floor)
   return objects
 }
@@ -494,6 +502,8 @@ export interface FloorPlace {
   step: number
   /** Without an end the lines fade out to the border. `weak` is the strength of the lines between every tenth one. */
   endless?: { weak: number }
+  /** Circles and rays instead of squares. */
+  isRound?: boolean
 }
 
 const FLOOR_STRENGTH = 0.8
@@ -503,7 +513,7 @@ type Floor = THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
 export function floorObject(colour: string): Floor {
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), floorMaterial)
   const [red, green, blue] = bytesOf(colour)
-  const own = { start: new THREE.Vector2(), size: new THREE.Vector2(), colour: new THREE.Vector4(red / 255, green / 255, blue / 255, FLOOR_STRENGTH), weak: 1, isEndless: 0 }
+  const own = { start: new THREE.Vector2(), size: new THREE.Vector2(), colour: new THREE.Vector4(red / 255, green / 255, blue / 255, FLOOR_STRENGTH), weak: 1, isEndless: 0, isRound: 0 }
   floor.userData = own
   // All floors share one material, so each one sets its numbers right before it is drawn
   floor.onBeforeRender = () => {
@@ -513,26 +523,28 @@ export function floorObject(colour: string): Floor {
     uniforms.colour.value.copy(own.colour)
     uniforms.weak.value = own.weak
     uniforms.isEndless.value = own.isEndless
+    uniforms.isRound.value = own.isRound
     floorMaterial.uniformsNeedUpdate = true
   }
   return floor
 }
 
-export function setFloor(floor: Floor, { toWorld, center, u, v, step, endless }: FloorPlace): void {
+export function setFloor(floor: Floor, { toWorld, center, u, v, step, endless, isRound = false }: FloorPlace): void {
   const turned = (vector: Vec3): Vec3 => [0, 1, 2].map(axis => toWorld.basis.reduce((sum, base, index) => sum + base[axis] * vector[index], 0)) as Vec3
   const [first, second] = [turned(u), turned(v)]
   place(floor, { origin: apply(toWorld, center), basis: [first, second, cross(first, second)] }, ORDER.floor)
   const along = (vector: Vec3) => {
     const size = length(vector)
     const middle = dot(center, vector) / size / step
-    // Every tenth line is stronger, so whole hundreds change nothing
-    return { start: middle - 100 * Math.floor(middle / 100), size: size / step }
+    // Every tenth line is stronger, so whole hundreds change nothing. Circles have to know where zero is
+    return { start: isRound ? middle : middle - 100 * Math.floor(middle / 100), size: size / step }
   }
   const [x, y] = [along(u), along(v)]
   floor.userData.start.set(x.start, y.start)
   floor.userData.size.set(x.size, y.size)
   floor.userData.weak = endless?.weak ?? 1
   floor.userData.isEndless = endless ? 1 : 0
+  floor.userData.isRound = isRound ? 1 : 0
 }
 
 /** Frees the memory of the graphics card. The materials stay, because everything shares them. */

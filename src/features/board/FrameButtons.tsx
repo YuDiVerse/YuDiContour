@@ -4,6 +4,7 @@ import { dispatch, duplicateFrame, runByUser } from '../../store/actions'
 import { maximize } from '../../store/looking'
 import { stopRun } from '../../store/runner'
 import { findFrame, useApp } from '../../store/state'
+import { toggleStraight } from '../../store/straight'
 import Icon from '../../ui/Icon'
 import { useOpenTool } from './tools'
 import { usePython } from './usePython'
@@ -23,6 +24,14 @@ export default function FrameButtons() {
       {hasWork(frame) && (
         <button className="key key-flat key-icon" onClick={() => (isWorking ? stopRun(id) : runByUser(id))} disabled={!isReady && !isWorking} aria-label={`${isWorking ? 'Stop' : 'Run'} ${name}`} title={isWorking ? 'Stop the code' : 'Run the code (R)'}>
           <Icon name={isWorking ? 'stop' : 'run'} className="w-4.5 h-4.5" />
+        </button>
+      )}
+      {frame.coordinates && (
+        <button
+          className="key key-flat key-icon" onClick={() => toggleStraight(id)} aria-pressed={frame.coordinates.straight !== undefined}
+          aria-label={`Straight axes in ${name}`} title={frame.coordinates.straight ? 'Bend the axes again' : 'Show the same with straight axes'}
+        >
+          <Icon name={frame.coordinates.straight ? 'bent' : 'straight'} className="w-4.5 h-4.5" />
         </button>
       )}
       <button className="key key-flat key-icon" onClick={() => maximize(id)} aria-label={`Fill the board with ${name}`} title="Fill the board (M)"><Icon name="larger" className="w-4.5 h-4.5" /></button>

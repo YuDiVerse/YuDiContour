@@ -1,6 +1,6 @@
 import { drawnOf } from '../../core/board/scene'
 import type { Frame } from '../../core/board/schema'
-import { listObjects, nameOfFrame, describeFrame } from '../../core/code/describe'
+import { countText, describeFrame, listObjects, nameOfFrame } from '../../core/code/describe'
 import { loadPython } from '../../runtime/python'
 import { goToLine, select } from '../../store/actions'
 import { minimize } from '../../store/looking'
@@ -9,7 +9,6 @@ import { findFrame, useApp, type AppState, type Run } from '../../store/state'
 import { openDialog, openPanel, useUi } from '../../store/ui'
 import Icon, { type IconName } from '../../ui/Icon'
 import Link from '../../ui/Link'
-import { countText } from './panel/Results'
 import { frameInHand } from './running'
 import { pressTool, useOpenTool, type ToolName } from './tools'
 import { usePython } from './usePython'
@@ -77,7 +76,7 @@ export function PythonState() {
 
 /** The first thing that a run has to tell. */
 function newsOf(run: Run | undefined): { text: string; line: number | null; isError: boolean } | null {
-  if (run?.status === 'failed') return { text: run.error.message.trim().split('\n').at(-1)!, line: run.error.line, isError: true }
+  if (run?.status === 'failed') return { text: run.error.message.split('\n')[0], line: run.error.line, isError: true }
   if (run?.status === 'stopped') return { text: run.message, line: null, isError: false }
   return run?.status === 'done' && run.warnings.length > 0 ? { text: run.warnings[0], line: null, isError: false } : null
 }
@@ -137,7 +136,7 @@ export function BoardText({ id }: { id: string }) {
   const hasPanel = useUi(state => state.hasPanel)
   const text = useApp(({ history: { board: { frames } }, scenes, drawnBy }) => {
     if (frames.length === 0) return 'The board is empty.'
-    const each = frames.slice(0, 10).map(frame => describeFrame(frame, listObjects(scenes[frame.id] ?? [], drawnBy[frame.id] === frame.code ? frame.code : null)))
+    const each = frames.slice(0, 10).map(frame => describeFrame(frame, listObjects(scenes[frame.id] ?? [], drawnBy[frame.id] === frame.code ? frame.code : null, frame)))
     return `${frames.length === 1 ? '1 frame' : `${frames.length} frames`}. ${each.join('. ')}`
   })
   return <p id={id} className="sr-only">{text}{hasPanel && ' Press the question mark for the list of keys.'}</p>
