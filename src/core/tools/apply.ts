@@ -1,15 +1,16 @@
 import { applyCommand, type Command } from '../board/commands'
+import { systemsIn } from '../board/coordinates'
 import { newFrame, newParameter, nextFrameName } from '../board/create'
 import { allowedView } from '../board/history'
 import { LIMITS } from '../board/limits'
 import { HIDDEN_KEY } from '../board/secrets'
 import { placedNewFrame } from '../board/place'
-import type { Board, Camera, Frame, Parameter, View } from '../board/schema'
+import type { Board, Camera, Coordinates, Frame, Parameter, View } from '../board/schema'
 import { problemWithSlider } from '../board/sliderProblem'
 import type { Size } from '../math/camera'
 import { subtract, type Vec3 } from '../math/vec'
 import { describeBoard, findByRef, refOf, type BoardTextOptions } from './boardText'
-import type { SliderInput, ToolRequest } from './definitions'
+import type { CoordinatesInput, SliderInput, ToolRequest } from './definitions'
 
 /** Carries out the tools that need no Python. The board that comes in is never changed. */
 
@@ -71,8 +72,45 @@ function lengthOf([from, to]: readonly number[]): number {
   return to - from
 }
 
+/** What each system has beside its name. The model must learn that a part of its input means nothing. */
+const PARTS: Record<CoordinatesInput['system'], readonly (keyof CoordinatesInput)[]> = {
+  straight: [], polar: [], cylindrical: [], spherical: [], logarithmic: ['log_axes', 'base'], own: ['formulas', 'ranges'],
+}
+
+function coordinatesOf(input: CoordinatesInput, mode: Frame['mode']): Coordinates | null {
+  const { system, log_axes: axes = 'y', base = 10, bends_shapes: bends } = input
+  const wrong = (Object.keys(input) as (keyof CoordinatesInput)[]).find(key => key !== 'system' && key !== 'bends_shapes' && input[key] !== undefined && !PARTS[system].includes(key))
+  if (wrong) throw new Refused(`"${wrong}" has no meaning for ${system} coordinates.`)
+  if (system === 'straight') return null
+  if (!systemsIn(mode).includes(system)) throw new Refused(`A frame in ${mode.toUpperCase()} cannot have ${system} coordinates. It can have ${systemsIn(mode).join(', ')}.`)
+  const shapes = bends && { bendsShapes: true as const }
+  if (system === 'logarithmic') {
+    const [least, most] = LIMITS.logarithmBase
+    if (!(base >= least && base <= most)) throw new Refused(`The base of a logarithm goes from ${least} to ${most} here.`)
+    return { type: system, x: axes !== 'y', y: axes !== 'x', base, ...shapes }
+  }
+  if (system !== 'own') return { type: system, ...shapes }
+  const size = mode === '3d' ? 3 : 2
+  const { formulas = [], ranges = [] } = input
+  if (formulas.length !== size || ranges.length !== size) throw new Refused(`Own coordinates in ${mode.toUpperCase()} need ${size} formulas and ${size} ranges.`)
+  const [x, y, z] = formulas.map(checkedCode)
+  const [u, v, w] = ranges.map((range): [number, number] => {
+    lengthOf(range)
+    return [range[0], range[1]]
+  })
+  return { type: system, x, y, u, v, ...(size === 3 && { z, w }), ...shapes }
+}
+
+/** Where the ends of a range lie in the plane of the picture. Only a logarithm moves them, because the ranges of the others are places. */
+function rangeInPlane(range: readonly number[] | undefined, axis: 'x' | 'y', coordinates: Frame['coordinates']) {
+  if (!range || coordinates?.type !== 'logarithmic' || !coordinates[axis]) return range
+  if (!(range[0] > 0)) throw new Refused(`"${axis}_range" must be larger than 0, because the ${axis} axis has a logarithm.`)
+  return range.map(value => Math.log(value) / Math.log(coordinates.base))
+}
+
 /** The view of a flat frame that has both ranges in it. */
-function viewFor({ x_range: x, y_range: y }: AddInput, { bounds, view, basis: [i, j] }: Frame): View {
+function viewFor(input: AddInput, { bounds, view, basis: [i, j], coordinates }: Frame): View {
+  const [x, y] = [rangeInPlane(input.x_range, 'x', coordinates), rangeInPlane(input.y_range, 'y', coordinates)]
   if (!x && !y) return view
   // The base vectors make a parallelogram of the ranges, and the frame has room for the rectangle around it
   const [across, up] = [x ? lengthOf(x) : 0, y ? lengthOf(y) : 0]
@@ -110,9 +148,10 @@ function addFrame(board: Board, input: AddInput, { newId, view, area }: ToolCont
   const placed = inside
     ? frameInside(frameOf(board, inside), input, newId())
     : placedNewFrame(board.frames, view, area, { id: newId(), mode })
-  const frame = {
+  const coordinates = input.coordinates && coordinatesOf(input.coordinates, mode)
+  const frame: Frame = {
     ...placed, name: input.name.trim() || nextFrameName(board.frames), code: checkedCode(code), parameters: slidersOf(sliders),
-    ...(vectors && { basis: basisOf(vectors, mode) }),
+    ...(vectors && { basis: basisOf(vectors, mode) }), ...(coordinates && { coordinates }),
   }
   return { type: 'addFrames', frames: [{ ...frame, ...(mode === '2d' ? { view: viewFor(input, frame) } : { camera: cameraFor(input, frame) }) }] }
 }
@@ -124,10 +163,11 @@ function commandsFor(board: Board, request: Exclude<BoardRequest, { name: 'read_
     case 'set_code': return [{ type: 'setCode', id, code: checkedCode(request.input.code) }]
     case 'set_sliders': return [{ type: 'setParameters', id, parameters: slidersOf(request.input.sliders) }]
     case 'change_frame': {
-      const { name = oldName, mode: newMode = mode, origin: newOrigin, base_vectors: vectors } = request.input
+      const { name = oldName, mode: newMode = mode, origin: newOrigin, base_vectors: vectors, coordinates } = request.input
       const changes = { ...(name && { name }), ...(vectors && { basis: basisOf(vectors, newMode) }) }
       return [
         ...(newMode !== mode ? [{ type: 'setMode', id, mode: newMode } as const] : []),
+        ...(coordinates ? [{ type: 'setCoordinates', id, coordinates: coordinatesOf(coordinates, newMode) } as const] : []),
         ...(newOrigin ? [{ type: 'moveFrame', id, by: subtract(inSpace(newOrigin), origin as Vec3) } as const] : []),
         ...(Object.keys(changes).length > 0 ? [{ type: 'changeFrame', id, changes } as const] : []),
       ]

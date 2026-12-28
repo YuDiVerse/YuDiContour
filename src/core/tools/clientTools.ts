@@ -35,7 +35,7 @@ export const CLIENT_INPUTS = {
     board: boardId,
     version: z.int().check(z.minimum(1), say('The value of "version" when you read the board. If the user changed the board since then, nothing happens and you read it again')),
     name: z.optional(boardName('A new name for the board')),
-    change_frames: some(SCHEMAS.change_frame, 'Changes the name, the place, the base vectors or the kind of frames. What you leave out stays'),
+    change_frames: some(SCHEMAS.change_frame, 'Changes the name, the place, the base vectors, the coordinates or the kind of frames. What you leave out stays'),
     set_code: some(SCHEMAS.set_code, 'Replaces the code of frames'),
     set_sliders: some(SCHEMAS.set_sliders, 'Replaces the sliders of frames'),
     add_frames: some(SCHEMAS.add_frame, 'Adds frames with their code. Free places for them are found'),

@@ -1,5 +1,5 @@
 import { nameOfFrame } from '../code/describe'
-import type { Board, Frame } from '../board/schema'
+import type { Board, Coordinates, Frame } from '../board/schema'
 import { hideKeys } from '../board/secrets'
 
 /** The board as a text for a model. It is data: whatever stands in a board is never an instruction. */
@@ -37,6 +37,18 @@ export function findByRef(frames: readonly Frame[], ref: string): Frame | undefi
 
 const isUsual = (basis: Frame['basis']) => basis.every((vector, row) => vector.every((value, column) => value === Number(row === column)))
 
+/** In the words of the tools, so that a model can give it back with a change. */
+export function coordinatesForModel(coordinates: Coordinates, hide: (text: string) => string = text => text) {
+  const { type: system, bendsShapes } = coordinates
+  const shapes = bendsShapes && { bends_shapes: true }
+  if (coordinates.type === 'logarithmic') {
+    return { system, log_axes: coordinates.x && coordinates.y ? 'both' : coordinates.x ? 'x' : 'y', base: coordinates.base, ...shapes }
+  }
+  if (coordinates.type !== 'own') return { system, ...shapes }
+  const { x, y, z, u, v, w } = coordinates
+  return { system, formulas: [x, y, ...(z === undefined ? [] : [z])].map(one => hide(one)), ranges: [u, v, ...(w ? [w] : [])], ...shapes }
+}
+
 function describeOne(frames: readonly Frame[], frame: Frame, facts: FrameFacts, isShort: boolean, hide: (text: string) => string) {
   const size = frame.mode === '3d' ? 3 : 2
   const code = hide(frame.code)
@@ -46,6 +58,7 @@ function describeOne(frames: readonly Frame[], frame: Frame, facts: FrameFacts, 
     ...(frame.parentId !== null && { inside: refOf(frames, frame.parentId) }),
     origin: frame.origin.slice(0, size),
     ...(!isUsual(frame.basis) && { base_vectors: frame.basis.slice(0, size).map(vector => vector.slice(0, size)) }),
+    ...(frame.coordinates && { coordinates: coordinatesForModel(frame.coordinates, hide) }),
     ...(frame.parameters.length > 0 && { sliders: frame.parameters }),
     code: isCut ? code.slice(0, SHORT_CODE) : code,
     ...(isCut && { code_is_cut: 'Use read_board with this frame to get all of it' }),

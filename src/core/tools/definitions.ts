@@ -20,6 +20,16 @@ const name = z.string().check(z.minLength(1), z.maxLength(LIMITS.frameNameLength
 const baseVectors = z.array(vector('A base vector')).check(z.minLength(2), z.maxLength(3),
   say('The base vectors i, j and in 3D also k, in the coordinates of the frame around it. The frame draws its grid and all of its content with them'))
 
+// The rules for code say what each system means. This is in two tools, and the user pays for every word
+const coordinates = z.strictObject({
+  system: z.enum(['straight', 'polar', 'logarithmic', 'cylindrical', 'spherical', 'own']),
+  log_axes: z.optional(z.enum(['x', 'y', 'both'])),
+  base: z.optional(z.number()),
+  formulas: z.optional(z.array(z.string().check(z.minLength(1), z.maxLength(LIMITS.mappingLength))).check(z.maxLength(3), say('Only for own: x, y and in 3D z, such as "u*cos(v)"'))),
+  ranges: z.optional(z.array(range('From, to')).check(z.maxLength(3), say('Only for own: where the grid of u, v and in 3D w goes'))),
+  bends_shapes: z.optional(z.boolean()),
+}).check(say('What the numbers in the code mean. Without it x, y, z'))
+
 const slider = z.strictObject({
   name: z.string().check(z.minLength(1), z.maxLength(40), say('The code uses the slider by this name. Not x, y, z or t')),
   value: z.number().check(say('The value at the start')),
@@ -37,13 +47,15 @@ export const SCHEMAS = {
     inside: z.optional(frameRef('Puts the new frame inside this one, for example to show another basis. Leave it out for a frame of its own')),
     origin: z.optional(vector('Only with "inside": where the origin lies in the frame around it')),
     base_vectors: z.optional(baseVectors),
-    x_range: z.optional(range('The part of the x axis that has to be visible, from the smallest to the largest value')),
+    coordinates: z.optional(coordinates),
+    x_range: z.optional(range('The part of the x axis that has to be visible, from the smallest to the largest value.')),
     y_range: z.optional(range('The same for the y axis')),
   }),
   change_frame: z.strictObject({
     frame: frameRef(), name: z.optional(name), mode: z.optional(mode),
     origin: z.optional(vector('Moves the frame, so that its origin lies here in what is around it')),
     base_vectors: z.optional(baseVectors),
+    coordinates: z.optional(coordinates),
   }),
   set_code: z.strictObject({ frame: frameRef(), code: code('All of the new code of the frame. It takes the place of the old one') }),
   set_sliders: z.strictObject({ frame: frameRef(), sliders: sliders('All sliders of the frame. One that is missing here is gone') }),
@@ -56,11 +68,12 @@ export type ToolName = keyof typeof SCHEMAS
 type Input<N extends ToolName> = z.infer<(typeof SCHEMAS)[N]>
 export type ToolRequest = { [N in ToolName]: { name: N; input: Input<N> } }[ToolName]
 export type SliderInput = z.infer<typeof slider>
+export type CoordinatesInput = z.infer<typeof coordinates>
 
 const DESCRIPTIONS: Record<ToolName, string> = {
   read_board: 'Reads the board as it is now, with your changes: its frames, their code and sliders, what each one shows, and its errors.',
   add_frame: 'Adds a new frame with its code. A free place for it is found by itself. The code runs, and you get what it drew, its warnings and its errors.',
-  change_frame: 'Changes the name, the place, the base vectors or the kind of a frame. What you leave out stays.',
+  change_frame: 'Changes the name, the place, the base vectors, the coordinates or the kind of a frame. What you leave out stays.',
   set_code: 'Replaces the code of a frame. The code runs, and you get what it drew, its warnings and its errors.',
   set_sliders: 'Replaces the sliders of a frame, also to change a value. The code runs again.',
   run_frame: 'Runs the code of a frame that you did not change, and tells what it drew, what it printed, its warnings and its errors.',

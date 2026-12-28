@@ -15,7 +15,7 @@ const ids = ['aaaaaaaa-1', 'aaaaaaaa-2', 'bbbbbbbb-1']
 let count = 0
 const context: ToolContext = { newId: () => `${String(count++).padStart(8, '0')}-new`, view: { x: 0, y: 0, zoom: 50 }, area: { width: 1000, height: 700 } }
 
-function use(board: Board, name: string, input: unknown) {
+function applied(board: Board, name: string, input: unknown) {
   const read = readRequest(name, input)
   if (!read.ok) return { ok: false, text: read.message, board, commands: [] }
   const { request } = read
@@ -61,8 +61,8 @@ describe('the tools for models', () => {
 
 describe('adding a frame', () => {
   it('finds a free place, and gives sliders their usual range', () => {
-    const first = use(boardOf(), 'add_frame', { name: 'Sine', mode: '2d', code: "plot('sin(a*x)', -3, 3)", sliders: [{ name: 'a', value: 2 }] })
-    const second = use(first.board, 'add_frame', { name: 'Space', mode: '3d', code: 'draw([1, 1, 1])' })
+    const first = applied(boardOf(), 'add_frame', { name: 'Sine', mode: '2d', code: "plot('sin(a*x)', -3, 3)", sliders: [{ name: 'a', value: 2 }] })
+    const second = applied(first.board, 'add_frame', { name: 'Space', mode: '3d', code: 'draw([1, 1, 1])' })
     expect([first.ok, second.ok]).toEqual([true, true])
     const [one, other] = second.board.frames
     expect(one).toMatchObject({ name: 'Sine', mode: '2d', parentId: null, parameters: [{ name: 'a', value: 2, min: -5, max: 5, step: 0.1 }] })
@@ -72,17 +72,17 @@ describe('adding a frame', () => {
   })
 
   it('shows the ranges that the model wants', () => {
-    const { board } = use(boardOf(), 'add_frame', { name: 'A', mode: '2d', code: '', x_range: [0, 20], y_range: [-1, 1] })
+    const { board } = applied(boardOf(), 'add_frame', { name: 'A', mode: '2d', code: '', x_range: [0, 20], y_range: [-1, 1] })
     const { view, bounds } = board.frames[0]
     expect([view.x, view.y]).toEqual([10, 0])
     // 20 units and a little space are as wide as the frame
     expect(20 * view.zoom).toBeCloseTo(0.92 * bounds.width)
-    const space = use(boardOf(), 'add_frame', { name: 'A', mode: '3d', code: '', x_range: [-10, 10], y_range: [0, 4] }).board.frames[0]
+    const space = applied(boardOf(), 'add_frame', { name: 'A', mode: '3d', code: '', x_range: [-10, 10], y_range: [0, 4] }).board.frames[0]
     expect(space.camera).toEqual({ position: [24, 16, 16], target: [0, 2, 0] })
   })
 
   it.each([[[[2, 1], [-1, 1]]], [[[0, 3], [1, 0]]], [[[0.1, 0], [0, 5]]]])('has all of the ranges in the frame with the base vectors %j', base_vectors => {
-    const { board } = use(boardOf(), 'add_frame', { name: 'A', mode: '2d', code: '', x_range: [0, 8], y_range: [-1, 3], base_vectors })
+    const { board } = applied(boardOf(), 'add_frame', { name: 'A', mode: '2d', code: '', x_range: [0, 8], y_range: [-1, 3], base_vectors })
     const { box, toScreen } = placedFrame(layoutOf(board.frames, context.view, context.area), board.frames[0].id)!
     const corners = [[0, -1], [8, -1], [8, 3], [0, 3]].map(([x, y]) => apply(toScreen, [x, y]))
     const parts = ([0, 1] as const).map(axis => {
@@ -96,7 +96,7 @@ describe('adding a frame', () => {
   })
 
   it('puts a frame with another basis inside another one', () => {
-    const { board, ok } = use(boardOf(boardFrame(ids[0])), 'add_frame', { name: 'Basis', mode: '2d', code: '', inside: ids[0], origin: [1, 2], base_vectors: [[2, 1], [-1, 1]] })
+    const { board, ok } = applied(boardOf(boardFrame(ids[0])), 'add_frame', { name: 'Basis', mode: '2d', code: '', inside: ids[0], origin: [1, 2], base_vectors: [[2, 1], [-1, 1]] })
     expect(ok).toBe(true)
     expect(board.frames[1]).toMatchObject({ parentId: ids[0], origin: [1, 2, 0], basis: [[2, 1, 0], [-1, 1, 0], [0, 0, 1]], bounds: { x: -1.5, y: -0.5, width: 5, height: 5 } })
   })
@@ -111,10 +111,69 @@ describe('adding a frame', () => {
     [{ mode: '3d', base_vectors: [[1, 0, 0], [0, 1, 0]] }, 'needs three base vectors'],
   ])('says why %j is not possible', (parts, message) => {
     const board = boardOf(boardFrame(ids[0]))
-    const result = use(board, 'add_frame', { name: 'A', mode: '2d', code: '', ...parts })
+    const result = applied(board, 'add_frame', { name: 'A', mode: '2d', code: '', ...parts })
     expect(result).toMatchObject({ ok: false, commands: [] })
     expect(result.text).toContain(message)
     expect(result.board).toBe(board)
+  })
+})
+
+describe('the coordinates of a frame', () => {
+  const add = (parts: object) => applied(boardOf(), 'add_frame', { name: 'A', mode: '2d', code: '', ...parts })
+  const ring = { system: 'own', formulas: ['(3 + u*cos(v))*cos(w)', '(3 + u*cos(v))*sin(w)', 'u*sin(v)'], ranges: [[0, 1], [0, 6], [0, 6]] }
+
+  it.each([
+    ['2d', { system: 'polar' }, { type: 'polar' }],
+    ['2d', { system: 'logarithmic' }, { type: 'logarithmic', x: false, y: true, base: 10 }],
+    ['2d', { system: 'logarithmic', log_axes: 'both', base: 2 }, { type: 'logarithmic', x: true, y: true, base: 2 }],
+    ['2d', { system: 'own', formulas: ['a*u', 'v'], ranges: [[0, 1], [-1, 1]], bends_shapes: true }, { type: 'own', x: 'a*u', y: 'v', u: [0, 1], v: [-1, 1], bendsShapes: true }],
+    ['3d', { system: 'spherical' }, { type: 'spherical' }],
+    ['3d', ring, { type: 'own', x: ring.formulas[0], y: ring.formulas[1], z: ring.formulas[2], u: [0, 1], v: [0, 6], w: [0, 6] }],
+  ])('are made for %s from %j, and read back as the same', (mode, coordinates, expected) => {
+    const { board, ok } = add({ mode, coordinates })
+    expect(ok).toBe(true)
+    expect(board.frames[0].coordinates).toEqual(expected)
+    expect(checkBoard(board).ok).toBe(true)
+    const [said] = parsed(describeBoard(board)).frames
+    expect(add({ mode, coordinates: said.coordinates }).board.frames[0].coordinates).toEqual(expected)
+  })
+
+  it.each([
+    [{ coordinates: { system: 'spherical' } }, 'cannot have spherical coordinates. It can have polar, logarithmic, own'],
+    [{ coordinates: { system: 'polar', base: 2 } }, '"base" has no meaning for polar'],
+    [{ coordinates: { system: 'logarithmic', base: 1 } }, 'goes from 1.01 to 1000'],
+    [{ coordinates: { system: 'own', formulas: ['u'] } }, 'need 2 formulas and 2 ranges'],
+    [{ coordinates: { system: 'own', formulas: ['u', 'v', 'u'], ranges: [[0, 1], [0, 1]] } }, 'need 2 formulas and 2 ranges'],
+    [{ coordinates: { system: 'own', formulas: ['u', 'v'], ranges: [[1, 0], [0, 1]] } }, 'from the smaller to the larger'],
+    [{ coordinates: { system: 'own', formulas: [HIDDEN_KEY, 'v'], ranges: [[0, 1], [0, 1]] } }, 'take it out'],
+    [{ coordinates: { system: 'logarithmic' }, y_range: [0, 10] }, '"y_range" must be larger than 0'],
+  ])('say why %j is not possible', (parts, message) => {
+    const result = add(parts)
+    expect(result).toMatchObject({ ok: false, commands: [] })
+    expect(result.text).toContain(message)
+  })
+
+  it('have the range of an axis with a logarithm in its own numbers', () => {
+    const { view, bounds } = add({ coordinates: { system: 'logarithmic' }, x_range: [0, 1], y_range: [1, 10_000] }).board.frames[0]
+    // 1 to 10,000 are the four units from 0 to 4
+    expect(view.y).toBeCloseTo(2)
+    expect(4 * view.zoom).toBeCloseTo(0.92 * bounds.height)
+  })
+
+  it('change together with the kind of the frame, and go away', () => {
+    const { board } = add({ coordinates: { system: 'polar' } })
+    const { id } = board.frames[0]
+    const space = applied(board, 'change_frame', { frame: id, mode: '3d', coordinates: { system: 'spherical' } }).board
+    expect(space.frames[0]).toMatchObject({ mode: '3d', coordinates: { type: 'spherical' } })
+    expect(applied(board, 'change_frame', { frame: id, name: 'B' }).board.frames[0].coordinates).toEqual({ type: 'polar' })
+    expect(applied(space, 'change_frame', { frame: id, coordinates: { system: 'straight' } }).board.frames[0].coordinates).toBeUndefined()
+  })
+
+  it('leave no room for a frame inside', () => {
+    const { board } = add({ coordinates: { system: 'polar' } })
+    const result = applied(board, 'add_frame', { name: 'B', mode: '2d', code: '', inside: board.frames[0].id })
+    expect(result.ok).toBe(false)
+    expect(result.text).toContain('cannot be inside one with bent coordinates')
   })
 })
 
@@ -122,22 +181,22 @@ describe('changing a frame', () => {
   const board = boardOf(boardFrame(ids[0], { name: 'One' }), boardFrame(ids[2], { name: 'Two', code: 'draw([1, 1])' }))
 
   it('changes code, sliders and place', () => {
-    expect(use(board, 'set_code', { frame: 'bbbbbbbb', code: 'draw([2, 1])' }).board.frames[1].code).toBe('draw([2, 1])')
-    expect(use(board, 'set_sliders', { frame: 'Two', sliders: [{ name: 'k', value: 7, min: 1, max: 9, step: 1 }] }).board.frames[1].parameters).toEqual([{ name: 'k', value: 7, min: 1, max: 9, step: 1 }])
-    const moved = use(board, 'change_frame', { frame: ids[2], origin: [3, 4], name: 'Moved', mode: '3d' }).board.frames[1]
+    expect(applied(board, 'set_code', { frame: 'bbbbbbbb', code: 'draw([2, 1])' }).board.frames[1].code).toBe('draw([2, 1])')
+    expect(applied(board, 'set_sliders', { frame: 'Two', sliders: [{ name: 'k', value: 7, min: 1, max: 9, step: 1 }] }).board.frames[1].parameters).toEqual([{ name: 'k', value: 7, min: 1, max: 9, step: 1 }])
+    const moved = applied(board, 'change_frame', { frame: ids[2], origin: [3, 4], name: 'Moved', mode: '3d' }).board.frames[1]
     expect(moved).toMatchObject({ name: 'Moved', mode: '3d', origin: [3, 4, 0], bounds: { x: -2, y: -1 }, code: 'draw([1, 1])' })
   })
 
   it('says when nothing is different', () => {
-    const result = use(board, 'set_code', { frame: 'Two', code: 'draw([1, 1])' })
+    const result = applied(board, 'set_code', { frame: 'Two', code: 'draw([1, 1])' })
     expect(result).toMatchObject({ ok: true, commands: [] })
     expect(result.changedId).toBeUndefined()
   })
 
   it('is one step of undo with all of its commands, or nothing', () => {
     const history = startHistory(board)
-    const first = use(board, 'add_frame', { name: 'New', mode: '2d', code: '' })
-    const second = use(first.board, 'set_code', { frame: 'Two', code: '1' })
+    const first = applied(board, 'add_frame', { name: 'New', mode: '2d', code: '' })
+    const second = applied(first.board, 'set_code', { frame: 'Two', code: '1' })
     const commands = [...first.commands, ...second.commands]
     const result = executeAll(history, commands)
     expect(result.ok && result.history.board).toEqual(second.board)
@@ -169,7 +228,7 @@ describe('the text of a board', () => {
     const all = parsed(describeBoard(board))
     expect(all.frames.map(({ code }: { code: string }) => code.length)).toEqual([1500, 1500])
     expect(all.frames[0].code_is_cut).toBeDefined()
-    expect(parsed(use(board, 'read_board', { frame: 'bbbbbbbb' }).text).frames).toMatchObject([{ code: board.frames[1].code }])
+    expect(parsed(applied(board, 'read_board', { frame: 'bbbbbbbb' }).text).frames).toMatchObject([{ code: board.frames[1].code }])
   })
 
   it('has no keys', () => {
@@ -210,7 +269,7 @@ describe('the text of a board', () => {
   it('does not take code from a model that would delete a key', () => {
     const board = boardOf(boardFrame(ids[0], { code: 'key = "f81d4fae7dec11d0a765"' }))
     for (const [name, input] of [['set_code', { frame: ids[0] }], ['add_frame', { name: 'A', mode: '2d' }]] as const) {
-      const result = use(board, name, { ...input, code: `${HIDDEN_KEY}\ndraw([1, 1])` })
+      const result = applied(board, name, { ...input, code: `${HIDDEN_KEY}\ndraw([1, 1])` })
       expect(result).toMatchObject({ ok: false, commands: [], text: expect.stringContaining('take it out') })
     }
   })

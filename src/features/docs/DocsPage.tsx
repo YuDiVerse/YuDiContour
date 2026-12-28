@@ -46,7 +46,7 @@ function Topic({ id, title, children }: { id: string; title: string; children: R
 
 const idOf = (title: string) => title.toLowerCase().replaceAll(' ', '-')
 
-const TOPICS = [['start', 'How it works'], ['functions', 'Drawing functions'], ['space', 'In 3D'], ['formulas', 'Functions and formulas'], ['detail', 'More detail'], ['breaks', 'Breaks'], ['runs', 'Runs']] as const
+const TOPICS = [['start', 'How it works'], ['functions', 'Drawing functions'], ['space', 'In 3D'], ['coordinates', 'Other coordinates'], ['formulas', 'Functions and formulas'], ['detail', 'More detail'], ['breaks', 'Breaks'], ['runs', 'Runs']] as const
 
 export default function DocsPage() {
   // The browser goes to such a place only when it loads the page itself. Every visit is a new route
@@ -102,6 +102,21 @@ export default function DocsPage() {
           <Topic id="space" title="In 3D">
             <p>A frame is flat or in 3D, and you can change that in its properties. In 3D the axis z points up.</p>
             <p>Things with two coordinates, such as <code>draw([2, 1])</code>, lie in the plane z = 0 there. A flat frame shows points, vectors and curves with three coordinates from above. Surfaces need a frame in 3D.</p>
+          </Topic>
+          <Topic id="coordinates" title="Other coordinates">
+            <p>The numbers in the code of a frame are x and y, and z in 3D. In its properties you can choose what they mean instead. Then the same functions draw with the new coordinates, and curves, areas and surfaces bend together with the grid.</p>
+            <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Coordinates">
+              <table className="w-full text-left text-sm">
+                <thead><tr className="border-b"><th className="py-1.5 pr-4">Coordinates</th><th className="py-1.5 pr-4">A point</th><th className="py-1.5">A graph or a surface</th></tr></thead>
+                <tbody>
+                  {[['Polar', '(r, theta)', 'r over theta'], ['Logarithmic', '(x, y)', 'y over x'], ['Cylindrical, in 3D', '(r, theta, z)', 'z over r and theta'], ['Spherical, in 3D', '(r, theta, phi)', 'r over theta and phi'], ['Own', '(u, v) or (u, v, w)', 'the last one over the others']].map(([name, point, graph]) => <tr key={name} className="border-b"><td className="py-1.5 pr-4">{name}</td><td className="pr-4 font-mono">{point}</td><td>{graph}</td></tr>)}
+                </tbody>
+              </table>
+            </div>
+            <Code>{"# In a frame with polar coordinates\nplot('2*cos(2*theta)', 0, 2*np.pi)\ndraw((2, np.pi/4), color='#d6457f')"}</Code>
+            <p>Angles are in radians. The angle θ goes around, and φ comes down from the z axis. An arrow is always straight, from the place of its start to the place of its end. In polar coordinates a negative r lies on the opposite side.</p>
+            <p>For your own coordinates you write where a point lies, such as <code>x = u*cos(v)</code> and <code>y = u*sin(v)</code>. These formulas can use the sliders of the frame.</p>
+            <p>Some values have no place, such as 0 on an axis with a logarithm. They are left out, and the board says how many there were. Circles, polygons and the like have straight sides or equal distances, so in such a frame they say why they are not drawn. “Bend shapes too” in the properties draws them anyway, with every point at its new place.</p>
           </Topic>
           <Topic id="formulas" title="Functions and formulas">
             <p>A curve or a surface needs a formula as text, or a function.</p>

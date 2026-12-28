@@ -13,5 +13,6 @@ it('has every drawing function with its arguments', () => {
 })
 
 it('stays short, because the user pays for it with every question', () => {
-  expect(INSTRUCTIONS.length + JSON.stringify(TOOLS).length).toBeLessThan(38_000)
+  // The coordinates of frames took about 2,300 of them, which are 600 tokens and mostly read from the cache of the provider
+  expect(INSTRUCTIONS.length + JSON.stringify(TOOLS).length).toBeLessThan(39_500)
 })
