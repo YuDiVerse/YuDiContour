@@ -18,6 +18,8 @@ export const LESSONS: readonly Lesson[] = [
   { name: 'rectangles', title: 'How do rectangles measure the area under a curve?', field: 'Calculus', text: 'Add up simple areas, and see how fast the error gets small.' },
   { name: 'taylor', title: 'When does a Taylor series fail?', field: 'Calculus', text: 'A polynomial follows a curve. For some curves it stops at a wall, whatever its degree.' },
   { name: 'gradient', title: 'Which way is up?', field: 'Calculus', text: 'Level curves, the gradient, and why they meet at a right angle.' },
+  { name: 'polar', title: 'Why does an area in polar coordinates have an r in it?', field: 'Calculus', text: 'The same square of numbers, in two pictures. One of them says how large it really is.' },
+  { name: 'logarithm', title: 'What does a straight line mean on a logarithmic scale?', field: 'Calculus', text: 'The same curve with two kinds of axes. One shows amounts, and the other one shows factors.' },
   { name: 'cone', title: 'What do you get when you cut a cone?', field: 'Analytic geometry', text: 'One plane, one cone and one angle give a circle, an ellipse, a parabola and a hyperbola.' },
   { name: 'planes', title: 'Where do three planes meet?', field: 'Analytic geometry', text: 'In one point, in a line, or nowhere. The equations know it before you draw.' },
   { name: 'lines', title: 'How far apart are two lines?', field: 'Analytic geometry', text: 'Two lines in space can miss each other. The shortest way between them has a special direction.' },

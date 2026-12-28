@@ -159,8 +159,9 @@ def fill_between(formula, other, x_min=None, x_max=None, color=None):
     size = integral(lambda places: np.abs(values_at(first, places)[0] - values_at(second, places)[0]), *span)
     if size is None:
         _host.note(name, "cannot find the size of this area")
-    sums_numbers(name)
-    drawing = Drawing("Area between two graphs" + ("" if size is None else f", size {text(size)}"), name)
+    # Many fill an area only to show it, so this is no warning
+    counted = "" if _bent.system() is None else " in the numbers of the coordinates"
+    drawing = Drawing("Area between two graphs" + ("" if size is None else f", size {text(size)}{counted}"), name)
     drawing.areas(_strips(x, upper, lower), faint(_check.colour(color, BLUE), "60"))
     return math.nan if size is None else size
 

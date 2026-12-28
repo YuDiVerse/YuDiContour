@@ -1,20 +1,30 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Session } from '../../sandbox/session'
 import { axesOf, slidersOf } from '../../src/core/board/inputs'
+import { layoutOf, placedFrame } from '../../src/core/board/layout'
 import { atStep, freeSliders, STEP_SLIDER } from '../../src/core/board/lesson'
 import { readBoard, writeBoard } from '../../src/core/board/file'
 import { boardSchema, type Frame } from '../../src/core/board/schema'
 import { exampleBoard } from '../../src/examples/examples'
 import { lessonBoard } from '../../src/examples/lessonBoards'
 import { LESSONS } from '../../src/examples/lessons'
+import type { SeenIn } from '../../src/runtime/protocol'
 import { startPython, VIEW_2D, VIEW_3D } from './python'
 
 let session: Session
 beforeAll(async () => { ({ session } = await startPython()) }, 60_000)
 
+/** A flat frame as it is seen in the middle of the window. */
+function viewOf(frame: Frame): SeenIn {
+  if (frame.mode === '3d') return VIEW_3D
+  const [x, y] = frame.origin
+  const { toScreen, box } = placedFrame(layoutOf([frame], { x, y, zoom: 60 }, { width: 1280, height: 760 }), frame.id)!
+  return { mode: '2d', seen: { toScreen, visible: box } }
+}
+
 function run(frame: Frame, sliders: Record<string, number>, code = frame.code) {
   const { error, warnings, scene, output } = session.run({
-    id: 1, frame: frame.id, code, sliders, axes: axesOf(frame), view: frame.mode === '2d' ? VIEW_2D : VIEW_3D, draft: false,
+    id: 1, frame: frame.id, code, sliders, axes: axesOf(frame), view: viewOf(frame), draft: false, coordinates: frame.coordinates,
   })
   expect(error, JSON.stringify(sliders)).toBeNull()
   // The last lesson asks for an equation that no point solves
@@ -23,9 +33,9 @@ function run(frame: Frame, sliders: Record<string, number>, code = frame.code) {
 }
 
 describe('every lesson', () => {
-  it('has a list with four lessons in each field', () => {
-    expect(LESSONS).toHaveLength(20)
-    for (const field of new Set(LESSONS.map(one => one.field))) expect(LESSONS.filter(one => one.field === field)).toHaveLength(4)
+  it('has a list with at least four lessons in each field', () => {
+    expect(LESSONS).toHaveLength(22)
+    for (const field of new Set(LESSONS.map(one => one.field))) expect(LESSONS.filter(one => one.field === field).length).toBeGreaterThanOrEqual(4)
   })
 
   it.each(LESSONS.map(({ name }) => name))('%s draws in every step without a warning, at both ends of the sliders too', name => {
@@ -105,6 +115,16 @@ const STATEMENTS: readonly [lesson: string, step: number, frame: number, code: s
   ['gradient', 4, 0, 'up', [-0.5, 1]],
   ['gradient', 6, 0, 'up', [0, 0]],
   ['gradient', 7, 0, '[np.hypot(*up)]', [1]],
+  ['polar', 1, 0, '[numbers]', [0.25]],
+  ['polar', 1, 1, '[area]', [0.3125]],
+  ['polar', 2, 1, '[area]', [0.8125]],
+  ['polar', 3, 1, '[r*h, (r + h)*h]', [1.5, 1.75]],
+  ['polar', 4, 1, '[area/h**2]', [3.05]],
+  ['polar', 5, 1, '[np.linalg.det(J)]', [3]],
+  ['polar', 6, 0, '[numbers]', [6 * Math.PI]],
+  ['polar', 6, 1, '[area]', [9 * Math.PI]],
+  ['logarithm', 3, 1, '[round(np.log10(b), 3), round(1/np.log10(b), 2)]', [0.301, 3.32]],
+  ['logarithm', 6, 0, '[b**7 < 0.01, b**6 < 0.01]', [1, 0]],
   ['cone', 2, 1, '[curve.eccentricity]', [0]],
   ['cone', 7, 1, '[curve.eccentricity]', [Math.SQRT2 * Math.sin(Math.PI / 18)]],
   ['planes', 3, 0, 'point', [1, 1, 1]],
@@ -258,6 +278,63 @@ describe('what the last steps ask for', () => {
   })
   it('gradient: its length is 1 on an ellipse', () => {
     expect(numbers('gradient', { x0: 2.4, y0: 0.8 }, '[np.hypot(*up)]')[0]).toBeCloseTo(1, 9)
+  })
+  /** The size of what is really drawn in the plane, from the corners of its cells. */
+  const drawnArea = (step: number, sliders: Record<string, number>) => {
+    const [, frame] = atStep(lessonBoard('polar')!, step - 1).frames
+    const { scene } = run(frame, { ...slidersOf(frame), ...sliders })
+    return scene.flatMap(one => (one.type === 'area' ? [one] : [])).reduce((all, { points, ends }) => {
+      let start = 0
+      for (const end of ends) {
+        let cell = 0
+        for (let corner = start; corner < end; corner++) {
+          const next = corner + 1 === end ? start : corner + 1
+          cell += (points[2 * corner] * points[2 * next + 1] - points[2 * next] * points[2 * corner + 1]) / 2
+        }
+        all += Math.abs(cell)
+        start = end
+      }
+      return all
+    }, 0)
+  }
+  it('polar: the picture is as large as the text says, and as the square at r = 0.75', () => {
+    expect(drawnArea(1, {})).toBeCloseTo(0.3125, 3)
+    expect(drawnArea(2, {})).toBeCloseTo(0.8125, 3)
+    expect(drawnArea(6, {})).toBeCloseTo(9 * Math.PI, 1)
+    expect(drawnArea(7, { r: 0.75 })).toBeCloseTo(0.25, 3)
+  })
+  it('polar: the arrows are the columns of the derivative, times h', () => {
+    for (const [r, angle, h] of [[3, 0.5, 0.5], [1.5, 4, 0.3], [0, 1, 0.5]]) {
+      const [, frame] = atStep(lessonBoard('polar')!, 4).frames
+      const arrows = run(frame, { ...slidersOf(frame), r, angle, h }).scene.flatMap(one => (one.type === 'vector' ? [one] : []))
+      const columns = [[Math.cos(angle), Math.sin(angle)], [-r * Math.sin(angle), r * Math.cos(angle)]].slice(0, r > 0 ? 2 : 1)
+      expect(arrows).toHaveLength(columns.length)
+      arrows.forEach(({ start, end }, index) => {
+        for (const axis of [0, 1]) {
+          expect(start[axis]).toBeCloseTo(r * [Math.cos(angle), Math.sin(angle)][axis], 9)
+          expect(end[axis]! - start[axis]!).toBeCloseTo(h * columns[index][axis], 9)
+        }
+      })
+    }
+  })
+  it('logarithm: the steps up are equally long, and end on the curve', () => {
+    const [, frame] = atStep(lessonBoard('logarithm')!, 2).frames
+    const arrows = run(frame, slidersOf(frame)).scene.flatMap(one => (one.type === 'vector' ? [one] : []))
+    const up = arrows.filter(({ start, end }) => Math.abs(end[0] - start[0]) < 1e-9)
+    expect([arrows.length, up.length]).toEqual([12, 6])
+    up.forEach(({ start, end }, x) => {
+      expect(end[1]! - start[1]!).toBeCloseTo(Math.log10(2), 9)
+      expect([...end]).toEqual([expect.closeTo(x + 1, 9), expect.closeTo((x + 1) * Math.log10(2), 9)])
+    })
+  })
+  it('logarithm: 5 · 2ˣ goes through both points', () => {
+    const [, frame] = atStep(lessonBoard('logarithm')!, 6).frames
+    const { scene } = run(frame, { ...slidersOf(frame), b: 2, c: 5 })
+    const curve = scene.find(one => one.type === 'curve')!
+    const points = scene.find(one => one.type === 'points')!
+    // The scene has places in the plane, where the axis is the logarithm. There the curve is a line
+    expect([...points.points].map(value => Number(value.toFixed(6)))).toEqual([0, Number(Math.log10(5).toFixed(6)), 4, Number(Math.log10(80).toFixed(6))])
+    for (let at = 0; at < curve.points.length; at += 2) expect(curve.points[at + 1]).toBeCloseTo(Math.log10(5) + curve.points[at] * Math.log10(2), 6)
   })
   it('planes: the point runs away, or it stays', () => {
     expect(numbers('planes', { w: 0.9, d: 2 }, 'point')[0]).toBeCloseTo(-3.5, 6)
