@@ -9,7 +9,7 @@ It was a proof of concept and was rebuilt in 15 phases. Start at [docs/README.md
 | Command | What it does |
 |---|---|
 | `npm run dev` | Development server on port 3000, with the API, its database and made-up sign-ins |
-| `npm run verify` | Every check: types, lint, unused files and exports, unit tests, build, browser tests. Six to eight minutes |
+| `npm run verify` | Every check: types, lint, unused files and exports, unit tests, build, browser tests. Six to eight minutes. With `VERIFY_GENTLY=1` the same checks run one after another, for a computer that has other work to do |
 | `npm run test:unit -- tests/core/math/camera.test.ts` | One unit test file |
 | `npm run build:app && npm run test:e2e` | Browser tests. They need a fresh build |
 | `npm run bench` | Speed of the plots, their breaks and the drawing, two to three minutes. Nothing else may use the computer. `node bench/run.ts tan` runs some cases |

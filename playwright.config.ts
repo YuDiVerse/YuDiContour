@@ -18,7 +18,8 @@ const webgl = {
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
-  workers: 5,
+  // Fewer for a computer that has other work to do, see scripts/verify.mjs
+  workers: Number(process.env.E2E_WORKERS ?? 5),
   retries: 0,
   timeout: 60_000,
   // All other checks and five browsers use the processor at the same time, so Python can be slow to start
