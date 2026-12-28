@@ -27,8 +27,18 @@ for (const [what, code, least] of [['curves', LINES, 3000], ['points', POINTS, 3
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: object) {
       const isForLines = type === 'webgl2' && options !== undefined && 'failIfMajorPerformanceCaveat' in options
       if (isForLines && sessionStorage.getItem('strokes')) return null
-      if (isForLines) Object.assign(globalThis, { hasLineLayer: true })
-      return getContext.call(this, type as '2d', isForLines ? { ...options, failIfMajorPerformanceCaveat: false } : options) as never
+      const context = getContext.call(this, type as '2d', isForLines ? { ...options, failIfMajorPerformanceCaveat: false } : options) as unknown
+      if (isForLines && context) {
+        const gl = context as WebGL2RenderingContext
+        const { getParameter, drawArraysInstanced } = gl
+        const RENDERERS = [gl.RENDERER, 0x9246] // UNMASKED_RENDERER_WEBGL
+        gl.getParameter = name => (RENDERERS.includes(name) ? 'A graphics card' : getParameter.call(gl, name) as unknown)
+        gl.drawArraysInstanced = (...all) => {
+          Object.assign(globalThis, { hasLineLayer: true })
+          drawArraysInstanced.apply(gl, all)
+        }
+      }
+      return context as never
     }
   })
   const hasLineLayer = () => page.evaluate(() => 'hasLineLayer' in globalThis)
@@ -74,7 +84,7 @@ for (const [what, code, least] of [['curves', LINES, 3000], ['points', POINTS, 3
       if (Math.max(b[at], b[at + 1], b[at + 2]) - Math.min(b[at], b[at + 1], b[at + 2]) > 150) coloured++
       if (differs(at) > 90) different++
     }
-    // The thin lines of a grid have nearly the colour of what is behind them, so these are all pixels that differ from the one on their left
+    // The thin lines of a grid have nearly the colour of what is behind them, so these are all pixels that differ from the one on their left or above
     const width = 4 * size
     const isEdge = (data: Uint8ClampedArray, at: number) => [0, 1, 2].some(one => Math.abs(data[at + one] - data[at + one - 4]) > 5 || Math.abs(data[at + one] - data[at + one - width]) > 5)
     let [edges, lost] = [0, 0]
