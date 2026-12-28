@@ -56,3 +56,5 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 - On a phone, a lesson with two frames shows a part of them under the toolbar and the buttons for the zoom
 - The value of a slider in a text of the form, such as `{a}`. Today only the code can do that
 - Fonts of the user for texts
+- Polar and logarithmic axes for a chart that the user makes with a form, chosen together with the chart
+- Other known systems, such as elliptic and parabolic coordinates, or the complex plane with a function as its mapping

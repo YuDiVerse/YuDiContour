@@ -7,7 +7,7 @@ The owner tested the preview and wrote ten wishes into the notebook, space "YuDi
 | # | Wish | Today | Phase |
 |---|---|---|---|
 | 1 | Drag objects on the frame | Only frames can be dragged. No object of a flat frame can be picked. New objects come from a form with numbers | [20](phases/phase-20-drag-and-place.md) |
-| 2 | Other coordinate systems | Only straight axes: any base vectors, also skewed ones | [19](phases/phase-19-coordinates.md) |
+| 2 | Other coordinate systems | **Done in phase 19.** Polar, logarithmic, cylindrical and spherical coordinates, and own formulas. Everything drawn in the frame follows, and a button shows the same with straight axes | [19](phases/phase-19-coordinates.md) |
 | 3 | No older versions without an account | **Done in phase 16.** The button appears only for a board that is in an account, a test checks it, and the help says why | [16](phases/phase-16-limits-and-links.md) |
 | 4 | Better text overlay | Texts are elements of the page above the picture, so nothing can ever hide them | [18](phases/phase-18-text.md) |
 | 5 | Shared links with a preview or an iframe | **Done in phase 16.** A pasted link becomes the board itself on every website that asks for oEmbed, such as WordPress. Share shows how the link looks in a messenger, and has the code for a page of one's own. Other websites see it only after the launch, because the preview is behind a login | [16](phases/phase-16-limits-and-links.md) |

@@ -30,8 +30,8 @@ Frames inside of a frame with bent coordinates. The app says that this is not po
 
 ## Done when
 
-- [ ] Known answers: the length and area of a cardioid, a rose with the right count of leaves, a line on a logarithmic scale, the volume of a sphere, and 1,000 random points there and back.
-- [ ] `tan` in a polar and in a logarithmic frame has the right breaks.
-- [ ] New cases in `docs/speed.md` for a polar curve, an own mapping with its grid, and a spherical surface. They meet the targets of the same plot with straight axes.
-- [ ] Every drawing function works in every system or says why not. A test goes through all of them.
-- [ ] The principal-architect agent has checked both lessons.
+- [x] Known answers: the length and area of a cardioid, a rose with the right count of leaves, a line on a logarithmic scale, the volume of a sphere, and 1,000 random points there and back. Tests in `tests/sandbox/bent.test.ts` and `tests/core/math/coordinates.test.ts`.
+- [x] `tan` in a polar and in a logarithmic frame has the right breaks. Tests in `tests/sandbox/bent.test.ts`, and `npm run bench`.
+- [x] New cases in `docs/speed.md` for a polar curve, an own mapping with its grid, and a spherical surface. They meet the targets of the same plot with straight axes.
+- [x] Every drawing function works in every system or says why not. A test goes through all of them: `tests/sandbox/systems2d.test.ts` and `systems3d.test.ts`.
+- [x] The principal-architect agent has checked both lessons. It found no wrong number and one wrong sentence, which is corrected.

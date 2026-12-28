@@ -52,6 +52,8 @@ Assume that code in the worker can run any JavaScript there, because Python can 
 
 What stays possible: code can use the processor for up to 10 seconds for each run, and it can change Python for the other frames of its own board.
 
+**The formulas of an own mapping** in a frame are code of whoever made the board. The app never reads their meaning. Only Python in the worker does, with the same list of allowed names as every formula, and they start by themselves only when the user wrote them or has run them. The app takes numbers from them. The check before sharing looks for keys in them too.
+
 **The help of the editor** reads code that nobody has trusted yet, so it runs nothing of it:
 
 - The worker that waits answers. No code of a board has ever run in it, so nobody can have changed what it says or does.

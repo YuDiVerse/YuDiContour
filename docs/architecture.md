@@ -74,7 +74,7 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 15 | The assistant and the MCP server share one tool set | Less code and one place for the rules | Both change together |
 | 16 | No tests or deploys in GitHub Actions | Saves the free minutes | Discipline rests on the local hook |
 | 17 | TypeScript stays at 6.0 for now | typescript-eslint 8.77 does not accept TypeScript 6.1 or newer, so 7.1 would leave us without lint | Upgrade when typescript-eslint supports it |
-| 18 | Large libraries load when they are first shown, through `lazyPart` | The first screen of the start page needs 120 kB of our own compressed JavaScript, and that of a new board 165 kB. A browser test keeps it under 200 kB. Python loads beside it, on the other origin | A part can fail to download, so it shows a message in its place |
+| 18 | Large libraries load when they are first shown, through `lazyPart` | The first screen of the start page needs 120 kB of our own compressed JavaScript, and that of a new board 198 kB. A browser test keeps it under 200 kB. Python loads beside it, on the other origin | A part can fail to download, so it shows a message in its place |
 | 19 | Base vectors count as lying on one line when the condition number is above 1e10, after each vector is scaled to length 1 | The old limit on the determinant refused very small frames that are fine, and accepted large ones that are not | A frame can have one extremely short base vector, so every loop over units needs a limit |
 | 20 | The sampling code from `src/core/math` runs in the sandbox worker, next to Python | Finding breaks takes many calls of the user's function. Beside Python each one is a direct call. As a message between pages each one would wait | The sandbox contains a copy of that code, so both are built together |
 | 21 | The origin, the base vectors and the border of a frame are in the coordinates of its parent | A nested frame is a plain product of matrices, and moves with its parent | A strongly skewed parent also distorts what is inside |
@@ -190,6 +190,16 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 131 | Numbers and names of axes and legends keep their size on the screen, and stay in the visible part of their frame. A setting lets them grow with their frame | They are a ruler: closer up, finer numbers come. The owner wanted the choice | The numbers of the board itself never grow |
 | 132 | While something moves, formulas and texts in 3D are stretched copies, and as soon as all is still they are drawn sharp in their own size | In a zoom every text has another size in every picture, and drawing 200 formulas takes 18 ms | For a moment a text is slightly blurred |
 | 133 | A formula that takes too long gets one more chance, the first five of them | The limit against hostile formulas also counts the start of MathJax. On a busy computer a small matrix was refused | Hostile formulas can stop the page a few times more, for up to 0.4 seconds each |
+| 134 | The numbers in the code are the coordinates of the frame. First comes the mapping, then the base vectors. Lines, areas and surfaces bend with the grid, and an arrow is straight between the places of its two ends. A negative r lies on the opposite side, and in spherical coordinates θ goes around and φ comes down from the z axis. The owner saw this rule with four pictures and said yes on 28 December 2026 | One sentence says what every function means | Books on physics have θ and φ the other way round. The panel shows a small picture of the angles |
+| 135 | The sandbox applies the mapping, so a scene has places in the plane or in space, whatever the coordinates are | Renderers, picking, export and shared copies know nothing about coordinates. Breaks are looked for after the mapping, where one sees them | When the coordinates change, the code runs again |
+| 136 | A graph has the coordinate that a book draws as its height: `plot` is r over θ, and `plot_surface` in spherical coordinates is r over θ and φ. Points and fields have the order of the coordinates, such as (r, θ) | `plot('1 + cos(theta)')` is what everybody writes | The order of a graph and of a point differ in polar frames |
+| 137 | Functions for circles, right angles and other shapes say why they do not work in a bent frame. A switch of the frame, "Bend shapes too", draws them anyway | A bent circle is no circle. The owner wanted both | One more switch |
+| 138 | An own mapping is code. Only Python in the sandbox reads its formulas, it starts by itself only when the user wrote or ran it, and it has its own message when it fails | The same rule as for all code of a board, see decision 23 | A frame of a stranger has no grid until one runs it |
+| 139 | The way back from a pixel is a formula for the systems that we know. For an own mapping Python calculates it, and gives all answers where the mapping folds | Exact where it can be. Phase 20 needs it for dragging | It searches in the part that the grid shows |
+| 140 | All lines of a bent grid are sampled in one go | An own mapping is asked 7 times and not 49. One question takes nearly as long for one point as for a thousand | – |
+| 141 | A line or a band without an end goes to where one stops seeing it, and the app decides that and not Python | On a logarithmic axis 10¹² can be nearer than the border, and a line that Python made that long has rounding errors near zero | – |
+| 142 | The board file has version 3. A frame can have `coordinates`, and one without them has straight axes. Files of version 2 are refused | There is no data migration | – |
+| 143 | A picture of bent cells counts as a tenth of its pixels for the limit of points | The code asks for cells and not for pixels, and a picture costs much less than points | A run can have about 20 MB of them |
 
 ## Limits
 
@@ -212,6 +222,7 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | Saves in ten minutes | 40 |
 | Folder name | 60 characters |
 | Frames inside each other | 10 |
+| A formula of an own mapping | 300 characters |
 | Rounds of tools for one question to the assistant | 5 |
 | Connected apps per account | 20. With more, the one that was not used for the longest time goes |
 | Days until an unused app has to ask again | 30 |
