@@ -3,7 +3,7 @@ import { apply, reverse, type Affine } from '../core/math/affine'
 import { clipPolygon, cornersOf } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
 import type { Vec2 } from '../core/math/vec'
-import { LARGE_TYPES, pointsOf, type Large } from './large'
+import { isSame, LARGE_TYPES, pointsOf, type Large } from './large'
 import { drawObjects, tracePolygon, type Place, type Stage } from './objects'
 
 /**
@@ -92,8 +92,6 @@ function* partsOf(scene: Scene) {
     for (const whole of scene) if (whole.type === LARGE_TYPES[index]) for (const part of inParts(whole)) yield { part, whole, stage }
   }
 }
-
-export const isSame = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((value, index) => value === b[index])
 
 export interface SlowColours { text: string; panel: string; line: string }
 

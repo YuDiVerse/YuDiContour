@@ -28,8 +28,8 @@ Dragging a curve to change its formula, and selecting several objects.
 
 ## Done when
 
-- [ ] A browser test drags a vector in a plain, a skewed, a nested, a polar and a 3D frame, and the code has the expected numbers.
-- [ ] Comments, spaces and other arguments of the line stay as they are.
-- [ ] A new vector needs two clicks and no typing. Tests do it with mouse, touch and keyboard.
-- [ ] A closed page during a drag loses nothing but the drag.
-- [ ] Dragging meets the targets for sliders in `docs/speed.md`, also with 100 curves in the frame.
+- [x] A browser test drags a vector in a plain, a skewed, a nested, a polar and a 3D frame, and the code has the expected numbers.
+- [x] Comments, spaces and other arguments of the line stay as they are.
+- [x] A new vector needs two clicks and no typing. Tests do it with mouse, touch and keyboard.
+- [x] A closed page during a drag loses nothing but the drag.
+- [x] Dragging meets the targets for sliders in `docs/speed.md`, also with 100 curves in the frame.

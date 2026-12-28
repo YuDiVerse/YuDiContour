@@ -207,6 +207,7 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 148 | The tool for a vector takes two clicks and adds it with the second one. The start of an arrow moves the whole arrow. A point lies 20 pixels above the middle of a finger. Decided by the owner after a trial on 28 December 2026 | Fast with a mouse, and the tip can be seen beside a finger | – |
 | 149 | In a frame with an own mapping nothing is dragged or placed | Only Python knows the way back there, and it would be asked for every movement | The object says so. The idea is in the backlog |
 | 150 | On a shared board a point whose place is a slider can be dragged, and everything else moves the view | A visitor changes no code | The page trusts the line numbers of the shared copy, and at worst a slider moves that does not fit |
+| 151 | The hidden canvas keeps its curves, arrows, points and bent grids until one of them, its place or the size of the board changes | Among 100 curves a picture of a drag took 16 ms, because every picture brought all curves to the graphics card again. Now it takes 6 ms | A changed object must be a new one, as everywhere in a scene. A polar grid is made for each picture, so a board with one draws everything again |
 
 ## Limits
 

@@ -35,3 +35,6 @@ export function buildWhenNeeded(redraw: () => void): Builder {
     },
   }
 }
+
+/** Whether a picture that is kept was made from the same things. */
+export const isSame = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((value, index) => value === b[index])
