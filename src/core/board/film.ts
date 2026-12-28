@@ -331,7 +331,12 @@ function mixedDeterminant(a: DeterminantObject, b: DeterminantObject, part: numb
 const wordsOf = (object: TextObject) => (object.type === 'formula' ? object.formula : object.text)
 
 function mixedText(a: TextObject, b: TextObject, part: number, textColour: string, isCut: boolean): SceneObject[] | null {
-  if (!a.position || !b.position) return a.type === b.type && wordsOf(a) === wordsOf(b) && a.corner === b.corner ? [part < 0.5 ? a : b] : null
+  if (!a.position || !b.position) {
+    if (a.corner !== b.corner) return null
+    const one = part < 0.5 ? a : b
+    // Two texts in a corner stand below each other, so the second one comes when the first one is gone
+    return a.type === b.type && wordsOf(a) === wordsOf(b) ? [one] : [{ ...one, opacity: (one.opacity ?? 1) * Math.abs(1 - 2 * part) }].filter(isSeen)
+  }
   const position = mixedPoint(a.position, b.position, part)
   const half = 360 * Math.round(((b.turn ?? 0) - (a.turn ?? 0)) / 360)
   const turn = mixedNumber(a.turn ?? 0, (b.turn ?? 0) - half, part) % 360

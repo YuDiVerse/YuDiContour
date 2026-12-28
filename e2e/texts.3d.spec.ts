@@ -24,6 +24,13 @@ test('hides a formula behind a surface, and shows it when the camera looks from 
   await board.shows('red', 0)
 })
 
+test('shows every formula in space, also when one is ready later than the other', async ({ board }) => {
+  const rule = (z: number, color: string, height: number) => `show_formula(r'\\rule{3em}{${height}em}', [0, 0, ${z}], color='${color}', side='center')`
+  await board.show(boardFile([{ mode: '3d', x: -5, y: -5, width: 10, height: 10, code: `${rule(2, '#ff0000', 3)}\n${rule(-2, '#0000ff', 2)}` }]))
+  await board.shows('red', 1000, SLOW)
+  await board.shows('blue', 1000, SLOW)
+})
+
 const SIZES = { laptop: { width: 1366, height: 768 }, phone: { width: 390, height: 844 } }
 
 async function allDone(page: Page, frames: number) {

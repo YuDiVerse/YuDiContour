@@ -35,6 +35,13 @@ describe('the picture of a moment', () => {
     expect(x('slow end', 1)).toBe(0.75)
   })
 
+  it('has never two texts in one corner while one becomes the other, because they would stand below each other', () => {
+    const [a, b]: SceneObject[] = [{ type: 'formula', formula: 'a', corner: 'top left' }, { type: 'formula', formula: 'b', corner: 'top left', opacity: 0.5 }]
+    const one = film([a, b], [[{ at: 0, object: 0 }, { at: 2, object: 1, way: { from: 0, ease: 'linear' } }]])
+    const shown = [0, 0.5, 1, 1.5, 2].map(time => only(pictureAt(one, time), 'formula').map(({ formula, opacity = 1 }) => [formula, opacity]))
+    expect(shown).toEqual([[['a', 1]], [['a', 0.5]], [], [['b', 0.25]], [['b', 0.5]]])
+  })
+
   it('turns along a circle, so the length stays', () => {
     const place = turned(Math.PI / 2, [0, 0, 1], [1, 0, 0])
     const one = film([vector([1, 0], [3, 0])], [[{ at: 0, object: 0 }, { at: 2, object: 0, place, way: { from: 0, ease: 'linear', turn: { angle: Math.PI / 2, axis: [0, 0, 1], center: [1, 0, 0], by: [0, 0, 0] } } }]])

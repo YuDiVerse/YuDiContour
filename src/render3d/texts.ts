@@ -168,6 +168,8 @@ export class SpaceTexts {
   }
 
   private write(data: Float32Array<ArrayBuffer>) {
+    // Three.js never draws more copies than its first picture had, until it forgets the geometry. Formulas come one after the other
+    if (data.length > this.data.length) this.geometry.dispose()
     this.data = data
     const buffer = new THREE.InstancedInterleavedBuffer(data, NUMBERS)
     let at = 0

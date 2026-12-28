@@ -32,6 +32,19 @@ it('paints the texts from far to near, and only again when something changed', (
   texts.free()
 })
 
+it('makes Three.js forget how many texts there were when more come, because it draws no more than the first time', () => {
+  const texts = new SpaceTexts()
+  let forgot = 0
+  geometryOf(texts).addEventListener('dispose', () => { forgot++ })
+  const forgotten = [1, 2, 2, 1, 3].map(count => {
+    const before = forgot
+    texts.update(Array.from({ length: count }, (_, index) => textAt([0, 0, index])), BACK, COLOURS, STILL)
+    return forgot > before
+  })
+  expect(forgotten).toEqual([true, true, false, false, true])
+  texts.free()
+})
+
 it('has one place on the sheet for the same text, and one for each size and colour', () => {
   const texts = new SpaceTexts()
   const cells = (all: PlacedText[]) => {
