@@ -24,6 +24,10 @@ const kept = new Map<string, Formula>()
 /** Formulas that wait for a part of the font, and those whose part could not be loaded. */
 const waiting = new Set<string>()
 const without = new Set<string>()
+/** Those that took too long once. The first formula of all waits for code that is not warm yet, on a phone also for a busy processor. */
+const slow = new Set<string>()
+/** So many get a second chance. A board with more of them only wants to stop the page. */
+const MOST_SLOW = 5
 const listeners = new Set<() => void>()
 
 /** `listener` is called when there are more formulas to draw. */
@@ -93,6 +97,11 @@ export function formulaNow(formula: string, isLate = () => false): Formula | nul
     })
     return null
   } catch (error) {
+    if (error instanceof mathJax.TooSlow && !slow.has(formula) && slow.size < MOST_SLOW) {
+      slow.add(formula)
+      setTimeout(tell)
+      return null
+    }
     return keep(formula, { problem: PROBLEM + (error as Error).message })
   }
 }

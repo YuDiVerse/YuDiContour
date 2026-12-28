@@ -73,7 +73,7 @@ export function freeSide(point: Vec2, size: Vec2, distance: number, { visible, t
   return isGood ? now : FREE_SIDES[best]
 }
 
-/** Between a corner and what stands in it, and between two things in a corner. */
+/** Between a corner and what stands in it, and between two things in a corner. What grows with its frame has larger gaps too. */
 const CORNER_GAP = 10
 const NEXT_GAP = 6
 
@@ -88,33 +88,34 @@ export class Corners {
     this.covers = covers
   }
 
-  /** The room between both sides. */
-  get width() { return this.area.max[0] - this.area.min[0] - 2 * CORNER_GAP }
+  /** The room between both sides, when the gaps are larger by this much. */
+  widthFor(by: number) { return this.area.max[0] - this.area.min[0] - 2 * CORNER_GAP * by }
 
   /** Where something of this size would stand. */
-  placeFor(corner: Corner, [width, height]: Vec2): Box<Vec2> {
+  placeFor(corner: Corner, [width, height]: Vec2, by = 1): Box<Vec2> {
     const { min, max } = this.area
+    const [gap, next] = [CORNER_GAP * by, NEXT_GAP * by]
     const isLeft = corner.endsWith('left')
-    let left = isLeft ? min[0] + CORNER_GAP : max[0] - CORNER_GAP - width
+    let left = isLeft ? min[0] + gap : max[0] - gap - width
     const isTop = corner.startsWith('top')
-    let top = isTop ? min[1] + CORNER_GAP : max[1] - CORNER_GAP - height
+    let top = isTop ? min[1] + gap : max[1] - gap - height
     const others = [...this.boxes, ...this.covers]
     for (let round = 0; round <= others.length; round++) {
       const box: Box<Vec2> = { min: [left, top], max: [left + width, top + height] }
-      const other = others.find(one => areNear(one, box, NEXT_GAP - 0.01))
+      const other = others.find(one => areNear(one, box, 0.99 * next))
       if (!other) return box
-      const nextTop = isTop ? other.max[1] + NEXT_GAP : other.min[1] - NEXT_GAP - height
-      const nextLeft = isLeft ? other.max[0] + NEXT_GAP : other.min[0] - NEXT_GAP - width
+      const nextTop = isTop ? other.max[1] + next : other.min[1] - next - height
+      const nextLeft = isLeft ? other.max[0] + next : other.min[0] - next - width
       // Buttons can be high and narrow, and then the way beside them is shorter
-      const hasRoom = nextLeft >= min[0] + CORNER_GAP && nextLeft + width <= max[0] - CORNER_GAP
+      const hasRoom = nextLeft >= min[0] + gap && nextLeft + width <= max[0] - gap
       if (this.covers.includes(other) && hasRoom && Math.abs(nextLeft - left) < Math.abs(nextTop - top)) left = nextLeft
       else top = nextTop
     }
     return { min: [left, top], max: [left + width, top + height] }
   }
 
-  put(corner: Corner, size: Vec2): Box<Vec2> {
-    const box = this.placeFor(corner, size)
+  put(corner: Corner, size: Vec2, by = 1): Box<Vec2> {
+    const box = this.placeFor(corner, size, by)
     this.boxes.push(box)
     return box
   }

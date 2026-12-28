@@ -11,6 +11,8 @@ export interface Preferences {
   angles: 'numbers' | 'pi' | 'degrees'
   showsGrid: boolean
   showsNumbers: boolean
+  /** Whether numbers and names of axes and legends grow with their frame. Otherwise they have the same size in every zoom. */
+  growsLabels: boolean
   /** The text of the code editor in pixels. */
   editorSize: number
   /** How much of the window the panel takes, in percent: beside the board, and below it on a small screen. */
@@ -41,7 +43,7 @@ export const PANEL_WIDTH = [22, 64] as const
 export const PANEL_HEIGHT = [30, 74] as const
 
 export const STANDARD_PREFERENCES: Preferences = {
-  theme: 'system', upAxis: 'z', angles: 'numbers', showsGrid: true, showsNumbers: true,
+  theme: 'system', upAxis: 'z', angles: 'numbers', showsGrid: true, showsNumbers: true, growsLabels: false,
   editorSize: 14, panelWidth: 32, panelHeight: 54, palette: 'vivid', usesSingleKeys: true,
   boardsAs: 'grid', boardOrder: 'changed', assistant: 'claude',
 }
@@ -52,7 +54,7 @@ type Measure = 'panelWidth' | 'panelHeight'
 const RANGES: Record<Measure, readonly [number, number]> = { panelWidth: PANEL_WIDTH, panelHeight: PANEL_HEIGHT }
 
 const ALLOWED: { readonly [K in Exclude<keyof Preferences, Measure>]: readonly Preferences[K][] } = {
-  theme: ['system', 'light', 'dark'], upAxis: ['z', 'y'], angles: ['numbers', 'pi', 'degrees'], showsGrid: [true, false], showsNumbers: [true, false],
+  theme: ['system', 'light', 'dark'], upAxis: ['z', 'y'], angles: ['numbers', 'pi', 'degrees'], showsGrid: [true, false], showsNumbers: [true, false], growsLabels: [false, true],
   editorSize: EDITOR_SIZES, palette: Object.keys(PALETTES) as Preferences['palette'][], usesSingleKeys: [true, false],
   boardsAs: ['grid', 'list'], boardOrder: ['changed', 'name'], assistant: ['claude', 'openai', 'gemini', 'compatible'],
 }

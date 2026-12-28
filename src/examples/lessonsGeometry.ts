@@ -29,10 +29,10 @@ if step >= 2:
 a = np.radians(angle)
 curve = plot_conic(lambda u, v: np.cos(2*a)*u**2 - 2*np.sin(a)*u + v**2 - 1, color='#ec4899')
 if step >= 2:
-    show_text(curve.name, 'top left', size=22, color='#ec4899', background=True)
+    show_text(curve.name, 'top left', size=26, color='#ec4899', background=True)
 if step >= 6:
-    show_formula(rf'{np.cos(2*a):.3f}\\,u^2 - {2*np.sin(a):.3f}\\,u + v^2 = 1', 'bottom left', size=16, background=True)
-    show_text(f'eccentricity {curve.eccentricity:.3f}', 'bottom left', size=16, color='#f59e0b', background=True)`,
+    show_formula(rf'{np.cos(2*a):.3f}\\,u^2 - {2*np.sin(a):.3f}\\,u + v^2 = 1', 'bottom left', size=22, background=True)
+    show_text(f'eccentricity {curve.eccentricity:.3f}', 'bottom left', size=22, color='#f59e0b', background=True)`,
       },
     ],
     steps: [

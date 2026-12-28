@@ -70,6 +70,11 @@ export class SvgContext {
     const [scale, left, top] = this.moved
     this.moved = [scale, left + scale * x, top + scale * y]
   }
+  /** The same in both directions. */
+  scale(by: number) {
+    const [scale, x, y] = this.moved
+    this.moved = [scale * by, x, y]
+  }
   /** Around the point where the coordinates begin now. */
   rotate(angle: number) {
     const [, x, y] = this.moved

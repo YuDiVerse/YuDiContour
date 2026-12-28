@@ -161,12 +161,12 @@ async function draw(layout: Layout, scenes: Scenes, { format, pixelRatio, colour
     const canvas = Object.assign(document.createElement('canvas'), { width: format === 'svg' ? 1 : width, height: format === 'svg' ? 1 : height })
     const ctx = canvas.getContext('2d')
     if (!ctx) throw new Error('This browser has no memory for such a large picture. Choose a smaller size.')
-    const findPlaces = () => placer.place({ layout, spaces, scenes, colours, widthOf: measureIn(ctx), isStill: true })
+    const findPlaces = () => placer.place({ layout, spaces, scenes, colours, widthOf: measureIn(ctx), isStill: true, growsLabels: look.growsLabels })
     let texts = findPlaces()
     const drawSpaces = () => space.draw(spaces.map(one => ({
       root: one.placed.frame, frames: one.frames, part: visiblePart(one, pixelRatio), draft: null, texts: (texts.get(one.placed) ?? NOTHING).texts.filter(({ inSpace }) => inSpace), ground: layout.board ? colours.panel : colours.background,
       size: { width: Math.round(one.size.width * pixelRatio), height: Math.round(one.size.height * pixelRatio) },
-    })), { frames, scenes, selectedId: null, colours, up: upAxis(), pixelRatio, isBare })
+    })), { frames, scenes, selectedId: null, colours, up: upAxis(), pixelRatio, isBare, isStill: true })
 
     const end = performance.now() + PATIENCE_MS
     let pictures = drawSpaces()

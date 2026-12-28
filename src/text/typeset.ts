@@ -47,9 +47,11 @@ const DEFINING = /\\(def|gdef|edef|xdef|let|futurelet|global|long|(?:re)?newcomm
 
 /** Why a formula cannot be shown, for its author. */
 class FormulaError extends Error {}
+/** The computer can have had other work, so this says less about the formula. */
+export class TooSlow extends FormulaError {}
 
 let end = Infinity
-const checkTime = () => { if (performance.now() > end) throw new FormulaError('it takes too long') }
+const checkTime = () => { if (performance.now() > end) throw new TooSlow('it takes too long') }
 
 /** Every part that is read is one of these, so a formula cannot take long between two checks. */
 class TimedFactory extends MmlFactory {
@@ -292,6 +294,7 @@ export function typeset(formula: string): FormulaOutline | Promise<unknown> {
   } catch (error) {
     const { retry } = error as { retry?: Promise<unknown> }
     if (retry instanceof Promise) return retry
+    if (error instanceof TooSlow) throw error
     throw new FormulaError(reasonOf(error).slice(0, 200))
   } finally {
     end = Infinity

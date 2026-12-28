@@ -119,17 +119,17 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
     if (isStill) covers = null
     covers ??= measureCovers()
     const places = placer.place({
-      layout: now, spaces, scenes, colours, widthOf: measureIn(ctx), free: freeBox(), covers, isStill,
+      layout: now, spaces, scenes, colours, widthOf: measureIn(ctx), free: freeBox(), covers, isStill, growsLabels: usePreferences.getState().growsLabels,
     })
     const pictures = space.draw(spaces.map(one => ({
       root: one.placed.frame, frames: one.frames, part: visiblePart(one, pixelRatio),
       size: { width: Math.round(one.size.width * pixelRatio), height: Math.round(one.size.height * pixelRatio) },
       texts: (places.get(one.placed) ?? NOTHING).texts.filter(({ inSpace }) => inSpace), ground: now.board ? colours.panel : colours.background,
       draft: draft && one.frames.some(({ frame }) => frame.id === draft.parentId) ? draft : null,
-    })), { frames, scenes, selectedId, colours, up: upAxis(), pixelRatio })
+    })), { frames, scenes, selectedId, colours, up: upAxis(), pixelRatio, isStill })
     const drawn = paint(ctx, {
       layout: now, scenes, spaces, pictures, texts: places, selectedId, colours, pixelRatio, gridStep: settings.gridStep, look: usePreferences.getState(),
-      outline: preview?.kind === 'outline' ? preview.border : null, within, isFixed: isViewer, slowly, stamps,
+      outline: preview?.kind === 'outline' ? preview.border : null, within, isFixed: isViewer, slowly, stamps, isStill,
     })
     const isLast = isStill && !placer.isWaiting
     ;(canvas as BoardCanvasElement).drawnTexts = isLast ? drawn : undefined

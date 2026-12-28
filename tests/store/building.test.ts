@@ -38,6 +38,17 @@ describe('a form for something new', () => {
     expect(getState()).toMatchObject({ scenes: {}, preview: null })
   })
 
+  it('proposes a size that can be read when the frame is zoomed far out', () => {
+    const sizeAt = (zoom: number) => {
+      startWith({ ...frameOf('a'), view: { x: 0, y: 0, zoom } })
+      useApp.setState({ selectedId: 'a' })
+      startBuilding('text')
+      return building().form.values.size
+    }
+    // In the tests the board is at 100%, and 20 is the usual size
+    expect([1, 0.1, 4].map(sizeAt)).toEqual(['', '200', '5'])
+  })
+
   it('goes back to the first view after another tool', async () => {
     const wait = vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(act => { setTimeout(act); return 1 })
     startWith(frameOf('a'))

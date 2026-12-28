@@ -4,7 +4,7 @@ import { nameOfFrame } from '../core/code/describe'
 import { apply, reverse, type Affine } from '../core/math/affine'
 import { boxAround, clipLine, clipPolygon, clipSegment, cornersOf, enlarged, isInPolygon } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
-import { length, scale, type Vec2 } from '../core/math/vec'
+import { length, scale, type Vec2, type Vec3 } from '../core/math/vec'
 import { spaceLabels } from '../render3d/labels'
 import type { SpacePictures } from '../render3d/layer'
 import type { ScreenSpace } from '../render3d/screen'
@@ -31,7 +31,7 @@ export interface Picture {
   /** Where the texts, the legends and the names of the axes are. */
   texts: ReadonlyMap<PlacedFrame, FrameTexts>
   /** What the user prefers to see. */
-  look: Pick<Preferences, 'angles' | 'showsGrid' | 'showsNumbers'>
+  look: Pick<Preferences, 'angles' | 'showsGrid' | 'showsNumbers' | 'growsLabels'>
   /** The border of a frame that the user is drawing. */
   outline: readonly Vec2[] | null
   colours: Colours
@@ -47,6 +47,8 @@ export interface Picture {
   slowly?: Builder
   /** Keeps painted formulas for the next picture. */
   stamps?: Stamps
+  /** Nothing moves, so every formula has to be sharp. */
+  isStill?: boolean
 }
 
 type Context = CanvasRenderingContext2D
@@ -90,7 +92,7 @@ export function measureIn(ctx: Context) {
 }
 
 /** Gives everything with a text that it drew. */
-export function paint(ctx: Context, { layout, scenes, spaces, pictures, texts, gridStep, selectedId, outline, colours, look, pixelRatio, within, isFixed = false, hasOnlyStrokes = false, slowly, stamps }: Picture): DrawnText[] {
+export function paint(ctx: Context, { layout, scenes, spaces, pictures, texts, gridStep, selectedId, outline, colours, look, pixelRatio, within, isFixed = false, hasOnlyStrokes = false, slowly, stamps, isStill = true }: Picture): DrawnText[] {
   const { size, board, frames } = layout
   const pixel = 1 / pixelRatio
   const all: Box<Vec2> = { min: [0, 0], max: [size.width, size.height] }
@@ -107,14 +109,16 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, texts, g
   const shown = frames.filter(({ clip }) => clip !== null)
   const drawn: DrawnText[] = []
   const textsIn = (placed: PlacedFrame) => texts.get(placed) ?? NOTHING
-  stamps?.begin()
+  stamps?.begin(isStill)
   slowly?.begin(new Set(shown.map(({ frame }) => frame.id)))
   const curves = hasOnlyStrokes ? new Map<PlacedFrame, Aside>() : drawCurvesAside(shown, scenes, size, pixelRatio)
+  /** Those of the board itself always have their usual size, because they say where one is. */
+  const sizeOfLabels = (placed: PlacedFrame) => (look.growsLabels ? placed.paper : 1)
   /** The numbers of the board itself are places and no angles. */
   const placeOf = ({ frame, toScreen, clip }: PlacedFrame): GridPlace =>
     ({ toScreen, visible: clip!, gridStep: frame.gridStep, ...(look.angles !== 'numbers' && { angles: look.angles }) })
   const labels = look.showsNumbers
-    ? chooseLabels(ctx, board && { toScreen: board, visible: all, gridStep }, shown, placeOf, pictures.canvas ? spaces : [], placed => [...takenIn(placed), ...shown.filter(({ parent }) => parent === placed).map(nameBoxOf)])
+    ? chooseLabels(ctx, board && { toScreen: board, visible: all, gridStep }, shown, sizeOfLabels, placeOf, pictures.canvas ? spaces : [], placed => [...takenIn(placed), ...shown.filter(({ parent }) => parent === placed).map(nameBoxOf)])
     : new Map<PlacedFrame | null, Label[]>()
 
   if (board) {
@@ -166,7 +170,7 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, texts, g
 
   function drawNumbers(placed: PlacedFrame | null, colourOf: (axis: Label['axis']) => string, edge: string) {
     const all = labels.get(placed) ?? []
-    drawLabels(ctx, all, colourOf, edge, pixel)
+    drawLabels(ctx, all, placed ? sizeOfLabels(placed) : 1, colourOf, edge, pixel)
     drawn.push(...all.map(({ text, x, y, width, height }): DrawnText =>
       ({ kind: 'number', text, frame: placed?.frame.id ?? null, box: { min: [x - width / 2, y - height / 2], max: [x + width / 2, y + height / 2] } })))
   }
@@ -330,12 +334,12 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, texts, g
     ctx.font = LABEL_FONT
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    for (const { legend, box } of legends) drawLegend(ctx, legend, box, colours, measureIn(ctx))
+    for (const { legend, box, size } of legends) drawLegend(ctx, legend, box, size, colours, measureIn(ctx))
     writeAxes(ctx, names, { text: colours.text, panel: ground })
     drawn.push(
       ...textsIn(placed).texts.map(({ object, box }): DrawnText => ({ kind: 'text', text: object.type === 'formula' ? object.formula : object.text, frame: frame.id, box })),
       ...legends.map(({ legend, box }): DrawnText => ({ kind: 'legend', text: legend.title, frame: frame.id, box })),
-      ...names.map(({ text, x, y, width }): DrawnText => ({ kind: 'axis', text, frame: frame.id, box: { min: [x, y - 6], max: [x + width, y + 6] } })),
+      ...names.map(({ text, x, y, width, size }): DrawnText => ({ kind: 'axis', text, frame: frame.id, box: { min: [x, y - 6 * size], max: [x + width, y + 6 * size] } })),
     )
     if (!isWhole) {
       if (covered) coverCorners(covered)
@@ -558,8 +562,10 @@ function drawAxes(ctx: Context, place: GridPlace, colour: string, pixel: number)
 }
 
 /** Every number has a thin edge in the colour of the background, so that no line goes through it. */
-function drawLabels(ctx: Context, labels: readonly Label[], colourOf: (axis: Label['axis']) => string, edge: string, pixel: number) {
-  const whole = (value: number) => Math.round(value / pixel) * pixel
+function drawLabels(ctx: Context, labels: readonly Label[], size: number, colourOf: (axis: Label['axis']) => string, edge: string, pixel: number) {
+  const whole = (value: number) => (Math.round(value / pixel) * pixel) / size
+  ctx.save()
+  ctx.scale(size, size)
   ctx.font = LABEL_FONT
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -571,6 +577,7 @@ function drawLabels(ctx: Context, labels: readonly Label[], colourOf: (axis: Lab
     ctx.fillStyle = colourOf(axis)
     ctx.fillText(text, whole(x), whole(y))
   }
+  ctx.restore()
 }
 
 /** Base vectors on one line, or without a length: all points of the frame are on this line. */
@@ -613,7 +620,7 @@ function drawParentGrid(ctx: Context, { frame, outer, toScreen, clip }: PlacedFr
  * The labels that are drawn. The frame on top chooses first. A label is left out when it would lie on
  * another one, under a frame, or when a border would cut it.
  */
-function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly PlacedFrame[], placeOf: (placed: PlacedFrame) => GridPlace, spaces: readonly ScreenSpace[], takenIn: (placed: PlacedFrame | null) => readonly Box<Vec2>[]): Map<PlacedFrame | null, Label[]> {
+function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly PlacedFrame[], sizeIn: (placed: PlacedFrame) => number, placeOf: (placed: PlacedFrame) => GridPlace, spaces: readonly ScreenSpace[], takenIn: (placed: PlacedFrame | null) => readonly Box<Vec2>[]): Map<PlacedFrame | null, Label[]> {
   const widthOf = measureIn(ctx)
   const taken = new TakenPlaces()
   const chosen = new Map<PlacedFrame | null, Label[]>()
@@ -634,7 +641,10 @@ function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly Pla
     // Its own border, those around it, and those drawn on top of it
     const own = cornersOf(place.visible)
     const borders = [own, ...(placed && !isRectangle(placed.border) ? [placed.border] : []), ...above]
-    const labels = space ? labelsInSpace(space, widthOf) : labelsOf(place, widthOf)
+    // Found as if they had their usual size, in a picture that is so much smaller or larger
+    const labelSize = placed ? sizeIn(placed) : 1
+    if (labelSize < LEAST_LABELS) continue
+    const labels = (space ? labelsInSpace(space, labelSize, widthOf) : labelsOf(smaller(place, labelSize), widthOf)).map(label => larger(label, labelSize))
     const others = takenIn(placed)
     chosen.set(placed, labels.filter(label =>
       !others.some(other => areNear(boxOf(label), other, 1)) &&
@@ -644,10 +654,28 @@ function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly Pla
   return chosen
 }
 
-function labelsInSpace({ frames: [root], camera, corner: [left, top], size, placed }: ScreenSpace, widthOf: (text: string) => number): Label[] {
+/** Numbers that are smaller than this part of their usual size say nothing any more. */
+const LEAST_LABELS = 0.2
+
+const smaller = (place: GridPlace, by: number): GridPlace => {
+  const { toScreen: { origin, basis: [i, j] }, visible: { min, max } } = place
+  const divided = (vector: Vec2) => scale(vector, 1 / by)
+  return by === 1 ? place : { ...place, toScreen: { origin: divided(origin), basis: [divided(i), divided(j)] }, visible: { min: divided(min), max: divided(max) } }
+}
+const larger = ({ x, y, width, height, ...label }: Label, by: number): Label => ({ ...label, x: x * by, y: y * by, width: width * by, height: height * by })
+
+function labelsInSpace({ frames: [root], camera, corner, size, placed }: ScreenSpace, by: number, widthOf: (text: string) => number): Label[] {
   const { min, max } = placed.clip!
-  const visible: Box<Vec2> = { min: [min[0] - left, min[1] - top], max: [max[0] - left, max[1] - top] }
-  return spaceLabels(root, camera, size, visible, widthOf).map(label => ({ ...label, x: label.x + left, y: label.y + top }))
+  const [left, top] = scale(corner, 1 / by)
+  const visible: Box<Vec2> = { min: [min[0] / by - left, min[1] / by - top], max: [max[0] / by - left, max[1] / by - top] }
+  const seen = {
+    project: (point: Vec3) => {
+      const found = camera.project(point)
+      return found && { ...found, x: found.x / by, y: found.y / by }
+    },
+    pixelsAt: (point: Vec3) => camera.pixelsAt(point) / by,
+  }
+  return spaceLabels(root, seen, { width: size.width / by, height: size.height / by }, visible, widthOf).map(label => ({ ...label, x: label.x + left, y: label.y + top }))
 }
 
 const boxOf = ({ x, y, width, height }: Label): Box<Vec2> => ({ min: [x - width / 2, y - height / 2], max: [x + width / 2, y + height / 2] })

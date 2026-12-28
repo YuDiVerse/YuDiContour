@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
+import { UNIT_PIXELS } from '../../core/board/limits'
 import { setCovered } from '../../store/area'
 import { currentZoom, fitAll, zoomBy } from '../../store/looking'
 import { useApp } from '../../store/state'
@@ -56,7 +57,7 @@ const zoomText = (zoom: number) => (zoom >= 0.01 && zoom < 100 ? `${Math.round(1
 
 /** How large everything is, in the corner of the board. With fingers one pinches, so there it is only the way back. */
 export function ZoomButtons() {
-  const zoom = useApp(state => currentZoom(state).zoom / (state.maximized ? 1 : 50))
+  const zoom = useApp(state => currentZoom(state).zoom / UNIT_PIXELS)
   const canZoomIn = useApp(state => currentZoom(state).zoom < currentZoom(state).limits[1])
   const canZoomOut = useApp(state => currentZoom(state).zoom > currentZoom(state).limits[0])
   const isMaximized = useApp(state => state.maximized !== null)

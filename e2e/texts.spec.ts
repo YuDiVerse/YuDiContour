@@ -23,6 +23,56 @@ test('puts a formula behind an area that comes later in the code, and before one
   expect(Math.abs(width - 80)).toBeLessThan(3)
 })
 
+test('makes a text at a point larger with every zoom, one in a corner with its frame, and a fixed one never', async ({ board, page }) => {
+  await board.show(boardFile([{ code: "show_text('point', [0, 0], side='center')\nshow_text('corner', 'top left')\nshow_text('fixed', [0, -1], side='center', fixed=True)" }]))
+  await board.showsTexts(3, SLOW)
+  const heights = async () => {
+    await expect.poll(async () => (await board.drawnTexts())?.length ?? 0).toBeGreaterThan(0)
+    const texts = (await board.drawnTexts())!
+    return ['point', 'corner', 'fixed'].map(name => { const { box } = texts.find(({ text }) => text === name)!; return box.max[1] - box.min[1] })
+  }
+  const times = (now: number[], before: number[]) => now.map((height, index) => height / before[index])
+  const [first, middle] = [await heights(), await board.at(0, 0)]
+  const zoomIn = async (before: number[]) => {
+    await page.mouse.move(...middle)
+    await page.mouse.wheel(0, -300)
+    // Then the board says again what it shows
+    await expect.poll(async () => (await heights())[0]).toBeGreaterThan(1.2 * before[0])
+  }
+
+  await zoomIn(first)
+  const [point, corner, fixed] = times(await heights(), first)
+  expect(point).toBeGreaterThan(1.2)
+  expect(corner).toBeCloseTo(point, 3)
+  expect(fixed).toBeCloseTo(1, 3)
+
+  // The wheel over a selected frame zooms what is in it
+  const second = await heights()
+  await page.mouse.click(...middle)
+  await zoomIn(second)
+  const [inFrame, inCorner, stays] = times(await heights(), second)
+  expect(inFrame).toBeGreaterThan(1.2)
+  expect(inCorner).toBeCloseTo(1, 3)
+  expect(stays).toBeCloseTo(1, 3)
+})
+
+test('lets numbers and legends grow with their frame when the user prefers that', async ({ board, page }) => {
+  await board.show(boardFile([{ code: "scatter([1, 2, 3], [1, 3, 2], group=['a', 'b', 'a'])" }]))
+  const heightOf = async (kind: string) => {
+    await expect.poll(async () => (await board.drawnTexts())?.some(one => one.kind === 'legend') ?? false, SLOW).toBe(true)
+    const { box } = (await board.drawnTexts())!.find(one => one.kind === kind && one.frame !== null)!
+    return box.max[1] - box.min[1]
+  }
+  const before = [await heightOf('number'), await heightOf('legend')]
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  expect([await heightOf('number'), await heightOf('legend')]).toEqual(before)
+  await page.getByRole('button', { name: 'Settings' }).click()
+  await page.getByRole('radio', { name: 'Grows with the frame' }).check({ force: true })
+  await page.keyboard.press('Escape')
+  await expect.poll(() => heightOf('number')).toBeGreaterThan(1.1 * before[0])
+  expect((await heightOf('legend')) / before[1]).toBeCloseTo((await heightOf('number')) / before[0], 1)
+})
+
 test('covers a text with a frame that lies on top', async ({ board }) => {
   const [below, above] = [{ code: SQUARE, x: -7, y: -4 }, { code: "plot('x', -1, 1, color='#0000ff')", x: -3, y: -4 }]
   await board.show(boardFile([below, above]))

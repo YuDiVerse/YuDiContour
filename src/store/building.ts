@@ -1,16 +1,21 @@
 import { create } from 'zustand'
 import { newId, newParameter, nextFrameName } from '../core/board/create'
-import { LIMITS } from '../core/board/limits'
+import { placedFrame } from '../core/board/layout'
+import { LIMITS, UNIT_PIXELS } from '../core/board/limits'
 import { placedNewFrame } from '../core/board/place'
 import type { Frame, Mode, Parameter, View } from '../core/board/schema'
 import { problemWithSlider } from '../core/board/sliderProblem'
-import { modesFor, readForm, startForm, writeForm, type BuilderName, type Form, type Written } from '../core/code/builders'
+import { cameraFor, rootOf, spaceOf } from '../core/board/space'
+import { USUAL_SIZE } from '../core/board/text'
+import { modesFor, readForm, startForm, wayOf, writeForm, type BuilderName, type Form, type Written } from '../core/code/builders'
 import { appendLine, lineOf, replaceLine } from '../core/code/call'
 import type { Size } from '../core/math/camera'
+import type { Vec3 } from '../core/math/vec'
 import { areaSize, freeSize, toFree } from './area'
 import { dismiss, dispatch, endTrial, notify, runByUser, select, setForm, startTrial } from './actions'
+import { layoutIn } from './layout'
 import { flyTo, showFrame } from './looking'
-import { nextColour } from './preferences'
+import { nextColour, upAxis } from './preferences'
 import { hasFinishedOnce, previewCode } from './runner'
 import { currentBoard, findFrame, useApp, type AppState } from './state'
 import { mayChange, setDrawing, showList, useUi } from './ui'
@@ -105,8 +110,23 @@ export function startBuilding(builder: BuilderName): void {
   left = earlier ?? { view: state.history.board.view, size: areaSize(), maximized: state.maximized }
   const frameId = selected?.id ?? tryNewFrame(modesFor(form)[0])
   if (frameId === null) return
-  open({ form, frameId, isNewFrame: !selected, line: null, sliders: [] })
+  open({ form: wayOf(form).isText ? { ...form, values: { ...form.values, size: sizeOnScreen(frameId) } } : form, frameId, isNewFrame: !selected, line: null, sliders: [] })
   if (selected) showFrame(selected.id)
+}
+
+/** A new text is as large as usual on the screen, also in a frame that is zoomed far out. Empty when it is that anyway. */
+function sizeOnScreen(id: string): string {
+  const state = useApp.getState()
+  const { frames } = state.history.board
+  const frame = findFrame(state, id)
+  const root = rootOf(frames, frame)
+  const placed = placedFrame(layoutIn(state, state.maximized ? 'maximized' : 'board', areaSize()), root?.id ?? id)
+  if (!frame || !placed) return ''
+  const { min, max } = placed.box
+  const zoom = root
+    ? (cameraFor(root.camera, upAxis(), { width: max[0] - min[0], height: max[1] - min[1] }).pixelsAt(root.camera.target as Vec3) * spaceOf(frames, root).find(one => one.frame.id === id)!.zoom) / UNIT_PIXELS
+    : placed.zoom
+  return zoom > 0.6 && zoom < 1.8 ? '' : String(Number((USUAL_SIZE / zoom).toPrecision(2)))
 }
 
 function open(building: Building) {

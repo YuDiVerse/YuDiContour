@@ -41,6 +41,7 @@ export default function Settings() {
         {now.angles === 'degrees' && <p className="text-xs text-text-secondary">Only the labels change. In formulas and in code, angles are always in radians, so sin(π/2) is 1.</p>}
         <Checkbox label="Show the grid" isOn={now.showsGrid} onChange={showsGrid => prefer({ showsGrid })} />
         <Checkbox label="Show the numbers on the axes" isOn={now.showsNumbers} onChange={showsNumbers => prefer({ showsNumbers })} />
+        <Choice label="Size of numbers, axis names and legends" value={now.growsLabels ? 'frame' : 'screen'} onChange={size => prefer({ growsLabels: size === 'frame' })} options={[{ value: 'screen', text: 'Always the same' }, { value: 'frame', text: 'Grows with the frame' }]} />
         <Choice label="Axis that points up in 3D" value={now.upAxis} onChange={upAxis => prefer({ upAxis })} options={[{ value: 'z', text: 'z, as in maths' }, { value: 'y', text: 'y, as in games' }]} />
       </Part>
       <Part title="Code and keys">

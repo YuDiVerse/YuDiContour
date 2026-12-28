@@ -20,7 +20,7 @@ plot(given.pdf, -10, 10, color='#3b82f6')
 values = given.sample(int(n), seed)
 draw_points(np.column_stack([values, 0*values - 0.2]), size=7, color='#3b82f6a0')
 draw_points([[values.mean(), -0.2]], size=14, color='#ef5222')
-show_text(f'mean of these values: {values.mean():.2f}', 'top right', size=18, color='#ef5222', background=True)`,
+show_text(f'mean of these values: {values.mean():.2f}', 'top right', size=24, color='#ef5222', background=True)`,
     }, {
       name: 'The means of 2,000 samples', mode: '2d', box: RIGHT, ranges: { x: [-1.4, 5], y: [-0.5, 4.4] },
       sliders: [slider('n', 1, 1, 100, 1), slider('seed', 1, 1, 100, 1)],
@@ -91,7 +91,7 @@ draw_segment([0, level], [1000, level], color='#0d9f6e')
 if last > 1:
     plot(lambda x: np.interp(x, number, share), 1, last, color='#3b82f6')
 draw_points([[last, share[last - 1]]], size=10, color='#3b82f6')
-show_text(f'{100*share[last - 1]:.1f}% of {last}', 'bottom right', size=20, color='#3b82f6', background=True)
+show_text(f'{100*share[last - 1]:.1f}% of {last}', 'bottom right', size=25, color='#3b82f6', background=True)
 name_axes('samples', 'share that contains the true mean')`,
     }],
     steps: [
@@ -139,7 +139,7 @@ if step >= 2:
     far = counts[counts >= heads] if step == 5 else counts[np.abs(counts - 50) >= heads - 50]
     if len(far) > 0:
         histogram(far, bins=41, low=29.5, high=70.5, color='#d6457f')
-    show_text(f'{len(far)} of 1000', 'top right', size=20, color='#d6457f', background=True)
+    show_text(f'{len(far)} of 1000', 'top right', size=25, color='#d6457f', background=True)
 name_axes('heads', 'people')`,
     }, {
       name: 'Calculated', mode: '2d', box: RIGHT, ranges: { x: [28, 74], y: [-0.014, 0.112] },
@@ -200,7 +200,7 @@ if step >= 2:
         slope, height = np.polyfit(x[rest], y[rest], 1)
         plot(lambda t: slope*t + height, 0, 22, color='#0d9f6e')
 draw_points(np.column_stack([x, y]), size=9, color='#3b82f6')
-show_formula(rf'r = {round(correlation(x, y), 2) + 0.0:.2f}', 'top left', size=22, background=True)`,
+show_formula(rf'r = {round(correlation(x, y), 2) + 0.0:.2f}', 'top left', size=28, background=True)`,
     }, {
       name: 'What the line leaves over', mode: '2d', box: RIGHT, ranges: { x: [1.5, 21], y: [-4.5, 4.5] },
       sliders: [slider('which', 1, 1, 4, 1)],

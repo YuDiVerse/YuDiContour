@@ -166,7 +166,7 @@ x = np.array([-1, 0, 1])
 y = np.array([0, middle, 3])
 if step == 7:
     m, h = draw_least_squares(np.column_stack([x, y]), color='#22c55e')
-    show_formula(rf'm = {m:.3g},\\ h = {h:.3g}', 'top left', size=18, color='#22c55e', background=True)
+    show_formula(rf'm = {m:.3g},\\ h = {h:.3g}', 'top left', size=24, color='#22c55e', background=True)
 else:
     draw_line([0, h], [1, m], color='#f59e0b')
 guess = h + m*x
@@ -179,7 +179,7 @@ for at, one, other in zip(x, y, guess):
         draw_segment([at, one], [at, other], color='#ef4444')
 
 draw_points(np.column_stack([x, y]), size=11, color='#3b82f6')
-show_text(f'squares: {total:.3g}', 'bottom right', size=18, background=True)`,
+show_text(f'squares: {total:.3g}', 'bottom right', size=24, background=True)`,
       },
       {
         name: 'The heights as one vector', mode: '3d', box: [0.5, -4, 8.5, 9], camera: { position: [-5, 9.5, 6], target: [0.3, 0.9, 1.2] },
@@ -198,7 +198,7 @@ else:
 if step >= 3:
     draw(ones, color='#22c55e')
     draw(places, color='#ec4899')
-show_formula('y', y, size=20, color='#3b82f6', side='free')`,
+show_formula('y', y, size=28, color='#3b82f6', side='free')`,
       },
     ],
     steps: [

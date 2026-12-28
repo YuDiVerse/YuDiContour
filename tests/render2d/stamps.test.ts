@@ -12,9 +12,18 @@ beforeEach(() => {
 })
 afterEach(() => { vi.restoreAllMocks() })
 
+interface Drawn { block: Block; size?: number; colour?: string }
+
 /** One picture with these formulas. Says which of them were copied. */
-function picture(stamps: Stamps, ...all: { block: Block; size?: number; colour?: string }[]) {
+function picture(stamps: Stamps, ...all: Drawn[]) {
   stamps.begin()
+  return copied(stamps, all)
+}
+function moving(stamps: Stamps, ...all: Drawn[]) {
+  stamps.begin(false)
+  return copied(stamps, all)
+}
+function copied(stamps: Stamps, all: readonly Drawn[]) {
   return all.map(({ block, size = 16, colour = '#000000' }) => stamps.draw(ctx, block, size, colour, 0.5))
 }
 
@@ -31,10 +40,27 @@ it('copies a formula that two pictures after each other had', () => {
   expect(picture(stamps, { block })).toEqual([false])
 })
 
-it('paints nothing on the sheet while the size changes all the time', () => {
+it('stretches the nearest copy while the size changes all the time, and draws it sharp when all is still', () => {
   const [stamps, block] = [new Stamps(), blockOf()]
-  for (let size = 10; size < 20; size++) expect(picture(stamps, { block, size })).toEqual([false])
-  expect(block.draw).not.toHaveBeenCalled()
+  for (let round = 0; round < 3; round++) picture(stamps, { block, size: 16 })
+  expect(block.draw).toHaveBeenCalledTimes(1)
+  for (const size of [17, 18, 19, 20]) {
+    expect(moving(stamps, { block, size })).toEqual([true])
+    // The base line stays where it is, and everything is so much larger
+    const [, , , width, , x, , wide] = target.drawImage.mock.lastCall as number[]
+    expect(wide).toBeCloseTo((width / 2) * (size / 16), 9)
+    expect(x / wide).toBeCloseTo(-9 / width, 9)
+  }
+  expect(block.draw).toHaveBeenCalledTimes(1)
+  // Far from 16 it gets a new place, which is good for all sizes up to there
+  for (let size = 30; size < 40; size++) expect(moving(stamps, { block, size })).toEqual([true])
+  expect(block.draw).toHaveBeenCalledTimes(2)
+  expect(picture(stamps, { block, size: 40 })).toEqual([false])
+})
+
+it('begins to copy a formula in a zoom that starts before it was ever still', () => {
+  const [stamps, block] = [new Stamps(), blockOf()]
+  expect([10, 11, 12, 13].map(size => moving(stamps, { block, size })[0])).toEqual([false, true, true, true])
 })
 
 it('starts a new sheet when the old one is full of what nobody shows', () => {

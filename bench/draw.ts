@@ -96,6 +96,10 @@ export const DRAW_CASES: DrawCase[] = [
     frames: [[-8.5, 0.2], [0.2, 0.2], [-8.5, -8.5], [0.2, -8.5]].map(([x, y]) => ({ x, y, size: 8.3, code: formulas(50, '') })),
   },
   {
+    name: 'zoom on 200 formulas', target: 16, move: 'zoom', points: 200,
+    frames: [[-8.5, 0.2], [0.2, 0.2], [-8.5, -8.5], [0.2, -8.5]].map(([x, y]) => ({ x, y, size: 8.3, code: formulas(50, '') })),
+  },
+  {
     name: 'turn 200 formulas in 3D', target: 16, move: 'turn', points: 200,
     frames: [{ x: -8, y: -8, size: 16, mode: '3d', code: `${surface(60, ", color='#3b82f680'")}\n${formulas(200, ', k // 50 - 1.5')}` }],
   },

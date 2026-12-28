@@ -48,7 +48,7 @@ export interface WordsObject extends FromCode, TextLook {
   type: 'text'
   /** It can have more than one line. */
   text: string
-  /** A longer line breaks here. It counts like the size: in pixels, or in units of the frame. */
+  /** A longer line breaks here. It counts like the size. */
   width?: number
   italic?: true
   /** Without it, the one of the app, which is `sans`. */

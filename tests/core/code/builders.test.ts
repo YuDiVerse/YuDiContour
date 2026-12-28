@@ -86,9 +86,9 @@ describe('texts', () => {
 
   it('write every part of their look, and only what is not usual', () => {
     const form = change({ ...words, color: '#ff0000' }, {
-      text: "Two\nlines, it's", side: 'above left', distance: '4', size: '2a', bold: 'True', italic: 'True', font: 'serif', units: 'True', width: '10', turn: '90', background: 'True', border: '#00ff00', opacity: '0.5', plane: 'xz',
+      text: "Two\nlines, it's", side: 'above left', distance: '4', size: '2a', bold: 'True', italic: 'True', font: 'serif', fixed: 'True', width: '10', turn: '90', background: 'True', border: '#00ff00', opacity: '0.5', plane: 'xz',
     })
-    const look = "color='#ff0000', side='above left', distance=4, size=2*a, bold=True, italic=True, font='serif', units=True, width=10, turn=90, background=True, border='#00ff00', opacity=0.5"
+    const look = "color='#ff0000', side='above left', distance=4, size=2*a, bold=True, italic=True, font='serif', fixed=True, width=10, turn=90, background=True, border='#00ff00', opacity=0.5"
     expect(lineOf(form, '2d', ['a'])).toBe(`show_text('Two\\nlines, it\\'s', [1, 1], ${look})`)
     expect(lineOf(form, '3d', ['a'])).toBe(`show_text('Two\\nlines, it\\'s', [1, 1, 1], ${look}, plane='xz')`)
     for (const mode of ['2d', '3d'] as const) {

@@ -73,7 +73,7 @@ for color, (middle, words) in meanings.items():
     draw(np.array(middle) * 0.86, color=color)
     for place, word in list(zip(places, words))[:int(languages)]:
         draw_points([middle + place], size=14, color=color)
-        show_text(word, middle + place, size=15, side='free')`,
+        show_text(word, middle + place, size=9, side='free')`,
   },
   {
     name: 'ripple', title: 'A ripple in 3D', subject: 'Surfaces', mode: '3d', size: [14, 10],

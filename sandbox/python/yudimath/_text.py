@@ -18,7 +18,7 @@ PLANES = {"xy": ([1, 0, 0], [0, 1, 0]), "xz": ([1, 0, 0], [0, 0, 1]), "yz": ([0,
 
 def show_text(
     text, location, color=None, size=None, bold=False, italic=False, font="sans", width=None, side="below right", distance=0, turn=0,
-    background=None, border=None, opacity=1, units=False, plane=None,
+    background=None, border=None, opacity=1, fixed=False, plane=None,
 ):
     r"""Show words at a point, or in a corner of the frame.
 
@@ -27,18 +27,18 @@ def show_text(
     text: The words. \n begins a new line.
     location: The point, or a corner of the frame such as 'top left', where it stays.
     color: Such as '#00ff00'. Without it, the color of text.
-    size: The height of the text in pixels. Without it, 16.
+    size: Its height in pixels at a zoom of 100%, where 50 is one unit. Without it, 20. It grows with the zoom.
     bold: True for thick letters.
     italic: True for slanted letters.
     font: Such as 'serif', the one of formulas, or 'mono', the one of code. Without it, 'sans'.
-    width: Longer lines break here. In pixels or units, like the size.
+    width: Longer lines break here. It counts like the size.
     side: Where it is, seen from the point: 'center', 'above', 'left', 'above left' and so on, or 'free' for a side where it covers nothing.
-    distance: Pixels between the point and the text.
+    distance: How far it is from the point, counted like the size.
     turn: The degrees that it turns to the left.
     background: A color behind it, such as '#fde68a80', or True for the color of the frame. A number from 0 to 1 says how much of that.
     border: A color for a line around it, or True for a quiet one.
     opacity: From 0, which is invisible, to 1.
-    units: True: the size is in units, so it grows with a zoom.
+    fixed: True: it keeps its size on the screen in every zoom, like the numbers of the axes.
     plane: In 3D, where it lies: 'xy', 'xz', 'yz', or two vectors to the right and up. Without it, it turns to the viewer.
 
     >>> show_text('Start', [2, 1], side='above', distance=6)
@@ -52,27 +52,27 @@ def show_text(
         thing["italic"] = True
     if one_of(font, FONTS, "show_text() font") != "sans":
         thing["font"] = font
-    _show(thing, text, location, color, size, bold, side, distance, turn, background, border, opacity, units, plane, "show_text")
+    _show(thing, text, location, color, size, bold, side, distance, turn, background, border, opacity, fixed, plane, "show_text")
 
 
 def show_formula(
     formula, location, color=None, size=None, bold=False, side="below right", distance=0, turn=0,
-    background=None, border=None, opacity=1, units=False, plane=None,
+    background=None, border=None, opacity=1, fixed=False, plane=None,
 ):
     r"""Show a formula at a point, or in a corner of the frame.
 
     formula: LaTeX. The r before the quotes keeps its backslashes.
     location: The point, or a corner of the frame such as 'top left', where it stays.
     color: Such as '#00ff00'. Without it, the color of text.
-    size: The height of the text in pixels. Without it, 16.
+    size: Its height in pixels at a zoom of 100%, where 50 is one unit. Without it, 20. It grows with the zoom.
     bold: True for thick letters.
     side: Where it is, seen from the point: 'center', 'above', 'left', 'above left' and so on, or 'free' for a side where it covers nothing.
-    distance: Pixels between the point and the text.
+    distance: How far it is from the point, counted like the size.
     turn: The degrees that it turns to the left.
     background: A color behind it, such as '#fde68a80', or True for the color of the frame. A number from 0 to 1 says how much of that.
     border: A color for a line around it, or True for a quiet one.
     opacity: From 0, which is invisible, to 1.
-    units: True: the size is in units, so it grows with a zoom.
+    fixed: True: it keeps its size on the screen in every zoom, like the numbers of the axes.
     plane: In 3D, where it lies: 'xy', 'xz', 'yz', or two vectors to the right and up. Without it, it turns to the viewer.
 
     >>> show_formula(r'\frac{a}{b}', [2, 2], size=28)
@@ -80,27 +80,27 @@ def show_formula(
     if not isinstance(formula, str):
         raise TypeError(f"show_formula() formula must be a text, not {type(formula).__name__}")
     thing = {"type": "formula", "formula": formula}
-    _show(thing, formula, location, color, size, bold, side, distance, turn, background, border, opacity, units, plane, "show_formula")
+    _show(thing, formula, location, color, size, bold, side, distance, turn, background, border, opacity, fixed, plane, "show_formula")
 
 
 def draw_matrix(
     matrix, location, color=None, size=None, bold=False, side="below right", distance=0, turn=0,
-    background=None, border=None, opacity=1, units=False, plane=None,
+    background=None, border=None, opacity=1, fixed=False, plane=None,
 ):
     """Show the numbers of a matrix at a point, or in a corner of the frame.
 
     matrix: A list of rows.
     location: The point, or a corner of the frame such as 'top left', where it stays.
     color: Such as '#00ff00'. Without it, the color of text.
-    size: The height of the text in pixels. Without it, 16.
+    size: Its height in pixels at a zoom of 100%, where 50 is one unit. Without it, 20. It grows with the zoom.
     bold: True for thick letters.
     side: Where it is, seen from the point: 'center', 'above', 'left', 'above left' and so on, or 'free' for a side where it covers nothing.
-    distance: Pixels between the point and the text.
+    distance: How far it is from the point, counted like the size.
     turn: The degrees that it turns to the left.
     background: A color behind it, such as '#fde68a80', or True for the color of the frame. A number from 0 to 1 says how much of that.
     border: A color for a line around it, or True for a quiet one.
     opacity: From 0, which is invisible, to 1.
-    units: True: the size is in units, so it grows with a zoom.
+    fixed: True: it keeps its size on the screen in every zoom, like the numbers of the axes.
     plane: In 3D, where it lies: 'xy', 'xz', 'yz', or two vectors to the right and up. Without it, it turns to the viewer.
 
     >>> draw_matrix([[1, 2], [3, 4]], [0, 0], size=24)
@@ -108,10 +108,10 @@ def draw_matrix(
     rows = [" & ".join(map(latex_number, row)) for row in _check.matrix(matrix, "draw_matrix").tolist()]
     formula = r"\begin{bmatrix} " + r" \\ ".join(rows) + r" \end{bmatrix}"
     thing = {"type": "formula", "formula": formula}
-    _show(thing, formula, location, color, size, bold, side, distance, turn, background, border, opacity, units, plane, "draw_matrix")
+    _show(thing, formula, location, color, size, bold, side, distance, turn, background, border, opacity, fixed, plane, "draw_matrix")
 
 
-def _show(thing, text, location, color, size, bold, side, distance, turn, background, border, opacity, units, plane, function):
+def _show(thing, text, location, color, size, bold, side, distance, turn, background, border, opacity, fixed, plane, function):
     if len(text) > LONGEST:
         what = {"draw_matrix": "matrix", "show_formula": "formula"}.get(function, "text")
         raise ValueError(f"{function}() {what} is too large to show: it needs {len(text):,} characters, and {LONGEST:,} are possible")
@@ -123,7 +123,7 @@ def _show(thing, text, location, color, size, bold, side, distance, turn, backgr
             thing["side"] = found
         away = _check.number(distance, f"{function}() distance")
         if abs(away) > FARTHEST:
-            raise ValueError(f"{function}() distance can be at most {FARTHEST:,} pixels, not {distance}")
+            raise ValueError(f"{function}() distance can be at most {FARTHEST:,}, not {distance}")
         # A text that looks for its side stays a little away from the point
         if away != 0:
             thing["distance"] = away
@@ -147,8 +147,8 @@ def _show(thing, text, location, color, size, bold, side, distance, turn, backgr
     strength = _part(opacity, f"{function}() opacity")
     if strength < 1:
         thing["opacity"] = strength
-    if units:
-        thing["units"] = True
+    if fixed:
+        thing["fixed"] = True
     if plane is not None:
         thing["plane"] = _plane(plane, function)
         if "corner" in thing:

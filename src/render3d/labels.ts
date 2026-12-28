@@ -25,7 +25,7 @@ const NAMES = ['x', 'y', 'z']
  * The numbers and names of all three axes, in pixels from the corner of the frame. `visible` is the part
  * that can be seen. The most important ones are first, for a caller that leaves out what has no room.
  */
-export function spaceLabels({ frame, toWorld }: SpaceFrame, camera: Camera, size: Size, visible: Box<Vec2>, widthOf: (text: string) => number): Label[] {
+export function spaceLabels({ frame, toWorld }: SpaceFrame, camera: Pick<Camera, 'project' | 'pixelsAt'>, size: Size, visible: Box<Vec2>, widthOf: (text: string) => number): Label[] {
   const target = frame.camera.target as Vec3
   const away = length([0, 1, 2].map(axis => frame.camera.position[axis] - target[axis]) as Vec3)
   const { min, max } = visible

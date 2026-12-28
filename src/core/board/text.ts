@@ -16,12 +16,13 @@ export interface TextLook {
   /** The point that it belongs to. A text without one stays in a corner of the frame. */
   position?: Vec
   corner?: Corner
-  /** The height of the text, in pixels or in units of the frame. */
+  /** The height of the text at 100%, in pixels. It belongs to the drawing, so it grows and shrinks with every zoom. */
   size?: number
-  units?: true
+  /** It keeps its size on the screen instead, like the numbers of the axes. */
+  fixed?: true
   /** Without it, the app looks for a free side near the point. */
   side?: Side
-  /** From the point to the text, in pixels. */
+  /** From the point to the text. It counts like the size. */
   distance?: number
   /** In degrees, against the clock. */
   turn?: number
@@ -35,11 +36,9 @@ export interface TextLook {
   plane?: Vec[]
 }
 
-/** In pixels. */
-export const USUAL_SIZE = 16
-/** The size of a text in units, when the code gives none. */
-export const USUAL_UNITS = 0.5
-/** From a point to a text that found its own side. */
+/** In pixels at 100%. */
+export const USUAL_SIZE = 20
+/** From a point to a text of the usual size that found its own side. */
 export const FREE_DISTANCE = 6
 /** How much of what is behind a text its background hides. Lines still shine through a little, so one sees that they go on. */
 export const USUAL_BACKGROUND = 0.8
@@ -69,9 +68,9 @@ const isNothingOr = (value: unknown, isOne: (one: unknown) => boolean) => value 
 
 /** Whether the parts of a look are right that no other object of a scene has. */
 export function isLook(value: Record<string, unknown>, isPoint: (value: unknown, sizes?: number[]) => boolean, isColour: (value: unknown) => boolean): boolean {
-  const { position, corner, size, units, side, distance, turn, bold, background, border, opacity, plane } = value
+  const { position, corner, size, fixed, side, distance, turn, bold, background, border, opacity, plane } = value
   return (corner === undefined ? isPoint(position) : position === undefined && (CORNERS as readonly unknown[]).includes(corner)) &&
-    isNothingOr(size, one => isAmount(one) && one > 0) && [units, bold].every(one => one === undefined || one === true) &&
+    isNothingOr(size, one => isAmount(one) && one > 0) && [fixed, bold].every(one => one === undefined || one === true) &&
     isNothingOr(side, one => (SIDES as readonly unknown[]).includes(one)) &&
     isNothingOr(distance, one => isAmount(one) && Math.abs(one) <= LIMITS.textDistance) && isNothingOr(turn, one => isAmount(one) && Math.abs(one) <= 360) &&
     (background === true || isPart(background) || isNothingOr(background, isColour)) && (border === true || isNothingOr(border, isColour)) && isNothingOr(opacity, isPart) &&

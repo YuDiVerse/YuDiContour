@@ -45,6 +45,8 @@ export interface PictureSettings {
   colours: Colours
   up: UpAxis
   pixelRatio: number
+  /** Nothing moves, so every text has to be sharp. */
+  isStill: boolean
   /** Only what the code drew, without axes and a floor. */
   isBare?: boolean
 }
@@ -299,7 +301,7 @@ export class SpaceRenderer {
   }
 
   /** True when they are other ones now, or somewhere else. */
-  private updateTexts(space: Space, texts: readonly PlacedText[], back: Vec3, colours: Pick<Colours, 'text' | 'panel' | 'border'>, pixelRatio: number): boolean {
+  private updateTexts(space: Space, texts: readonly PlacedText[], back: Vec3, colours: Pick<Colours, 'text' | 'panel' | 'border'>, { pixelRatio, isStill }: PictureSettings): boolean {
     if (texts.length === 0) {
       if (!space.texts) return false
       space.texts.free()
@@ -310,7 +312,7 @@ export class SpaceRenderer {
       space.texts = new SpaceTexts()
       space.scene.add(...space.texts.objects)
     }
-    return space.texts.update(texts, back, colours, pixelRatio, space.glass !== null)
+    return space.texts.update(texts, back, colours, { pixelRatio, isStill, hasGlass: space.glass !== null })
   }
 
   private drawPicture({ root, frames, size, part, draft, texts, ground }: WantedPicture, cell: PictureCell, settings: PictureSettings) {
@@ -318,7 +320,7 @@ export class SpaceRenderer {
     const space = this.spaceFor(root.id)
     const camera = cameraFor(root.camera, up, size)
     const areOther = this.update(space, frames, settings, draft)
-    const isChanged = this.updateTexts(space, texts, camera.axes[2], { ...settings.colours, panel: ground }, pixelRatio) || areOther
+    const isChanged = this.updateTexts(space, texts, camera.axes[2], { ...settings.colours, panel: ground }, settings) || areOther
     if (space.glass) space.glass.sorted.core.visible = space.texts !== null
     const { camera: { position, target, isOrthographic } } = root
     const now = [

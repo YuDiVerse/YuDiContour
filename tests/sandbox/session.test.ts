@@ -75,12 +75,12 @@ describe('texts', () => {
     expect(draw(`
 show_text('Two\\nlines', [1, 2])
 show_text('a', 'top left', color='#f00', size=20, width=100, side='above', turn=450, background=True, border='#0f0', opacity=0.5)
-show_formula('x', [1, 2], side='free', units=True, distance=8)
+show_formula('x', [1, 2], side='free', fixed=True, distance=8)
 show_formula('x', (1, 2), side='center', background=False, border=None, opacity=1, turn=360)
 `)).toEqual([
       { type: 'text', line: 2, text: 'Two\nlines', position: [1, 2], side: 'below right' },
       { type: 'text', line: 3, text: 'a', corner: 'top left', color: '#ff0000', size: 20, width: 100, turn: 90, background: true, border: '#00ff00', opacity: 0.5 },
-      { type: 'formula', line: 4, formula: 'x', position: [1, 2], units: true, distance: 8 },
+      { type: 'formula', line: 4, formula: 'x', position: [1, 2], fixed: true, distance: 8 },
       { type: 'formula', line: 5, formula: 'x', position: [1, 2], side: 'center' },
     ])
   })
@@ -106,7 +106,7 @@ show_formula('x', (1, 2), side='center', background=False, border=None, opacity=
     ["show_text(5, [0, 0])", /must be a text, not int\. Write str/],
     ["show_text('a', 'middle')", /location must be 'top left', .* or a point such as \[2, 1\], not 'middle'/],
     ["show_text('a', [0, 0], side='top')", /side must be 'center', 'above', .*, 'free', not 'top'/],
-    ["show_text('a', [0, 0], distance=5000)", /distance can be at most 1,000 pixels/],
+    ["show_text('a', [0, 0], distance=5000)", /distance can be at most 1,000,/],
     ["show_text('a', [0, 0], opacity=2)", /opacity must be from 0 to 1, not 2/],
     ["show_text('a', [0, 0], background=1.5)", /background must be from 0 to 1, not 1\.5/],
     ["show_text('a', [0, 0], font='Arial')", /font must be 'sans', 'serif', 'mono', not 'Arial'/],

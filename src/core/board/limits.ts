@@ -1,4 +1,7 @@
 /** What a board may contain. Checked for every import, load and change, so one place decides. */
+/** Pixels for a unit of the board at a zoom of 100%. Texts have their size by this too. */
+export const UNIT_PIXELS = 50
+
 export const LIMITS = {
   /** Of somebody without an account. They are only in one browser, so only the app counts them */
   guestBoards: 2,

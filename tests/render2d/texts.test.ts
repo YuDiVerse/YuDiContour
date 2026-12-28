@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { layoutOfMaximized } from '../../src/core/board/layout'
+import { layoutOf, layoutOfMaximized } from '../../src/core/board/layout'
 import type { Scene, WordsObject } from '../../src/core/board/scene'
 import type { Vec2, Vec3 } from '../../src/core/math/vec'
 import { drawText, TextPlacer, type PlaceOrder } from '../../src/render2d/texts'
 import { SvgContext } from '../../src/export/svg'
+import { areNear } from '../../src/core/text/place'
 import { screenSpace } from '../../src/render3d/screen'
 import { frame } from '../core/board/helpers'
 
-/** A frame that fills 400 × 300 pixels, with zero in the middle and 20 pixels for a unit. In jsdom a letter is 0.55 of the size wide. */
+/** A frame that fills 400 × 300 pixels, with zero in the middle and 20 pixels for a unit, so everything is at 40%. In jsdom a letter is 0.55 of the size wide. */
 const SIZE = { width: 400, height: 300 }
-const words = (text: string, more: Partial<WordsObject>): WordsObject => ({ type: 'text', text, size: 10, ...more })
+const words = (text: string, more: Partial<WordsObject>): WordsObject => ({ type: 'text', text, size: 10, fixed: true, ...more })
 
 const flat = frame('flat')
 const solid = frame('solid', null, { mode: '3d', camera: { position: [0, -10, 0], target: [0, 0, 0] } })
@@ -36,8 +37,6 @@ describe('the places of texts', () => {
     near(at({ side: 'above' }).middle, [240, 90 - 5.2])
     // A quarter turn changes the room that it needs
     near(at({ side: 'right', turn: 90 }).middle, [240 + 5.2, 90])
-    // With units, 1 is as high as a unit of the frame
-    expect(at({ side: 'center', size: 1, units: true }).size).toBeCloseTo(20, 9)
   })
 
   it('are found for a chart with a thousand long names', () => {
@@ -111,8 +110,145 @@ describe('the places of texts', () => {
   })
 
   it('leave out what is too small to read, and what is not in the window', () => {
-    expect(placerOf()([words('tiny', { position: [0, 0], size: 0.05, units: true })]).texts).toEqual([])
+    expect(placerOf()([words('tiny', { position: [0, 0], size: 2, fixed: undefined })]).texts).toEqual([])
     expect(placerOf()([words('away', { position: [100, 0], side: 'right' })]).texts).toEqual([])
+  })
+})
+
+describe('the size of texts', () => {
+  const UNIT = 50
+  /** A text in a frame of the board, at these zooms of the board and of the frame. */
+  const textIn = (boardZoom: number, frameZoom: number, more: Partial<WordsObject>) => {
+    const one = frame('one', null, { bounds: { x: -4, y: -3, width: 8, height: 6 }, view: { x: 0, y: 0, zoom: frameZoom } })
+    const layout = layoutOf([one], { x: 0, y: 0, zoom: boardZoom }, { width: 2000, height: 1500 })
+    const scene = [words('four', { fixed: undefined, size: 20, ...more })]
+    return new TextPlacer().place({ layout, spaces: [], scenes: { one: scene }, colours: { warning: '#000000' }, widthOf: text => 6 * text.length, isStill: true }).get(layout.frames[0])!.texts[0]
+  }
+
+  it('is a part of the drawing at a point: it grows with the board and with the frame', () => {
+    const at: Partial<WordsObject> = { position: [1, 1], side: 'right', distance: 10 }
+    expect(textIn(UNIT, 1, at).size).toBeCloseTo(20, 9)
+    for (const [boardZoom, frameZoom, times] of [[2 * UNIT, 1, 2], [UNIT, 3, 3], [UNIT / 2, 0.5, 0.25]]) {
+      const { size, middle, box } = textIn(boardZoom, frameZoom, at)
+      expect(size).toBeCloseTo(20 * times, 9)
+      // Everything stays where it is in the drawing: the point is one unit from the middle
+      const point = [1000 + boardZoom * frameZoom, 750 - boardZoom * frameZoom]
+      near(middle, [point[0] + times * (22 + 10), point[1]])
+      expect(box.max[0] - box.min[0]).toBeCloseTo(44 * times, 9)
+    }
+  })
+
+  it('is a part of the frame in a corner: it grows with the board only', () => {
+    const at = { corner: 'top left' } as const
+    expect([[UNIT, 1], [2 * UNIT, 1], [UNIT, 3]].map(([board, own]) => textIn(board, own, at).size)).toEqual([20, 40, 20])
+  })
+
+  describe('when a part of the frame is outside of the window', () => {
+    const WINDOW = { width: 400, height: 300 }
+    /** The frame is 8 units wide and 6 high, and its top left corner is at zero. */
+    const placeIn = (view: { x: number; y: number; zoom: number }, scene: Scene, growsLabels = false) => {
+      const one = frame('one', null, { origin: [4, -3, 0], bounds: { x: 0, y: -6, width: 8, height: 6 } })
+      const layout = layoutOf([one], view, WINDOW)
+      const placer = new TextPlacer()
+      const found = placer.place({ layout, spaces: [], scenes: { one: scene }, colours: { warning: '#000000' }, widthOf: text => 6 * text.length, isStill: true, growsLabels })
+      return { around: layout.frames[0].box, ...found.get(layout.frames[0])! }
+    }
+    const inCorner = words('four', { corner: 'top left', size: 20, fixed: undefined, background: true })
+
+    it('leaves the window together with its corner', () => {
+      // At 100% the corner is 60 pixels left of the window, and the text is 64 wide and 10 away from it
+      const { around, texts: [text] } = placeIn({ x: 5.2, y: -1, zoom: UNIT }, [inCorner])
+      expect(around.min[0]).toBeCloseTo(-60, 9)
+      near(text.box.min, [-50, around.min[1] + 10])
+      expect(placeIn({ x: 7, y: -3, zoom: UNIT }, [inCorner]).texts).toEqual([])
+    })
+
+    it('has the same place and part of the frame in every zoom, also in a very large one', () => {
+      for (const times of [0.5, 3, 30, 1000]) {
+        const zoom = times * UNIT
+        const { around, texts: [text] } = placeIn({ x: 0.4, y: -0.4, zoom }, [inCorner])
+        const [left, top] = text.box.min.map((value, axis) => (value - around.min[axis]) / times)
+        near([left, top], [10, 10])
+        expect((text.box.max[0] - text.box.min[0]) / times).toBeCloseTo(64, 6)
+      }
+    })
+
+    it('fits into the frame with its background', () => {
+      const long = words('w'.repeat(80), { corner: 'top left', size: 20, fixed: undefined, background: true })
+      const { around, texts: [text] } = placeIn({ x: 0, y: 0, zoom: UNIT }, [long])
+      expect(text.box.max[0]).toBeLessThanOrEqual(around.max[0] - 10 + 1e-6)
+    })
+
+    it('stays in view when its size does, and keeps away from what belongs to the frame', () => {
+      const fixed = words('stays', { corner: 'top left', size: 20 })
+      const [own, stays] = placeIn({ x: 5.2, y: -2, zoom: UNIT }, [fixed, inCorner]).texts
+      expect([own.object, stays.object]).toEqual([inCorner, fixed])
+      expect(stays.box.min[0]).toBeGreaterThanOrEqual(10)
+      expect(areNear(own.box, stays.box)).toBe(false)
+      near(placeIn({ x: 6, y: -3, zoom: 2 * UNIT }, [fixed]).texts[0].box.min, [10, 10])
+    })
+
+    it('has its legend and the names of its axes in view, unless they grow with it', () => {
+      const scene: Scene = [
+        { type: 'legend', title: '', entries: [{ text: 'a', color: '#ff0000', sign: 'circle' }] },
+        { type: 'legend', title: '', entries: [], axes: ['x', 'y'] },
+      ]
+      const view = { x: 4, y: -3, zoom: 2 * UNIT }
+      const seen = placeIn(view, scene)
+      expect(seen.names).toHaveLength(2)
+      expect(seen.legends).toHaveLength(1)
+      expect(seen.legends[0].box.max[0]).toBeLessThanOrEqual(WINDOW.width)
+      for (const { x, width } of seen.names) expect(x >= 0 && x + width <= WINDOW.width).toBe(true)
+      const grown = placeIn(view, scene, true)
+      expect(grown.legends[0].box.max[0]).toBeCloseTo(grown.around.max[0] - 20, 9)
+      expect(grown.names[0].x).toBeGreaterThan(WINDOW.width)
+    })
+  })
+
+  it('stays the same on the screen when the code says so', () => {
+    const places: Partial<WordsObject>[] = [{ position: [0, 0] }, { corner: 'top left' }]
+    for (const place of places) {
+      expect([[UNIT, 1], [2 * UNIT, 1], [UNIT, 3]].map(([board, own]) => textIn(board, own, { ...place, fixed: true }).size)).toEqual([20, 20, 20])
+    }
+  })
+
+  it('does not depend on the base vectors, which say where things are', () => {
+    const chart = frame('flat', null, { basis: [[0.001, 0, 0], [0, 5, 0], [0, 0, 1]] })
+    expect(placerOf(chart)([words('year', { position: [0, 0], side: 'center', fixed: undefined })]).texts[0].size).toBeCloseTo(4, 9)
+  })
+
+  it('breaks lines at the same place in every zoom', () => {
+    const lines = (boardZoom: number) => { const { block, size } = textIn(boardZoom, 1, { position: [0, 0], text: 'some words '.repeat(8), width: 150 }); return [block.descent, size / boardZoom] }
+    expect(lines(3 * UNIT)).toEqual(lines(UNIT))
+  })
+})
+
+describe('the size of texts in space', () => {
+  const textFrom = (away: number, more: Partial<WordsObject> = {}, size = SIZE) => {
+    const one = frame('solid', null, { mode: '3d', camera: { position: [0, -away, 0], target: [0, 0, 0] } })
+    const layout = layoutOfMaximized([one], 'solid', { x: 0, y: 0, zoom: 20 }, size)
+    const scene = [words('four', { position: [0, 0, 0], side: 'center', size: 25, fixed: undefined, ...more })]
+    return new TextPlacer().place({
+      layout, spaces: [screenSpace(layout.frames[0], [one], 'z', 1)], scenes: { solid: scene }, colours: { warning: '#000000' }, widthOf: text => 6 * text.length, isStill: true,
+    }).get(layout.frames[0])!.texts[0].size
+  }
+
+  it('is half a unit for 25, from everywhere', () => {
+    // At this distance the picture is 2 * 10 * tan(22.5°) units high, and 300 pixels
+    expect(textFrom(10)).toBeCloseTo((0.5 * 300) / (20 * Math.tan(Math.PI / 8)), 9)
+    expect(textFrom(5) / textFrom(10)).toBeCloseTo(2, 9)
+    expect(textFrom(10, {}, { width: 800, height: 600 }) / textFrom(10)).toBeCloseTo(2, 9)
+    // What is farther away than another text is smaller
+    expect(textFrom(10, { position: [0, 10, 0] }) / textFrom(10)).toBeCloseTo(0.5, 9)
+  })
+
+  it('stays the same on the screen when the code says so', () => {
+    expect([5, 10, 40].map(away => textFrom(away, { fixed: true }))).toEqual([25, 25, 25])
+  })
+
+  it('is the same in a plane as for a text that turns to the viewer', () => {
+    const plane: Vec3[] = [[1, 0, 0], [0, 0, 1]]
+    expect(textFrom(10, { plane })).toBeCloseTo(textFrom(10), 9)
   })
 })
 

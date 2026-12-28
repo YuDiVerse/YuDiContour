@@ -13,7 +13,7 @@ Dragging, animation and the formula editor build on this phase.
 2. **Font.** Fira for formulas, Geist for words. Show the owner three fonts in real lessons before the choice is final. **Verify first** the licence of each font.
 3. **Plain text**: `show_text('…')` with line breaks and a width at which it wraps. Words no longer need `\text{}`.
 4. **2D order.** A text has a place in the order of the code, like every other object. It can be behind an area, and a frame on top covers it.
-5. **3D.** A text is in the space. A surface in front of it hides it. It turns to the viewer by default, or lies in a plane that the author gives. It has a size in pixels or in units.
+5. **3D.** A text is in the space. A surface in front of it hides it. It turns to the viewer by default, or lies in a plane that the author gives. It has its size in the space, so it is smaller from far away.
 6. **Control** for `show_formula`, `draw_matrix` and `show_text`: anchor (nine points), distance from the point, rotation, background, border, opacity, and a text that stays in a corner of the frame. The forms show the same, and there is a new tool "Text".
 7. **No more collisions.** Numbers of the axes keep away from base vectors, legends and texts, and keep a thin edge in the colour of the background. A label of an object looks for a free side near its point, unless the author chose one. It must not jump while something moves.
 8. **Screen readers** still get every text, from an invisible list in the order of the picture.
@@ -33,4 +33,5 @@ Dragging texts (phase 20) and changing one formula into another (phase 22).
 - [x] New cases in `docs/speed.md`: panning 200 formulas and turning 200 formulas in 3D, at most 16 ms for each picture. No old case is more than 25% slower.
 - [x] The hostile formulas do no harm, and the slowest one needs at most half a second.
 - [x] The owner has chosen the font and has seen five lessons before and after.
+- [x] A text grows and shrinks with every zoom, on the board, in a frame and in 3D. The owner found that missing after the first version. Tests in `tests/render2d/texts.test.ts` and `e2e/texts.spec.ts`.
 - [x] KaTeX is gone from `package.json`, and the board still gets 90 in Lighthouse on the phone.

@@ -276,7 +276,7 @@ def _box(values):
 def _write_below(drawing, labels, low):
     """Names below everything that is drawn."""
     for index, name in enumerate(labels, start=1):
-        drawing.words(short(name), [index, low], size=14, side="below", distance=19, yields=True)  # room for the number of the axis
+        drawing.words(short(name), [index, low], size=18, side="below", distance=20, yields=True)  # room for the number of the axis
 
 
 def bar_chart(heights, labels=None, errors=None, meaning=None, color=None):
@@ -405,7 +405,7 @@ def heat_map(values, x=None, y=None, middle=None, title="", write=False):
         light = painted[..., :3] @ [0.299, 0.587, 0.114]
         for row, column in np.argwhere(~np.isnan(cells)):
             at = [left + (column + 0.5) * (right - left) / columns, low + (row + 0.5) * (high - low) / rows]
-            drawing.words(_in_cell(cells[row, column], largest), at, "#000000" if light[row, column] > 130 else "#ffffff", size=14, side="center", yields=True)
+            drawing.words(_in_cell(cells[row, column], largest), at, "#000000" if light[row, column] > 130 else "#ffffff", size=18, side="center", yields=True)
     show_legend(drawing, short(title), scale=(scale, _ends(least, most)))
 
 

@@ -1,6 +1,7 @@
+import { UNIT_PIXELS } from './limits'
 import { BOARD_FORMAT, BOARD_VERSION, type Board, type Camera, type Frame, type Parameter, type View } from './schema'
 
-export const DEFAULT_BOARD_VIEW: View = { x: 0, y: 0, zoom: 50 }
+export const DEFAULT_BOARD_VIEW: View = { x: 0, y: 0, zoom: UNIT_PIXELS }
 /** x comes to the viewer, y points to the right, and a range from -5 to 5 fits into the picture. */
 export const DEFAULT_CAMERA: Camera = { position: [12, 7, 8], target: [0, 0, 0] }
 

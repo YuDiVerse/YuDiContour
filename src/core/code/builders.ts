@@ -73,11 +73,11 @@ export const PLANES = ['xy', 'xz', 'yz'] as const
 
 /** What the fields for the place and the look of a text have when the code does not say it. An empty one is not written. */
 const LOOK = {
-  place: 'point', side: 'below right', distance: '', size: '', bold: '', italic: '', font: 'sans', units: '', width: '', turn: '', background: '', border: '', opacity: '', plane: '',
+  place: 'point', side: 'below right', distance: '', size: '', bold: '', italic: '', font: 'sans', fixed: '', width: '', turn: '', background: '', border: '', opacity: '', plane: '',
 } as const
 const LOOK_NUMBERS = ['size', 'width', 'distance', 'turn', 'opacity'] as const
 /** Those that are on or off, or have a usual value of the app. */
-const LOOK_SWITCHES: readonly string[] = ['bold', 'italic', 'units', 'background', 'border']
+const LOOK_SWITCHES: readonly string[] = ['bold', 'italic', 'fixed', 'background', 'border']
 /** A formula has its own letters, and it cannot wrap. */
 const ONLY_FOR_WORDS: readonly string[] = ['italic', 'font', 'width']
 /** Without a point they mean nothing. */

@@ -1,6 +1,6 @@
 import { FORM_SIDES, fieldsOf, PLACES, PLANES, type Form } from '../../../core/code/builders'
 import type { Mode } from '../../../core/board/schema'
-import { FONTS, USUAL_BACKGROUND, USUAL_SIZE, USUAL_UNITS } from '../../../core/board/text'
+import { FONTS, USUAL_BACKGROUND, USUAL_SIZE } from '../../../core/board/text'
 import { Checkbox, Choice } from '../../../ui/fields'
 import Slider from '../../../ui/Slider'
 import TextInput from './TextInput'
@@ -50,7 +50,7 @@ export default function LookFields({ form, mode, problems, setValue }: Props) {
       {coordinates.length > 0 && <SideFields side={values.side} onChange={setValue('side')} distance={input('distance', 'Distance', values.side === 'free' ? '6' : '0')} />}
       <div className="space-y-2">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-          <div className="w-28">{input('size', 'Size', String(values.units ? USUAL_UNITS : USUAL_SIZE))}</div>
+          <div className="w-28">{input('size', 'Size', String(USUAL_SIZE))}</div>
           {toggle('bold', 'Bold')}
           {way === 'words' && toggle('italic', 'Italic')}
         </div>
@@ -65,7 +65,7 @@ export default function LookFields({ form, mode, problems, setValue }: Props) {
             {input('opacity', 'Opacity', '1')}
             {way === 'words' && input('width', 'Width', 'free')}
           </div>
-          <Checkbox label="Grows with the frame" help="The size counts in units of the frame, and not in pixels." isOn={values.units === 'True'} onChange={isOn => setValue('units')(isOn ? 'True' : '')} />
+          <Checkbox label="Keeps its size on the screen" help="It does not grow when you zoom in." isOn={values.fixed === 'True'} onChange={isOn => setValue('fixed')(isOn ? 'True' : '')} />
           <PaintField label="Border" value={values.border} onChange={setValue('border')} />
           {mode === '3d' && coordinates.length > 0 && (
             <label className="block text-sm font-medium">

@@ -56,53 +56,60 @@ export interface AxisName {
   x: number
   y: number
   width: number
+  /** 1 for the usual one. */
+  size: number
 }
 
 /** On both sides of the name of an axis. */
 const SIDE = 4
 
 /** In 2D the first one is at the right end of its axis and the second one at the top. In space the axes turn, so all stand in a corner. */
-export function axisNamesOf(scene: Scene, { min, max }: Box<Vec2>, corners: Corners, widthOf: WidthOf): AxisName[] {
-  if (max[0] - min[0] < 160 || max[1] - min[1] < 100) return []
+export function axisNamesOf(scene: Scene, { min, max }: Box<Vec2>, corners: Corners, usualWidthOf: WidthOf, size = 1): AxisName[] {
+  const widthOf = (text: string) => size * usualWidthOf(text)
+  const [side, row] = [size * SIDE, size * ROW]
+  if (max[0] - min[0] < 160 * size || max[1] - min[1] < 100 * size) return []
   const shorten = (name: string, write: (name: string) => string) => {
     let short = name
-    while (short.length > 2 && widthOf(write(short)) > corners.width - 2 * SIDE) short = `${short.slice(0, -2)}…`
-    return { text: write(short), width: widthOf(write(short)) }
+    while (short.length > 2 && widthOf(write(short)) > corners.widthFor(size) - 2 * side) short = `${short.slice(0, -2)}…`
+    return { text: write(short), width: widthOf(write(short)), size }
   }
   return scene.flatMap(object => {
     const axes = (object.type === 'legend' && object.axes) || []
     if (axes.length === 3) {
       const names = axes.map((name, axis) => shorten(name, one => `${'xyz'[axis]}: ${one}`))
-      const box = corners.put('bottom left', [Math.max(...names.map(({ width }) => width)) + 2 * SIDE, 3 * ROW])
-      return names.map((name, axis) => ({ ...name, x: box.min[0] + SIDE, y: box.min[1] + ROW * (axis + 0.5) }))
+      const box = corners.put('bottom left', [Math.max(...names.map(({ width }) => width)) + 2 * side, 3 * row], size)
+      return names.map((name, axis) => ({ ...name, x: box.min[0] + side, y: box.min[1] + row * (axis + 0.5) }))
     }
     return axes.map((name, axis): AxisName => {
       const short = shorten(name, one => (axis === 0 ? `${one} →` : `↑ ${one}`))
-      const box = corners.put(axis === 0 ? 'bottom right' : 'top left', [short.width + 2 * SIDE, ROW])
-      return { ...short, x: box.min[0] + SIDE, y: box.min[1] + ROW / 2 }
+      const box = corners.put(axis === 0 ? 'bottom right' : 'top left', [short.width + 2 * side, row], size)
+      return { ...short, x: box.min[0] + side, y: box.min[1] + row / 2 }
     })
   })
 }
 
 export function writeAxes(ctx: CanvasRenderingContext2D, names: readonly AxisName[], colours: Pick<Colours, 'text' | 'panel'>) {
-  ctx.save()
-  ctx.textAlign = 'left'
-  ctx.lineWidth = 1
-  for (const { text, x, y, width } of names) {
+  for (const { text, x, y, width, size } of names) {
+    ctx.save()
+    ctx.textAlign = 'left'
+    ctx.translate(x, y)
+    ctx.scale(size, size)
     ctx.globalAlpha = 0.85
     ctx.fillStyle = colours.panel
-    ctx.fillRect(x - SIDE, y - ROW / 2, width + 2 * SIDE, ROW)
+    ctx.fillRect(-SIDE, -ROW / 2, width / size + 2 * SIDE, ROW)
     ctx.globalAlpha = 1
     ctx.fillStyle = colours.text
-    ctx.fillText(text, x, y)
+    ctx.fillText(text, 0, 0)
+    ctx.restore()
   }
-  ctx.restore()
 }
 
-export function drawLegend(ctx: CanvasRenderingContext2D, { title, entries, scale }: LegendObject, { min, max }: Box<Vec2>, colours: Colours, widthOf: WidthOf) {
-  const [left, top] = min.map(Math.round)
-  const [width, height] = [max[0] - min[0], max[1] - min[1]]
+export function drawLegend(ctx: CanvasRenderingContext2D, { title, entries, scale }: LegendObject, { min, max }: Box<Vec2>, size: number, colours: Colours, widthOf: WidthOf) {
+  const [left, top] = [0, 0]
+  const [width, height] = [(max[0] - min[0]) / size, (max[1] - min[1]) / size]
   ctx.save()
+  ctx.translate(Math.round(min[0]), Math.round(min[1]))
+  ctx.scale(size, size)
   ctx.beginPath()
   ctx.roundRect(left, top, width, height, 8)
   ctx.globalAlpha = 0.9

@@ -71,7 +71,7 @@ it('writes a legend as text, whatever the text is', () => {
   const legend: LegendObject = { type: 'legend', title: 'Species', entries: [{ text: '<img src=x onerror=alert(1)>', color: '#ff0000', sign: 'square' }] }
   const colours = { panel: '#ffffff', border: '#000000', text: '#000000', label: '#000000' } as Colours
   const { width, height } = sizeOfLegend(legend, widthOf)
-  drawLegend(ctx as unknown as CanvasRenderingContext2D, legend, { min: [0, 0], max: [width, height] }, colours, widthOf)
+  drawLegend(ctx as unknown as CanvasRenderingContext2D, legend, { min: [0, 0], max: [width, height] }, 1, colours, widthOf)
   const root = new DOMParser().parseFromString(ctx.finish('', '', 400, 300), 'image/svg+xml').documentElement
   expect([...root.querySelectorAll('text')].map(text => text.textContent)).toEqual(['Species', '<img src=x onerror=alert(1)>'])
   expect(root.querySelector('img, image')).toBeNull()

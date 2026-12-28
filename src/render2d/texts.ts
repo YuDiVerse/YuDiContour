@@ -1,6 +1,7 @@
 import type { Layout, PlacedFrame } from '../core/board/layout'
 import { isText, latexOf, type LegendObject, type Scene, type TextObject } from '../core/board/scene'
-import { FREE_DISTANCE, linesOn, USUAL_BACKGROUND, USUAL_SIZE, USUAL_UNITS, wayTo, type Side } from '../core/board/text'
+import { FREE_DISTANCE, linesOn, USUAL_BACKGROUND, USUAL_SIZE, wayTo, type Side } from '../core/board/text'
+import { UNIT_PIXELS } from '../core/board/limits'
 import type { SpaceFrame } from '../core/board/space'
 import { apply, applyToDirection, type Affine } from '../core/math/affine'
 import { boxAround, intersection } from '../core/math/clip'
@@ -16,8 +17,10 @@ import { axisNamesOf, coveredIn, sizeOfLegend, type AxisName, type WidthOf } fro
 
 /**
  * Finds the place of every text, legend and name before anything is drawn, so that numbers of the axes can keep away from
- * them, and so that the 3D pictures know their texts. A text whose side is free keeps the one that it has while something
- * moves. Only when the board is still, it looks for a better one.
+ * them, and so that the 3D pictures know their texts. A text at a point has its size in the drawing, so it grows with every
+ * zoom. One in a corner belongs to the frame: it grows with that, and leaves the window with that corner. What keeps its size
+ * stays in the part of the frame that one can see. A text whose side is free keeps the one that it has while something moves.
+ * Only when the board is still, it looks for a better one.
  */
 
 export interface PlacedText {
@@ -25,6 +28,10 @@ export interface PlacedText {
   block: Block
   /** Of the text, in pixels. */
   size: number
+  /** How much larger it is than at 100%. */
+  zoom: number
+  /** From its point, in pixels. */
+  distance: number
   /** The middle of the text with its background, on the screen. */
   middle: Vec2
   /** The size of that, before it turns. */
@@ -49,10 +56,10 @@ export interface InSpace {
   isScaled: boolean
 }
 
-export interface PlacedLegend { legend: LegendObject; box: Box<Vec2> }
+export interface PlacedLegend { legend: LegendObject; box: Box<Vec2>; /** 1 for the usual one. */ size: number }
 
 export interface FrameTexts {
-  /** In the order of the code. */
+  /** In the order of the code. While a part of the frame is hidden, what stays in view comes last. */
   texts: readonly PlacedText[]
   legends: readonly PlacedLegend[]
   names: readonly AxisName[]
@@ -60,13 +67,13 @@ export interface FrameTexts {
   taken: readonly Box<Vec2>[]
 }
 
-/** The text shrinks with a frame that is lower than this many pixels. A unit says nothing about that: it can be a meter or a year. */
+/** A text that keeps its size on the screen shrinks with a frame that is lower than this many pixels. */
 const SMALL_FRAME = 250
-/** Smaller texts are not drawn, and larger ones cost too much memory. */
-const [SMALLEST, LARGEST] = [3, 2000]
-/** Of a formula that shrinks because it is wider than its frame. */
+/** Smaller texts are not drawn, and a larger one is only a part of a letter. */
+const [SMALLEST, LARGEST] = [1, 1e5]
+/** Of a formula that shrinks because it is wider than its frame, at 100%. */
 const SMALLEST_IN_CORNER = 9
-/** Names and numbers of a chart that have too little room do not get smaller than this. */
+/** Names and numbers of a chart that have too little room do not get smaller than this, at 100%. */
 const SMALLEST_IN_CHART = 9
 /** Between a text and the end of its background, in sizes of the text. */
 const PADDING: Vec2 = [0.5, 0.35]
@@ -84,6 +91,8 @@ export interface PlaceOrder {
   colours: Pick<Colours, 'warning'>
   /** Measures the numbers and legends. */
   widthOf: WidthOf
+  /** Legends and the names of the axes grow with their frame, and do not keep their size on the screen. */
+  growsLabels?: boolean
   /** The part of the window without buttons, for a frame that fills it. */
   free?: Box<Vec2>
   /** Buttons that lie over such a frame. */
@@ -91,6 +100,14 @@ export interface PlaceOrder {
   /** Nothing moves, so texts may change their side. */
   isStill: boolean
 }
+
+/** How large the texts of a frame are that do not grow with its content, and which part of their size those of a chart keep. */
+interface Sizes { shrink: number; paper: number; part?: number }
+
+/** The corners of the whole frame, and those of the part that one can see. Both are the same while all of it is visible. */
+interface Places { own: Corners; seen: Corners }
+
+const staysInView = ({ corner, fixed }: TextObject) => corner !== undefined && fixed === true
 
 type ToScreen = (point: Vec) => Vec2 | null
 
@@ -149,28 +166,24 @@ interface Writer {
   at: ToScreen
   /** The frame in space, whose numbers have three directions. */
   space?: { screen: ScreenSpace; frame: SpaceFrame }
-  /** How many pixels a unit has at a point. */
-  pixelsAt(point: Vec): number
+  /** How large everything is at a point, where 1 is 100%. */
+  zoomAt(point: Vec): number
 }
 
 function writersOf(placed: PlacedFrame, spaces: readonly ScreenSpace[], scenes: PlaceOrder['scenes']): Writer[] {
   const { frame, toScreen } = placed
   if (frame.mode === '2d') {
-    const unit = Math.sqrt(length(toScreen.basis[0]) * length(toScreen.basis[1]))
-    return [{ id: frame.id, scene: scenes[frame.id] ?? [], at: ([x, y]) => apply(toScreen, [x, y]), pixelsAt: () => unit }]
+    return [{ id: frame.id, scene: scenes[frame.id] ?? [], at: ([x, y]) => apply(toScreen, [x, y]), zoomAt: () => placed.zoom }]
   }
   const screen = spaces.find(one => one.placed === placed)
-  return (screen?.frames ?? []).map(one => {
-    const unit = Math.cbrt(one.toWorld.basis.reduce((all, vector) => all * length(vector), 1))
-    return {
-      id: one.frame.id, scene: scenes[one.frame.id] ?? [], space: { screen: screen!, frame: one },
-      at: point => {
-        const seen = screen!.camera.project(apply(one.toWorld, deep(point)))
-        return seen && [screen!.corner[0] + seen.x, screen!.corner[1] + seen.y]
-      },
-      pixelsAt: point => screen!.camera.pixelsAt(apply(one.toWorld, deep(point))) * unit,
-    }
-  })
+  return (screen?.frames ?? []).map(one => ({
+    id: one.frame.id, scene: scenes[one.frame.id] ?? [], space: { screen: screen!, frame: one },
+    at: point => {
+      const seen = screen!.camera.project(apply(one.toWorld, deep(point)))
+      return seen && [screen!.corner[0] + seen.x, screen!.corner[1] + seen.y]
+    },
+    zoomAt: point => (screen!.camera.pixelsAt(apply(one.toWorld, deep(point))) * one.zoom) / UNIT_PIXELS,
+  }))
 }
 
 const isLyingIn = (box: Box<Vec2>, visible: Box<Vec2>) => areNear(box, visible)
@@ -194,8 +207,8 @@ export class TextPlacer {
     return result
   }
 
-  private blockFor(key: string, object: TextObject, size: number, unit: number, most: number, { colours, isStill }: PlaceOrder, isLate: () => boolean): Block | null {
-    if (object.type === 'text') return wordsBlock(object, Math.min(most, object.width === undefined ? Infinity : (object.width * unit) / size), linesOn(object))
+  private blockFor(key: string, object: TextObject, size: number, zoom: number, most: number, { colours, isStill }: PlaceOrder, isLate: () => boolean): Block | null {
+    if (object.type === 'text') return wordsBlock(object, Math.min(most, object.width === undefined ? Infinity : (object.width * zoom) / size), linesOn(object))
     // A still picture waits for all of its formulas
     const formula = formulaNow(latexOf(object), isStill ? undefined : isLate)
     if (!formula) {
@@ -215,14 +228,30 @@ export class TextPlacer {
     const isWhole = order.layout.board === null && parent === null
     const visible = (isWhole && order.free && intersection(clip, order.free)) || clip
     const covers = isWhole ? order.covers ?? [] : []
-    const corners = new Corners(visible, covers)
-    const names = axisNamesOf(scene, visible, corners, order.widthOf)
-    const taken = [...covers, ...corners.boxes]
-    if (!writers.some(writer => writer.scene.some(object => isText(object) || object.type === 'legend'))) return covers.length > 0 ? { ...NOTHING, taken } : NOTHING
+    if (!writers.some(writer => writer.scene.some(object => isText(object) || object.type === 'legend'))) return covers.length > 0 ? { ...NOTHING, taken: covers } : NOTHING
+
+    const area = isWhole ? visible : around
+    const isAllSeen = area.min.every((value, axis) => value >= visible.min[axis]) && area.max.every((value, axis) => value <= visible.max[axis])
+    const corners = new Corners(area, covers)
+    const labelSize = order.growsLabels ? placed.paper : 1
+    let names = axisNamesOf(scene, area, corners, order.widthOf, labelSize)
+    let nameBoxes = [...corners.boxes]
+    const places: Places = { own: corners, seen: corners }
+    const isLabelInView = !isAllSeen && !order.growsLabels
+    /** When a part of the frame is hidden, what stays in view keeps away from what belongs to the frame. */
+    const findSeen = (texts: readonly PlacedText[]) => {
+      places.seen = new Corners(visible, [...covers, ...(isLabelInView ? [] : nameBoxes), ...texts.filter(({ object }) => object.corner).map(({ box }) => box)])
+      if (!isLabelInView) return
+      names = axisNamesOf(scene, visible, places.seen, order.widthOf, labelSize)
+      nameBoxes = [...places.seen.boxes]
+    }
+    // What stays in view comes after everything that belongs to the frame
+    const passes = (isAllSeen ? [null] : [false, true]).flatMap(inView => writers.map(writer => [writer, inView] as const))
 
     const found = new Map<TextObject, PlacedText>()
     const free: { writer: Writer; text: PlacedText; key: string }[] = []
-    for (const writer of writers) {
+    for (const [writer, inView] of passes) {
+      if (inView && places.seen === corners) findSeen([...found.values()])
       const counts = new Map<number, number>()
       const inChart = new Map<TextObject, string>()
       for (const object of writer.scene) {
@@ -230,25 +259,29 @@ export class TextPlacer {
         const line = object.line ?? 0
         const count = counts.get(line) ?? 0
         counts.set(line, count + 1)
+        if (inView !== null && staysInView(object) !== inView) continue
         const key = `${writer.id} ${line} ${count}`
-        const text = this.textFor(key, object, writer, corners, shrink, order, isLate)
+        const text = this.textFor(key, object, writer, places, { shrink, paper: placed.paper }, order, isLate)
         if (!text) continue
         found.set(object, text)
         if (object.type === 'text' && object.yields) inChart.set(object, key)
         if (object.position && !object.side && !object.plane) free.push({ writer, text, key })
       }
-      this.makeRoom(inChart, found, (object, part) => this.textFor(inChart.get(object)!, object, writer, corners, shrink * part, order, isLate))
+      this.makeRoom(inChart, found, (object, part) => this.textFor(inChart.get(object)!, object, writer, places, { shrink: shrink * part, paper: placed.paper, part }, order, isLate))
     }
     const texts = [...found.values()]
     const fixed = texts.filter(text => !free.some(one => one.text === text) && isLyingIn(text.box, clip)).map(({ box }) => box)
-    const legends = this.placeLegends(frame.id, scene, placed, corners, fixed, visible, order)
+    const legends = order.growsLabels
+      ? this.placeLegends(frame.id, scene, placed, corners, fixed, area, labelSize, order)
+      : this.placeLegends(frame.id, scene, placed, places.seen, fixed, visible, labelSize, order)
 
-    taken.push(...fixed, ...legends.map(({ box }) => box))
+    const taken = [...covers, ...nameBoxes, ...fixed, ...legends.map(({ box }) => box)]
     if (free.length > 0) this.canImprove = true
     const drawn = new Map<Writer, Pick<Around, 'lines' | 'points'>>()
     for (const { writer, text, key } of free) {
       const point = writer.at(text.object.position!)!
-      const { distance = FREE_DISTANCE, turn = 0 } = text.object
+      const { turn = 0 } = text.object
+      const { distance } = text
       const room = turnedSize(text.whole, (turn * Math.PI) / 180)
       const known = this.sides.get(key)
       let side = known
@@ -281,7 +314,7 @@ export class TextPlacer {
     const objects = [...inChart.keys()]
     const boxesNow = () => objects.map(object => found.get(object)!.box)
     const boxes = boxesNow()
-    const size = Math.min(...objects.map(object => found.get(object)!.size))
+    const size = Math.min(...objects.map(object => found.get(object)!.size / found.get(object)!.zoom))
     // Their points stay, so the room between two of them is that between their middles
     const room = (axis: 0 | 1, [a, b]: [number, number]) => {
       const [first, second] = [boxes[a], boxes[b]]
@@ -301,46 +334,51 @@ export class TextPlacer {
     withoutOverlaps(boxesNow()).forEach((stays, index) => { if (!stays) found.delete(objects[index]) })
   }
 
-  private textFor(key: string, object: TextObject, writer: Writer, corners: Corners, shrink: number, order: PlaceOrder, isLate: () => boolean): PlacedText | null {
-    const { corner, position = [0, 0, 0], units = false, distance = 0, background, border, plane } = object
+  private textFor(key: string, object: TextObject, writer: Writer, { own, seen }: Places, { shrink, paper, part = 1 }: Sizes, order: PlaceOrder, isLate: () => boolean): PlacedText | null {
+    const { corner, position = [0, 0, 0], fixed = false, background, border, plane } = object
     const point = corner ? null : writer.at(position)
     if (!corner && !point) return null
-    const unit = units ? writer.pixelsAt(position) : shrink
-    const wanted = (object.size ?? (units ? USUAL_UNITS : USUAL_SIZE)) * unit
+    const zoom = fixed ? shrink : part * (corner ? paper : writer.zoomAt(position))
+    const wanted = (object.size ?? USUAL_SIZE) * zoom
     if (!(wanted >= SMALLEST)) return null
     let size = Math.min(LARGEST, wanted)
     const hasBox = background !== undefined || border !== undefined
-    const room = corners.width / size - (hasBox ? 2 * PADDING[0] : 0)
-    const block = this.blockFor(key, object, size, unit, corner ? Math.max(3, room) : Infinity, order, isLate)
+    const [corners, gap] = fixed ? [seen, 1] : [own, paper]
+    // In sizes of the text, without its background
+    const sides = hasBox ? 2 * PADDING[0] : 0
+    const room = corners.widthFor(gap) / size - sides
+    const block = this.blockFor(key, object, size, zoom, corner ? Math.max(3, room) : Infinity, order, isLate)
     if (!block) return null
     // A formula cannot wrap
-    if (corner && block.width > room) size = Math.max(Math.min(size, SMALLEST_IN_CORNER), (size * room) / block.width)
+    if (corner && block.width > room) size = Math.max(Math.min(size, SMALLEST_IN_CORNER * gap), corners.widthFor(gap) / (block.width + sides))
     const padding: Vec2 = hasBox ? [PADDING[0] * size, PADDING[1] * size] : [0, 0]
     const whole: Vec2 = [block.width * size + 2 * padding[0], (block.ascent + block.descent) * size + 2 * padding[1]]
     const turn = ((object.turn ?? 0) * Math.PI) / 180
     const turned = turnedSize(whole, turn)
-    const text = { object, block, size, whole, padding, turn }
+    // A text that looks for its side keeps away from the dot at its point. That does not get smaller with it
+    const distance = object.side ? (object.distance ?? 0) * zoom : object.distance === undefined ? FREE_DISTANCE * Math.max(1, size / USUAL_SIZE) : object.distance * zoom
+    const text = { object, block, size, zoom, distance, whole, padding, turn }
     if (corner) {
-      const box = corners.put(corner, turned)
+      const box = corners.put(corner, turned, gap)
       return { ...text, box, middle: [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2] }
     }
     if (!point) return null
     const { space } = writer
     const anchor = space && apply(space.frame.toWorld, deep(position))
-    if (space && anchor && plane) return this.inPlane(text, anchor, plane, space, distance)
+    if (space && anchor && plane) return this.inPlane(text, anchor, plane, space)
     // A free side is found later, when everything else has its place
-    const [x, y] = wayTo(object.side ?? 'above right', turned, object.side ? distance : object.distance ?? FREE_DISTANCE)
+    const [x, y] = wayTo(object.side ?? 'above right', turned, distance)
     const middle: Vec2 = [point[0] + x, point[1] + y]
-    return { ...text, middle, box: boxAt(middle, turned), ...(anchor && { inSpace: { anchor, isScaled: units }, offset: [x, -y] }) }
+    return { ...text, middle, box: boxAt(middle, turned), ...(anchor && { inSpace: { anchor, isScaled: !fixed }, offset: [x, -y] }) }
   }
 
-  private inPlane(text: Omit<PlacedText, 'middle' | 'box'>, anchor: Vec3, [across, upward]: readonly Vec[], { screen, frame }: NonNullable<Writer['space']>, distance: number): PlacedText | null {
-    const { object, whole, turn } = text
+  private inPlane(text: Omit<PlacedText, 'middle' | 'box'>, anchor: Vec3, [across, upward]: readonly Vec[], { screen, frame }: NonNullable<Writer['space']>): PlacedText | null {
+    const { object, distance, whole, turn } = text
     const ways = [across, upward].map(way => applyToDirection(frame.toWorld, scale(deep(way), 1 / length(deep(way)))))
     const pixels = screen.camera.pixelsAt(anchor)
     if (!(pixels > 0)) return null
-    // In units both ways keep the lengths of the frame. In pixels the text is as large as elsewhere
-    const [right, up] = ways.map(way => scale(way, 1 / pixels / (object.units ? Math.cbrt(frame.toWorld.basis.reduce((all, vector) => all * length(vector), 1)) : length(way)))) as Vec3[]
+    // As large as a text that turns to the viewer, also when the base vectors have other lengths
+    const [right, up] = ways.map(way => scale(way, 1 / pixels / length(way))) as Vec3[]
     const turnedRight = add(scale(right, Math.cos(turn)), scale(up, Math.sin(turn)))
     const turnedUp = add(scale(up, Math.cos(turn)), scale(right, -Math.sin(turn)))
     const [x, y] = wayTo(object.side ?? 'above right', turnedSize(whole, turn), distance)
@@ -352,10 +390,11 @@ export class TextPlacer {
     return { ...text, box, middle: [(box.min[0] + box.max[0]) / 2, (box.min[1] + box.max[1]) / 2], inSpace: { anchor, plane, isScaled: true } }
   }
 
-  private placeLegends(id: string, scene: Scene, { frame, toScreen }: PlacedFrame, corners: Corners, fixed: readonly Box<Vec2>[], { min, max }: Box<Vec2>, { widthOf, isStill }: PlaceOrder): PlacedLegend[] {
+  private placeLegends(id: string, scene: Scene, { frame, toScreen }: PlacedFrame, corners: Corners, fixed: readonly Box<Vec2>[], { min, max }: Box<Vec2>, labelSize: number, { widthOf, isStill }: PlaceOrder): PlacedLegend[] {
     const legends = scene.filter((object): object is LegendObject => object.type === 'legend' && !object.axes)
     return legends.flatMap((legend, index) => {
-      const { width, height } = sizeOfLegend(legend, widthOf)
+      const usual = sizeOfLegend(legend, widthOf)
+      const [width, height] = [usual.width * labelSize, usual.height * labelSize]
       if (width > MOST_WIDTH * (max[0] - min[0])) return []
       const key = `${id} ${index}`
       const toPlane: Affine<Vec2> | null = frame.mode === '2d' ? toScreen : null
@@ -363,7 +402,7 @@ export class TextPlacer {
       this.canImprove = true
       if (isLeft === undefined || isStill) {
         const costOn = (corner: 'top left' | 'top right') => {
-          const place = corners.placeFor(corner, [width, height])
+          const place = corners.placeFor(corner, [width, height], labelSize)
           return 1000 * fixed.filter(one => areNear(one, place)).length + (toPlane ? coveredIn(scene, toPlane, place) : 0)
         }
         const [left, right] = [costOn('top left'), costOn('top right')]
@@ -372,8 +411,8 @@ export class TextPlacer {
         this.legendsOnLeft.set(key, isLeft)
       }
       const corner = isLeft ? 'top left' : 'top right'
-      if (corners.placeFor(corner, [width, height]).max[1] - min[1] > MOST_HEIGHT * (max[1] - min[1])) return []
-      return [{ legend, box: corners.put(corner, [width, height]) }]
+      if (corners.placeFor(corner, [width, height], labelSize).max[1] - min[1] > MOST_HEIGHT * (max[1] - min[1])) return []
+      return [{ legend, size: labelSize, box: corners.put(corner, [width, height], labelSize) }]
     })
   }
 }

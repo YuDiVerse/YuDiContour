@@ -10,6 +10,9 @@ import { ORDER } from './objects'
  * The texts of a space. Each one is painted once on a sheet that they share, and the graphics card copies it from there. So a
  * text is as sharp as on the board, and a surface in front of it hides it. A new sheet is only made for new texts.
  *
+ * The size of a text changes with every move of the camera. While something moves, the graphics card makes the text on the sheet
+ * larger or smaller, and as soon as everything is still, a new sheet has each one in its own size.
+ *
  * A text is painted from far to near and then again after the glass, because its smooth border lets something of what is
  * behind shine through, and the glass behind it comes later.
  */
@@ -35,11 +38,15 @@ function idOf(block: Block): number {
   return id
 }
 
-/** The next larger step of a size that changes with the camera, so that not every picture needs a new sheet. */
+/** The next larger step of a size, for a text in a plane, which is never as large on the screen as on the sheet. */
 const stepOf = (size: number) => 2 ** (Math.ceil(2 * Math.log2(size)) / 2)
+/** While something moves, a text may be this much larger than on the sheet. Smaller is always possible, because the sheet has smaller copies. */
+const MOST_STRETCH = 1.3
+/** A new sheet in a move has the texts this much larger, so that the next one is not needed soon. */
+const AHEAD = 1.5
 
 interface Cell { left: number; top: number; width: number; height: number; /** How much smaller it is than wanted, because the sheet has too little room. */ part: number }
-interface Painted { text: PlacedText; key: string; /** Pixels of the sheet for one of the page. Texts of different sizes can share a cell, so each has its own. */ scale: number }
+interface Painted { text: PlacedText; key: string; look: string; /** The size on the sheet. */ painted: number; /** Pixels of the sheet for one of the page. Texts of different sizes can share a cell, so each has its own. */ scale: number }
 
 export class SpaceTexts {
   readonly objects: THREE.Object3D[]
@@ -47,6 +54,8 @@ export class SpaceTexts {
   private readonly canvas = document.createElement('canvas')
   private texture: THREE.CanvasTexture | null = null
   private cells = new Map<string, Cell>()
+  /** The largest size on the sheet of all texts with the same look. */
+  private sizes = new Map<string, number>()
   private hasCopies = false
   private data: Float32Array<ArrayBuffer> = new Float32Array()
 
@@ -67,17 +76,28 @@ export class SpaceTexts {
   }
 
   /** True when the picture has to be drawn again. `back` points to the viewer. */
-  update(texts: readonly PlacedText[], back: Vec3, colours: ThemeColours, pixelRatio: number, hasGlass: boolean): boolean {
+  update(texts: readonly PlacedText[], back: Vec3, colours: ThemeColours, { pixelRatio, isStill, hasGlass }: { pixelRatio: number; isStill: boolean; hasGlass: boolean }): boolean {
     this.objects[2].visible = hasGlass
     const theme = `${colours.text} ${colours.panel} ${colours.border}`
-    const wanted = texts.map((text): Painted => {
-      const { block, size, inSpace, object: { color, background, border, opacity } } = text
-      const painted = Math.min(LARGEST, inSpace!.isScaled ? stepOf(size) : size)
-      return { text, scale: (painted / size) * pixelRatio, key: [idOf(block), painted.toFixed(2), pixelRatio, color, background, border, opacity, theme].join() }
+    const looks = texts.map(({ block, object: { color, background, border, opacity } }) => [idOf(block), pixelRatio, color, background, border, opacity, theme].join())
+    const paintedAs = (sizeOf: (text: PlacedText, look: string) => number) => texts.map((text, index): Painted => {
+      const painted = Math.min(LARGEST, sizeOf(text, looks[index]))
+      return { text, scale: (painted / text.size) * pixelRatio, key: `${painted.toFixed(2)},${looks[index]}`, look: looks[index], painted }
     })
-    const hasCopies = texts.some(({ inSpace }) => inSpace!.plane)
+    const exact = ({ size, inSpace }: PlacedText) => (inSpace!.plane ? stepOf(size) : size)
+    // A size on the sheet that is good enough while something moves
+    const near = (text: PlacedText, look: string) => {
+      const known = this.sizes.get(look)
+      return known && text.size <= MOST_STRETCH * known ? known : exact(text)
+    }
+    let wanted = paintedAs(isStill ? exact : near)
+    // Texts that change their size need smaller copies of the sheet
+    const hasCopies = texts.some(({ inSpace }) => inSpace!.isScaled)
     const isNew = wanted.some(({ key }) => !this.cells.has(key)) || hasCopies !== this.hasCopies
-    if (isNew) this.paint(wanted, colours, hasCopies)
+    if (isNew) {
+      if (!isStill) wanted = paintedAs(text => (text.inSpace!.isScaled ? stepOf(AHEAD * text.size) : text.size))
+      this.paint(wanted, colours, hasCopies)
+    }
     const depth = ({ text: { inSpace } }: Painted) => dot(inSpace!.plane?.middle ?? inSpace!.anchor, back)
     const data = this.numbersOf([...wanted].sort((a, b) => depth(a) - depth(b)))
     if (!isNew && data.length === this.data.length && data.every((value, index) => value === this.data[index])) return false
@@ -89,6 +109,8 @@ export class SpaceTexts {
     this.hasCopies = hasCopies
     const edge = hasCopies ? EDGE_WITH_COPIES : EDGE
     const byKey = new Map(wanted.map(one => [one.key, one]))
+    this.sizes = new Map()
+    for (const { look, painted } of wanted) this.sizes.set(look, Math.max(painted, this.sizes.get(look) ?? 0))
     for (let shrink = 1; ; shrink /= 2) {
       const sized = [...byKey].map(([key, { text: { whole: [width, height] }, scale }]) => {
         // A line can be longer than the sheet is wide

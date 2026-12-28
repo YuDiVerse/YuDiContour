@@ -18,6 +18,8 @@ export interface SpaceFrame {
   parent: SpaceFrame | null
   /** From the coordinates of the frame to the space of the root. */
   toWorld: Affine<Vec3>
+  /** How large the views of the frames around it and its own make what is in it. For a root the camera does that. */
+  zoom: number
 }
 
 /** The vertical angle of every camera in degrees. */
@@ -29,14 +31,14 @@ export const upVector = (up: UpAxis): Vec3 => (up === 'z' ? [0, 0, 1] : [0, 1, 0
 
 /** The root and all frames inside it. A frame comes before the ones inside it. */
 export function spaceOf(frames: readonly Frame[], root: Frame): SpaceFrame[] {
-  const found: SpaceFrame[] = [{ frame: root, parent: null, toWorld: { origin: [0, 0, 0], basis: root.basis as Vec3[] } }]
+  const found: SpaceFrame[] = [{ frame: root, parent: null, toWorld: { origin: [0, 0, 0], basis: root.basis as Vec3[] }, zoom: 1 }]
   // The list grows while it is read
   for (const parent of found) {
     for (const frame of frames) {
       if (frame.parentId !== parent.frame.id) continue
       const placement = { origin: frame.origin as Vec3, basis: frame.basis as Vec3[] }
       const { x, y, zoom } = frame.view
-      found.push({ frame, parent, toWorld: compose(parent.toWorld, contentTransform({ placement, view: { center: [x, y, 0], zoom } })) })
+      found.push({ frame, parent, toWorld: compose(parent.toWorld, contentTransform({ placement, view: { center: [x, y, 0], zoom } })), zoom: parent.zoom * zoom })
     }
   }
   return found

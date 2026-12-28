@@ -84,9 +84,9 @@ describe('the picture is the one that was asked for', () => {
   it('text', () => {
     const words = start('text', 'words')
     expect(draw(words, '2d')).toMatchObject({ type: 'text', text: 'A point', position: [1, 1] })
-    const look = { ...words.values, text: 'Two\nlines', side: 'above', distance: '4', size: '2', bold: 'True', italic: 'True', font: 'mono', units: 'True', width: '10', turn: '90', background: 'True', border: '#00ff00', opacity: '0.5', plane: 'xz' }
+    const look = { ...words.values, text: 'Two\nlines', side: 'above', distance: '4', size: '2', bold: 'True', italic: 'True', font: 'mono', fixed: 'True', width: '10', turn: '90', background: 'True', border: '#00ff00', opacity: '0.5', plane: 'xz' }
     expect(draw({ ...words, values: look }, '3d')).toMatchObject({
-      text: 'Two\nlines', side: 'above', distance: 4, size: 2, bold: true, italic: true, font: 'mono', units: true, width: 10, turn: 90, background: true, border: '#00ff00', opacity: 0.5, plane: [[1, 0, 0], [0, 0, 1]],
+      text: 'Two\nlines', side: 'above', distance: 4, size: 2, bold: true, italic: true, font: 'mono', fixed: true, width: 10, turn: 90, background: true, border: '#00ff00', opacity: 0.5, plane: [[1, 0, 0], [0, 0, 1]],
     })
     const formula = start('text', 'formula')
     expect(draw({ ...formula, values: { ...formula.values, latex: String.raw`\frac{a}{b}`, place: 'top left' } }, '2d')).toMatchObject({ type: 'formula', formula: String.raw`\frac{a}{b}`, corner: 'top left' })

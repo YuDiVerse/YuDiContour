@@ -179,7 +179,7 @@ if step == 3:
 
 if step >= 4:
     up = plot_gradient(height, here, color='#ec4899')
-    show_text(f'gradient ({up[0]:.3g}, {up[1]:.3g})\\nlength {np.hypot(*up):.3g}', 'bottom left', size=16, color='#ec4899', background=True)
+    show_text(f'gradient ({up[0]:.3g}, {up[1]:.3g})\\nlength {np.hypot(*up):.3g}', 'bottom left', size=23, color='#ec4899', background=True)
     if step == 5 and up.any():
         # The level curve through this point, and its direction
         plot_levels(height, -5, 5, -4, 4, levels=[5 - x0**2/8 - y0**2/2], color='#22c55e')

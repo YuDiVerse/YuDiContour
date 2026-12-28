@@ -4,6 +4,7 @@ import { boxAround, cornersOf, intersection, isInPolygon } from '../math/clip'
 import type { Box } from '../math/curve'
 import { contentTransform, zoomAt } from '../math/frames'
 import { subtract, type Vec2 } from '../math/vec'
+import { UNIT_PIXELS } from './limits'
 import type { Frame, View } from './schema'
 
 /**
@@ -19,6 +20,10 @@ export interface PlacedFrame {
   parent: PlacedFrame | null
   /** 0 on the board, 1 inside a frame, and so on. */
   level: number
+  /** How large the frame itself is, where 1 is a zoom of 100%. What stands in its corner has this size. */
+  paper: number
+  /** The same for what is in it, with the zoom of its view. Base vectors do not count: they say where things are, and not how large a letter is. */
+  zoom: number
   /** From the coordinates that the origin and the bounds are in to the screen: those of the parent or of the board. */
   outer: Affine<Vec2>
   /** From the coordinates of the frame to the screen. */
@@ -46,10 +51,13 @@ const placement = ({ origin, basis: [i, j] }: Frame): Affine<Vec2> => ({ origin:
 const place = (lies: Affine<Vec2>, { x, y, zoom }: View, outer: Affine<Vec2>) =>
   compose(outer, contentTransform({ placement: lies, view: { center: [x, y], zoom } }))
 
+/** 1 for as many pixels as a unit of the board has at 100%. */
+const partOfUsual = (zoom: number) => zoom / UNIT_PIXELS
+
 const windowBox = ({ width, height }: Size): Box<Vec2> => ({ min: [0, 0], max: [width, height] })
 
 /** Adds the frames inside `parent`. Frames inside a 3D frame are a part of its picture and have no place here. */
-function addInside(parent: PlacedFrame | null, board: Affine<Vec2>, seen: Box<Vec2>, children: Map<string | null, Frame[]>, found: PlacedFrame[]) {
+function addInside(parent: PlacedFrame | null, board: Affine<Vec2>, boardZoom: number, seen: Box<Vec2>, children: Map<string | null, Frame[]>, found: PlacedFrame[]) {
   if (parent?.frame.mode === '3d') return
   for (const frame of children.get(parent?.frame.id ?? null) ?? []) {
     const outer = parent?.toScreen ?? board
@@ -58,13 +66,14 @@ function addInside(parent: PlacedFrame | null, board: Affine<Vec2>, seen: Box<Ve
       .map(corner => apply(outer, corner)) as unknown as PlacedFrame['border']
     const box = boxAround(border)
     const around = parent ? parent.clip : seen
+    const paper = parent?.zoom ?? boardZoom
     const placed: PlacedFrame = {
-      frame, parent, level: parent ? parent.level + 1 : 0, outer,
+      frame, parent, level: parent ? parent.level + 1 : 0, paper, zoom: paper * frame.view.zoom, outer,
       toScreen: place(placement(frame), frame.view, outer),
       border, box, clip: around && intersection(box, around),
     }
     found.push(placed)
-    addInside(placed, board, seen, children, found)
+    addInside(placed, board, boardZoom, seen, children, found)
   }
 }
 
@@ -81,7 +90,7 @@ function childrenOf(frames: readonly Frame[]): Map<string | null, Frame[]> {
 export function layoutOf(frames: readonly Frame[], view: View, size: Size): Layout {
   const board = boardToScreen(view, size)
   const found: PlacedFrame[] = []
-  addInside(null, board, windowBox(size), childrenOf(frames), found)
+  addInside(null, board, partOfUsual(view.zoom), windowBox(size), childrenOf(frames), found)
   return { size, board, frames: found }
 }
 
@@ -98,12 +107,12 @@ export function layoutOfMaximized(frames: readonly Frame[], id: string, view: Vi
   const outer: Affine<Vec2> = { origin: [size.width / 2, size.height / 2], basis: [[1, 0], [0, -1]] }
   const box = windowBox(size)
   const placed: PlacedFrame = {
-    frame, parent: null, level: 0, outer,
+    frame, parent: null, level: 0, paper: partOfUsual(view.zoom / frame.view.zoom), zoom: partOfUsual(view.zoom), outer,
     toScreen: place({ origin: [0, 0], basis: shape.basis }, view, outer),
     border: cornersOf(box), box, clip: box,
   }
   const found = [placed]
-  addInside(placed, outer, box, childrenOf(frames), found)
+  addInside(placed, outer, placed.zoom, box, childrenOf(frames), found)
   return { size, board: null, frames: found }
 }
 
