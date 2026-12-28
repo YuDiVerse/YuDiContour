@@ -44,6 +44,8 @@ export interface Placing {
   set: readonly (readonly number[])[]
   /** The place under the pointer, and the frame that it is in. */
   next: { frameId: string; at: readonly number[] } | null
+  /** The form without the place under the pointer. It is there again when the pointer leaves the frame. */
+  plain?: Form
 }
 
 export const useBuilding = create<{ building: Building | null }>(() => ({ building: null }))
@@ -85,10 +87,14 @@ function contentOf(building: Building, frame: Frame): { code: string; parameters
 }
 
 export function setBuilding(building: Building): void {
+  const before = now()
   useBuilding.setState({ building })
   dismiss('change')
-  // Python is not needed for what the pointer moves
-  if (building.placing) return
+  // Python is not needed for what the pointer moves, and what the form has drawn until now goes
+  if (building.placing) {
+    if (before && !before.placing) previewCode(before.frameId, null)
+    return
+  }
   const frame = frameOf(useApp.getState(), building)
   if (!frame) return
   // While something is wrong, the last picture stays

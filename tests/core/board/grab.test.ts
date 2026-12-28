@@ -20,6 +20,13 @@ describe('what is under the pointer', () => {
     expect(at(scene, 1.5, 0.9, 18)).not.toBeNull()
   })
 
+  it('finds a large cloud with a click, but offers none of its points', () => {
+    const cloud: SceneObject = { type: 'points', dimension: 2, points: Float64Array.from({ length: 5000 }, (_, index) => index / 100), size: 4, color: '#ff0000' }
+    expect(at([cloud], 1.01, 1.01)).toEqual({ index: 0, handle: null })
+    expect(at([cloud], 1, 3)).toBeNull()
+    expect(objectAt([cloud], toScreen, [50, -50], 7, () => undefined, true)).toBeNull()
+  })
+
   it('takes a point before the line that goes through it, and a line before the area below', () => {
     const area: SceneObject = { type: 'determinant', dimension: 2, vectors: [[2, 0], [0, 2]], determinant: 4, color: '#ff000080' }
     const points: SceneObject = { type: 'points', dimension: 2, points: Float64Array.of(5, 5, 1, 1), size: 7, color: '#ff0000' }

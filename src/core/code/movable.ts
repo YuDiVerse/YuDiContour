@@ -34,6 +34,8 @@ export interface Grip {
 
 export interface Movable {
   readonly grips: readonly Grip[]
+  /** How many points the list has. When fewer or more are drawn, nobody knows which is which. */
+  readonly count?: number
   /** The code keeps what the line gives, such as `size = fill_determinant(…)`, so a move can change more than this object. */
   readonly isUsed: boolean
 }
@@ -54,6 +56,10 @@ const START: readonly [string, number] = ['start', 2]
 const REPEATS = new Set(['for', 'while', 'async'])
 
 interface Item { name: string | null; from: number; to: number }
+
+/** The end of some tokens. A text with fields ends after the last of them. */
+const endOf = (tokens: readonly Token[], { from, to }: Pick<Item, 'from' | 'to'>) =>
+  tokens.slice(from, to).reduce((end, token) => Math.max(end, token.to ?? token.from + token.text.length), 0)
 
 const calculated = (line: number, text: string) => `Line ${line} calculates its place from ${text}, so only the code can move it.`
 
@@ -89,7 +95,7 @@ function lineAt(code: string, offset: number): number {
 export function withoutCall(code: string, line: number): string | null {
   const { tokens, closing } = tokensOf(code)
   const statements = statementsOf(code, tokens)
-  const spans = statements.map(({ from, to }) => [lineAt(code, tokens[from].from), lineAt(code, endOf(code, tokens[to - 1]) - 1)])
+  const spans = statements.map(one => [lineAt(code, tokens[one.from].from), lineAt(code, endOf(tokens, one) - 1)])
   const at = spans.findIndex(([first]) => first === line)
   if (at < 0) return null
   const [first, last] = spans[at]
@@ -145,7 +151,7 @@ export function movableAt(code: string, line: number, type: string, sliders: rea
     }
     return items
   }
-  const textOf = ({ from, to }: Item) => code.slice(tokens[from].from, endOf(code, tokens[to - 1]))
+  const textOf = (item: Item) => code.slice(tokens[item.from].from, endOf(tokens, item))
   const all = itemsIn(from + 1)
   if (all.some(item => item.name === null && tokens[item.from].text.startsWith('*'))) return { why: calculated(line, textOf(all[0])) }
   const argument = ([wanted, place]: readonly [string, number]) => all.find(item => item.name === wanted) ?? (all[place]?.name === null ? all[place] : undefined)
@@ -160,16 +166,20 @@ export function movableAt(code: string, line: number, type: string, sliders: rea
       const isList = opening === '[' || tokens.slice(first, last).some(token => token.bracket === first && token.text === ',')
       return isList && !tokens.slice(first, last).some(token => token.bracket === first && token.text === 'for') ? items : null
     }
-    const array = tokens.slice(first, last).findIndex(token => token.text === 'array')
-    const bracket = first + array + 1
-    if (array < 0 || array > 2 || tokens[bracket]?.text !== '(' || closing.get(bracket) !== last - 1) return null
+    // Anything else before it, such as in `2*array(…)`, changes the numbers
+    const isOfModule = tokens[first].kind === 'name' && tokens[first + 1]?.text === '.'
+    const array = isOfModule ? first + 2 : first
+    const bracket = array + 1
+    if (tokens[array]?.text !== 'array' || tokens[bracket]?.text !== '(' || closing.get(bracket) !== last - 1) return null
     const inside = itemsIn(bracket)
     return inside.length === 1 && inside[0].name === null ? listOf(inside[0]) : null
   }
   const termOf = (item: Item): Term => {
     const text = textOf(item)
     const isSlider = item.to === item.from + 1 && sliders.includes(text) && !set.has(text)
-    return { from: tokens[item.from].from, to: tokens[item.from].from + text.length, text, value: isSlider ? null : constantOf(text), slider: isSlider ? text : null }
+    // `e = 2` makes a number of its own of `e`
+    const isConstant = !tokens.slice(item.from, item.to).some((token, index) => token.kind === 'name' && set.has(token.text) && tokens[item.from + index + 1]?.text !== '.' && tokens[item.from + index - 1]?.text !== '.')
+    return { from: tokens[item.from].from, to: tokens[item.from].from + text.length, text, value: isSlider || !isConstant ? null : constantOf(text), slider: isSlider ? text : null }
   }
   const pointOf = (item: Item): Term[] | null => {
     const items = listOf(item)
@@ -179,6 +189,7 @@ export function movableAt(code: string, line: number, type: string, sliders: rea
   const place = argument(ARGUMENTS[name])
   if (!place) return { why: `Line ${line} says no place, so only the code can move it.` }
   const grips: Grip[] = []
+  let count: number | undefined
   if (type === 'vector') {
     const terms = pointOf(place)
     if (!terms) return { why: calculated(line, textOf(place)) }
@@ -189,11 +200,13 @@ export function movableAt(code: string, line: number, type: string, sliders: rea
     const zeros = terms.map((): Term => ({ from: -1, to: -1, text: '0', value: 0, slider: null }))
     grips.push({ part: 'tip', index: 0, terms, ...(start && { base: start }) })
     if (start) grips.push({ part: 'start', index: 0, terms: start })
-    else if (!isNone) grips.push({ part: 'start', index: 0, terms: zeros, insertAt: endOf(code, tokens[all[all.length - 1].to - 1]) })
+    else if (!isNone) grips.push({ part: 'start', index: 0, terms: zeros, insertAt: endOf(tokens, all[all.length - 1]) })
   } else if (type === 'points') {
     const items = listOf(place)
     // `draw_points([1, 2])` is one point
     const single = items && items.length > 0 && items.every(item => !listOf(item)) ? pointOf(place) : null
+    if (items?.some(item => tokens[item.from].text.startsWith('*'))) return { why: calculated(line, textOf(place)) }
+    count = single ? 1 : items?.length
     if (single) grips.push({ part: 'point', index: 0, terms: single })
     else items?.forEach((item, index) => {
       const terms = pointOf(item)
@@ -215,16 +228,7 @@ export function movableAt(code: string, line: number, type: string, sliders: rea
     const [first] = grips
     return { why: calculated(line, first ? first.terms.filter(term => !canChange(term)).map(({ text }) => text).join(' and ') : textOf(place)) }
   }
-  return { grips: free, isUsed: from !== statements[at].from }
-}
-
-const endOf = (code: string, token: Token) => token.from + (token.kind === 'text' ? lengthOfText(code, token) : token.text.length)
-
-function lengthOfText(code: string, { from }: Token): number {
-  const [prefix, quote] = /^([A-Za-z]*)('''|"""|'|")/.exec(code.slice(from))!.slice(1)
-  let at = from + prefix.length + quote.length
-  while (at < code.length && !code.startsWith(quote, at)) at += code[at] === '\\' ? 2 : 1
-  return at + quote.length - from
+  return { grips: free, isUsed: from !== statements[at].from, ...(count !== undefined && { count }) }
 }
 
 export const canChange = ({ value, slider }: Term) => value !== null || slider !== null

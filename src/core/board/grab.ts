@@ -32,6 +32,10 @@ export function handlesIn(object: SceneObject): { handle: Handle; at: Vec }[] {
   }
 }
 
+/** Nobody wrote the numbers of a large cloud by hand, so the code cannot move its points. */
+const MOST_POINTS = 2000
+export const isCloud = (object: SceneObject): boolean => object.type === 'points' && object.points.length > MOST_POINTS * object.dimension
+
 /** From a point to a line between two others. */
 export function distanceToSegment(point: Vec2, a: Vec2, b: Vec2): number {
   const [dx, dy] = [b[0] - a[0], b[1] - a[1]]
@@ -72,7 +76,7 @@ export function objectAt(scene: Scene, toScreen: Affine<Vec2>, point: Vec2, near
     take(index, null, 1, least)
   }
   scene.forEach((object, index) => {
-    if (onlyHandles && (object.type === 'curve' || object.type === 'arrows')) return
+    if (onlyHandles && (object.type === 'curve' || object.type === 'arrows' || isCloud(object))) return
     switch (object.type) {
       case 'vector':
         // The tip of a short arrow has priority over its start
@@ -81,6 +85,15 @@ export function objectAt(scene: Scene, toScreen: Affine<Vec2>, point: Vec2, near
         break
       case 'points': {
         const { points, dimension } = object
+        if (isCloud(object)) {
+          let least = Infinity
+          for (let at = 0; at < points.length; at += dimension) {
+            const [u, v] = [points[at], points[at + 1]]
+            least = Math.min(least, Math.hypot(left + u * i[0] + v * j[0] - point[0], top + u * i[1] + v * j[1] - point[1]))
+          }
+          take(index, null, 0, least)
+          break
+        }
         for (let at = 0; at < points.length / dimension; at++) take(index, { part: 'point', index: at }, 0, distance(onScreen([points[at * dimension], points[at * dimension + 1]]), point))
         break
       }
@@ -111,7 +124,6 @@ export function objectAt(scene: Scene, toScreen: Affine<Vec2>, point: Vec2, near
 
 /** Whatever is this much nearer hides what is behind it. A point on a surface is not behind it. */
 const BEHIND = 0.99
-const MOST_POINTS = 2000
 
 /**
  * The same for the frames of a picture in space, without what has no point that one can take hold of. `boxOf` gives a box in the
@@ -137,8 +149,7 @@ export function objectInSpace(space: readonly SpaceFrame[], scenes: Readonly<Rec
         if (box && isInBox(point, box, 0)) take({ index, handle: { part: 'place', index: 0 } }, 0.5, 0, object.position!)
         return
       }
-      // Nobody wrote the numbers of a large cloud by hand, so the code cannot move its points
-      if (object.type === 'points' && object.points.length > MOST_POINTS * object.dimension) return
+      if (isCloud(object)) return
       for (const { handle, at } of handlesIn(object)) take({ index, handle }, 0, distance(seen(at), point) + (handle.part === 'start' ? 1 : 0), at)
       if (object.type === 'vector') take({ index, handle: null }, 1, distanceToSegment(point, seen(object.start), seen(object.end)), object.start)
     })

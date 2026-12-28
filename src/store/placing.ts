@@ -30,10 +30,11 @@ export const canPlaceIn = (building: Building, id: string): boolean => building.
 export function placeAt(next: Placing['next']): void {
   const building = now()
   if (!building?.placing) return
-  const placing = { ...building.placing, next }
+  const plain = building.placing.plain ?? building.form
+  const placing: Placing = { ...building.placing, next, plain }
   // In another frame the numbers can mean something else, so the form gets them with the click
   const frame = next?.frameId === building.frameId ? findFrame(useApp.getState(), building.frameId) : undefined
-  setBuilding({ ...building, placing, form: frame ? withPlaces(building.form, placesOf(placing), frame) : building.form })
+  setBuilding({ ...building, placing, form: frame ? withPlaces(plain, placesOf(placing), frame) : plain })
 }
 
 /** The user clicked. The last click adds the object, or leaves the form open for its words. */

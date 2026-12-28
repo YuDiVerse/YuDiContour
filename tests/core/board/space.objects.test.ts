@@ -36,6 +36,16 @@ describe('the ground in space', () => {
     }
   })
 
+  it('knows which places are in reach, also when their three numbers all change', () => {
+    const spherical: Coordinates = { type: 'spherical' }
+    // One unit above the floor of a sphere with the radius 2, and the same height further out
+    const height = (r: number, above: number) => [r, 0.3, Math.acos(above / r)]
+    const floor = groundInSpace(spherical, sight(PLAIN), height(2, 1), false)!
+    expect([floor.has(height(3, 1)), floor.has(height(3, 2))]).toEqual([true, false])
+    const up = groundInSpace(spherical, sight(PLAIN), [2, 0.3, Math.PI / 2], true)!
+    expect([up.has([Math.hypot(2, 1), 0.3, Math.atan2(2, 1)]), up.has([3, 0.3, Math.PI / 2])]).toEqual([true, false])
+  })
+
   it('goes up and down from a point, and keeps the other numbers exactly', () => {
     for (const toWorld of [PLAIN, NESTED]) {
       const at = groundInSpace(undefined, sight(toWorld), [1.1, 0.9, 0], true)!.at(seen(toWorld, [1.1, 0.9, 2.25]))!

@@ -73,8 +73,7 @@ export function snapped(point: Vec2, order: SnapOrder): number[] | null {
   const awayOf = (place: readonly number[]) => distance(ground.screenOf(place), point)
   let best: { at: number[]; away: number } | null = null
   for (const other of others) {
-    // In space it can look near and be far behind
-    if (ground.fixed.some(axis => Math.abs(other[axis] - at[axis]) > 1e-9)) continue
+    if (!ground.has(other)) continue
     const away = awayOf(other)
     if (away <= POINT_PIXELS && away < (best?.away ?? Infinity)) best = { at: [...other], away }
   }

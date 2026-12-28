@@ -1,6 +1,6 @@
 import { coordinatesOf, groundInSpace, groundOf, type Ground, type Sight } from '../core/board/ground'
-import { handlesIn, objectAt, objectInSpace, type Grabbed } from '../core/board/grab'
-import { frameAt, type Layout, type PlacedFrame } from '../core/board/layout'
+import { handlesIn, isCloud, objectAt, objectInSpace, type Grabbed } from '../core/board/grab'
+import { frameAt, placedFrame, type Layout, type PlacedFrame } from '../core/board/layout'
 import { pickInSpace } from '../core/board/pick'
 import { valuesText } from '../core/board/placeText'
 import type { Scene, TextObject } from '../core/board/scene'
@@ -17,7 +17,7 @@ import { select } from '../store/actions'
 import { useBuilding } from '../store/building'
 import { canPlaceIn, placeAt, putDown } from '../store/placing'
 import { dragOf, explain, pick, type Drag } from '../store/dragging'
-import { indexOf, useMoving } from '../store/moving'
+import { indexOf, sceneNow, shownScenes, useMoving } from '../store/moving'
 import { angleUnit, usePreferences } from '../store/preferences'
 import { useApp } from '../store/state'
 import { useUi } from '../store/ui'
@@ -67,8 +67,6 @@ interface Site {
   ground(through: readonly number[], isUp: boolean): Ground | null
 }
 
-const sceneOf = (id: string): Scene => useApp.getState().scenes[id] ?? []
-
 function flatSite({ frame, toScreen }: PlacedFrame): Site {
   const ground = groundOf(frame.coordinates, toScreen)
   const [i, j] = toScreen.basis
@@ -83,7 +81,7 @@ const siteInSpace = ({ frame, toWorld }: SpaceFrame, { camera, corner }: Omit<Si
 /** The points of the other objects, in the coordinates of the code. */
 function pointsOf({ frame: { id, coordinates }, isInSpace }: Site, without: number): number[][] {
   const points: number[][] = []
-  for (const [index, object] of sceneOf(id).entries()) {
+  for (const [index, object] of sceneNow(id).entries()) {
     if (index === without || points.length > MOST_OTHERS || (object.type === 'points' && object.points.length > MOST_OTHERS)) continue
     for (const { at } of handlesIn(object)) {
       const found = coordinatesOf(coordinates, isInSpace ? [at[0], at[1], at[2] ?? 0] : at)
@@ -98,6 +96,20 @@ export function createObjectInput(host: ObjectHost) {
     gridStep: site.frame.gridStep, angleUnit: angleUnit(usePreferences.getState()), others: pointsOf(site, without), hasAngles: site.isEven,
   })
 
+  /** The same frame where it lies now, because the wheel and the keys move the view during a drag too. */
+  function siteNow({ frame: { id } }: Site): Site | null {
+    const layout = host.layout()
+    const flat = placedFrame(layout, id)
+    if (flat?.frame.mode === '2d') return flatSite(flat)
+    for (const placed of layout.frames) {
+      if (placed.frame.mode !== '3d') continue
+      const space = host.space(placed)
+      const found = space.frames.find(({ frame }) => frame.id === id)
+      if (found) return siteInSpace(found, space)
+    }
+    return null
+  }
+
   /** What is under the pointer in the frame that is on top there. */
   function grabAt(point: Vec2, near: number, onlyHandles = false): { site: Site; grabbed: Grabbed } | null {
     const placed = frameAt(host.layout(), point)
@@ -109,16 +121,17 @@ export function createObjectInput(host: ObjectHost) {
         const box = host.boxOf(id, object)
         return box && { min: inPicture(space, box.min), max: inPicture(space, box.max) }
       }
-      const found = objectInSpace(space.frames, useApp.getState().scenes, space.camera, inPicture(space, point), near, boxOf, onlyHandles)
+      const { held } = useMoving.getState()
+      const found = objectInSpace(space.frames, shownScenes(useApp.getState().scenes, { held: held?.instead ? held : null }, null), space.camera, inPicture(space, point), near, boxOf, onlyHandles)
       return found && { site: siteInSpace(found.frame, space), grabbed: found.grabbed }
     }
-    const grabbed = objectAt(sceneOf(id), placed.toScreen, point, near, object => host.boxOf(id, object), onlyHandles)
+    const grabbed = objectAt(sceneNow(id), placed.toScreen, point, near, object => host.boxOf(id, object), onlyHandles)
     return grabbed && { site: flatSite(placed), grabbed }
   }
 
   const isPicked = ({ frame }: Site, { index }: Grabbed) => {
     const { picked } = useMoving.getState()
-    return picked?.frameId === frame.id && indexOf(sceneOf(frame.id), picked) === index
+    return picked?.frameId === frame.id && indexOf(sceneNow(frame.id), picked) === index
   }
 
   /** Whether the pointer would move something here. */
@@ -126,7 +139,7 @@ export function createObjectInput(host: ObjectHost) {
     const found = grabAt(point, near, true)
     if (!found) return false
     const { site: { frame }, grabbed: { index, handle } } = found
-    const scene = sceneOf(frame.id)
+    const scene = sceneNow(frame.id)
     const { line, type } = scene[index]
     const which = scene.slice(0, index).filter(one => one.line === line && one.type === type).length
     return !('why' in dragOf({ frameId: frame.id, line, type, which, handle }, scene))
@@ -141,7 +154,7 @@ export function createObjectInput(host: ObjectHost) {
     if (!found) return null
     const { site, grabbed } = found
     const { frame } = site
-    const scene = sceneOf(frame.id)
+    const scene = sceneNow(frame.id)
     // A finger that wants to look around often lands on a line. It takes hold of the whole only when that is in hand already
     const isLookFirst = isTouch && !grabbed.handle && !isPicked(site, grabbed)
     pick(frame.id, scene, grabbed)
@@ -188,9 +201,11 @@ export function createObjectInput(host: ObjectHost) {
       move(to, held) {
         hasStarted ||= distance(from, to) >= START_PIXELS
         if (!hasStarted) return
+        const next = siteNow(site)?.ground(through, goesUp(site, held))
+        if (!next) return
+        ground = next
         if (goesUp(site, held) !== isUp) {
           isUp = !isUp
-          ground = site.ground(through, isUp)!
           const here = ground.screenOf(through)
           away = [here[0] - last[0], here[1] - last[1]]
         }
@@ -261,12 +276,13 @@ export function createObjectInput(host: ObjectHost) {
     if (!site) return null
     const { frame } = site
     const order = orderFor(site, -1)
-    let last = nextAt(site, point, order, held)
-    if (!last) return null
+    const first = nextAt(site, point, order, held)
+    if (!first) return null
+    let last = first
     let isPulled = false
     const show = () => {
-      placeAt({ frameId: frame.id, at: last!.at })
-      say(last!.ground, last!.at, placing()?.set.at(-1), isTouch)
+      placeAt({ frameId: frame.id, at: last.at })
+      say(last.ground, last.at, placing()?.set.at(-1), isTouch)
     }
     show()
     return {
@@ -274,16 +290,17 @@ export function createObjectInput(host: ObjectHost) {
         if (!isPulled && distance(point, to) < 2 * START_PIXELS) return
         const { building } = useBuilding.getState()
         if (!building?.placing) return
-        if (!isPulled && building.placing.set.length === 0 && building.form.builder === 'vector' && clicksOf(building.form, frame).length > 1) putDown(frame.id, last!.at)
+        if (!isPulled && building.placing.set.length === 0 && building.form.builder === 'vector' && clicksOf(building.form, frame).length > 1) putDown(frame.id, last.at)
         isPulled = true
-        const next = placing() && nextAt(site, lifted(to, point, isTouch), order, held)
+        const here = siteNow(site)
+        const next = here && placing() && nextAt(here, lifted(to, point, isTouch), order, held)
         if (!next) return
         last = next
         show()
       },
       end() {
         host.tell(null, point)
-        putDown(frame.id, last!.at)
+        putDown(frame.id, last.at)
       },
       cancel() {
         host.tell(null, point)
@@ -300,16 +317,17 @@ export function createObjectInput(host: ObjectHost) {
     else pick(frame, scenes[frame], { index: object, handle: null })
   }
 
-  return { canMoveAt, startObject, hoverPlacing, startPlacing, selectInSpace }
+  return { canMoveAt, startObject, hoverPlacing, startPlacing, leave: () => placeAt(null), selectInSpace }
 }
 
 /** The points of the object in hand that one can take hold of, on the screen. */
 export function handlesNow({ frames }: Layout, spaces: readonly ScreenSpace[]): { placed: PlacedFrame; at: Vec2[]; isHeld: boolean } | null {
-  const { picked, held, isMoving } = useMoving.getState()
+  const { picked, isMoving } = useMoving.getState()
   if (!picked || useBuilding.getState().building) return null
-  const scene = sceneOf(picked.frameId)
-  const object = held?.instead ? held.object : scene[indexOf(scene, picked)]
-  if (!object) return null
+  const scene = sceneNow(picked.frameId)
+  const object = scene[indexOf(scene, picked)]
+  // Nothing of a large cloud can be moved, and this runs for every picture
+  if (!object || isCloud(object)) return null
   const all = handlesIn(object)
   // Of many points only the one in hand
   const shown = (object.type === 'points' && all.length > 20 ? all.filter(({ handle }) => handle.index === picked.handle?.index) : all).map(({ at }) => at)

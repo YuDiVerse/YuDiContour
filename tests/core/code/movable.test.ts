@@ -28,6 +28,21 @@ describe('the numbers of an object', () => {
     expect(moved('draw([2, 1]); draw_points([[1, 1]])', [4, 4], { type: 'vector' })).toBe('draw([4, 4]); draw_points([[1, 1]])')
   })
 
+  it('reads the fields of an f-string as a part of their text', () => {
+    const line = "draw([2, 1], color=f'#{int(c):02x}0000')"
+    expect(moved(line, [1, 0], { part: 'start' })).toBe("draw([2, 1], color=f'#{int(c):02x}0000', start=[1, 0])")
+    expect(withoutCall(`${line}\ndraw([1, 1])`, 1)).toBe('draw([1, 1])')
+  })
+
+  it('leaves alone what only looks like a number', () => {
+    // A name of the code itself, and not the constant
+    expect(grips('e = 2\ndraw([e, 1])', 'vector', [], 2).grips[0].terms.map(({ value }) => value)).toEqual([null, 1])
+    expect(grips('import numpy as np\ndraw([np.e, 1])', 'vector', [], 2).grips[0].terms[0].value).toBeCloseTo(Math.E, 12)
+    for (const list of ['2*array([2, 1])', '-array([2, 1])']) expect(why(`draw(${list})`)).toContain('calculates')
+    expect(moved('draw(array([2, 1]))', [3, 1])).toBe('draw(array([3, 1]))')
+    expect(why('draw_points([[0, 0], *p, [3, 4]])', 'points')).toContain('calculates')
+  })
+
   it('writes a start when there is none', () => {
     expect(moved("draw([2, 1], color='#ff0000')  # v", [1, 2], { part: 'start' })).toBe("draw([2, 1], color='#ff0000', start=[1, 2])  # v")
     expect(moved('draw([2, 1],)', [1, 2], { part: 'start' })).toBe('draw([2, 1], start=[1, 2],)')

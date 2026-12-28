@@ -51,6 +51,7 @@ export function startMove({ code, parameters, coordinates, object, movable, hand
   const values = slidersOf({ parameters })
   const before: Moved = { numbers: new Map(), sliders: values }
   const points = new Map(handlesIn(object).map(({ handle: { part, index }, at }) => [`${part} ${index}`, coordinatesOf(coordinates, at)]))
+  if (movable.count !== undefined && movable.count !== points.size) return null
   const placeNow = ({ part, index }: Pick<Grip, 'part' | 'index'>) => points.get(`${part} ${index}`)
   const now = placeNow(grip)
   if (!now) return null
@@ -70,7 +71,11 @@ export function startMove({ code, parameters, coordinates, object, movable, hand
       const wanted = new Map<string, number[]>()
       grip.terms.forEach((term, axis) => {
         if (!isFree(term) || !Number.isFinite(target[axis])) return
-        let value = target[axis] - (base?.[axis] ?? 0)
+        // What does not move stays as it is written, such as `1/3`
+        if (Math.abs(target[axis] - at[axis]) <= 1e-11 * Math.max(Math.abs(at[axis]), Math.abs(target[axis]))) return
+        // The start can have the same slider, and then both move
+        const isTwice = term.slider !== null && grip.base?.[axis].slider === term.slider
+        let value = isTwice ? target[axis] / 2 : target[axis] - (base?.[axis] ?? 0)
         // One turn more or less is the same place, so the number stays near the one before
         if (angles.includes(axis)) value += TURN * Math.round((own[axis] - value) / TURN)
         value = Number(value.toPrecision(12)) + 0
@@ -108,6 +113,12 @@ export function startMove({ code, parameters, coordinates, object, movable, hand
       const startBefore = one.part === 'tip' ? known(startTerms(one), before, axis => startNow?.[axis]) : null
       const at = one.terms.map((term, axis) => (valueOf(term, moved) ?? drawn[axis] - (startBefore?.[axis] ?? 0)) + (start?.[axis] ?? 0))
       picture = withHandleAt(picture, one, placeOf(coordinates, at))
+    }
+    // Python calculates where the tip points, and it still counts from the start
+    const end = placeNow({ part: 'tip', index: 0 })
+    if (!tip && end && grip!.part === 'start') {
+      const at = grip!.terms.map((term, axis) => end[axis] + (valueOf(term, moved) ?? startNow![axis]) - startNow![axis])
+      picture = withHandleAt(picture, { part: 'tip', index: 0 }, placeOf(coordinates, at))
     }
     return picture
   }

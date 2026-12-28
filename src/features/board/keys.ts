@@ -153,7 +153,11 @@ function press(event: KeyboardEvent, mover: ReturnType<typeof createMover>, { ru
   const { selectedId } = useApp.getState()
   if (canEdit && (key === 'Delete' || (key === 'Backspace' && isOnBoard(target))) && selectedId !== null) {
     if (!useMoving.getState().picked) return dispatch({ type: 'deleteFrames', ids: [selectedId] })
-    void import('../../store/dragging').then(({ deletePicked }) => deletePicked())
+    const isMoving = useMoving.getState().isMoving
+    void Promise.all([import('../../store/dragging'), isMoving ? nudging() : null]).then(([{ deletePicked }, keys]) => {
+      keys?.putBack()
+      deletePicked()
+    })
     return true
   }
   if (key in ARROWS && isOnBoard(target)) { moveByArrow(ARROWS[key], shiftKey, canEdit); return true }

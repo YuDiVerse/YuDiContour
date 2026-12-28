@@ -6,17 +6,19 @@ import { stepped } from '../core/board/snap'
 import { axisNames } from '../core/code/axes'
 import { useBuilding } from './building'
 import { dragOf, explain, pickNext, type Drag } from './dragging'
-import { useMoving, type Picked } from './moving'
+import { lookBy } from './looking'
+import { forget, indexOf, sceneNow, useMoving, type Picked } from './moving'
 import { placeAt, putDown } from './placing'
 import { usePreferences } from './preferences'
 import { findFrame, useApp } from './state'
+import { useUi } from './ui'
 
 /** The arrow keys move the object in hand, or a new one. All presses until Enter are one step of undo. */
 
 const { getState, setState } = useMoving
 
 /** What the keys move now. */
-let keyed: { picked: Picked; drag: Drag; at: readonly number[] } | null = null
+let keyed: { picked: Picked; drag: Drag; at: readonly number[]; code: string } | null = null
 
 const say = (text: string, isQuiet = false) => setState({ says: { text, isQuiet } })
 
@@ -45,6 +47,7 @@ function next(frame: Frame, at: readonly number[], [x, y]: readonly [number, num
   return at.map((old, index) => (index === axis ? value : old))
 }
 
+const LOOK_PIXELS = 60
 /** A slider can have larger steps than the grid. */
 const MOST_STEPS = 50
 
@@ -56,9 +59,13 @@ export function pressArrow(way: readonly [number, number], isUp: boolean): void 
   const frame = picked && findFrame(state, picked.frameId)
   if (!frame) return
   if (!keyed) {
-    const drag = dragOf(picked, state.scenes[frame.id] ?? [])
-    if ('why' in drag) return explain(drag.why, picked)
-    keyed = { picked, drag, at: drag.at }
+    const drag = dragOf(picked, sceneNow(frame.id))
+    if ('why' in drag) {
+      // A visitor cannot change the line, so there the keys look around as they do without an object
+      if (useUi.getState().isViewer) return lookBy(LOOK_PIXELS * way[0], LOOK_PIXELS * way[1], true)
+      return explain(drag.why, picked)
+    }
+    keyed = { picked, drag, at: drag.at, code: frame.code }
   }
   const before = keyed.at
   for (let count = 1; count <= MOST_STEPS; count++) {
@@ -98,8 +105,10 @@ export function pressEnter(): void {
 
 /** Takes an object of the list in hand, and then each of its points. What the keys have moved is put down first. */
 export function takeNext(frameId: string, object: Scene[number]): void {
-  if (settle()) return
-  pickNext(frameId, useApp.getState().scenes[frameId] ?? [], object)
+  const scene = useApp.getState().scenes[frameId] ?? []
+  const isMine = keyed?.picked.frameId === frameId && indexOf(scene, keyed.picked) === scene.indexOf(object)
+  if (settle() && isMine) return
+  pickNext(frameId, scene, object)
   const { picked } = getState()
   if (picked) say(`${nameOf(picked)} is in hand. The arrow keys move it, and Enter takes the next point.`, true)
 }
@@ -124,4 +133,14 @@ export function putBack(): void {
 
 /** Whatever else the user does, the object stays where the keys have moved it. */
 useMoving.subscribe(({ picked }) => { if (keyed && picked !== keyed.picked) settle() })
-useBuilding.subscribe(({ building }) => { if (building) settle() })
+useBuilding.subscribe(({ building }, before) => {
+  if (building) settle()
+  // What the keys said is over with a click, and when the form closes
+  if (before.building?.placing && building?.placing !== before.building.placing && getState().says) setState({ says: null })
+})
+/** The code changed in another way, such as by deleting a line, and then the object can be another one. */
+useApp.subscribe(state => {
+  if (!keyed || findFrame(state, keyed.picked.frameId)?.code === keyed.code) return
+  putBack()
+  forget()
+})

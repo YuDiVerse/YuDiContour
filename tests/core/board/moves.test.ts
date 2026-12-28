@@ -37,6 +37,25 @@ describe('moving a vector', () => {
     expect(move.to([2, 1])).toMatchObject({ code: 'draw([a, 1])', movesSliders: false })
   })
 
+  it('leaves the numbers that do not move as they are written', () => {
+    expect(moveOf('draw([1, 1/3])', arrow([0, 0], [1, 1 / 3]), TIP)!.to([2, 1 / 3]).code).toBe('draw([2, 1/3])')
+    expect(moveOf('draw([1, 1, np.pi/4])', arrow([0, 0, 0], [1, 1, Math.PI / 4]), TIP)!.to([3, 2, Math.PI / 4]).code).toBe('draw([3, 2, np.pi/4])')
+  })
+
+  it('takes a tip that Python calculates along with the start', () => {
+    expect(moveOf('draw([f(1), f(2)], start=[1, 2])', arrow([1, 2], [2, 2]), START)!.to([3, 2])).toMatchObject({ code: 'draw([f(1), f(2)], start=[3, 2])', object: { start: [3, 2], end: [4, 2] } })
+  })
+
+  it('does not run away from the pointer when the start has the same slider', () => {
+    expect(moveOf('draw([a, 1], start=[a, 0])', arrow([2, 0], [4, 1]), TIP, [slider('a', 2)])!.to([5, 1])).toMatchObject({ at: [5, 1], sliders: [{ value: 2.5 }], object: { start: [2.5, 0], end: [5, 1] } })
+  })
+
+  it('moves no point when fewer are drawn than the list has', () => {
+    const points: SceneObject = { type: 'points', dimension: 2, points: Float64Array.of(1, 10, 2, 100), size: 9, color: '#ff0000' }
+    expect(moveOf('draw_points([[1, -1], [1, 10], [2, 100]])', points, { part: 'point', index: 1 })).toBeNull()
+    expect(moveOf('draw_points([[1, 10], [2, 100]])', points, { part: 'point', index: 1 })!.to([3, 100]).code).toBe('draw_points([[1, 10], [3, 100]])')
+  })
+
   it('follows a slider that is in two places', () => {
     // The start is [a, 0] and the tip [a + a, 1]
     const move = moveOf('draw([a, 1], start=[a, 0])', arrow([2, 0], [4, 1]), START, [slider('a', 2)])!

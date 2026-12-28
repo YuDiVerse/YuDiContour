@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { Handle } from '../core/board/grab'
 import type { Scene, SceneObject } from '../core/board/scene'
+import { useBuilding } from './building'
 import { findFrame, useApp } from './state'
 import { useUi } from './ui'
 
@@ -64,6 +65,14 @@ export const forget = (): void => { if (getState().picked || getState().note) se
 export const holdNew = (frameId: string, object: SceneObject, code: string): void =>
   setState({ held: { frameId, object, instead: null, waits: { code, scene: useApp.getState().scenes[frameId] } } })
 
+/** The scene of a frame with the object in hand where it is now. A new one is not in it. */
+export function sceneNow(frameId: string): Scene {
+  const scene = useApp.getState().scenes[frameId] ?? []
+  const { held } = getState()
+  const index = held?.instead && held.frameId === frameId ? indexOf(scene, held.instead) : -1
+  return index < 0 ? scene : [...scene.slice(0, index), held!.object, ...scene.slice(index + 1)]
+}
+
 /** The scenes with what the pointer moves. */
 export function shownScenes(scenes: Readonly<Record<string, Scene>>, { held }: Pick<Moving, 'held'>, pale: { frameId: string; objects: readonly SceneObject[] } | null): Readonly<Record<string, Scene>> {
   if (!held && !pale) return scenes
@@ -94,5 +103,6 @@ useApp.subscribe((state, before) => {
   if (scene !== before.scenes[picked.frameId] && indexOf(scene ?? [], picked) < 0) forget()
 })
 
-/** Nobody has it in hand any more when a form opens. */
+/** Nobody has it in hand any more when a new frame is drawn or a form opens. */
 useUi.subscribe((state, before) => { if (state.isDrawing && !before.isDrawing) forget() })
+useBuilding.subscribe(({ building }, before) => { if (building && !before.building) forget() })

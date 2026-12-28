@@ -65,6 +65,8 @@ const WHEEL_UNITS = [1, 33, 800]
 const SNAP_PIXELS = 30
 /** The pointer has to move this far before a frame moves. */
 const START_PIXELS = 3
+/** The two clicks of a double click are not further apart on any computer that people use. */
+const DOUBLE_MS = 900
 /** How near the pointer must be to a handle or a border. */
 const NEAR = { mouse: 7, touch: 18 }
 
@@ -316,7 +318,10 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
     const near = isTouch ? NEAR.touch : NEAR.mouse
     const placed = frameAt(host.layout(), point)
     const placing = isPan ? null : objects()?.startPlacing(point, isTouch, held)
-    if (placing) return placing
+    if (placing) {
+      lastPlacing = performance.now()
+      return placing
+    }
     const grip = isPan ? null : gripAt(point, near)
     if (grip) return grip.handle ? startResize(grip.placed, grip.handle, point) : startMove(grip.placed, point)
     const object = isPan ? null : objects()?.startObject(point, near, isTouch, id => (placed?.frame.mode === '3d' ? startTurn(placed.frame.id, point) : startPan(id, point)))
@@ -419,7 +424,10 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
   const onUp = (event: PointerEvent) => release(event, true)
   // Also comes after every "up", and then the pointer is gone already
   const onLost = (event: PointerEvent) => release(event, false)
-  const onLeave = (event: PointerEvent) => tell(null, positionOf(event))
+  const onLeave = (event: PointerEvent) => {
+    tell(null, positionOf(event))
+    if (!gesture && isPlacing()) objects()?.leave()
+  }
 
   const onWheel = (event: WheelEvent) => {
     if (isPagePinched()) return
@@ -431,9 +439,11 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
     if (pointers.size === 0) showHover(point, heldBy(event))
   }
 
+  /** When a click put something down. The second one of a double click can come after the object is complete. */
+  let lastPlacing = -Infinity
   /** Twice on a frame fills the board area with it, and twice again goes back. */
   const onDouble = (event: MouseEvent) => {
-    if (isDrawing()) return
+    if (isDrawing() || isPlacing() || performance.now() - lastPlacing < DOUBLE_MS) return
     const layout = host.layout()
     const placed = frameAt(layout, positionOf(event))
     if (!layout.board) minimize()

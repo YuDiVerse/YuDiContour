@@ -64,7 +64,7 @@ test('moves with the keys what was chosen in the list, and deletes it', async ({
   await expect.poll(async () => (await codes(board))[0]).toBe(`draw([3, 0], ${RED})\ndraw([-1, 2])`)
   await page.keyboard.press('ArrowRight')
   await expect(page.getByTestId('hand-news')).toContainText('(4, 0)')
-  await page.keyboard.press('Escape')
+  // In the middle of the next move
   await page.keyboard.press('Delete')
   await expect.poll(async () => (await codes(board))[0]).toBe('draw([-1, 2])')
   await expect(rows).toHaveCount(1)

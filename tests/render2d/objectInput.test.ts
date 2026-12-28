@@ -5,8 +5,8 @@ import { listenToPointers } from '../../src/render2d/input'
 import * as hand from '../../src/render2d/objectInput'
 import { screenSpace } from '../../src/render3d/screen'
 import { runPython } from '../../src/runtime/python'
-import { runByUser, undoChange } from '../../src/store/actions'
-import { cancelBuilding, startBuilding, useBuilding } from '../../src/store/building'
+import { dispatch, runByUser, undoChange } from '../../src/store/actions'
+import { cancelBuilding, chooseWay, startBuilding, typeNumbers, useBuilding } from '../../src/store/building'
 import { deletePicked } from '../../src/store/dragging'
 import { layoutIn } from '../../src/store/layout'
 import { shownScenes, useMoving } from '../../src/store/moving'
@@ -345,7 +345,137 @@ describe('with the keys', () => {
   })
 })
 
+describe('when several things happen at once', () => {
+  it('keeps what another slider got during a move', async () => {
+    await show('draw([2, 1])', [{ name: 'b', value: 1, min: 0, max: 5, step: 1 }])
+    pull(at(2, 1), at(3, 1))
+    dispatch({ type: 'setParameters', id: 'a', parameters: [{ name: 'b', value: 4, min: 0, max: 5, step: 1 }] })
+    send('pointerup', at(3, 1))
+    expect(code()).toBe('draw([3, 1])')
+    expect(frameNow('a')!.parameters[0].value).toBe(4)
+  })
+
+  it('shows the picture of the first value again when a slider comes back', async () => {
+    await show('draw([a, 1])\ndraw([0, a])', [{ name: 'a', value: 2, min: -3, max: 3, step: 1 }])
+    pull(at(2, 1), at(-1, 1))
+    await vi.waitFor(() => expect(getState().scenes.a[1]).toMatchObject({ end: [0, -1] }))
+    send('pointermove', at(2, 1))
+    await vi.waitFor(() => expect(getState().scenes.a[1]).toMatchObject({ end: [0, 2] }))
+  })
+
+  it('deletes the object that the keys have moved, and no other one', async () => {
+    await show('draw([2, 1])\ndraw([-2, 2])')
+    click(at(2, 1))
+    pressArrow([1, 0], false)
+    expect(shown()).toMatchObject([{ end: [3, 1] }, { end: [-2, 2] }])
+    putBack()
+    deletePicked()
+    await vi.waitFor(() => expect(shown()).toMatchObject([{ end: [-2, 2] }]))
+    expect(code()).toBe('draw([-2, 2])')
+    expect(useMoving.getState()).toMatchObject({ picked: null, held: null, isMoving: false })
+  })
+
+  it('ends a move of the keys when its line goes in another way', async () => {
+    await show('draw([2, 1])\ndraw([-2, 2])')
+    click(at(2, 1))
+    pressArrow([1, 0], false)
+    dispatch({ type: 'setCode', id: 'a', code: 'draw([-2, 2])' })
+    expect(useMoving.getState()).toMatchObject({ picked: null, held: null, isMoving: false })
+    expect(code()).toBe('draw([-2, 2])')
+  })
+
+  it('takes hold of an object with the mouse while its last move is on the way', async () => {
+    await show('draw([2, 1])')
+    click(at(2, 1))
+    pressArrow([1, 0], false)
+    drag(at(3, 1), at(3, 3))
+    expect(useMoving.getState().note).toBeNull()
+    expect(code()).toBe('draw([3, 3])')
+    drag(at(3, 3), at(-1, 3))
+    expect(code()).toBe('draw([-1, 3])')
+    await vi.waitFor(() => expect(getState().scenes.a).toMatchObject([{ end: [-1, 3] }]))
+  })
+
+  it('chooses the other object of the list after a move', async () => {
+    await show('draw([2, 1])\ndraw([-2, 2])')
+    takeNext('a', getState().scenes.a[0])
+    pressArrow([1, 0], false)
+    takeNext('a', getState().scenes.a[1])
+    expect(code()).toMatch(/^draw\(\[2, 1\], start=\[1, 0\]\)/)
+    expect(useMoving.getState().picked).toMatchObject({ line: 2 })
+  })
+
+  it('follows the pointer after a zoom in the middle of a drag', async () => {
+    await show('draw([2, 1])')
+    pull(at(2, 1), at(3, 1))
+    useApp.setState(({ history }) => ({ history: { ...history, board: { ...history.board, view: { ...history.board.view, zoom: 100 } } } }))
+    // A unit has 100 pixels now, and the point keeps its distance to the pointer
+    send('pointermove', [400 + 100 * 2, 300 - 100 * 2])
+    send('pointerup', [400 + 100 * 2, 300 - 100 * 2])
+    expect(code()).toBe('draw([2, 2])')
+  })
+})
+
+describe('a new object', () => {
+  const form = () => useBuilding.getState().building!.form.values
+
+  it('has its first numbers again when the pointer leaves', async () => {
+    await show('')
+    startBuilding('vector')
+    const before = form()
+    send('pointermove', at(3, -2))
+    expect(form()).not.toEqual(before)
+    send('pointerleave', at(3, -2))
+    expect(form()).toEqual(before)
+  })
+
+  it('does not fill the board with a double click', async () => {
+    await show('')
+    startBuilding('vector')
+    click(at(1, 1))
+    click(at(1, 1))
+    send('dblclick', at(1, 1))
+    expect(getState().maximized).toBeNull()
+    click(at(2, 2))
+    send('dblclick', at(2, 2))
+    expect(getState().maximized).toBeNull()
+  })
+
+  it('takes nothing else in hand, and what the keys said ends with it', async () => {
+    await show('draw([2, 1])')
+    click(at(2, 1))
+    useMoving.setState({ isUp: true })
+    startBuilding('vector')
+    expect(useMoving.getState()).toMatchObject({ picked: null, isUp: false })
+    pressArrow([1, 0], false)
+    expect(useMoving.getState().says).not.toBeNull()
+    cancelBuilding()
+    expect(useMoving.getState().says).toBeNull()
+  })
+
+  it('draws no example while another way of the form waits for a click', async () => {
+    await show('')
+    startBuilding('text')
+    typeNumbers()
+    const { form } = useBuilding.getState().building!
+    chooseWay({ ...form, way: 'formula' })
+    await new Promise(resolve => { setTimeout(resolve, 300) })
+    expect(useBuilding.getState().building!.placing).not.toBeNull()
+    expect(getState().drawnBy.a ?? '').toBe('')
+  })
+})
+
 describe('for who only looks', () => {
+  it('has the arrow keys for the view when an object cannot move', async () => {
+    await show('draw([1, -2])')
+    useUi.setState({ isViewer: true })
+    click(at(1, -2))
+    const before = currentBoard().view.x + frameNow('a')!.view.x
+    pressArrow([1, 0], false)
+    expect(useMoving.getState().note).toBeNull()
+    expect(currentBoard().view.x + frameNow('a')!.view.x).not.toBe(before)
+  })
+
   it('moves a point whose place is a slider, and nothing else', async () => {
     await show('draw([a, 1])\ndraw([1, -2])', [{ name: 'a', value: 2, min: -4, max: 4, step: 1 }])
     useUi.setState({ isViewer: true })

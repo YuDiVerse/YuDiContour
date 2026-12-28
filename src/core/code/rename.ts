@@ -13,6 +13,8 @@ export interface Token {
   bracket: number
   /** Of a text: its parts without escapes and without the fields of an f-string. */
   parts?: [from: number, to: number][]
+  /** Of a text: the place after its last quote. The fields of an f-string are tokens too, and lie before it. */
+  to?: number
 }
 
 /** Opens a field of an f-string. No other token has this text. */
@@ -68,7 +70,8 @@ export function tokensOf(code: string): { tokens: Token[]; closing: Map<number, 
   function readText(prefix: string) {
     const quote = code.startsWith(code[at].repeat(3), at) ? code[at].repeat(3) : code[at]
     const parts: [number, number][] = []
-    add('text', quote, at - prefix.length).parts = parts
+    const token = add('text', quote, at - prefix.length)
+    token.parts = parts
     at += quote.length
     let from = at
     const endPart = () => { if (at > from) parts.push([from, at]) }
@@ -87,6 +90,7 @@ export function tokensOf(code: string): { tokens: Token[]; closing: Map<number, 
     }
     endPart()
     if (code.startsWith(quote, at)) at += quote.length
+    token.to = at
   }
 
   function step() {

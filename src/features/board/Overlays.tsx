@@ -114,6 +114,7 @@ export function HandNews() {
   const { note, says, isMoving, isUp } = useMoving()
   const isInSpace = useApp(state => useMoving.getState().picked !== null && findFrame(state, state.selectedId)?.mode === '3d')
   const isTouch = useMedia(TOUCH)
+  const hasPanel = useUi(state => state.hasPanel)
   const text = says && !says.isQuiet ? says.text : (click ? !isInForm && click : note?.text ?? (isMoving && isInSpace && !isTouch && 'With Shift it goes up and down.'))
   // It is always there, because a screen reader does not read what comes together with its text
   const quiet = <p className="sr-only" role="status">{says?.isQuiet && says.text}</p>
@@ -126,7 +127,7 @@ export function HandNews() {
         ? <p className="flex-1 min-w-0">{text}</p>
         // A finger has no Shift
         : <button className="key" aria-pressed={isUp} onClick={() => useMoving.setState({ isUp: !isUp })}>Move up and down</button>}
-      {!says && !click && note?.line != null && <button className="link shrink-0 min-h-6" onClick={() => goToLine(note.frameId, note.line!)}>Show the line</button>}
+      {!says && !click && hasPanel && note?.line != null && <button className="link shrink-0 min-h-6" onClick={() => goToLine(note.frameId, note.line!)}>Show the line</button>}
     </div>
     </>
   )

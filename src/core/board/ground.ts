@@ -23,6 +23,8 @@ export interface Ground {
   fixed: readonly number[]
   /** Those that follow from the others there, so they cannot be round too. */
   loose: readonly number[]
+  /** Whether a place is where the point can move to. In space it can look near and be far in front or behind. */
+  has(at: readonly number[]): boolean
 }
 
 const isSpatial = ({ type, w }: Coordinates & { w?: unknown }) => type === 'cylindrical' || type === 'spherical' || w !== undefined
@@ -56,7 +58,7 @@ export function groundOf(coordinates: Coordinates | undefined, toScreen: Affine<
     names: coordinates ? namesOf(coordinates, '2d') : [],
     angles: coordinates ? anglesOf(coordinates) : [],
     logs: isLogarithmic ? [coordinates.x ? coordinates.base : null, coordinates.y ? coordinates.base : null] : [null, null],
-    fixed: [], loose: [],
+    fixed: [], loose: [], has: () => true,
   }
 }
 
@@ -107,6 +109,11 @@ export function groundInSpace(coordinates: Coordinates | undefined, { toWorld, c
     angles: coordinates ? anglesOf(coordinates) : [],
     logs: [null, null, null],
     fixed, loose: system === 'spherical' ? [0, 2] : [],
+    has(at) {
+      const other = inSpace(placeOf(coordinates, at))
+      const isSame = (axis: number) => Math.abs(other[axis] - [x, y, z][axis]) <= 1e-9 * Math.max(1, Math.abs(other[axis]), Math.abs([x, y, z][axis]))
+      return isUp ? isSame(0) && isSame(1) : isSame(2)
+    },
   }
 }
 
