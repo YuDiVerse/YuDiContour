@@ -200,6 +200,7 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 141 | A line or a band without an end goes to where one stops seeing it, and the app decides that and not Python | On a logarithmic axis 10¹² can be nearer than the border, and a line that Python made that long has rounding errors near zero | – |
 | 142 | The board file has version 3. A frame can have `coordinates`, and one without them has straight axes. Files of version 2 are refused | There is no data migration | – |
 | 143 | A picture of bent cells counts as a tenth of its pixels for the limit of points | The code asks for cells and not for pixels, and a picture costs much less than points | A run can have about 20 MB of them |
+| 144 | Bent grids are drawn on the same WebGL layer as curves, each in a cell of its own below the areas | With strokes, four frames took 14 ms for a picture and the slow ones 20 ms. Now it is 8 and 10 ms | A frame needs two places on the layer. Without a graphics card they are strokes |
 
 ## Limits
 

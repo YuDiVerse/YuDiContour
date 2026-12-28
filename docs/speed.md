@@ -51,6 +51,14 @@ The functions that teach, from phase 8 on. "Before" is their first version. Thos
 | Ten level curves of `x**2 + y**2`, grid 200 | 55 rounds | 35 ms | 6 | 120 ms |
 | 3,600 columns under a paraboloid | – | 28 ms | 0 | 100 ms |
 
+Other coordinates, from phase 19 on. The target is that of the same plot with straight axes. For an own mapping, asking Python for places counts as a round too.
+
+| Case | Before | Now | Rounds now | Target, full quality |
+|---|---|---|---|---|
+| `r = tan(θ)` in a polar frame | – | 4 ms | 10 | 30 ms |
+| `v = tan(u)` in an own mapping, and its grid | 55 rounds | 4 ms | 13 | 30 ms |
+| Surface in spherical coordinates, grid 100 | – | 30 ms | 3 | 80 ms |
+
 **While a slider moves**, a coarser picture is enough: at most 50 ms for one update in 2D and 100 ms in 3D. Full quality follows when the slider stops. Breaks must be correct in the coarse picture too. In the real app a drag must change the picture at least 20 times a second in 2D and 10 times in 3D.
 
 ## Targets for drawing
@@ -73,9 +81,10 @@ At most 16 ms per frame on the development computer, with its real graphics card
 | Orbiting 100,000 points in 3D | 14 | – | 9.6 ms | 11.0 ms |
 | Panning four frames with 200 formulas in total | 18 | 18.5 ms | 7.2 ms | 9.1 ms |
 | Zooming on 200 formulas, where all of them grow | 18 | – | 7.0 ms | 12.8 ms |
+| Panning four frames with bent grids | 19 | 14.0 ms, slow ones 20.0 ms | 8.0 ms | 9.9 ms |
 | Orbiting 200 formulas around a glass surface | 18 | – | 7.5 ms | 9.1 ms |
 
-The time is from one picture to the next in the real app, at a pixel ratio of 2 and without the limit of 60 pictures a second. "Now" is the median. "Slow ones" is the 95th percentile. "Before" is the renderer of phase 4, which did not draw the code of a 3D frame. For the cases of phases 8 and 18 it is the first version of what they draw.
+The time is from one picture to the next in the real app, at a pixel ratio of 2 and without the limit of 60 pictures a second. "Now" is the median. "Slow ones" is the 95th percentile. "Before" is the renderer of phase 4, which did not draw the code of a 3D frame. For the cases of phases 8, 18 and 19 it is the first version of what they draw.
 
 An idle board draws 0 frames.
 
@@ -103,6 +112,7 @@ The number of parts is known for each of these, so the benchmark checks it. No l
 - Surfaces: `tan(x+y)`, `tan(x)*cot(y)`, `1/(x*y)`, `floor(x) + floor(y)`
 - Implicit surface: `z = tan(x)`
 - The derivative of `tan(x)`
+- `r = tan(θ)` in a polar frame, and `v = tan(u)` in an own mapping. Unit tests also check `tan(k*x)` for k = 1, 3 and 10 in polar and logarithmic frames
 
 For the other functions that teach, the benchmark checks the maths: every arrow is at a right angle to its place, every line of a slope field has its slope, the solution is `5*exp(-x**2/2)`, areas have the size of the integral, and every column has its height.
 
@@ -159,3 +169,4 @@ One row for each phase from phase 4 on: date, commit, the slowest case compared 
 | 17, large packages | 27 December 2026 | `8690344` | Orbiting four 3D frames: 10.9 ms of 16 ms, slow ones 12.8 ms | All targets are met, and all breaks are right. The help knows SciPy, SymPy, pandas and scikit-learn now, and four questions about them are new in its case. No file that calculates plots or draws was changed. The sphere took 30.7 ms, which is over 25% more than in the table, and 24.7 to 27.7 ms in three runs alone. Panning 20 frames had 11.4 ms in the middle and 14.2 ms for the slow ones |
 | 18 | 27 December 2026 | `a22aebb` | Panning 20 frames: 12.1 ms of 16 ms, slow ones 15.0 ms | All targets are met, and all breaks are right, in the first full run on a computer that had rested for ten minutes. Two new cases with 200 formulas, both below 8 ms. Panning them missed its target at first, with 18.5 ms and 28.1 ms for the slow ones, until each formula was painted only once. Nothing that calculates plots was changed. `tan(x)`, the first case, took 3.8 ms, which is over 25% more than in the table. In three turns with the code of phase 17 it was as fast: 3.1 to 3.2 ms, and the old code 2.7 to 3.4 ms. Panning 20 frames took 10.2 to 11.8 ms in these turns, and the old code 9.4 to 10.7 ms, so it is about 9% slower. One of the three had 16.6 ms for the slow pictures. The numbers of the axes have an edge now and keep away from everything else. Look here first when this case misses its target |
 | 18, texts that grow | 28 December 2026 | after `031413d` | Orbiting four 3D frames: 11.6 ms of 16 ms, slow ones 13.3 ms | All targets are met, and all breaks are right. Texts grow with every zoom now, and zooming on 200 formulas is a new case. Panning them takes 6.8 ms and orbiting them 8.3 ms, so no text became slower. No file that calculates plots was changed. The derivative of `tan(x)` took 4.0 ms, which is over 25% more than in the table, and it has moved between 3.4 and 4.6 ms since phase 17. Panning 20 frames had 11.2 ms in the middle and 14.6 ms for the slow ones. Earlier runs were about twice as slow, while the tests of another project used the computer. After this run, texts in a corner got their place in the whole frame. In three turns with the code before that, on a rested computer, 20 frames and the three cases with formulas were as fast: zooming took 5.2 to 6.7 ms, and 6.3 to 7.6 ms before. Three runs during or right after other work missed up to three targets |
+| 19 | 28 December 2026 | `93606d4` | Panning 20 frames: 10.8 ms of 16 ms, slow ones 13.1 ms | All targets are met, and all breaks are right, on a computer that had rested for ten minutes. Three new cases of calculation, three sliders and one of drawing for other coordinates. The sliders change the picture 55, 54 and 29 times a second. **The first full run missed one target:** panning four frames with bent grids had 14.0 ms in the middle and 20.0 ms for the slow ones, because the grids were strokes. They are drawn with WebGL like the curves now. The grid of an own mapping asked Python 49 times at first, and now 7 times. `tan(10x)` took 13.2 ms in the full run, which is over 25% more than in the table, and 8.0 to 9.4 ms in four runs alone. No old case became slower |
