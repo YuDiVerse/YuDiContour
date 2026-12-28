@@ -6,11 +6,14 @@ import { boxAround, clipPolygon, clipSegment, cornersOf, enlarged, traceLines, t
 import type { Box } from '../core/math/curve'
 import { length, subtract, type Vec, type Vec2 } from '../core/math/vec'
 import { areNear } from '../core/text/place'
+import { placeFor } from '../core/board/layout'
 
 /** Draws what the code of a frame made: one renderer for each type, in one table. */
 
 export interface Place {
   toScreen: Affine<Vec2>
+  /** Where the objects lie that an animation of the space leaves where they are. */
+  still?: Affine<Vec2> | null
   visible: Box<Vec2>
   /** The size of a pixel of the screen, in the pixels of the page. */
   pixel: number
@@ -305,7 +308,7 @@ function polygonsOf(object: SceneObject, toScreen: Affine<Vec2>): Vec2[][] {
 }
 
 /** The texts that an area of the code after them covers, also when it covers only a part. `boxOf` gives the place of a text on the screen. */
-export function textsBehind(scene: Scene, toScreen: Affine<Vec2>, boxOf: (text: TextObject) => Box<Vec2> | undefined): ReadonlySet<TextObject> {
+export function textsBehind(scene: Scene, place: Pick<Place, 'toScreen' | 'still'>, boxOf: (text: TextObject) => Box<Vec2> | undefined): ReadonlySet<TextObject> {
   const behind = new Set<TextObject>()
   const after: { polygon: Vec2[]; around: Box<Vec2> }[] = []
   const first = scene.findIndex(isText)
@@ -315,13 +318,16 @@ export function textsBehind(scene: Scene, toScreen: Affine<Vec2>, boxOf: (text: 
       const box = boxOf(object)
       if (box && after.some(({ polygon, around }) => areNear(around, box) && clipPolygon(polygon, box).length > 2)) behind.add(object)
     } else if (rendererOf(object)?.stage === 'areas') {
-      for (const polygon of polygonsOf(object, toScreen)) if (polygon.length > 2) after.push({ polygon, around: boxAround(polygon) })
+      for (const polygon of polygonsOf(object, placeFor(place, object))) if (polygon.length > 2) after.push({ polygon, around: boxAround(polygon) })
     }
   }
   return behind
 }
 
 interface Texts { behind: ReadonlySet<TextObject>; write: (text: TextObject) => void }
+
+/** The place of one object of a frame. */
+export const placeOf = (place: Place, object: SceneObject): Place => (place.still ? { ...place, toScreen: placeFor(place, object) } : place)
 
 /** A text lies on everything, except on the areas that `textsBehind` found. */
 export function drawObjects(ctx: Context, scene: Scene, stage: Stage, place: Place, texts?: Texts): void {
@@ -331,6 +337,6 @@ export function drawObjects(ctx: Context, scene: Scene, stage: Stage, place: Pla
       continue
     }
     const renderer = rendererOf(object)
-    if (renderer?.stage === stage) renderer.draw(ctx, object, place)
+    if (renderer?.stage === stage) renderer.draw(ctx, object, placeOf(place, object))
   }
 }

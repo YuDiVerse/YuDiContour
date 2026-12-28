@@ -5,6 +5,8 @@ import type { Box } from '../math/curve'
 import { contentTransform, zoomAt } from '../math/frames'
 import { subtract, type Vec2 } from '../math/vec'
 import { UNIT_PIXELS } from './limits'
+import { isKept, movedInPlane } from './moved'
+import type { SceneObject } from './scene'
 import type { Frame, View } from './schema'
 
 /**
@@ -28,6 +30,8 @@ export interface PlacedFrame {
   outer: Affine<Vec2>
   /** From the coordinates of the frame to the screen. */
   toScreen: Affine<Vec2>
+  /** The same as it was before an animation moved the space. What is kept lies there. Null when nothing has moved it. */
+  still: Affine<Vec2> | null
   /** Top left, top right, bottom right and bottom left in the parent. A parallelogram when that is skewed. */
   border: readonly [Vec2, Vec2, Vec2, Vec2]
   /** The rectangle around the border. */
@@ -51,6 +55,15 @@ const placement = ({ origin, basis: [i, j] }: Frame): Affine<Vec2> => ({ origin:
 const place = (lies: Affine<Vec2>, { x, y, zoom }: View, outer: Affine<Vec2>) =>
   compose(outer, contentTransform({ placement: lies, view: { center: [x, y], zoom } }))
 
+/** Where the content of a frame lies now, and where it would lie without the animation that moves its space. */
+function placeNow(frame: Frame, still: Affine<Vec2>): Pick<PlacedFrame, 'toScreen' | 'still'> {
+  const moved = movedInPlane(frame)
+  return moved ? { toScreen: compose(still, moved), still } : { toScreen: still, still: null }
+}
+
+/** Where an object of a frame lies. */
+export const placeFor = ({ toScreen, still }: { toScreen: Affine<Vec2>; still?: Affine<Vec2> | null }, object: SceneObject): Affine<Vec2> => (still && isKept(object) ? still : toScreen)
+
 /** 1 for as many pixels as a unit of the board has at 100%. */
 const partOfUsual = (zoom: number) => zoom / UNIT_PIXELS
 
@@ -69,7 +82,7 @@ function addInside(parent: PlacedFrame | null, board: Affine<Vec2>, boardZoom: n
     const paper = parent?.zoom ?? boardZoom
     const placed: PlacedFrame = {
       frame, parent, level: parent ? parent.level + 1 : 0, paper, zoom: paper * frame.view.zoom, outer,
-      toScreen: place(placement(frame), frame.view, outer),
+      ...placeNow(frame, place(placement(frame), frame.view, outer)),
       border, box, clip: around && intersection(box, around),
     }
     found.push(placed)
@@ -94,16 +107,24 @@ export function layoutOf(frames: readonly Frame[], view: View, size: Size): Layo
   return { size, board, frames: found }
 }
 
-/** The base vectors of a frame together with those of all frames around it. */
+/** The placement with what an animation does to the space of the frame. */
+function placementNow(frame: Frame): Affine<Vec2> {
+  const moved = movedInPlane(frame)
+  return moved ? compose(placement(frame), moved) : placement(frame)
+}
+
+/** The base vectors of a frame together with those of all frames around it. Its own are those before an animation. */
 function shapeOf(byId: ReadonlyMap<string, Frame>, frame: Frame): Affine<Vec2> {
   let shape = placement(frame)
-  for (let next = byId.get(frame.parentId ?? ''); next; next = byId.get(next.parentId ?? '')) shape = compose(placement(next), shape)
+  for (let next = byId.get(frame.parentId ?? ''); next; next = byId.get(next.parentId ?? '')) shape = compose(placementNow(next), shape)
   return shape
 }
 
 /** From a way in pixels at 100%, with y down, to the coordinates of a frame in the plane. Null when there is no way back. */
 export function fromPixels(frames: readonly Frame[], frame: Frame): ((way: Vec2) => Vec2) | null {
-  const { basis } = shapeOf(new Map(frames.map(one => [one.id, one])), frame)
+  const shape = shapeOf(new Map(frames.map(one => [one.id, one])), frame)
+  const moved = movedInPlane(frame)
+  const { basis } = moved ? compose(shape, moved) : shape
   const back = reverse<Vec2>({ origin: [0, 0], basis: basis.map(([x, y]): Vec2 => [UNIT_PIXELS * x, -UNIT_PIXELS * y]) })
   return back && back.direction
 }
@@ -121,7 +142,7 @@ export function layoutOfMaximized(frames: readonly Frame[], id: string, view: Vi
   const box = windowBox(size)
   const placed: PlacedFrame = {
     frame, parent: null, level: 0, paper: partOfUsual(view.zoom / frame.view.zoom), zoom: partOfUsual(view.zoom), outer,
-    toScreen: place({ origin: [0, 0], basis: shape.basis }, view, outer),
+    ...placeNow(frame, place({ origin: [0, 0], basis: shape.basis }, view, outer)),
     border: cornersOf(box), box, clip: box,
   }
   const found = [placed]

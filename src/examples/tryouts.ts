@@ -1,5 +1,5 @@
 import { DOCUMENTED } from '../core/code/drawing'
-import { needsSpace } from '../core/code/reference'
+import { needsCoordinates, needsSpace } from '../core/code/reference'
 import { newBoard, newFrame, newId } from '../core/board/create'
 import type { Board } from '../core/board/schema'
 
@@ -20,6 +20,7 @@ export function tryoutBoard(address: string): Board | null {
     frames: [newFrame({
       id: newId(), name, parentId: null, mode: needsSpace(one) ? '3d' : '2d', origin: [0, 0, 0],
       bounds: { x: -6, y: -4, width: 12, height: 8 }, code: codeOf(one.examples),
+      ...(needsCoordinates(one) && { coordinates: { type: 'polar' } }),
     })],
   }
 }

@@ -5,6 +5,7 @@ import { angleTicks, niceAngle, niceStep, stepValue, ticks, type AngleUnit } fro
 import { apply } from '../core/math/affine'
 import { dot, length, scale, type Vec2, type Vec3 } from '../core/math/vec'
 import type { Label } from '../render2d/grid'
+import type { ScreenSpace } from './screen'
 import { roundRadius, type SpaceGrid } from './bent'
 
 /** The numbers on the axes of a 3D frame. This file only calculates, `render2d/paint.ts` writes them. */
@@ -123,4 +124,19 @@ export function spaceLabels({ frame, toWorld }: SpaceFrame, camera: Pick<Camera,
   numbers.sort((a, b) => Math.hypot(a.x - middle.x, a.y - middle.y) - Math.hypot(b.x - middle.x, b.y - middle.y))
   const origin: Label[] = zero && isIn(zero.x, zero.y + AWAY, 4) ? [{ text: '0', axis: null, x: zero.x, y: zero.y + AWAY + 2, width: widthOf('0'), height: HEIGHT }] : []
   return [...names, ...origin, ...numbers]
+}
+
+/** The same for a frame on the board, whose numbers are `by` times as large as usual. */
+export function labelsInSpace({ frames: [root], camera, corner, size, placed }: ScreenSpace, grid: SpaceGrid, angles: AngleUnit, by: number, widthOf: (text: string) => number): Label[] {
+  const { min, max } = placed.clip!
+  const [left, top] = scale(corner, 1 / by)
+  const visible: Box<Vec2> = { min: [min[0] / by - left, min[1] / by - top], max: [max[0] / by - left, max[1] / by - top] }
+  const seen = {
+    project: (point: Vec3) => {
+      const found = camera.project(point)
+      return found && { ...found, x: found.x / by, y: found.y / by }
+    },
+    pixelsAt: (point: Vec3) => camera.pixelsAt(point) / by,
+  }
+  return spaceLabels(root, seen, { width: size.width / by, height: size.height / by }, visible, widthOf, grid, angles).map(label => ({ ...label, x: label.x + left, y: label.y + top }))
 }

@@ -19,7 +19,7 @@ import numpy as np
 
 import yudimath
 
-from . import _animate, _bent, _check, _evaluate, _host, _values
+from . import _animate, _bent, _check, _evaluate, _frame, _host, _values
 
 #: Printed text beyond this many characters is dropped
 MOST_OUTPUT = 20_000
@@ -121,10 +121,11 @@ def run(code, frame):
     frame = json.loads(frame)
     sliders = frame["sliders"]
     names = {name: getattr(yudimath, name) for name in yudimath.__all__}
-    variables = {"__name__": "__main__", "np": np, "math": math, **names, **_axes(frame["origin"], frame["basis"]), **sliders}
+    variables = {"__name__": "__main__", "np": np, "math": math, **names, **_axes(frame["origin"], frame["basis"]), **sliders, **_frame.NAMES}
     _host.start(tuple(sliders), variables, len(frame["basis"]), frame["seen"])
     _bent.start(frame["coordinates"])
     _animate.start(len(frame["basis"]))
+    _frame.start(len(frame["basis"]))
     given = dict(variables)
     _seed_all()
     before = sys.stdout, sys.stderr, np.geterr(), sys.getrecursionlimit()
@@ -135,7 +136,9 @@ def run(code, frame):
     try:
         if frame["coordinates"] and frame["coordinates"]["formulas"]:
             _evaluate.use_mapping(frame["coordinates"]["formulas"])
-        exec(compile(code, _check.CODE, "exec"), variables)
+        tree = ast.parse(code, _check.CODE)
+        _frame.check_names(tree)
+        exec(compile(tree, _check.CODE, "exec"), variables)
         is_done = True
     except SystemExit:
         pass
@@ -181,6 +184,8 @@ def _describe(problem, code, variables):
             if frame.filename == _check.CODE:
                 line = frame.lineno
                 frames.append(frame)
+    if isinstance(problem, _frame.NameTaken):
+        line = problem.line
     kind = type(problem).__name__
     try:
         text = problem.msg if isinstance(problem, SyntaxError) else str(problem)

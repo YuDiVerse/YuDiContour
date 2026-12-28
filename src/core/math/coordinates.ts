@@ -114,6 +114,44 @@ export function between(first: Mapping, second: Mapping, part: number): Mapping 
   }
 }
 
+/**
+ * On the way from straight axes to those of a system, which are 0 and 1. Angles around an axis close like a fan: the lines of
+ * one distance are arcs whose centre comes from far away. So nothing folds and no line crosses another one. That needs straight
+ * axes on which φ comes down, as it does on a sphere. Everything else goes straight.
+ */
+export function bentPartly(system: KnownSystem, straight: Straight, part: number): Mapping {
+  const [wide, high, up] = straight.scale
+  const isFan = system.type !== 'logarithmic' && wide > 0 && high > 0 && (system.type !== 'spherical' || up < 0)
+  if (part <= 0 || part >= 1 || !isFan) return between(straightMapping(straight), mappingOf(system), part)
+  const isSpherical = system.type === 'spherical'
+  const shift = straight.shift.map(value => (1 - part) * value)
+  const size = wide ** (1 - part)
+  return ([r, theta, third]) => {
+    const [x, y] = [new Float64Array(r.length), new Float64Array(r.length)]
+    const z = third && new Float64Array(r.length)
+    for (let index = 0; index < r.length; index++) {
+      let distance = size * r[index]
+      if (isSpherical) {
+        // First in the half plane of one θ, where φ = 90° stays in the middle
+        const [across, along] = inFan(distance, Math.PI / 2 - third[index], -up, part)
+        distance = across
+        z[index] = shift[2] + (1 - part) * up * Math.PI / 2 + along
+      } else if (third) z[index] = shift[2] + ((1 - part) * up + part) * third[index]
+      const [across, along] = inFan(distance, theta[index], high, part)
+      x[index] = shift[0] + across
+      y[index] = shift[1] + along
+    }
+    return z ? [x, y, z] : [x, y]
+  }
+}
+
+/** Where a point is when straight axes have closed to a part of their angle. `size`: how long an angle of 1 is on the straight axis. */
+function inFan(distance: number, angle: number, size: number, part: number): [across: number, along: number] {
+  const far = size * (1 / part - 1)
+  // The centre is far away at first, so its distance is never in a difference
+  return [distance * Math.cos(part * angle) - 2 * far * Math.sin(part * angle / 2) ** 2, (distance + far) * Math.sin(part * angle)]
+}
+
 /** Straight axes on which these ranges fill the box. */
 export function straightFor(ranges: readonly (readonly [number, number])[], box: { min: readonly number[]; max: readonly number[] }): Straight {
   const scale = ranges.map(([low, high], axis) => (box.max[axis] - box.min[axis]) / (high - low))

@@ -11,6 +11,7 @@ import { areaSize, freeSize, fromFree, toFree } from './area'
 import { CAMERA_ZOOM, cameraFrameOf, fitCamera, panCamera, turnCamera, zoomCamera, zoomOfCamera } from './cameras'
 import { layoutIn } from './layout'
 import { wantsStillness } from './preferences'
+import { atMoment, viewBehind } from './shown'
 import { currentBoard, findFrame, useApp, type AppState } from './state'
 
 /** Looking around on the board and in its frames. It is saved with the board, but it is no step of undo. */
@@ -32,6 +33,11 @@ export function setFrameView(id: string, view: View): void {
     history: lookIntoFrame(history, id, { view: { ...allowed, zoom: allowed.zoom * maximized.zoomRatio } }),
     maximized: { ...maximized, view: allowed },
   })
+}
+
+/** The same for the view that one sees at the moment of an animation. */
+export function lookIn(id: string, view: View): void {
+  setFrameView(id, viewBehind(getState(), id, view))
 }
 
 /** How many times larger a frame can be on the whole of an area, so that all of it still fits. */
@@ -67,7 +73,8 @@ export function maximize(id: string): void {
 }
 
 /** The zoom of what fills the window: the board or the maximized frame. */
-export function currentZoom(state: AppState): { zoom: number; limits: readonly [number, number] } {
+export function currentZoom(given: AppState): { zoom: number; limits: readonly [number, number] } {
+  const state = atMoment(given)
   const { maximized, history: { board } } = state
   const frame = findFrame(state, maximized?.id ?? null)
   if (maximized && frame?.mode === '3d') return { zoom: zoomOfCamera(frame.camera), limits: CAMERA_ZOOM }
@@ -75,7 +82,7 @@ export function currentZoom(state: AppState): { zoom: number; limits: readonly [
 }
 
 function zoomTo(zoom: number) {
-  const state = getState()
+  const state = atMoment(getState())
   const { maximized, history: { board } } = state
   const frame = findFrame(state, maximized?.id ?? null)
   if (!maximized || !frame) {
@@ -83,7 +90,7 @@ function zoomTo(zoom: number) {
   } else if (frame.mode === '3d') {
     zoomCamera(frame, zoom)
   } else {
-    setFrameView(frame.id, { ...maximized.view, zoom })
+    lookIn(frame.id, { ...maximized.view, zoom })
   }
 }
 
@@ -133,7 +140,7 @@ export function showFrame(id: string): void {
 
 /** Shows all of what fills the board area: every frame, or everything in the maximized one. */
 export function fitAll(isSmooth = true): void {
-  const state = getState()
+  const state = atMoment(getState())
   const frame = findFrame(state, state.maximized?.id ?? null)
   if (frame?.mode === '3d') return fitCamera(frame.id)
   if (frame) {
@@ -145,7 +152,7 @@ export function fitAll(isSmooth = true): void {
     const view = viewOfContent(frame, { box: boxes.length > 0 ? boxAround(boxes.flatMap(({ min, max }) => [min, max])) : null, hasMore }, placeFor({ x: 0, y: 0, zoom: 1 }), free)
     // From the middle of the area to the middle of what nothing covers
     const moved = view && panned(view, placeFor(view), [area.width / 2, area.height / 2], [area.width - free.width / 2, free.height / 2])
-    return moved ? setFrameView(frame.id, moved) : undefined
+    return moved ? lookIn(frame.id, moved) : undefined
   }
   fitBoard(isSmooth)
 }
@@ -167,7 +174,7 @@ export function spaceInHand(state: AppState): Frame | null {
 
 /** Looks further to the right and up by these pixels. In 3D the camera goes around its target, or moves with `isPan`. */
 export function lookBy(right: number, up: number, isPan = false): void {
-  const state = getState()
+  const state = atMoment(getState())
   const space = spaceInHand(state)
   if (space) return isPan ? panCamera(space, right, up) : turnCamera(space, right, up)
   const { maximized, history: { board: { view } } } = state
@@ -176,7 +183,7 @@ export function lookBy(right: number, up: number, isPan = false): void {
   // The base vectors of a frame say where right and up are
   const next = panned(maximized?.view ?? view, board ?? first.toScreen, [width / 2, height / 2], [width / 2 - right, height / 2 + up])
   if (!next) return
-  if (maximized) setFrameView(maximized.id, next)
+  if (maximized) lookIn(maximized.id, next)
   else setBoardView(next)
 }
 

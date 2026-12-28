@@ -4,6 +4,7 @@ import { rayMesh, rayParallelepiped, rayPlane, type Ray } from '../math/picking'
 import { cross, dot, normalize, subtract, type Vec2, type Vec3 } from '../math/vec'
 import { floorCorners, inSpace } from './bounds'
 import type { Scene } from './scene'
+import { isKept } from './moved'
 import { floorSize, type SpaceFrame } from './space'
 
 /** What of a frame in space is under the pointer. */
@@ -78,20 +79,24 @@ export function pickInSpace(space: readonly SpaceFrame[], scenes: Scenes, camera
     const hit = (t: number | null | undefined, object: number | null = null) => {
       if (typeof t === 'number' && t < picked.t) picked = { frame: frame.id, object, t }
     }
-    const thin = thinHits(ray, camera, toWorld)
-    const back = reverse(toWorld)
-    // The same `t`, because the way back keeps parts of a line
-    const local = back && { origin: back.point(ray.origin), direction: back.direction(ray.direction) }
+    /** How the ray meets what lies there. */
+    const meeting = (lies: Affine<Vec3>) => {
+      const back = reverse(lies)
+      // The same `t`, because the way back keeps parts of a line
+      return { lies, thin: thinHits(ray, camera, lies), local: back && { origin: back.point(ray.origin), direction: back.direction(ray.direction) } }
+    }
+    const [now, still] = [meeting(toWorld), one.still && meeting(one.still)]
 
     if (parent) {
       const size = floorSize(frame)
       const floor = rayPlane(ray, toWorld.origin, toWorld.basis[0], toWorld.basis[1])
       if (floor && Math.abs(floor.u) <= size && Math.abs(floor.v) <= size && floor.t < nearestFloor) [floorOf, nearestFloor] = [frame.id, floor.t]
       const corners = floorCorners(one)
-      hit(thin.lines([...corners, corners[0]].flat(), 0, 5, 3))
-      for (const end of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) hit(thin.lines([0, 0, 0, ...end], 0, 2, 3))
+      hit(now.thin.lines([...corners, corners[0]].flat(), 0, 5, 3))
+      for (const end of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) hit(now.thin.lines([0, 0, 0, ...end], 0, 2, 3))
     }
     for (const [index, object] of (scenes[frame.id] ?? []).entries()) {
+      const { lies, thin, local } = still && isKept(object) ? still : now
       switch (object.type) {
         case 'vector': hit(thin.lines([...inSpace(object.start), ...inSpace(object.end)], 0, 2, 3), index); break
         case 'points':
@@ -113,7 +118,7 @@ export function pickInSpace(space: readonly SpaceFrame[], scenes: Scenes, camera
         case 'mesh': if (local) hit(rayMesh(local, object), index); break
         case 'determinant': {
           const [a, b, c] = object.vectors.map(inSpace)
-          const shape = compose(toWorld, { origin: object.origin ? inSpace(object.origin) : [0, 0, 0], basis: [a, b, c ?? cross(a, b)] })
+          const shape = compose(lies, { origin: object.origin ? inSpace(object.origin) : [0, 0, 0], basis: [a, b, c ?? cross(a, b)] })
           if (c) hit(rayParallelepiped(ray, shape)?.t, index)
           else {
             const area = rayPlane(ray, shape.origin, shape.basis[0], shape.basis[1])

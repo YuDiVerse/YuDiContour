@@ -15,7 +15,7 @@ const gridStep = between(...LIMITS.gridStep)
 /** Words of Python, and the names that the code of every frame sets itself. */
 const TAKEN_NAMES = new Set(('False None True and as assert async await break class continue def del elif else except finally for ' +
   'from global if import in is lambda nonlocal not or pass raise return try while with yield ' +
-  'math np linalg origin base_i base_j base_k basis_matrix').split(' '))
+  'math np linalg origin base_i base_j base_k basis_matrix space view camera').split(' '))
 
 /** A number that the code uses by its name, and the slider that changes it. The name must be one that Python accepts. */
 const parameterSchema = z.strictObject({

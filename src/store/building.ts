@@ -18,6 +18,7 @@ import { layoutIn } from './layout'
 import { flyTo, showFrame } from './looking'
 import { nextColour, upAxis } from './preferences'
 import { hasFinishedOnce, previewCode } from './runner'
+import { atMoment } from './shown'
 import { currentBoard, findFrame, useApp, type AppState } from './state'
 import { mayChange, setDrawing, showList, useUi } from './ui'
 
@@ -160,7 +161,7 @@ export function takeBack(): boolean {
 
 /** A new text is as large as usual on the screen, also in a frame that is zoomed far out. Empty when it is that anyway. */
 function sizeOnScreen(id: string): string {
-  const state = useApp.getState()
+  const state = atMoment(useApp.getState())
   const { frames } = state.history.board
   const frame = findFrame(state, id)
   const root = rootOf(frames, frame)

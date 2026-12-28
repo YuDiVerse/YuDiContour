@@ -5,8 +5,9 @@ import type { Camera } from '../math/camera'
 import type { Box } from '../math/curve'
 import { distance, dot, subtract, type Vec, type Vec2 } from '../math/vec'
 import { cornersOfArea, inSpace } from './bounds'
+import { placeFor } from './layout'
 import { pickInSpace } from './pick'
-import type { SpaceFrame } from './space'
+import { placeInSpace, type SpaceFrame } from './space'
 import type { Scene, SceneObject, TextObject } from './scene'
 
 /** Which object of a frame is under the pointer, and which point of it one takes hold of. */
@@ -51,13 +52,14 @@ const isInBox = ([x, y]: Vec2, { min, max }: Box<Vec2>, by: number) => x >= min[
  * is taken, and on the same place the one that lies on top. `near` is the reach in pixels, and `boxOf` says where a text stands.
  * `onlyHandles` leaves curves out, which only a click has to find.
  */
-export function objectAt(scene: Scene, toScreen: Affine<Vec2>, point: Vec2, near: number, boxOf: (object: TextObject) => Box<Vec2> | undefined, onlyHandles = false): Grabbed | null {
+export function objectAt(scene: Scene, now: Affine<Vec2>, point: Vec2, near: number, boxOf: (object: TextObject) => Box<Vec2> | undefined, onlyHandles = false, still: Affine<Vec2> | null = null): Grabbed | null {
+  let toScreen = now
   const onScreen = ([x, y]: Vec | readonly number[]) => apply(toScreen, [x, y])
   let best: (Grabbed & { rank: number; away: number }) | null = null
   const take = (index: number, handle: Handle | null, rank: number, away: number) => {
     if (away <= near && (!best || rank < best.rank || (rank === best.rank && away <= best.away))) best = { index, handle, rank, away }
   }
-  const { origin: [left, top], basis: [i, j] } = toScreen
+  let { origin: [left, top], basis: [i, j] } = toScreen
   /** Without an object for each point, because curves have many. `from` and `to` count points. */
   const alongLines = (index: number, points: Float64Array, size: number, from: number, to: number) => {
     let least = Infinity
@@ -77,6 +79,7 @@ export function objectAt(scene: Scene, toScreen: Affine<Vec2>, point: Vec2, near
   }
   scene.forEach((object, index) => {
     if (onlyHandles && (object.type === 'curve' || object.type === 'arrows' || isCloud(object))) return
+    if (still) ({ origin: [left, top], basis: [i, j] } = toScreen = placeFor({ toScreen: now, still }, object))
     switch (object.type) {
       case 'vector':
         // The tip of a short arrow has priority over its start
@@ -132,17 +135,19 @@ export function objectInSpace(space: readonly SpaceFrame[], scenes: Readonly<Rec
   const ray = camera.ray(...point)
   let best: { frame: SpaceFrame; grabbed: Grabbed; rank: number; away: number; t: number } | null = null
   for (const frame of space) {
+    let lies = frame.toWorld
     const take = (grabbed: Grabbed, rank: number, away: number, place: Vec) => {
       if (!(away <= near)) return
-      const t = dot(subtract(apply(frame.toWorld, inSpace(place)), ray.origin), ray.direction) / dot(ray.direction, ray.direction)
+      const t = dot(subtract(apply(lies, inSpace(place)), ray.origin), ray.direction) / dot(ray.direction, ray.direction)
       // On the same place of the screen the nearer one wins
       if (!best || rank < best.rank || (rank === best.rank && (away < best.away - 1 || (away <= best.away + 1 && t < best.t)))) best = { frame, grabbed, rank, away, t }
     }
     const seen = (place: Vec): Vec2 => {
-      const at = camera.project(apply(frame.toWorld, inSpace(place)))
+      const at = camera.project(apply(lies, inSpace(place)))
       return at ? [at.x, at.y] : [NaN, NaN]
     }
     scenes[frame.frame.id]?.forEach((object, index) => {
+      lies = placeInSpace(frame, object)
       if (object.type === 'formula' || object.type === 'text') {
         const box = object.position && boxOf(object)
         if (box && isInBox(point, box, 0)) take({ index, handle: { part: 'place', index: 0 } }, 0.5, 0, object.position!)

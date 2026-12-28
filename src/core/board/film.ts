@@ -7,10 +7,16 @@ import { length, mix, type Vec, type Vec3 } from '../math/vec'
 import type { Names } from '../text/changing'
 import type { Mark, ShownMark } from '../text/marks'
 import { fainter, mixedColour, rgbaOf, splitColour } from './colour'
+import { eased } from './ease'
+import type { ShownCoordinates } from './coordinates'
+import { cameraWithout, coordinatesAt, frameAt, glanceAt, gridAt, viewWith, viewWithout } from './frameFilm'
+import type { ShownFrame } from './moved'
 import { isText, type FormulaObject, type IntoFormula, type AreaObject, type CellsObject, type CurveObject, type DeterminantObject, type MeshObject, type PointsObject, type Scene, type SceneObject, type TextObject, type VectorObject } from './scene'
+import type { Camera, Frame, View } from './schema'
 import { shapeBetween, type Outlines } from './shapes'
+import type { UpAxis } from './space'
 import { USUAL_SIZE } from './text'
-import type { Ease, State, Timeline, Way } from './timeline'
+import type { State, Timeline, Way } from './timeline'
 
 /**
  * The picture of an animation at a moment. It only depends on the moment, so it is the same forwards, backwards and
@@ -36,21 +42,38 @@ export interface Film extends FilmData {
   at(time: number, sight?: Sight): Scene
   /** The same film with finer curves. */
   withScene(scene: Scene): Film
+  /** For a film that moves its frame or how one looks at it. */
+  frame?: {
+    at(time: number, frame: Frame, up: UpAxis): ShownFrame
+    /** How the user looks at the frame when the screen shows this at the moment. */
+    viewBehind(time: number, view: View, limits?: readonly [number, number]): View
+    cameraBehind(time: number, camera: Camera, frame: Frame, up: UpAxis): Camera
+    /** What its numbers mean at the moment. The same object for the same moment. */
+    coordinates(time: number, given: ShownCoordinates): ShownCoordinates
+    /** The view on the screen, when the user has this one. */
+    viewFrom(time: number, view: View, limits?: readonly [number, number]): View
+  }
 }
 
 export function createFilm({ scene, timeline }: FilmData): Film {
+  const { frame, length } = timeline
   const film: Film = { scene, timeline, at: (time, sight) => pictureAt(film, time, sight), withScene: next => createFilm({ scene: next, timeline }) }
-  return film
-}
-
-/** How far a change is after a part of its time. The same as `_eased` in `sandbox/python/yudimath/_animate.py`. */
-export function eased(part: number, ease: Ease): number {
-  switch (ease) {
-    case 'smooth': return part * part * (3 - 2 * part)
-    case 'linear': return part
-    case 'slow start': return part * part
-    case 'slow end': return part * (2 - part)
+  if (frame) {
+    let last: { time: number; given: ShownCoordinates; found: ShownCoordinates } | null = null
+    const glance = (time: number) => glanceAt(frame.look, Math.min(length, time))
+    film.frame = {
+      at: (time, given, up) => frameAt(frame, Math.min(length, time), given, up),
+      coordinates(time, given) {
+        if (!frame.bend) return given
+        if (last?.time !== time || last.given !== given) last = { time, given, found: coordinatesAt(frame.bend, Math.min(length, time), given) }
+        return last.found
+      },
+      viewFrom: (time, view, limits) => viewWith(view, glance(time), limits),
+      viewBehind: (time, view, limits) => viewWithout(view, glance(time), limits),
+      cameraBehind: (time, camera, { basis }, up) => cameraWithout(camera, basis, glance(time), up),
+    }
   }
+  return film
 }
 
 type Look = Pick<State, 'color' | 'opacity'>
@@ -66,6 +89,9 @@ interface Memory {
   states: Map<State, SceneObject>
   /** The same while nothing happens to it. */
   resting: Map<State, readonly SceneObject[]>
+  /** The same objects with the mark that they stay where they are. */
+  kept: WeakMap<SceneObject, SceneObject>
+  isKept: ReadonlySet<number>
 }
 
 const memories = new WeakMap<FilmData, Memory>()
@@ -75,8 +101,9 @@ function memoryOf(film: FilmData): Memory {
   if (!memory) {
     const plan = Array<readonly State[] | null | undefined>(film.scene.length).fill(undefined)
     for (const track of film.timeline.tracks) for (const { object } of track) plan[object] = null
+    for (const grid of film.timeline.frame?.bend?.grids ?? []) plan[grid] = null
     for (const track of film.timeline.tracks) plan[track[0].object] = track
-    memories.set(film, memory = { plan, states: new Map(), resting: new Map() })
+    memories.set(film, memory = { plan, states: new Map(), resting: new Map(), kept: new WeakMap(), isKept: new Set(film.timeline.frame?.kept) })
   }
   return memory
 }
@@ -98,12 +125,22 @@ function stateBefore(track: readonly State[], time: number): number {
  */
 export function pictureAt(film: FilmData, time: number, { textColour = '#808080', outlines }: Sight = {}): Scene {
   const at = Math.min(film.timeline.length, Math.max(0, time))
-  const { plan } = memoryOf(film)
-  return film.scene.flatMap((object, index): readonly SceneObject[] => {
+  const { plan, isKept, kept } = memoryOf(film)
+  const keep = (object: SceneObject): SceneObject => {
+    if (object.type === 'grid') return object
+    let found = kept.get(object)
+    if (!found) kept.set(object, found = { ...object, isKept: true })
+    return found
+  }
+  const { bend } = film.timeline.frame ?? {}
+  const grid = bend && gridAt(bend, at, film.scene)
+  const shown = film.scene.flatMap((object, index): readonly SceneObject[] => {
     const track = plan[index]
-    if (track === undefined) return [object]
-    return track === null ? [] : partOf(film, track, at, textColour, outlines)
+    if (track === null) return []
+    const shown = track ? partOf(film, track, at, textColour, outlines) : [object]
+    return isKept.has(index) ? shown.map(keep) : shown
   })
+  return grid ? [...shown, grid] : shown
 }
 
 function partOf(film: FilmData, track: readonly State[], time: number, textColour: string, outlines: Outlines | undefined): readonly SceneObject[] {

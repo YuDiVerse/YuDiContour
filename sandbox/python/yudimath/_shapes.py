@@ -254,3 +254,52 @@ class Drawing:
     def plot(self, thing, values, call):
         """Samples a function for the view, again after each zoom. `call` is the name of the function for messages."""
         _host.plot({**thing, **self.about, "call": call}, values)
+
+
+def turn_in(values):
+    """The turn in what a matrix does, as an axis and an angle. The rest is a symmetric stretch."""
+    if len(values) == 2:
+        (a, b), (c, d) = values
+        along, up = a + d, c - b
+        # Half a turn goes against the clock
+        angle = math.atan2(up + 0.0, along) if math.hypot(along, up) > 1e-12 * np.linalg.norm(values) else 0.0
+        return np.array([0.0, 0.0, 1.0]), angle
+
+    left, sizes, right = np.linalg.svd(values)
+    sign = 1.0 if np.linalg.det(left) * np.linalg.det(right) > 0 else -1.0
+    zero = sizes <= 1e-12 * sizes[0] if sizes[0] > 0 else np.ones(3, dtype=bool)
+    if zero.any():
+        # Where the matrix is 0 every turn is right, so this takes the smallest one
+        count = int(zero.sum())
+        first, _, second = np.linalg.svd(right[-count:] @ left[:, -count:])
+        flip = np.ones(count)
+        flip[-1] = np.sign(sign * np.linalg.det(first) * np.linalg.det(second))
+        inner = np.eye(3)
+        inner[-count:, -count:] = second.T @ np.diag(flip) @ first.T
+        rotation = left @ inner @ right
+    else:
+        rotation = left @ right
+        if sign < 0:
+            # A mirror along one of the axes with the smallest stretch, the one that leaves the smallest turn
+            weakest = right[sizes <= sizes[-1] * (1 + 1e-9)]
+            inside = weakest @ rotation @ weakest.T
+            axis = np.linalg.eigh(inside + inside.T)[1][:, 0] @ weakest
+            mirror = np.eye(3) - 2 * np.outer(axis, axis)
+            rotation = rotation @ mirror
+    return _axis_and_angle(rotation)
+
+
+def _axis_and_angle(rotation):
+    """Through a quaternion, which is exact also near half a turn."""
+    r = rotation
+    # Four times the products of its numbers (w, x, y, z). The largest row has no small divisor
+    products = np.array([
+        [1 + r[0, 0] + r[1, 1] + r[2, 2], r[2, 1] - r[1, 2], r[0, 2] - r[2, 0], r[1, 0] - r[0, 1]],
+        [r[2, 1] - r[1, 2], 1 + r[0, 0] - r[1, 1] - r[2, 2], r[1, 0] + r[0, 1], r[0, 2] + r[2, 0]],
+        [r[0, 2] - r[2, 0], r[1, 0] + r[0, 1], 1 - r[0, 0] + r[1, 1] - r[2, 2], r[2, 1] + r[1, 2]],
+        [r[1, 0] - r[0, 1], r[0, 2] + r[2, 0], r[2, 1] + r[1, 2], 1 - r[0, 0] - r[1, 1] + r[2, 2]],
+    ])  # fmt: skip
+    row = products[np.argmax(np.diag(products))]
+    w, *axis = row / np.linalg.norm(row) * (1 if row[0] >= 0 else -1)
+    size = np.linalg.norm(axis)
+    return (np.array(axis) / size if size > 0 else np.array([0.0, 0.0, 1.0])), 2 * math.atan2(size, w)

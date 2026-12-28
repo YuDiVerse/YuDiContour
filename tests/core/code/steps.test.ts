@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest'
 import type { FilmData } from '../../../src/core/board/film'
 import type { Scene } from '../../../src/core/board/scene'
-import type { State } from '../../../src/core/board/timeline'
+import type { FrameTracks, State } from '../../../src/core/board/timeline'
 import { tellStep } from '../../../src/core/code/steps'
+import type { Vec3 } from '../../../src/core/math/vec'
 import { enlargedBy, movedBy, STAYS, turned } from '../../../src/core/math/place'
 
 const way = { from: 0, ease: 'smooth' } as const
@@ -35,6 +36,16 @@ it('says what each kind of change does', () => {
 
 it('knows the formulas of drawings that have a name, or that others turn into', () => {
   expect(told([{ at: 0, object: 2 }, { at: 2, object: 3, way }])).toBe('y = tan(x) becomes y = sin(x)')
+})
+
+it('says what happens with the frame itself', () => {
+  const frame = (tracks: FrameTracks, mode: '2d' | '3d' = '2d') => tellStep({ scene, timeline: { length: 4, steps: [step], tracks: [], frame: tracks } }, step, code, { mode })
+  const quarter = { at: 2, basis: [[0, 1, 0], [-1, 0, 0], [0, 0, 1]] as Vec3[], way: { ...way, turn: { angle: Math.PI / 2, axis: [0, 0, 1] as Vec3 } } }
+  expect(frame({ space: [{ at: 0, basis: [...STAYS.basis] }, quarter] })).toBe('The space moves and turns by 90°. Its base vectors come to (0, 1) and (−1, 0)')
+  const look = { at: 0, by: [0, 0, 0] as Vec3, zoom: 1, turn: 0, tilt: 0 }
+  expect(frame({ look: [look, { ...look, at: 2, by: [2, 1, 0], zoom: 3, way }] })).toBe('The view moves by (2, 1) and comes 3 times as near')
+  expect(frame({ look: [look, { ...look, at: 2, turn: Math.PI, tilt: -0.5 * Math.PI, zoom: 0.5, way }] }, '3d')).toBe('The camera goes around by 180° and goes down by 90° and goes 2 times as far away')
+  expect(frame({ bend: { states: [{ at: 0, bend: 0 }, { at: 2, bend: 1, way }], straight: { shift: [0, 0], scale: [1, 1] } } })).toBe('The axes bend')
 })
 
 it('leaves out what happens at another time, and does not read a long list', () => {

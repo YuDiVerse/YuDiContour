@@ -3,6 +3,8 @@ import { compose } from '../math/affine'
 import { orthographicCamera, perspectiveCamera, type Camera as SpaceCamera, type Size } from '../math/camera'
 import { contentTransform } from '../math/frames'
 import { distance, length, type Vec3 } from '../math/vec'
+import { isKept, movedOf } from './moved'
+import type { SceneObject } from './scene'
 import type { Camera, Frame } from './schema'
 
 /**
@@ -18,6 +20,8 @@ export interface SpaceFrame {
   parent: SpaceFrame | null
   /** From the coordinates of the frame to the space of the root. */
   toWorld: Affine<Vec3>
+  /** The same as it was before an animation moved the space. What is kept lies there. Null when nothing has moved it. */
+  still: Affine<Vec3> | null
   /** How large the views of the frames around it and its own make what is in it. For a root the camera does that. */
   zoom: number
 }
@@ -29,16 +33,24 @@ export type UpAxis = 'y' | 'z'
 
 export const upVector = (up: UpAxis): Vec3 => (up === 'z' ? [0, 0, 1] : [0, 1, 0])
 
+function placeNow(frame: Frame, still: Affine<Vec3>): Pick<SpaceFrame, 'toWorld' | 'still'> {
+  const moved = movedOf(frame)
+  return moved ? { toWorld: compose(still, moved), still } : { toWorld: still, still: null }
+}
+
+/** Where an object of a frame lies. */
+export const placeInSpace = ({ toWorld, still }: Pick<SpaceFrame, 'toWorld' | 'still'>, object: SceneObject): Affine<Vec3> => (still && isKept(object) ? still : toWorld)
+
 /** The root and all frames inside it. A frame comes before the ones inside it. */
 export function spaceOf(frames: readonly Frame[], root: Frame): SpaceFrame[] {
-  const found: SpaceFrame[] = [{ frame: root, parent: null, toWorld: { origin: [0, 0, 0], basis: root.basis as Vec3[] }, zoom: 1 }]
+  const found: SpaceFrame[] = [{ frame: root, parent: null, ...placeNow(root, { origin: [0, 0, 0], basis: root.basis as Vec3[] }), zoom: 1 }]
   // The list grows while it is read
   for (const parent of found) {
     for (const frame of frames) {
       if (frame.parentId !== parent.frame.id) continue
       const placement = { origin: frame.origin as Vec3, basis: frame.basis as Vec3[] }
       const { x, y, zoom } = frame.view
-      found.push({ frame, parent, toWorld: compose(parent.toWorld, contentTransform({ placement, view: { center: [x, y, 0], zoom } })), zoom: parent.zoom * zoom })
+      found.push({ frame, parent, ...placeNow(frame, compose(parent.toWorld, contentTransform({ placement, view: { center: [x, y, 0], zoom } }))), zoom: parent.zoom * zoom })
     }
   }
   return found

@@ -36,11 +36,11 @@ function numbersIn([low, high]: Range, least: number, whole: Range, unit: AngleU
   return [...round.map(one => ({ ...one, hasLabel: true })), ...ends.map(value => ({ value, label: '', hasLabel: false }))]
 }
 
-/** `angles` says how to write the coordinates that are angles. */
-export function gridOf(bending: Bending, coordinates: ShownCoordinates, view: { mode: '2d'; seen: Seen<Vec2> } | { mode: '3d'; seen: Seen<Vec3> }, angles: AngleUnit = 'pi'): GridObject {
+/** `angles` says how to write the coordinates that are angles. `chosen` says which lines there are: while a grid bends, they stay the same ones. */
+export function gridOf(bending: Bending, coordinates: ShownCoordinates, view: { mode: '2d'; seen: Seen<Vec2> } | { mode: '3d'; seen: Seen<Vec3> }, angles: AngleUnit = 'pi', chosen = bending): GridObject {
   const ranges = usualRanges(coordinates, view.mode)
   const unitOf = (axis: number) => (anglesOf(coordinates).includes(axis) ? angles : null)
-  return view.mode === '2d' ? flatGrid(bending, [ranges[0], ranges[1]], view.seen, unitOf) : spaceGrid(bending, ranges, view.seen, unitOf)
+  return view.mode === '2d' ? flatGrid(bending, chosen, [ranges[0], ranges[1]], view.seen, unitOf) : spaceGrid(bending, ranges, view.seen, unitOf)
 }
 
 /** A line on which all coordinates but one stay the same. */
@@ -85,14 +85,14 @@ function usualStretch(bending: Bending, part: readonly Range[], toScreen: Affine
   return lengths[lengths.length >> 1] ?? 0
 }
 
-function flatGrid(bending: Bending, ranges: readonly [Range, Range], seen: Seen<Vec2>, unitOf: (axis: number) => AngleUnit | null): GridObject {
-  const part = seenRanges(ranges, bending.map, seen)
+function flatGrid(bending: Bending, chosen: Bending, ranges: readonly [Range, Range], seen: Seen<Vec2>, unitOf: (axis: number) => AngleUnit | null): GridObject {
+  const part = seenRanges(ranges, chosen.map, seen)
   if (!part) return NONE
   const parts: Vec2[][] = []
   const axes: number[] = []
   const labels: GridObject['labels'] = []
   const all = ([0, 1] as const).flatMap(axis => {
-    const stretch = usualStretch(bending, part, seen.toScreen, axis)
+    const stretch = usualStretch(chosen, part, seen.toScreen, axis)
     if (!(stretch > 0)) return []
     const [low, high] = part[axis]
     return numbersIn(part[axis], Math.max(APART / stretch, (high - low) / MOST_LINES), ranges[axis], unitOf(axis)).map(one => ({ ...one, axis }))

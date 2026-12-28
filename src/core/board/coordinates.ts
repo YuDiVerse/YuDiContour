@@ -2,7 +2,7 @@ import { renamedInFormula } from '../code/formulaName'
 import { reverse } from '../math/affine'
 import type { Bending, Seen } from '../math/bend'
 import { boxAround, cornersOf } from '../math/clip'
-import { ANGLES, between, CODE_NAMES, coordinatesAt, GRAPH_ORDER, mappingOf, SHOWN_NAMES, straightCoordinatesAt, straightFor, straightMapping, type KnownSystem, type Mapping, type Straight } from '../math/coordinates'
+import { ANGLES, bentPartly, between, CODE_NAMES, coordinatesAt, GRAPH_ORDER, mappingOf, SHOWN_NAMES, straightCoordinatesAt, straightFor, straightMapping, type KnownSystem, type Mapping, type Straight } from '../math/coordinates'
 import type { Range } from '../math/evaluate'
 import type { Vec, Vec2, Vec3 } from '../math/vec'
 import type { Coordinates, Mode } from './schema'
@@ -111,7 +111,10 @@ export function straightAxes(coordinates: Coordinates, mode: Mode, seen: { min: 
       })
     }
   }
-  return straightFor(ranges, inner)
+  const straight = straightFor(ranges, inner)
+  // φ comes down from the top, as it does on a sphere
+  if (coordinates.type === 'spherical') [straight.shift[2], straight.scale[2]] = [inner.max[2], -straight.scale[2]]
+  return straight
 }
 
 const widened = ([low, high]: Range, part: number): Range => [low - part * (high - low), high + part * (high - low)]
@@ -124,8 +127,7 @@ export function bendingOf(coordinates: ShownCoordinates, view: { mode: '2d'; see
   const { mode } = view
   const { type, straight } = coordinates
   const part = straight ? bendOf(coordinates) : 1
-  const shape = isKnown(coordinates) ? mappingOf(coordinates) : own!
-  const map = straight ? between(straightMapping(straight), shape, part) : shape
+  const map = isKnown(coordinates) ? (straight ? bentPartly(coordinates, straight, part) : mappingOf(coordinates)) : straight ? between(straightMapping(straight), own!, part) : own!
   const isStraight = part <= 0
   const seen = mode === '2d' ? planeSeen(view.seen) : null
 

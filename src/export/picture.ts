@@ -16,7 +16,9 @@ import { angleUnit, upAxis, usePreferences, type Preferences } from '../store/pr
 import { chosenMoment, scenesAt } from '../store/playing'
 import { scenesFor, type Drawn } from '../store/runner'
 import { seenInPicture } from '../store/seen'
-import { coordinatesShown, useApp, type AppState } from '../store/state'
+import { coordinatesAt, framesAt } from '../store/shown'
+import { useApp, type AppState } from '../store/state'
+import { loadBentGrids } from '../render2d/bentLoader'
 import { onFormulas } from '../text/formulas'
 import { fontStyles } from './fonts'
 import { SvgContext } from './svg'
@@ -42,9 +44,11 @@ const PATIENCE_MS = 15_000
 
 const LAYOUT_ZOOM = 50
 
+/** All frames of the open board, as they are at the moment that the user has chosen. Curves are sampled for those of the board itself. */
+const framesNow = () => framesAt(useApp.getState().films, useApp.getState().history.board.frames, chosenMoment())
+
 /** What of the board is in the picture, in units of the board. */
-function areaOf(frameId: string | null): Box<Vec2> | null {
-  const { frames } = useApp.getState().history.board
+function areaOf(frameId: string | null, frames: readonly Frame[]): Box<Vec2> | null {
   if (frameId === null) return frames.length === 0 ? null : boxAround(frames.filter(({ parentId }) => parentId === null).map(boxOf).flatMap(({ min, max }) => [min, max]))
   // Where a frame inside other frames lies depends on their views
   const placed = placedFrame(layoutOf(frames, { x: 0, y: 0, zoom: LAYOUT_ZOOM }, { width: 1e7, height: 1e7 }), frameId)
@@ -54,26 +58,27 @@ function areaOf(frameId: string | null): Box<Vec2> | null {
   return { min: [unit(min[0]), -unit(max[1])], max: [unit(max[0]), -unit(min[1])] }
 }
 
-function layoutFor(frameId: string | null): Layout | null {
-  const area = areaOf(frameId)
+function layoutFor(frameId: string | null, frames: readonly Frame[]): Layout | null {
+  const area = areaOf(frameId, frames)
   if (!area) return null
   const [width, height] = [area.max[0] - area.min[0], area.max[1] - area.min[1]]
   const zoom = (LONG_SIDE - 2 * MARGIN) / Math.max(width, height)
   const view: View = { x: (area.min[0] + area.max[0]) / 2, y: (area.min[1] + area.max[1]) / 2, zoom }
-  return layoutOf(useApp.getState().history.board.frames, view, { width: Math.round(width * zoom + 2 * MARGIN), height: Math.round(height * zoom + 2 * MARGIN) })
+  return layoutOf(frames, view, { width: Math.round(width * zoom + 2 * MARGIN), height: Math.round(height * zoom + 2 * MARGIN) })
 }
 
 const nextPicture = () => new Promise(resolve => setTimeout(resolve, 30))
 
 export async function makePicture({ frameId, format, scale }: PictureOrder): Promise<Blob> {
-  const layout = layoutFor(frameId)
-  if (!layout) throw new Error('There is nothing to save. Add a frame first.')
-  const { frames, settings } = useApp.getState().history.board
+  const { board } = useApp.getState().history
+  const usual = layoutFor(frameId, board.frames)
+  if (!usual) throw new Error('There is nothing to save. Add a frame first.')
+  const [frames, moment] = [framesNow(), chosenMoment()]
   const colours = readColours(document.documentElement)
-  return draw(layout, await scenesOf(layout, colours), {
+  return draw(layoutFor(frameId, frames)!, scenesAt(await drawnFor(usual), moment, colours.text, frames), {
     format, pixelRatio: format === 'svg' ? SVG_RATIO : scale, colours, look: usePreferences.getState(),
-    title: frameId === null ? settings.name : nameOfFrame(frames.find(({ id }) => id === frameId)!),
-  })
+    title: frameId === null ? board.settings.name : nameOfFrame(frames.find(({ id }) => id === frameId)!),
+  }, { ...board, frames })
 }
 
 const CARD: Size = { width: 840, height: 525 }
@@ -81,33 +86,39 @@ const CARD_RATIO = 960 / CARD.width
 
 /** The open board for the list of boards, in both themes: a single frame fills the picture, and several are there with some space around them. Null for an empty board. */
 export async function makeCards(format: 'webp' | 'jpeg' = 'webp'): Promise<{ light: Blob; dark: Blob } | null> {
-  const layout = cardLayout(CARD)
-  if (!layout) return null
-  const drawn = await drawnFor(layout)
+  const card = await cardOf(CARD)
   const kind = { format, pixelRatio: CARD_RATIO }
-  const moment = chosenMoment()
-  return { light: await drawCard(layout, drawn, moment, 'light', kind), dark: await drawCard(layout, drawn, moment, 'dark', kind) }
+  return card && { light: await drawCard(card, 'light', kind), dark: await drawCard(card, 'dark', kind) }
 }
 
 /** The same for messengers and search engines: one theme, and a kind of picture that all of them know. */
 export async function makePreview({ width, height }: Size): Promise<Blob | null> {
   const ratio = 1.5
-  const layout = cardLayout({ width: width / ratio, height: height / ratio })
-  return layout && drawCard(layout, await drawnFor(layout), chosenMoment(), 'dark', { format: 'jpeg', pixelRatio: ratio })
+  const card = await cardOf({ width: width / ratio, height: height / ratio })
+  return card && drawCard(card, 'dark', { format: 'jpeg', pixelRatio: ratio })
 }
 
-function drawCard(layout: Layout, drawn: Drawn, moment: number | null, theme: 'light' | 'dark', kind: Pick<Drawing, 'format' | 'pixelRatio'>): Promise<Blob> {
+interface Card { layout: Layout; frames: readonly Frame[]; drawn: Drawn; moment: number | null }
+
+/** What is on it at the moment that the user has chosen now. */
+async function cardOf(size: Size): Promise<Card | null> {
+  const [frames, moment, usual] = [framesNow(), chosenMoment(), cardLayout(size, useApp.getState().history.board.frames)]
+  return usual && { layout: cardLayout(size, frames)!, frames, moment, drawn: await drawnFor(usual) }
+}
+
+function drawCard({ layout, frames, drawn, moment }: Card, theme: 'light' | 'dark', kind: Pick<Drawing, 'format' | 'pixelRatio'>): Promise<Blob> {
   const colours = coloursOf(theme)
-  return draw(layout, scenesAt(drawn, moment, colours.text, useApp.getState().history.board.frames), {
-    ...kind, title: useApp.getState().history.board.settings.name, isBare: true,
+  const { board } = useApp.getState().history
+  return draw(layout, scenesAt(drawn, moment, colours.text, frames), {
+    ...kind, title: board.settings.name, isBare: true,
     // It lies on a card
     colours: { ...colours, background: colours.panel }, look: { ...usePreferences.getState(), showsNumbers: false },
-  })
+  }, { ...board, frames })
 }
 
-function cardLayout(size: Size): Layout | null {
-  const { trialId, history: { board } } = useApp.getState()
-  const frames = board.frames.filter(({ id }) => id !== trialId)
+function cardLayout(size: Size, all: readonly Frame[]): Layout | null {
+  const { trialId } = useApp.getState()
+  const frames = all.filter(({ id }) => id !== trialId)
   const outer = frames.filter(({ parentId }) => parentId === null)
   if (outer.length === 0) return null
   if (outer.length > 1) return layoutOf(frames, viewOfBoxes(outer.map(boxOf), size, mostZoomFor(outer.map(boxOf), LAYOUT_ZOOM))!, size)
@@ -124,12 +135,15 @@ export async function scenesForVisitors(frames: readonly Frame[]): Promise<Drawn
 }
 
 /** A frame of the open board, or of a copy with changes, such as a proposal of the assistant. `drawn`: what the changed frames show, for this size. */
-export async function makeFramePicture(board: Board, frame: Frame, size: Size, drawn: Scenes): Promise<Blob> {
-  const layout = layoutOfFrame(board.frames, frame, size)
-  const others = [...seenInPicture(layout, board.frames)].filter(([id]) => !Object.hasOwn(drawn, id))
+export async function makeFramePicture(board: Board, frame: Frame, size: Size, drawn: Scenes, drawnFilms: AppState['films'] = {}): Promise<Blob> {
+  const others = [...seenInPicture(layoutOfFrame(board.frames, frame, size), board.frames)].filter(([id]) => !Object.hasOwn(drawn, id))
+  const { films } = useApp.getState()
+  // What is proposed has its last picture, and the others the one of the moment that the user chose
+  const known = Object.fromEntries(Object.entries(films).filter(([id]) => !Object.hasOwn(drawn, id)))
+  const frames = framesAt(drawnFilms, framesAt(known, board.frames, chosenMoment()), null)
   const colours = readColours(document.documentElement)
-  const scenes = { ...scenesAt(await patiently(scenesFor(new Map(others))), chosenMoment(), colours.text, board.frames), ...drawn }
-  return draw(layout, scenes, { format: 'webp', pixelRatio: 2, colours, look: usePreferences.getState(), title: nameOfFrame(frame) }, board, Object.keys(drawn))
+  const scenes = { ...scenesAt(await patiently(scenesFor(new Map(others))), chosenMoment(), colours.text, frames), ...drawn }
+  return draw(layoutOfFrame(frames, frames.find(({ id }) => id === frame.id)!, size), scenes, { format: 'webp', pixelRatio: 2, colours, look: usePreferences.getState(), title: nameOfFrame(frame) }, { ...board, frames }, { ids: Object.keys(drawn), films: drawnFilms })
 }
 
 type Scenes = AppState['scenes']
@@ -147,21 +161,19 @@ interface Drawing {
 /** The curves of the screen are cut off where the screen ends, so a picture has its own. Without Python it has those of the screen. */
 const drawnFor = (layout: Layout): Promise<Drawn> => patiently(scenesFor(seenInPicture(layout, useApp.getState().history.board.frames)))
 
-/** An animation shows the moment that the user has chosen, or else its end. */
-const scenesOf = async (layout: Layout, { text }: Colours): Promise<Scenes> => {
-  const moment = chosenMoment()
-  return scenesAt(await drawnFor(layout), moment, text, useApp.getState().history.board.frames)
-}
-
 const patiently = async (drawn: Promise<Drawn>): Promise<Drawn> =>
   await Promise.race([drawn, new Promise<null>(resolve => setTimeout(() => resolve(null), PATIENCE_MS))]) ?? useApp.getState()
 
-async function draw(layout: Layout, scenes: Scenes, { format, pixelRatio, colours, look, title, isBare = false }: Drawing, { frames, settings } = useApp.getState().history.board, changedIds: readonly string[] = []): Promise<Blob> {
-  const state = useApp.getState()
-  const coordinatesOf = (frame: Frame) => (changedIds.includes(frame.id) ? frame.coordinates ?? null : coordinatesShown(state, frame))
+async function draw(layout: Layout, scenes: Scenes, { format, pixelRatio, colours, look, title, isBare = false }: Drawing, { frames, settings }: { frames: readonly Frame[]; settings: Board['settings'] }, changed: { ids: readonly string[]; films: AppState['films'] } = { ids: [], films: {} }): Promise<Blob> {
+  const [state, moment] = [useApp.getState(), chosenMoment()]
+  const coordinatesOf = (frame: Frame) => {
+    if (!changed.ids.includes(frame.id)) return coordinatesAt(state, frame, moment)
+    return frame.coordinates ? changed.films[frame.id]?.frame?.coordinates(Infinity, frame.coordinates) ?? frame.coordinates : null
+  }
   const { size } = layout
   const [width, height] = [Math.round(size.width * pixelRatio), Math.round(size.height * pixelRatio)]
 
+  if (layout.frames.some(({ frame }) => frame.mode === '2d' && coordinatesOf(frame))) await loadBentGrids()
   let isWaiting = true
   const again = () => { isWaiting = true }
   const placer = new TextPlacer()

@@ -12,12 +12,15 @@ import { freeBox, freeSize, fromFree, setAreaSize, toFree } from '../store/area'
 import { startBuilding, useBuilding } from '../store/building'
 import { shownScenes, useMoving } from '../store/moving'
 import { forgetWords } from '../text/blocks'
+import { onBentGrids } from './bentLoader'
 import { areFormulasLoading, onFormulas } from '../text/formulas'
 import { layoutIn, type Shown } from '../store/layout'
 import { fitBoard, keepWhole, maximize, outermost, setBoardView } from '../store/looking'
-import { coordinatesShown, currentBoard, findFrame, useApp, type AppState } from '../store/state'
+import { currentBoard, findFrame, useApp, type AppState } from '../store/state'
 import { useUi } from '../store/ui'
-import { scenesAt, usePlaying } from '../store/playing'
+import { usePlaying } from '../store/clock'
+import { scenesAt } from '../store/playing'
+import { atMoment, coordinatesAt } from '../store/shown'
 import { angleUnit, upAxis, usePreferences } from '../store/preferences'
 import { readColours, type Colours } from './colours'
 import { listenToPointers, type Preview } from './input'
@@ -67,7 +70,7 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
   let request = 0
 
   function layout(): Layout {
-    const state = useApp.getState()
+    const state = atMoment(useApp.getState())
     const shown: Shown = state.maximized ? 'maximized' : 'board'
     if (preview?.kind !== 'frame') return layoutIn(state, shown, size)
     const { id, changes } = preview
@@ -76,7 +79,7 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
     return layoutIn({ ...state, history: { ...state.history, board: { ...board, frames } } }, shown, size)
   }
 
-  const spaceIn = (placed: PlacedFrame) => screenSpace(placed, useApp.getState().history.board.frames, upAxis(), pixelRatio)
+  const spaceIn = (placed: PlacedFrame) => screenSpace(placed, atMoment(useApp.getState()).history.board.frames, upAxis(), pixelRatio)
 
   /** What takes hold of objects. Nobody needs it for the first picture, so its code comes after that, or with the pointer. */
   let hand: typeof import('./objectInput') | null = null
@@ -122,7 +125,7 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
     const { time } = usePlaying.getState()
     const { held } = useMoving.getState()
     const { building } = useBuilding.getState()
-    const { frames } = state.history.board
+    const { frames } = atMoment(state).history.board
     const parts = [state.scenes, state.films, time, colours, held, building, hand, ...(time === null ? [null, 0] : [frames, formulasMade])]
     if (!shown || shown.parts.some((part, index) => part !== parts[index])) shown = { parts, scenes: shownScenes(scenesAt(state, time, colours.text, frames), { held }, building && hand ? hand.paleOf(building) : null) }
     return shown.scenes
@@ -150,7 +153,7 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
     const now = layout()
     const { draft } = useDraft.getState()
     const look = usePreferences.getState()
-    const coordinatesOf = (frame: Frame) => coordinatesShown(useApp.getState(), frame)
+    const coordinatesOf = (frame: Frame) => coordinatesAt(useApp.getState(), frame, usePlaying.getState().time)
     const spaces = now.frames.filter(({ frame, clip }) => frame.mode === '3d' && clip).map(spaceIn)
     const isViewer = useUi.getState().isViewer
     if (isStill) covers = null
@@ -290,6 +293,7 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
     () => { isOver = true },
     () => clearTimeout(rest),
     () => clearTimeout(handTimer),
+    onBentGrids(redraw),
     onFormulas(() => {
       formulasMade++
       redraw()

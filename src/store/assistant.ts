@@ -7,6 +7,7 @@ import { newFrame, newId } from '../core/board/create'
 import { executeAll, startHistory } from '../core/board/history'
 import { hasSameInputs } from '../core/board/inputs'
 import { layoutOfFrame } from '../core/board/layout'
+import type { Film } from '../core/board/film'
 import type { Scene } from '../core/board/scene'
 import type { Board, Frame } from '../core/board/schema'
 import { hideKeys } from '../core/board/secrets'
@@ -39,7 +40,8 @@ const MOST_OBJECTS = 30
 const MOST_PRINTED = 4_000
 
 /** What a frame of a proposal did when it ran. */
-export interface ProposedRun { scene: Scene | null; facts: FrameFacts }
+/** `film`: what its animation does with the frame itself, which its last picture has too. */
+export interface ProposedRun { scene: Scene | null; film?: Film; facts: FrameFacts }
 
 export interface Proposal {
   /** The board that the model saw. A frame that the proposal changes is as it was before the first of these changes. */
@@ -178,7 +180,8 @@ async function run(frames: readonly Frame[], frame: Frame, signal: AbortSignal):
   // One that lies outside of the picture is seen as if it was alone
   const view = viewIn(frames, outerFrame(frames, frame)) ?? viewIn([alone], alone)!
   const result = await runApart(frame, view, signal)
-  return { scene: result.type === 'result' && !result.error ? result.scene : null, facts: factsOf(result, frame) }
+  const isGood = result.type === 'result' && !result.error
+  return { scene: isGood ? result.scene : null, ...(isGood && result.film && { film: result.film }), facts: factsOf(result, frame) }
 }
 
 // The tools

@@ -48,13 +48,39 @@ describe('a hostile timeline', () => {
     expect(isTimeline(Array.isArray(change) ? change : { ...good, ...change }, scene)).toBe(false)
   })
 
+  const still = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]
+  const look = { at: 0, by: [0, 0, 0], zoom: 1, turn: 0, tilt: 0 }
+  const straight = { shift: [0, 0], scale: [1, 1] }
+  it('takes what is right for the frame itself', () => {
+    const frame = {
+      space: [{ at: 0, basis: still }, { at: 1, basis: still, way: { ...way, turn: { angle: 1, axis: [0, 0, 1] } } }], kept: [0], look: [look, { ...look, at: 1, zoom: 2, way }],
+      bend: { states: [{ at: 0, bend: 0 }, { at: 1, bend: 1, way }], straight, grids: [2, 2] },
+    }
+    expect(isTimeline({ ...good, frame }, scene)).toBe(true)
+  })
+  it.each<[string, unknown]>([
+    ['is no object', 'x'], ['has a basis of two', { space: [{ at: 0, basis: still.slice(0, 2) }] }], ['has a basis that is no number', { space: [{ at: 0, basis: [[NaN, 0, 0], ...still.slice(1)] }] }],
+    ['has holes in the basis', { space: [{ at: 0, basis: holes([1, 0, 0], [0, 1, 0]) }] }], ['has endless vectors', { space: [{ at: 0, basis: [[1e300, 0, 0], ...still.slice(1)] }] }],
+    ['has no states', { space: [] }], ['goes back in time', { look: [{ ...look, at: 1 }, look] }], ['goes on after the end', { look: [{ ...look, at: 3 }] }],
+    ['turns around nothing', { space: [{ at: 0, basis: still }, { at: 1, basis: still, way: { ...way, turn: { angle: 1, axis: [0, 0, 0] } } }] }],
+    ['zooms to nothing', { look: [{ ...look, zoom: 0 }] }], ['zooms without an end', { look: [{ ...look, zoom: 1e30 }] }], ['has no middle', { look: [{ ...look, by: [0, 0] }] }],
+    ['keeps what is not there', { kept: [7] }], ['keeps a name', { kept: ['__proto__'] }], ['keeps a million', { kept: Array(1e6).fill(0) }],
+    ['bends too far', { bend: { states: [{ at: 0, bend: 2 }], straight } }], ['bends without axes', { bend: { states: [{ at: 0, bend: 0 }] } }],
+    ['has axes without a size', { bend: { states: [{ at: 0, bend: 0 }], straight: { shift: [0, 0], scale: [0, 1] } } }],
+    ['has a grid that is none', { bend: { states: [{ at: 0, bend: 0 }], straight, grids: [0, 1] } }], ['has a million grids', { bend: { states: [{ at: 0, bend: 0 }], straight, grids: Array(1e6).fill(2) } }],
+    ['has a million states', { look: Array.from({ length: 1e6 }, (_, index) => ({ ...look, at: index / 1e6 })) }],
+  ])('is refused when the frame %s', (_, frame) => {
+    expect(isTimeline({ ...good, frame }, scene)).toBe(false)
+  })
+
   it('is refused at once with a million steps, tracks or states', () => {
     const million = 1_000_000
     const [steps, states] = [Array.from({ length: million }, (_, index) => ({ from: index / million, to: (index + 1) / million })), Array.from({ length: million }, (_, index) => ({ at: index / million, object: 0 }))]
+    const single = states.map(state => [state])
     const start = performance.now()
     expect(isTimeline({ ...good, steps }, scene)).toBe(false)
     expect(isTimeline({ ...good, tracks: [states] }, scene)).toBe(false)
-    expect(isTimeline({ ...good, tracks: states.map(state => [state]) }, scene)).toBe(false)
+    expect(isTimeline({ ...good, tracks: single }, scene)).toBe(false)
     expect(performance.now() - start).toBeLessThan(200)
   })
 

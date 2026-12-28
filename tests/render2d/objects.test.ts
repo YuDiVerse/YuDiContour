@@ -86,7 +86,7 @@ it('puts a text behind an area only when the code draws that area later and it c
     [before, { min: [95, 80], max: [115, 90] }], [away, { min: [150, 150], max: [170, 160] }],
     [between, { min: [130, 62], max: [138, 68] }], [after, { min: [95, 80], max: [115, 90] }],
   ] as const)
-  const behindOf = (scene: Scene) => [...textsBehind(scene, PLACE.toScreen, object => { const box = boxes.get(object as WordsObject); return box && { min: [...box.min], max: [...box.max] } })]
+  const behindOf = (scene: Scene) => [...textsBehind(scene, PLACE, object => { const box = boxes.get(object as WordsObject); return box && { min: [...box.min], max: [...box.max] } })]
   expect(behindOf([before, away, between, triangle, after])).toEqual([before])
   expect(behindOf([before, { type: 'determinant', dimension: 2, vectors: [[4, 0], [0, 4]], determinant: 16, color: '#ff0000' }, after])).toEqual([before])
   expect(behindOf([triangle, before])).toEqual([])

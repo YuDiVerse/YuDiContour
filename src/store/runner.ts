@@ -7,7 +7,7 @@ import type { Coordinates, Frame, Parameter } from '../core/board/schema'
 import { FOLLOWING, type KnownName, type RunRequest, type SeenIn } from '../runtime/protocol'
 import { forgetFrame, giveTable, hasTable, locateInPython, onPythonStatus, pythonStatus, renewPython, runPython, samplePython, stopPython, type RunResult } from '../runtime/python'
 import { onAreaChange } from './area'
-import { isShown, isStillGood, seenIn } from './seen'
+import { centerOf, isShown, isStillGood, seenIn } from './seen'
 import { currentBoard, findFrame, useApp, wholeScene, type AppState, type Run } from './state'
 import { textOf } from './tables'
 
@@ -105,6 +105,7 @@ export const isAwaited = (id: string): boolean => waiting.has(id) || (running?.i
 /** Forgets everything about the frames of a board that was closed. */
 export function resetRunner(): void {
   session++
+  middles.clear()
   for (const timer of fineTimers.values()) clearTimeout(timer)
   for (const one of [waiting, waitingForView, fineTimers, sampledFor, finished, finishedCodes, previews, values, moves]) one.clear()
   stopLoading?.()
@@ -320,14 +321,35 @@ async function runFrame(id: string, wanted: Wanted) {
   if (!isPreview && opened) opened.before = shownNow(id)
 }
 
+/** What was in the middle of each frame when its code ran first. */
+const middles = new Map<string, { code: string; middle: readonly number[] | null }>()
+
+/**
+ * An animation that looks at a point brings it to the middle from there. When the user has looked around since then, and only a
+ * slider moves, the picture stays where they brought it. A step of a lesson says itself what is in the middle.
+ */
+function middleOf(frame: Frame, code: string): readonly number[] | null {
+  const { frames, lesson } = useApp.getState().history.board
+  const step = lesson?.steps[lesson.at]
+  if (step?.view && frame.mode === '2d') return centerOf(frames, { ...frame, view: step.view }, frame)
+  if (step?.camera && frame.mode === '3d') return centerOf(frames, { ...frame, camera: step.camera }, frame)
+  const known = middles.get(frame.id)
+  if (known?.code === code) return known.middle
+  const middle = centerOf(frames, frame, frame)
+  middles.set(frame.id, { code, middle })
+  return middle
+}
+
 /** What Python has to run for a frame, or for the form that is open in it. */
 function orderFor(frame: Frame, view: SeenIn, isDraft = false) {
   const preview = previews.get(frame.id)
   // The sliders of the frame can move while a form is open. A form has none with the same name
   const parameters = preview ? [...frame.parameters, ...preview.sliders] : frame.parameters
   const coordinates = coordinatesNow(frame)
+  const { code } = preview ?? frame
+  const center = middleOf(frame, code)
   return {
-    id: ++lastId, frame: frame.id, code: (preview ?? frame).code, sliders: slidersOf({ parameters }), axes: axesOf(frame), view,
+    id: ++lastId, frame: frame.id, code, ...(center && { center }), sliders: slidersOf({ parameters }), axes: axesOf(frame), view,
     draft: isDraft || coordinates?.bend !== undefined, ...(coordinates && { coordinates }),
   }
 }
@@ -557,7 +579,8 @@ export function runApart(frame: Frame, view: SeenIn, signal: AbortSignal): Promi
       if (session !== startedIn) return stopped('Another board was opened')
       const { code, parameters, coordinates } = frame
       running = { id: name, isPreview: false, isForPicture: true }
-      const result = await runWithData({ id: ++lastId, frame: name, code, sliders: slidersOf({ parameters }), axes: axesOf(frame), view, draft: false, ...(coordinates && { coordinates }) }, () => {}).finally(() => { running = null })
+      const center = centerOf([frame], frame, frame)
+      const result = await runWithData({ id: ++lastId, frame: name, code, ...(center && { center }), sliders: slidersOf({ parameters }), axes: axesOf(frame), view, draft: false, ...(coordinates && { coordinates }) }, () => {}).finally(() => { running = null })
       if (result.type === 'result' && result.error === null && session === startedIn) finishedCodes.add(keyOf(frame))
       forgetFrame(name)
       finish(result)

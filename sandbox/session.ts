@@ -1,22 +1,22 @@
 import type { PyodideAPI } from 'pyodide'
 import type { PyBufferView, PyCallable, PyProxy } from 'pyodide/ffi'
 import { gridOf } from '../src/core/board/bentGrid'
-import { bendingOf, usualRanges, type ShownCoordinates } from '../src/core/board/coordinates'
+import { bendingOf, planeSeen, straightAxes, usualRanges, type ShownCoordinates } from '../src/core/board/coordinates'
 import { LIMITS } from '../src/core/board/limits'
-import { pointCount, textLength, type SceneObject } from '../src/core/board/scene'
+import { pointCount, textLength, type GridObject, type SceneObject } from '../src/core/board/scene'
 import type { Timeline } from '../src/core/board/timeline'
 import { DATASETS } from '../src/core/data/datasets'
 import { readKept, type ColumnAbout, type Table } from '../src/core/data/table'
 import { reverse } from '../src/core/math/affine'
 import type { Bending } from '../src/core/math/bend'
 import { cornersOf } from '../src/core/math/clip'
-import { ANGLES } from '../src/core/math/coordinates'
+import { ANGLES, type Straight } from '../src/core/math/coordinates'
 import { gridLines } from '../src/core/math/evaluate'
 import { coordinatesFor } from '../src/core/math/locate'
 import { usualRange } from '../src/core/math/usualRange'
-import type { Vec2 } from '../src/core/math/vec'
+import type { Vec, Vec2 } from '../src/core/math/vec'
 import { MOST_ANSWERS, type CodeError, type KnownName, type LocateRequest, type Reply, type RunRequest, type SampleRequest, type SeenIn } from '../src/runtime/protocol'
-import { createAnimator, type Animator } from './animate'
+import { createAnimator, Impossible, type Animator } from './animate'
 import { bendObject } from './bend'
 import { calculate, isEmpty, nameOf, tracedRanges, type Evaluate, type PlotOrder, type Plotted } from './plots'
 import { CHANGES, widened, widerOf, type Wider } from './wider'
@@ -54,10 +54,12 @@ interface Kept {
   part: string
   /** An animation moves it or turns it into something else, so more of it can be seen than now. */
   wider?: Wider
+  /** The axes are bent this much there, on the way from straight ones. Another one has the same function and frees it. */
+  bend?: number
 }
 
 /** Something in bent coordinates as Python drew it, kept to bend it again for another view. */
-interface KeptObject { object: SceneObject; isTurned: boolean; index: number }
+interface KeptObject { object: SceneObject; isTurned: boolean; index: number; bend?: number }
 
 /** The coordinates of a frame, with the values of its own mapping. */
 interface Shape { coordinates: ShownCoordinates; mapping?: PythonValues }
@@ -85,6 +87,9 @@ interface FrameState {
   shape: Shape | null
   /** The place of the grid of an own mapping in the scene. */
   grid: number | null
+  /** Where the axes lie when an animation straightens them, and the places of the grids of an own mapping on the way. */
+  straight?: Straight
+  grids?: number[]
   warnings: { index: number | null; text: string; /** Only for something that is outside of what the user sees */ line?: number | null }[]
   /** The lines of the plots that can be seen, by the index of the plot. */
   seen: Map<number, number | null>
@@ -103,7 +108,11 @@ interface Current {
   /** The code draws the pictures of a `change`. */
   isChanging: boolean
   /** What was drawn in bent coordinates, as the code gave it. */
-  originals: Map<number, SceneObject>
+  originals: Map<number, { object: SceneObject; isTurned: boolean }>
+  /** What was drawn with a function in bent coordinates, by the place in the scene. `at` is which of its curves it is. */
+  plots: Map<number, { order: PlotOrder; values: PythonValues; at: number }>
+  /** Freed when the run ends. */
+  copies: PythonValues[]
 }
 
 /** Thrown through the maths when the user's function has an error. Python knows the error already. */
@@ -217,6 +226,11 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     }))
   }
 
+  /** The same with axes that are bent only a part of the way. */
+  function bendingAt({ coordinates, mapping }: Shape, view: SeenIn, straight: Straight, part: number): Bending {
+    return bendingFor({ coordinates: { ...coordinates, straight: { shift: [...straight.shift], scale: [...straight.scale] }, bend: part }, ...(mapping && { mapping }) }, view)
+  }
+
   /** The formulas of an own mapping, before the code of the frame starts. */
   function mapping(values: PythonValues): void {
     const { state, view } = current!
@@ -247,7 +261,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     }
     if (!bent) return
     if (followsView) state.keptObjects.push({ object: whole, isTurned, index: scene.length })
-    current.originals.set(scene.length, whole)
+    current.originals.set(scene.length, { object: whole, isTurned })
     return addToScene(bent)
   }
 
@@ -278,21 +292,70 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     }
   }
 
-  function animatorFor(scene: SceneObject[], state: FrameState): Animator {
+  function animatorFor(scene: SceneObject[], state: FrameState, center: RunRequest['center']): Animator {
     return createAnimator({
       scene,
       add: addToScene,
+      center: (center as Vec | undefined) ?? null,
       middleOf: index => (state.shape ? null : middleOfGraph(state, index)),
       bent: state.shape && {
-        original: index => current!.originals.get(index),
+        original: index => current!.originals.get(index)?.object,
+        shape: shapeNow,
+        again: drawnAgain,
         bend(object) {
           const { bending, view, draft, originals } = current!
           const { object: bent } = bendObject(object, false, bending!, view, draft)
-          if (bent) originals.set(scene.length, object)
+          if (bent) originals.set(scene.length, { object, isTurned: false })
           return bent
         },
       },
     })
+  }
+
+  /** How the axes are bent from now on, and with `isStart` everything that is there already. */
+  function shapeNow(part: number, isStart: boolean): void {
+    const run = current!
+    const shape = run.state.shape!
+    run.state.straight ??= shape.coordinates.straight ?? straightAxes(shape.coordinates, run.view.mode, run.view.mode === '2d' ? planeSeen(run.view.seen) : null)
+    run.bending = bendingAt(shape, run.view, run.state.straight, part)
+    if (!isStart) return
+    const { scene, state } = run
+    for (let index = 0; index < scene.length; index++) {
+      const now = bentTo(index, part)
+      if (!now) continue
+      run.points += pointCount(now) - pointCount(scene[index])
+      scene[index] = now
+    }
+    for (const one of [...state.kept, ...state.keptObjects]) one.bend = part
+  }
+
+  /** An object as it is with axes that are bent this much, or null when it has no place there. */
+  function bentTo(index: number, part: number): SceneObject | null {
+    const { state, view, draft, originals, plots } = current!
+    const bending = bendingAt(state.shape!, view, state.straight!, part)
+    const plot = plots.get(index)
+    const isBetween = part > 0 && part < 1
+    // Both ends stay for longer, so they are as good as other plots
+    const orderOf = (order: PlotOrder) => (isBetween && order.type === 'surface' ? { ...order, cells: Math.min(order.cells, CELLS_BETWEEN) } : order)
+    if (plot) return plotWith(orderOf(plot.order), plot.values, view, draft || isBetween, bending)?.results[plot.at]?.plotted.object ?? null
+    const original = originals.get(index)
+    return original ? bendObject(original.object, original.isTurned, bending, view, draft).object : null
+  }
+
+  function drawnAgain(index: number, part: number): number | null {
+    const { scene, state, originals, plots } = current!
+    const object = bentTo(index, part)
+    if (!object) return null
+    const at = scene.length
+    const problem = addToScene(object)
+    if (problem !== undefined) throw new Impossible(problem)
+    const [plot, original] = [plots.get(index), originals.get(index)]
+    if (original) originals.set(at, original)
+    if (plot) plots.set(at, plot)
+    const [kept, keptObject] = [state.kept.find(one => one.index === index), state.keptObjects.find(one => one.index === index)]
+    if (kept && plot?.order.type !== 'implicit') state.kept.push({ ...kept, index: at, bend: part })
+    if (keptObject) state.keptObjects.push({ ...keptObject, index: at, bend: part })
+    return at
   }
 
   /** Something that the user should know about what a function drew. */
@@ -395,13 +458,18 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
       if (problem) return problem
       noteWarning(state, index + at, order, one)
     }
+    if (bending) {
+      const copy = values.copy()
+      current.copies.push(copy)
+      result.results.forEach((_, at) => current!.plots.set(index + at, { order, values: copy, at }))
+    }
     if ((order.type === 'graph' || order.type === 'parametric' || order.type === 'implicit') && result.known) {
       state.kept.push({ order, values: values.copy(), index, known: result.known, part: draft ? 'draft' : partOf(order, view, bending), ...(wider && { wider }) })
     }
   }
 
   function forget(frame: string) {
-    for (const { values } of frames.get(frame)?.kept ?? []) values.destroy()
+    for (const values of new Set(frames.get(frame)?.kept.map(one => one.values))) values.destroy()
     frames.get(frame)?.shape?.mapping?.destroy()
     frames.delete(frame)
   }
@@ -420,19 +488,20 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
 
     keepData(hash, text, columns) { tables.set(hash, readKept(text, columns)) },
 
-    run({ id, frame, code, sliders, axes, view, draft, data = [], coordinates }) {
+    run({ id, frame, code, sliders, axes, view, center, draft, data = [], coordinates }) {
       forget(frame)
       rounds = 0
       const state: FrameState = { kept: [], keptObjects: [], shape: coordinates ? { coordinates } : null, grid: null, warnings: [], seen: new Map() }
       const isOwn = coordinates?.type === 'own'
       const drawn: SceneObject[] = []
-      current = { view, draft, data, scene: drawn, points: 0, characters: 0, state, animator: animatorFor(drawn, state), isChanging: false, originals: new Map(), ...(state.shape && !isOwn && { bending: bendingFor(state.shape, view) }) }
+      current = { view, draft, data, scene: drawn, points: 0, characters: 0, state, animator: animatorFor(drawn, state, center), isChanging: false, originals: new Map(), plots: new Map(), copies: [], ...(state.shape && !isOwn && { bending: bendingFor(state.shape, view) }) }
       frames.set(frame, state)
       try {
         const { output, error, values } = JSON.parse(runModule.run(code, JSON.stringify({ sliders, ...axes, seen: farthestSeen(view, coordinates), isDraft: draft, coordinates: coordinates ? aboutOf(coordinates, view) : null }))) as { output: string; error: CodeError | null; values: Values | null }
         const { scene, characters, animator } = current
         const timeline = error ? null : animator.timeline()
-        if (timeline) sampleWider(state, scene, timeline, current)
+        if (timeline?.frame?.bend) timeline.frame.bend.straight = state.straight!
+        if (timeline) sampleWider(state, scene, timeline, current, center)
         const { points } = current
         // The code can catch the error of a limit, but the run still drew too much
         const isTooMuch = scene.length > LIMITS.objectsPerRun || points > LIMITS.pointsPerRun || characters > LIMITS.textCharacters
@@ -440,7 +509,15 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
         let grid: SceneObject | null = null
         try {
           // Its grid is also there when the code has a mistake, because the frame would be empty without it
-          if (isOwn && current.bending) grid = gridOf(current.bending, coordinates, view)
+          if (isOwn && current.bending) {
+            grid = gridOf(bendingFor(state.shape!, view), coordinates, view)
+            const bend = error ? undefined : timeline?.frame?.bend
+            if (bend) {
+              // The picture of a moment has one of them, so none is the grid of the whole frame
+              grid = null
+              bend.grids = state.grids = gridsBetween(state, view).map(one => scene.push(one) - 1)
+            }
+          }
         } catch (failure) {
           if (!(failure instanceof MappingFailed)) throw failure
           tooMuch ??= { message: failure.message, line: null, details: '' }
@@ -455,6 +532,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
           ...(values && !tooMuch && { names: values.names.map(({ members, own = [], ...one }) => ({ ...one, ...(members !== undefined && { ...(members.length <= 200 && { type: members }), members: [...own, ...values.members[members]] }) })) }),
         }
       } finally {
+        for (const values of current?.copies ?? []) values.destroy()
         current = null
       }
     },
@@ -466,12 +544,18 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
       const objects: Extract<Sampled, { type: 'sampled' }>['objects'] = []
       try {
         const bending = state.shape ? bendingFor(state.shape, view) : undefined
+        const bendings = new Map<number, Bending>()
+        const bendingOfKept = ({ bend }: { bend?: number }) => {
+          if (bend === undefined || !state.straight) return bending
+          if (!bendings.has(bend)) bendings.set(bend, bendingAt(state.shape!, view, state.straight, bend))
+          return bendings.get(bend)!
+        }
         for (const kept of state.kept) {
           const { order, values, index, known } = kept
           const part = kept.wider ? '' : partOf(order, view, bending)
           if (part !== '' && part === kept.part) continue
           if (!isStillTheSame(values, known)) return { type: 'changed', id }
-          const result = plotWith(order, values, view, false, bending, kept.wider)
+          const result = plotWith(order, values, view, false, bendingOfKept(kept), kept.wider)
           if (!result) return { type: 'changed', id }
           for (const [at, one] of result.results.entries()) {
             if (one.plotted.object.type !== 'curve') return { type: 'changed', id }
@@ -481,10 +565,11 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
           if (!isExport) kept.part = part
         }
         if (bending) {
-          for (const { object, isTurned, index } of state.keptObjects) {
-            const bent = bendObject(object, isTurned, bending, view, false).object
+          for (const { object, isTurned, index, bend } of state.keptObjects) {
+            const bent = bendObject(object, isTurned, bendingOfKept({ ...(bend !== undefined && { bend }) })!, view, false).object
             if (bent) objects.push({ index, object: bent })
           }
+          if (state.grids) gridsBetween(state, view).forEach((object, at) => objects.push({ index: state.grids![at], object }))
           if (state.grid !== null) objects.push({ index: state.grid, object: gridOf(bending, state.shape!.coordinates, view) })
         }
       } catch (error) {
@@ -511,18 +596,26 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     },
   }
 
+  /** The grid of an own mapping on its way from straight axes. The same lines each time, with the same number of points. */
+  function gridsBetween({ shape, straight }: FrameState, view: SeenIn): GridObject[] {
+    const { coordinates } = shape!
+    const chosen = bendingFor(shape!, view)
+    return Array.from({ length: GRIDS }, (_, step) => evenGrid(gridOf(bendingAt(shape!, view, straight!, step / (GRIDS - 1)), coordinates, view, 'pi', chosen)))
+  }
+
   /** Samples more of the plots that an animation moves or turns into something else. */
-  function sampleWider(state: FrameState, scene: SceneObject[], timeline: Timeline, run: Current) {
-    const all = widerOf(timeline)
+  function sampleWider(state: FrameState, scene: SceneObject[], timeline: Timeline, run: Current, center: RunRequest['center']) {
+    const all = widerOf(timeline, scene.length, center)
     for (const kept of state.kept) {
       const { order, index } = kept
       const wider = [...Array(order.type === 'implicit' ? order.levels.length : 1).keys()].map(level => all.get(index + level)).find(one => one)
-      if (!wider) continue
+      // Where the axes bend, the next picture is so near that nothing comes from far away
+      if (!wider || (kept.bend !== undefined && wider.places.length === 0)) continue
       const isDone = kept.wider !== undefined && wider.places.length === 0
-      kept.wider = wider
+      kept.wider = kept.bend === undefined ? wider : { ...wider, isMixed: false }
       if (isDone || !isStillTheSame(kept.values, kept.known)) continue
       try {
-        plotWith(kept.order, kept.values, run.view, run.draft, run.bending, wider)?.results.forEach(({ plotted }, at) => {
+        plotWith(kept.order, kept.values, run.view, run.draft, kept.bend === undefined ? run.bending : bendingAt(state.shape!, run.view, state.straight!, kept.bend), kept.wider)?.results.forEach(({ plotted }, at) => {
           run.points += pointCount(plotted.object) - pointCount(scene[kept.index + at])
           scene[kept.index + at] = plotted.object
         })
@@ -549,6 +642,39 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
       end()
     }
   }
+}
+
+/** So many grids of an own mapping are made on the way from straight axes. */
+const GRIDS = 25
+/** The most cells along each side of a surface on its way there. */
+const CELLS_BETWEEN = 50
+const POINTS_OF_LINE = 48
+
+/** The same lines with the same number of points each, evenly along their length. */
+function evenGrid(grid: GridObject): GridObject {
+  const { dimension, points, ends } = grid
+  const even = new Float64Array(ends.length * POINTS_OF_LINE * dimension)
+  let from = 0
+  ends.forEach((end, line) => {
+    const long = [0]
+    for (let at = from + 1; at < end; at++) {
+      let square = 0
+      for (let axis = 0; axis < dimension; axis++) square += (points[at * dimension + axis] - points[(at - 1) * dimension + axis]) ** 2
+      long.push(long[long.length - 1] + Math.sqrt(square))
+    }
+    let at = 0
+    for (let step = 0; step < POINTS_OF_LINE; step++) {
+      const wanted = step / (POINTS_OF_LINE - 1) * long[long.length - 1]
+      while (at + 2 < long.length && long[at + 1] < wanted) at++
+      const part = long.length < 2 || long[at + 1] === long[at] ? 0 : (wanted - long[at]) / (long[at + 1] - long[at])
+      for (let axis = 0; axis < dimension; axis++) {
+        const a = points[(from + at) * dimension + axis]
+        even[(line * POINTS_OF_LINE + step) * dimension + axis] = part === 0 ? a : a + part * (points[(from + at + 1) * dimension + axis] - a)
+      }
+    }
+    from = end
+  })
+  return { ...grid, points: even, ends: ends.map((_, line) => (line + 1) * POINTS_OF_LINE) }
 }
 
 /** What the drawing functions have to know about the coordinates. */

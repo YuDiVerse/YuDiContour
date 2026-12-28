@@ -12,7 +12,8 @@ import type { ScreenSpace } from '../render3d/screen'
 import { hasDraftParent, hasSelection, panSpace, turnSpace, zoomSpace } from '../render3d/input'
 import { addFrame, dispatch, select } from '../store/actions'
 import { drawnParts, finishDraft } from '../store/draft'
-import { maximize, minimize, setBoardView, setFrameView } from '../store/looking'
+import { lookIn, maximize, minimize, setBoardView } from '../store/looking'
+import { atMoment } from '../store/shown'
 import { usePreferences } from '../store/preferences'
 import { locate } from '../store/runner'
 import { useApp } from '../store/state'
@@ -95,9 +96,9 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
 
   const lookInto = ({ frame, toScreen, parent }: PlacedFrame, isMaximized: boolean): Looking => ({
     toScreen,
-    view: isMaximized && !parent ? useApp.getState().maximized!.view : frame.view,
+    view: isMaximized && !parent ? atMoment(useApp.getState()).maximized!.view : frame.view,
     limits: isMaximized && !parent ? LIMITS.boardZoom : LIMITS.frameZoom,
-    set: view => setFrameView(frame.id, view),
+    set: view => lookIn(frame.id, view),
   })
 
   /** `id` is a frame, or null for the board. It is read again for each step, because every step changes it. */

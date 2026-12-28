@@ -1,5 +1,6 @@
+import { placesOf } from '../src/core/board/frameFilm'
 import type { Timeline } from '../src/core/board/timeline'
-import { apply, reverse, type Affine } from '../src/core/math/affine'
+import { apply, compose, reverse, type Affine } from '../src/core/math/affine'
 import { boxAround, cornersOf } from '../src/core/math/clip'
 import type { Range } from '../src/core/math/evaluate'
 import { placeBetween, STAYS, type Place } from '../src/core/math/place'
@@ -24,8 +25,11 @@ export const CHANGES: Wider = { places: [], isMixed: true }
 /** So many moments of a turn or of a growth are looked at. */
 const MOMENTS = 8
 
-/** By the place of the object in the scene. */
-export function widerOf({ tracks }: Timeline): ReadonlyMap<number, Wider> {
+/** More places than these are not looked at together. */
+const MOST_PLACES = 500
+
+/** By the place of the object in the scene. `count` is how many there are, and `center` is what the user has in the middle. */
+export function widerOf({ tracks, frame }: Timeline, count = 0, center: readonly number[] = [0, 0]): ReadonlyMap<number, Wider> {
   const all = new Map<number, { places: Place[]; isMixed: boolean }>()
   for (const track of tracks) {
     const isMixed = track.some(({ object }) => object !== track[0].object)
@@ -36,6 +40,17 @@ export function widerOf({ tracks }: Timeline): ReadonlyMap<number, Wider> {
       if (!place && !before) return
       for (let moment = before || way ? 1 : MOMENTS; moment <= MOMENTS; moment++) found.places.push(placeBetween(before ?? STAYS, place ?? STAYS, moment / MOMENTS, way?.turn))
     })
+  }
+  if (frame) {
+    const middle = [center[0], center[1], center[2] ?? 0] as const
+    const [moving, still] = [placesOf(frame, [...middle]), placesOf({ ...frame, space: undefined }, [...middle])]
+    const kept = new Set(frame.kept)
+    for (let index = 0; index < count; index++) {
+      const { places, isMixed } = all.get(index) ?? { places: [], isMixed: false }
+      const ways = kept.has(index) ? still : moving
+      const both = places.length * ways.length > MOST_PLACES ? [...places, ...ways] : [...ways, ...places, ...ways.flatMap(way => places.map(place => compose(way, place)))]
+      all.set(index, { places: both, isMixed })
+    }
   }
   return new Map([...all].filter(([, { places, isMixed }]) => places.length > 0 || isMixed))
 }
@@ -61,7 +76,7 @@ export function widened(order: PlotOrder, view: SeenIn, { places, isMixed }: Wid
   // The corners of the screen, as the thing sees them from its places. It was once where it was drawn
   const all = places.reduce((points, place) => {
     const flat: Affine<Vec2> = { origin: [place.origin[0], place.origin[1]], basis: place.basis.slice(0, 2).map(([x, y]): Vec2 => [x, y]) }
-    growth = Math.max(growth, Math.min(MOST, length(flat.basis[0])))
+    growth = Math.max(growth, Math.min(MOST, Math.max(length(flat.basis[0]), length(flat.basis[1]))))
     const there = reverse(flat)
     if (!there) return points
     const seen = corners.map(corner => apply(toScreen, there.point(back.point(corner))))

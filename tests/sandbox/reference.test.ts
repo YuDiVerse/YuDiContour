@@ -6,7 +6,7 @@ import { DOCUMENTED, DRAWING_FUNCTIONS } from '../../src/core/code/drawing'
 import { listObjects } from '../../src/core/code/describe'
 import { pictureAt } from '../../src/core/board/film'
 import { isScene } from '../../src/core/board/scene'
-import { isMethod, needsSpace, signatureOf } from '../../src/core/code/reference'
+import { isMethod, needsCoordinates, needsSpace, signatureOf } from '../../src/core/code/reference'
 import { startPython, VIEW_2D, VIEW_3D } from './python'
 
 let python: PyodideInterface
@@ -26,7 +26,9 @@ it('has every change of something drawn, with the arguments that Python knows', 
   const known = JSON.parse(python.runPython(`
 import inspect, json
 from yudimath._animate import Drawn
-json.dumps({f"v.{name}": [one.name for one in inspect.signature(method).parameters.values()][1:] for name, method in vars(Drawn).items() if not name.startswith("_")})
+from yudimath._frame import NAMES
+owners = {"v": Drawn, **{name: type(one) for name, one in NAMES.items()}}
+json.dumps({f"{owner}.{name}": [one.name for one in inspect.signature(method).parameters.values()][1:] for owner, kind in owners.items() for name, method in vars(kind).items() if not name.startswith("_")})
 `) as string) as Record<string, string[]>
   expect(Object.fromEntries(DOCUMENTED.filter(isMethod).map(({ name, arguments: list }) => [name, list.map(one => one.name)]))).toEqual(known)
 })
@@ -43,7 +45,7 @@ it('documents every function and every argument', () => {
 describe('every example works', () => {
   it.each(DOCUMENTED.flatMap(one => one.examples.map(code => [code, one] as const)))('%s', (code, one) => {
     const view = needsSpace(one) ? VIEW_3D : VIEW_2D
-    const { error, scene, warnings, timeline } = session.run({ id: 1, frame: 'f', code, sliders: {}, axes: axesOf(view), view, draft: false })
+    const { error, scene, warnings, timeline } = session.run({ id: 1, frame: 'f', code, sliders: {}, axes: axesOf(view), view, center: [0, 0, 0], draft: false, ...(needsCoordinates(one) && { coordinates: { type: 'polar' } }) })
     expect({ error, warnings }).toEqual({ error: null, warnings: [] })
     expect(isScene(scene)).toBe(true)
     if (timeline) return expect(pictureAt({ scene, timeline }, timeline.length).length).toBe(one.name === 'fade_out' ? 0 : one.name === 'wait' ? 2 : 1)

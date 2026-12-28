@@ -24,6 +24,8 @@ export interface RunRequest {
   /** The origin and the base vectors of the frame in its parent. The code has them as `origin`, `base_i` and so on. */
   axes: { origin: readonly number[]; basis: readonly (readonly number[])[] }
   view: SeenIn
+  /** What the user has in the middle of the frame, in its coordinates before they bend. A frame in the picture of another one has none. */
+  center?: readonly number[]
   /** What the numbers of the frame mean, when its axes are not straight. Samples of the frame later use the same. */
   coordinates?: ShownCoordinates
   /** Coarser and faster, while a slider moves. */

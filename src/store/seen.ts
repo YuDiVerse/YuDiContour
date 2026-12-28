@@ -55,6 +55,13 @@ function seenOn(layout: Layout, frames: readonly Frame[], frame: Frame): SeenIn 
     : { mode: '3d', seen: seen3D(frames, root, frame, box) }
 }
 
+/** What the user has in the middle of a frame, in its coordinates. Null for a frame in the picture of another one. */
+export function centerOf(frames: readonly Frame[], { view, camera }: Pick<Frame, 'view' | 'camera'>, frame: Frame): readonly number[] | null {
+  if (frame.mode === '2d') return [view.x, view.y]
+  if (rootOf(frames, frame)?.id !== frame.id) return null
+  return reverse<Vec3>({ origin: [0, 0, 0], basis: frame.basis as Vec3[] })?.point(camera.target as Vec3) ?? camera.target
+}
+
 export function seenIn(state: AppState, frame: Frame, size = areaSize()): SeenIn {
   const { frames } = state.history.board
   return seenOn(layoutIn(state, shownIn(state, placeOf(frames, frame).id), size), frames, frame)

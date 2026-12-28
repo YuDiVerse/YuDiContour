@@ -2,9 +2,10 @@ import * as THREE from 'three'
 import type { ShownCoordinates } from '../core/board/coordinates'
 import type { Draft } from '../core/board/draft'
 import { pointCount, type Scene } from '../core/board/scene'
+import { isKept, movedOf } from '../core/board/moved'
 import type { Camera, Frame } from '../core/board/schema'
 import { cameraFor, longestOf, upVector, viewOf, type SpaceFrame, type UpAxis } from '../core/board/space'
-import type { Affine } from '../core/math/affine'
+import { compose, type Affine } from '../core/math/affine'
 import type { Camera as SpaceCamera } from '../core/math/camera'
 import type { AngleUnit } from '../core/math/ticks'
 import { dot, length, scale, subtract, type Vec3 } from '../core/math/vec'
@@ -24,6 +25,10 @@ import { SpaceTexts } from './texts'
  */
 
 /** A 3D frame of the board that is visible. All sizes are whole pixels of the screen. */
+/** The numbers of the axes, which `render2d/paint.ts` writes. */
+export { spaceGridOf } from './bent'
+export { labelsInSpace } from './labels'
+
 export interface WantedPicture {
   root: Frame
   /** The root and the frames inside it. */
@@ -69,6 +74,8 @@ interface Space {
   /** By the id of the frame: what is large, single things that the pointer can move, curves that change with the view, and the frame itself. */
   drawn: Map<string, Part>
   things: Map<string, Part>
+  /** What an animation of the space leaves where it is. */
+  kept: Map<string, Part>
   graphs: Map<string, Part>
   looks: Map<string, Part>
   glass: { areas: readonly Area[]; sorted: Glass } | null
@@ -128,6 +135,14 @@ function partsOf(scene: Scene): SceneParts {
   return parts
 }
 
+const withoutKept = new WeakMap<Scene, Scene>()
+/** The same list for the same scene, because its parts are found by it. */
+function movingOf(scene: Scene): Scene {
+  let moving = withoutKept.get(scene)
+  if (!moving) withoutKept.set(scene, moving = scene.filter(object => !isKept(object)))
+  return moving
+}
+
 const lookOf = (frame: Frame, { scenes, coordinatesOf, angles }: Pick<PictureSettings, 'scenes' | 'coordinatesOf' | 'angles'>): SpaceGrid =>
   spaceGridOf(coordinatesOf(frame), scenes[frame.id]?.find(object => object.type === 'grid'), angles)
 
@@ -182,8 +197,8 @@ export class SpaceRenderer {
     }
   }
 
-  private release({ drawn, things, graphs, looks, glass, endless, draft, shadow, texts }: Space) {
-    for (const { objects } of [...drawn.values(), ...things.values(), ...graphs.values(), ...looks.values()]) removeAll(objects)
+  private release({ drawn, things, kept, graphs, looks, glass, endless, draft, shadow, texts }: Space) {
+    for (const { objects } of [...drawn.values(), ...things.values(), ...kept.values(), ...graphs.values(), ...looks.values()]) removeAll(objects)
     if (glass) this.freeGlass(glass.sorted)
     texts?.free()
     if (endless) removeAll([endless.floor, ...endless.axes, ...endless.turns])
@@ -239,7 +254,7 @@ export class SpaceRenderer {
   private spaceFor(id: string): Space {
     let space = this.spaces.get(id)
     if (!space) {
-      space = { scene: new THREE.Scene(), drawn: new Map(), things: new Map(), graphs: new Map(), looks: new Map(), glass: null, endless: null, draft: null, shadow: null, texts: null, last: [] }
+      space = { scene: new THREE.Scene(), drawn: new Map(), things: new Map(), kept: new Map(), graphs: new Map(), looks: new Map(), glass: null, endless: null, draft: null, shadow: null, texts: null, last: [] }
       this.spaces.set(id, space)
     }
     return space
@@ -258,7 +273,7 @@ export class SpaceRenderer {
       parts.set(id, part)
       isChanged = true
     }
-    for (const parts of [space.drawn, space.things, space.graphs, space.looks]) {
+    for (const parts of [space.drawn, space.things, space.kept, space.graphs, space.looks]) {
       for (const [id, { objects }] of parts) {
         if (ids.has(id)) continue
         removeAll(objects)
@@ -274,9 +289,13 @@ export class SpaceRenderer {
       const lies = numbersOf(toWorld)
       // A surface takes long. The pictures for the list of boards have other colours, but most of them are not in it
       const heights = scenes[id]?.some(object => object.type === 'mesh' && object.color === undefined) ? colours.heights.join() : ''
-      const [large, things, graphs] = partsOf(scenes[id] ?? NOTHING)
+      const scene = scenes[id] ?? NOTHING
+      const keeps = one.still !== null && scene.some(isKept)
+      const [large, things, graphs] = partsOf(keeps ? movingOf(scene) : scene)
+      const kept = keeps ? scene.filter(isKept) : NOTHING
       renew(space.drawn, id, [heights, ...lies, ...large], toWorld, () => sceneObjects(large, toWorld, colours))
       renew(space.things, id, [...lies, ...things], toWorld, () => sceneObjects(things, toWorld, colours))
+      renew(space.kept, id, [heights, ...numbersOf(one.still ?? toWorld), ...kept], one.still ?? toWorld, () => sceneObjects(kept, one.still ?? toWorld, colours))
       renew(space.graphs, id, [...lies, ...graphs], toWorld, () => sceneObjects(graphs, toWorld, colours))
       const look = lookOf(one.frame, { scenes, ...settings })
       const kind = look.kind === 'lines' ? look.grid : look.kind
@@ -284,7 +303,7 @@ export class SpaceRenderer {
         ({ objects: isBare ? [] : frameObjects(one, colours, level, id === selectedId, look), glass: [] }))
     }
 
-    const areas = frames.flatMap(({ frame }) => [space.drawn, space.things].flatMap(parts => parts.get(frame.id)!.glass))
+    const areas = frames.flatMap(({ frame }) => [space.drawn, space.things, space.kept].flatMap(parts => parts.get(frame.id)!.glass))
     if (!isSame(space.glass?.areas ?? [], areas)) {
       if (space.glass) this.freeGlass(space.glass.sorted)
       space.glass = areas.length > 0 ? { areas, sorted: new Glass(areas) } : null
@@ -312,7 +331,7 @@ export class SpaceRenderer {
 
   /** Under everything that is opaque. True when it is another one now. */
   private updateShadow(space: Space, up: UpAxis, colours: Colours): boolean {
-    const surfaces = [...space.drawn.values(), ...space.things.values()].flatMap(({ objects }) => objects)
+    const surfaces = [...space.drawn.values(), ...space.things.values(), ...space.kept.values()].flatMap(({ objects }) => objects)
       .filter((object): object is THREE.Mesh => object instanceof THREE.Mesh && object.layers.isEnabled(SURFACE_LAYER))
     if (surfaces.length === 0 && !space.shadow) return false
     const key = [up, colours.shadow, ...surfaces]
@@ -354,7 +373,7 @@ export class SpaceRenderer {
     const { camera: { position, target, isOrthographic } } = root
     const now = [
       ...position, ...target, isOrthographic, up, pixelRatio, size.width, size.height, part.left, part.top, part.width, part.height,
-      cell.x, cell.y, cell.width, cell.height, root.gridStep,
+      cell.x, cell.y, cell.width, cell.height, root.gridStep, ...(movedOf(root)?.basis.flat() ?? []),
     ]
     if (!isChanged && isSame(space.last, now)) return
     space.last = now
@@ -402,8 +421,9 @@ export class SpaceRenderer {
     const isShown = look?.kind === 'straight' || isRound
     const target = root.camera.target as Vec3
     const away = length(subtract(root.camera.position as Vec3, target))
-    const basis = root.basis as Vec3[]
-    const toWorld: Affine<Vec3> = { origin: [0, 0, 0], basis }
+    const [still, moved] = [{ origin: [0, 0, 0], basis: root.basis as Vec3[] } satisfies Affine<Vec3>, movedOf(root)]
+    const toWorld: Affine<Vec3> = moved ? compose(still, moved) : still
+    const { basis } = toWorld
     /** The place along a base vector that is nearest to the target. */
     const nearest = (vector: Vec3) => dot(target, vector) / dot(vector, vector)
 

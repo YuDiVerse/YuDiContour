@@ -1,5 +1,6 @@
 import { cornersOfArea } from '../core/board/bounds'
 import type { Layout, PlacedFrame } from '../core/board/layout'
+import { isKept } from '../core/board/moved'
 import { isText, latexOf, type LegendObject, type Scene, type TextObject } from '../core/board/scene'
 import { FREE_DISTANCE, linesOn, USUAL_BACKGROUND, USUAL_SIZE, wayTo, type Side } from '../core/board/text'
 import { UNIT_PIXELS } from '../core/board/limits'
@@ -170,14 +171,20 @@ interface Writer {
   zoomAt(point: Vec): number
 }
 
+/** What moves with the space, and what stays where it is. */
+const partsOf = <T>(id: string, scene: Scene, now: T, still: T | null): { id: string; scene: Scene; lies: T }[] =>
+  (still && scene.some(isKept) ? [{ id, scene: scene.filter(object => !isKept(object)), lies: now }, { id: `${id} kept`, scene: scene.filter(isKept), lies: still }] : [{ id, scene, lies: now }])
+
 function writersOf(placed: PlacedFrame, spaces: readonly ScreenSpace[], scenes: PlaceOrder['scenes']): Writer[] {
-  const { frame, toScreen } = placed
+  const { frame } = placed
   if (frame.mode === '2d') {
-    return [{ id: frame.id, scene: scenes[frame.id] ?? [], at: ([x, y]) => apply(toScreen, [x, y]), zoomAt: () => placed.zoom }]
+    return partsOf(frame.id, scenes[frame.id] ?? [], placed.toScreen, placed.still)
+      .map(({ id, scene, lies }) => ({ id, scene, at: ([x, y]) => apply(lies, [x, y]), zoomAt: () => placed.zoom }))
   }
   const screen = spaces.find(one => one.placed === placed)
-  return (screen?.frames ?? []).map(one => ({
-    id: one.frame.id, scene: scenes[one.frame.id] ?? [], space: { screen: screen!, frame: one },
+  return (screen?.frames ?? []).flatMap(one => partsOf(one.frame.id, scenes[one.frame.id] ?? [], one.toWorld, one.still)
+    .map(({ id, scene, lies }): [string, Scene, SpaceFrame] => [id, scene, { ...one, toWorld: lies }])).map(([id, scene, one]) => ({
+    id, scene, space: { screen: screen!, frame: one },
     at: point => {
       const seen = screen!.camera.project(apply(one.toWorld, deep(point)))
       return seen && [screen!.corner[0] + seen.x, screen!.corner[1] + seen.y]

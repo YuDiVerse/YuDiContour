@@ -87,7 +87,7 @@ describe('the ground in space', () => {
 
 describe('taking hold of an object in space', () => {
   const vector = (end: Vec3, start: Vec3 = [0, 0, 0]): SceneObject => ({ type: 'vector', start, end, color: '#ff0000', line: 1 })
-  const space: SpaceFrame[] = [{ frame: newFrame({ id: 'a', mode: '3d', parentId: null, origin: [0, 0, 0], bounds: { x: 0, y: 0, width: 1, height: 1 } }), parent: null, toWorld: PLAIN, zoom: 1 }]
+  const space: SpaceFrame[] = [{ frame: newFrame({ id: 'a', mode: '3d', parentId: null, origin: [0, 0, 0], bounds: { x: 0, y: 0, width: 1, height: 1 } }), parent: null, toWorld: PLAIN, still: null, zoom: 1 }]
   const at = (scene: Scene, place: Vec3, onlyHandles = false) => {
     const { x, y } = camera.project(place)!
     return objectInSpace(space, { a: scene }, camera, [x, y], 7, () => undefined, onlyHandles)?.grabbed ?? null

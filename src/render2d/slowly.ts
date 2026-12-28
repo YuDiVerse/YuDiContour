@@ -4,7 +4,7 @@ import { clipPolygon, cornersOf } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
 import type { Vec2 } from '../core/math/vec'
 import { isSame, LARGE_TYPES, pointsOf, type Large } from './large'
-import { drawObjects, tracePolygon, type Place, type Stage } from './objects'
+import { drawObjects, placeOf, tracePolygon, type Place, type Stage } from './objects'
 
 /**
  * Without a graphics card a million points take seconds. So the picture of a frame with many points is built in small parts,
@@ -113,7 +113,7 @@ export class SlowPictures {
   draw(ctx: CanvasRenderingContext2D, id: string, scene: Scene, place: Place, pixelRatio: number, colours: SlowColours): void {
     const { min, max } = place.visible
     const { origin, basis } = place.toScreen
-    const key = [scene, pixelRatio, ...min, ...max, ...origin, ...basis.flat()]
+    const key = [scene, pixelRatio, ...min, ...max, ...origin, ...basis.flat(), ...(place.still?.basis.flat() ?? [])]
     let job = this.jobs.get(id)
     const old = this.ready.get(id)
     if (old && !job && isSame(key, old.key)) return copy(ctx, old, pixelRatio)
@@ -145,7 +145,7 @@ export class SlowPictures {
       if (next.done) return true
       const { part, whole, stage } = next.value
       job.current = whole
-      drawObjects(target, [part], stage, place)
+      drawObjects(target, [part], stage, placeOf(place, whole))
       job.done = Math.min(job.all, job.done + pointCount(part))
     } while (performance.now() < this.until)
     return false

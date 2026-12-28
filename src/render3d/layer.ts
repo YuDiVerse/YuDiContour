@@ -1,6 +1,8 @@
 import { dismiss, notify } from '../store/actions'
 import type { PictureCell, PictureSettings, SpaceRenderer, WantedPicture } from './renderer'
 
+export type SpaceNumbers = Pick<typeof import('./renderer'), 'spaceGridOf' | 'labelsInSpace'>
+
 /**
  * The way from the board to the 3D pictures. Three.js is more than half of the code of the app, so it
  * loads when the first 3D frame appears. Until then, and when the browser cannot draw in 3D, there are
@@ -14,6 +16,7 @@ const STOPPED = 'The graphics card stopped. The picture comes back when it works
 
 /** One for the whole app. */
 let renderer: SpaceRenderer | null = null
+let numbers: SpaceNumbers | null = null
 let isLoading = false
 let message: string | null = null
 const listeners = new Set<() => void>()
@@ -31,7 +34,8 @@ async function load() {
   isLoading = true
   message = LOADING
   try {
-    const { SpaceRenderer } = await import('./renderer')
+    const module = await import('./renderer')
+    const { SpaceRenderer } = numbers = module
     const start = () => {
       try {
         renderer?.end()
@@ -54,6 +58,8 @@ export interface SpacePictures {
   /** Where the pictures are, by the id of their frame. Null when there are none. */
   canvas: HTMLCanvasElement | null
   cells: ReadonlyMap<string, PictureCell>
+  /** What writes the numbers of the axes. */
+  numbers?: SpaceNumbers | null
   message: string | null
 }
 
@@ -73,7 +79,7 @@ export function createSpaceLayer(redraw: () => void) {
         return { canvas: null, cells: NOTHING, message }
       }
       owner = me
-      return { canvas: renderer.canvas, cells: renderer.draw(wanted, settings), message }
+      return { canvas: renderer.canvas, cells: renderer.draw(wanted, settings), numbers, message }
     },
     remove() {
       listeners.delete(redraw)

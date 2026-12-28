@@ -4,7 +4,7 @@ import { boxAround } from '../math/clip'
 import { usualRange } from '../math/usualRange'
 import type { Vec, Vec2, Vec3 } from '../math/vec'
 import type { DeterminantObject, Scene, SceneObject } from './scene'
-import { floorSize, type SpaceFrame } from './space'
+import { floorSize, placeInSpace, type SpaceFrame } from './space'
 
 /** How far what a frame shows reaches, for a view that shows all of it. */
 
@@ -62,9 +62,9 @@ export function boundsOf(space: readonly SpaceFrame[], scenes: Scenes): Box<Vec3
   const min: Vec3 = [Infinity, Infinity, Infinity]
   const max: Vec3 = [-Infinity, -Infinity, -Infinity]
   for (const one of space) {
-    const points = (scenes[one.frame.id] ?? []).flatMap(outlineOf)
-    for (const point of one.parent ? [...floorCorners(one), ...points] : points) {
-      apply(one.toWorld, point).forEach((value, axis) => {
+    const points = (scenes[one.frame.id] ?? []).flatMap(object => outlineOf(object).map(point => apply(placeInSpace(one, object), point)))
+    for (const point of one.parent ? [...floorCorners(one).map(corner => apply(one.toWorld, corner)), ...points] : points) {
+      point.forEach((value, axis) => {
         min[axis] = Math.min(min[axis], value)
         max[axis] = Math.max(max[axis], value)
       })

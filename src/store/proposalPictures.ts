@@ -8,5 +8,6 @@ export async function drawProposed(proposal: Proposal, frame: Frame, which: 'now
   const { makeFramePicture } = await import('../export/picture')
   if (which === 'now') return makeFramePicture(currentBoard(), frame, PROPOSAL_SIZE, {})
   const proposed = Object.entries(proposal.runs).flatMap(([id, { scene }]) => (scene ? [[id, scene] as const] : []))
-  return makeFramePicture(proposal.board, frame, PROPOSAL_SIZE, Object.fromEntries(proposed))
+  const films = Object.entries(proposal.runs).flatMap(([id, { film }]) => (film ? [[id, film] as const] : []))
+  return makeFramePicture(proposal.board, frame, PROPOSAL_SIZE, Object.fromEntries(proposed), Object.fromEntries(films))
 }

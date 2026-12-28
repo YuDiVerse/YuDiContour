@@ -68,7 +68,7 @@ describe('the box of straight axes in space', () => {
   it('names each coordinate once, at its end', () => {
     const { labels, near } = labelsFor({ ...spherical, straight: straightAxes(spherical, '3d', null) })
     expect(labels.filter(({ text }) => text.includes('=')).map(({ text }) => text)).toEqual(['r = 5', 'θ = 2π', 'φ = π'])
-    expect(near('φ = π', 2, [-4, -4, 4])).toBe(true)
+    expect(near('φ = π', 2, [-4, -4, -4])).toBe(true)
   })
 
   it('is made once for all turns of the camera', () => {

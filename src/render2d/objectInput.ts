@@ -1,12 +1,13 @@
 import { coordinatesOf, groundInSpace, groundOf, type Ground, type Sight } from '../core/board/ground'
 import { handlesIn, isCloud, objectAt, objectInSpace, type Grabbed } from '../core/board/grab'
-import { frameAt, placedFrame, type Layout, type PlacedFrame } from '../core/board/layout'
+import { frameAt, placedFrame, placeFor, type Layout, type PlacedFrame } from '../core/board/layout'
+import { isKept } from '../core/board/moved'
 import { pickInSpace } from '../core/board/pick'
 import { valuesText } from '../core/board/placeText'
 import type { Scene, TextObject } from '../core/board/scene'
 import type { Frame } from '../core/board/schema'
 import { snapped, type SnapOrder } from '../core/board/snap'
-import type { SpaceFrame } from '../core/board/space'
+import { placeInSpace, type SpaceFrame } from '../core/board/space'
 import { apply, type Affine } from '../core/math/affine'
 import type { Box } from '../core/math/curve'
 import { distance, dot, length, type Vec, type Vec2 } from '../core/math/vec'
@@ -18,8 +19,10 @@ import { useBuilding } from '../store/building'
 import { canPlaceIn, placeAt, putDown } from '../store/placing'
 import { dragOf, explain, pick, type Drag } from '../store/dragging'
 import { indexOf, sceneNow, shownScenes, useMoving } from '../store/moving'
-import { isElsewhere, scenesAt, usePlaying } from '../store/playing'
+import { usePlaying } from '../store/clock'
+import { isElsewhere, scenesAt } from '../store/playing'
 import { angleUnit, usePreferences } from '../store/preferences'
+import { atMoment } from '../store/shown'
 import { useApp } from '../store/state'
 import { useUi } from '../store/ui'
 
@@ -64,20 +67,24 @@ interface Site {
   isInSpace: boolean
   /** Its axes are at a right angle and have the same unit, so a direction means what one sees. */
   isEven: boolean
+  /** An animation of the space has left this object where it was. */
+  stays: boolean
   /** In space the point moves in the plane of the floor through `through`, or up and down from there. */
   ground(through: readonly number[], isUp: boolean): Ground | null
 }
 
-function flatSite({ frame, toScreen }: PlacedFrame): Site {
+function flatSite(placed: PlacedFrame, stays = false): Site {
+  const { frame } = placed
+  const toScreen = stays ? placed.still ?? placed.toScreen : placed.toScreen
   const ground = groundOf(frame.coordinates, toScreen)
   const [i, j] = toScreen.basis
   const size = length(i)
   const isEven = !frame.coordinates && Math.abs(length(j) - size) < 1e-6 * size && Math.abs(dot(i, j)) < 1e-6 * size * size
-  return { frame, isInSpace: false, isEven, ground: () => ground }
+  return { frame, isInSpace: false, isEven, stays, ground: () => ground }
 }
 
-const siteInSpace = ({ frame, toWorld }: SpaceFrame, { camera, corner }: Omit<Sight, 'toWorld'>): Site =>
-  ({ frame, isInSpace: true, isEven: false, ground: (through, isUp) => groundInSpace(frame.coordinates, { toWorld, camera, corner }, through, isUp) })
+const siteInSpace = ({ frame, toWorld, still }: SpaceFrame, { camera, corner }: Omit<Sight, 'toWorld'>, stays = false): Site =>
+  ({ frame, isInSpace: true, isEven: false, stays, ground: (through, isUp) => groundInSpace(frame.coordinates, { toWorld: stays ? still ?? toWorld : toWorld, camera, corner }, through, isUp) })
 
 /** The points of the other objects, in the coordinates of the code. */
 function pointsOf({ frame: { id, coordinates }, isInSpace }: Site, without: number): number[][] {
@@ -98,15 +105,15 @@ export function createObjectInput(host: ObjectHost) {
   })
 
   /** The same frame where it lies now, because the wheel and the keys move the view during a drag too. */
-  function siteNow({ frame: { id } }: Site): Site | null {
+  function siteNow({ frame: { id }, stays }: Site): Site | null {
     const layout = host.layout()
     const flat = placedFrame(layout, id)
-    if (flat?.frame.mode === '2d') return flatSite(flat)
+    if (flat?.frame.mode === '2d') return flatSite(flat, stays)
     for (const placed of layout.frames) {
       if (placed.frame.mode !== '3d') continue
       const space = host.space(placed)
       const found = space.frames.find(({ frame }) => frame.id === id)
-      if (found) return siteInSpace(found, space)
+      if (found) return siteInSpace(found, space, stays)
     }
     return null
   }
@@ -124,12 +131,13 @@ export function createObjectInput(host: ObjectHost) {
         return box && { min: inPicture(space, box.min), max: inPicture(space, box.max) }
       }
       const { held } = useMoving.getState()
-      const found = objectInSpace(space.frames, shownScenes(useApp.getState().scenes, { held: held?.instead ? held : null }, null), space.camera, inPicture(space, point), near, boxOf, onlyHandles)
-      return found && { site: siteInSpace(found.frame, space), grabbed: found.grabbed }
+      const scenes = shownScenes(useApp.getState().scenes, { held: held?.instead ? held : null }, null)
+      const found = objectInSpace(space.frames, scenes, space.camera, inPicture(space, point), near, boxOf, onlyHandles)
+      return found && { site: siteInSpace(found.frame, space, isKept(scenes[found.frame.frame.id][found.grabbed.index])), grabbed: found.grabbed }
     }
     if (isElsewhere(id)) return null
-    const grabbed = objectAt(sceneNow(id), placed.toScreen, point, near, object => host.boxOf(id, object), onlyHandles)
-    return grabbed && { site: flatSite(placed), grabbed }
+    const grabbed = objectAt(sceneNow(id), placed.toScreen, point, near, object => host.boxOf(id, object), onlyHandles, placed.still)
+    return grabbed && { site: flatSite(placed, isKept(sceneNow(id)[grabbed.index])), grabbed }
   }
 
   const isPicked = ({ frame }: Site, { index }: Grabbed) => {
@@ -315,7 +323,7 @@ export function createObjectInput(host: ObjectHost) {
   /** A click on a 3D frame, where nothing was in the way that can be moved. */
   function selectInSpace(space: ScreenSpace, at: Vec2) {
     const state = useApp.getState()
-    const scenes = scenesAt(state, usePlaying.getState().time, '#808080', state.history.board.frames)
+    const scenes = scenesAt(state, usePlaying.getState().time, '#808080', atMoment(state).history.board.frames)
     const { frame, object } = pickInSpace(space.frames, scenes, space.camera, inPicture(space, at))
     if (object === null || isElsewhere(frame)) select(frame)
     else pick(frame, scenes[frame], { index: object, handle: null })
@@ -336,10 +344,10 @@ export function handlesNow({ frames }: Layout, spaces: readonly ScreenSpace[]): 
   // Of many points only the one in hand
   const shown = (object.type === 'points' && all.length > 20 ? all.filter(({ handle }) => handle.index === picked.handle?.index) : all).map(({ at }) => at)
   const flat = frames.find(({ frame }) => frame.id === picked.frameId && frame.mode === '2d')
-  if (flat) return { placed: flat, at: shown.map(at => apply(flat.toScreen, [at[0], at[1]])), isHeld: isMoving }
+  if (flat) return { placed: flat, at: shown.map(at => apply(placeFor(flat, object), [at[0], at[1]])), isHeld: isMoving }
   for (const { placed, frames: inside, camera, corner } of spaces) {
     const one = inside.find(({ frame }) => frame.id === picked.frameId)
-    if (one) return { placed, at: shown.flatMap(at => onScreen(one.toWorld, camera, corner, at)), isHeld: isMoving }
+    if (one) return { placed, at: shown.flatMap(at => onScreen(placeInSpace(one, object), camera, corner, at)), isHeld: isMoving }
   }
   return null
 }

@@ -9,7 +9,7 @@ from ._check import whole
 from ._evaluate import Values
 from ._learning import fit_polynomial
 from ._shapes import (
-    AMBER, BLUE, GREEN, GREY, PINK, RED, TINY, VIOLET, Drawing, faint, needs, shape, square_matrix, text, tuple_text, unit, vector,
+    AMBER, BLUE, GREEN, GREY, PINK, RED, TINY, VIOLET, Drawing, faint, needs, shape, square_matrix, text, tuple_text, turn_in, unit, vector,
 )  # fmt: skip
 
 #: Lines of the grid to each side of the origin
@@ -440,61 +440,12 @@ def _eigenspaces(values):
 
 def _turn_and_stretch(values):
     """A matrix as a rotation and a symmetric stretch: gives a function of t for a part of the turn, and the stretch."""
-    if len(values) == 2:
-        (a, b), (c, d) = values
-        along, up = a + d, c - b
-        angle = math.atan2(up, along) if math.hypot(along, up) > 1e-12 * np.linalg.norm(values) else 0.0
-
-        def turn(part):
-            cos, sin = math.cos(part * angle), math.sin(part * angle)
-            return np.array([[cos, -sin], [sin, cos]])
-
-        return turn, turn(-1) @ values
-
-    left, sizes, right = np.linalg.svd(values)
-    sign = 1.0 if np.linalg.det(left) * np.linalg.det(right) > 0 else -1.0
-    zero = sizes <= 1e-12 * sizes[0] if sizes[0] > 0 else np.ones(3, dtype=bool)
-    if zero.any():
-        # Where the matrix is 0 every turn is right, so this takes the smallest one
-        count = int(zero.sum())
-        first, _, second = np.linalg.svd(right[-count:] @ left[:, -count:])
-        flip = np.ones(count)
-        flip[-1] = np.sign(sign * np.linalg.det(first) * np.linalg.det(second))
-        inner = np.eye(3)
-        inner[-count:, -count:] = second.T @ np.diag(flip) @ first.T
-        rotation = left @ inner @ right
-        stretch = right.T @ np.diag(sizes) @ right
-    else:
-        rotation = left @ right
-        stretch = right.T @ np.diag(sizes) @ right
-        if sign < 0:
-            # A mirror along one of the axes with the smallest stretch, the one that leaves the smallest turn
-            weakest = right[sizes <= sizes[-1] * (1 + 1e-9)]
-            inside = weakest @ rotation @ weakest.T
-            axis = np.linalg.eigh(inside + inside.T)[1][:, 0] @ weakest
-            mirror = np.eye(3) - 2 * np.outer(axis, axis)
-            rotation, stretch = rotation @ mirror, mirror @ stretch
-    axis, angle = _axis_and_angle(rotation)
+    axis, angle = turn_in(values)
+    size = len(values)
 
     def turn(part):
         x, y, z = axis
         cross = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
-        return np.eye(3) + math.sin(part * angle) * cross + (1 - math.cos(part * angle)) * cross @ cross
+        return (np.eye(3) + math.sin(part * angle) * cross + (1 - math.cos(part * angle)) * cross @ cross)[:size, :size]
 
-    return turn, stretch
-
-
-def _axis_and_angle(rotation):
-    """Through a quaternion, which is exact also near half a turn."""
-    r = rotation
-    # Four times the products of its numbers (w, x, y, z). The largest row has no small divisor
-    products = np.array([
-        [1 + r[0, 0] + r[1, 1] + r[2, 2], r[2, 1] - r[1, 2], r[0, 2] - r[2, 0], r[1, 0] - r[0, 1]],
-        [r[2, 1] - r[1, 2], 1 + r[0, 0] - r[1, 1] - r[2, 2], r[1, 0] + r[0, 1], r[0, 2] + r[2, 0]],
-        [r[0, 2] - r[2, 0], r[1, 0] + r[0, 1], 1 - r[0, 0] + r[1, 1] - r[2, 2], r[2, 1] + r[1, 2]],
-        [r[1, 0] - r[0, 1], r[0, 2] + r[2, 0], r[2, 1] + r[1, 2], 1 - r[0, 0] - r[1, 1] + r[2, 2]],
-    ])  # fmt: skip
-    row = products[np.argmax(np.diag(products))]
-    w, *axis = row / np.linalg.norm(row) * (1 if row[0] >= 0 else -1)
-    size = np.linalg.norm(axis)
-    return (np.array(axis) / size if size > 0 else np.array([0.0, 0.0, 1.0])), 2 * math.atan2(size, w)
+    return turn, turn(-1) @ values

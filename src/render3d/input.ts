@@ -1,7 +1,7 @@
 import { LIMITS } from '../core/board/limits'
 import { pannedInSpace, zoomedInSpace, type Look } from '../core/math/orbit'
 import type { Vec2 } from '../core/math/vec'
-import { setCamera, turnCamera } from '../store/cameras'
+import { lookThrough, turnCamera } from '../store/cameras'
 import { draftParent } from '../store/draft'
 import { useApp } from '../store/state'
 import type { ScreenSpace } from './screen'
@@ -16,10 +16,10 @@ export const turnSpace = (space: ScreenSpace, from: Vec2, to: Vec2) =>
   turnCamera(space.placed.frame, from[0] - to[0], to[1] - from[1])
 
 export const panSpace = (space: ScreenSpace, from: Vec2, to: Vec2) =>
-  setCamera(space.placed.frame.id, pannedInSpace(lookOf(space), space.camera, inPicture(space, from), inPicture(space, to)))
+  lookThrough(space.placed.frame.id, pannedInSpace(lookOf(space), space.camera, inPicture(space, from), inPicture(space, to)))
 
 export const zoomSpace = (space: ScreenSpace, at: Vec2, factor: number) =>
-  setCamera(space.placed.frame.id, zoomedInSpace(lookOf(space), space.camera, inPicture(space, at), factor, LIMITS.cameraDistance))
+  lookThrough(space.placed.frame.id, zoomedInSpace(lookOf(space), space.camera, inPicture(space, at), factor, LIMITS.cameraDistance))
 
 const isIn = ({ frames }: ScreenSpace, id: string | null | undefined) => frames.some(({ frame }) => frame.id === id)
 

@@ -26,6 +26,7 @@ from types import ModuleType
 import numpy as np
 
 import yudimath
+from yudimath import _frame
 
 from . import _packages, _run
 
@@ -833,7 +834,7 @@ def _check(question):
 
 def _unknown(tree, code, given):
     """Names that are used and defined nowhere, not even in another function. So a hint is seldom wrong."""
-    known = {*given, *yudimath.__all__, *dir(builtins), "np", "math"}
+    known = {*given, *yudimath.__all__, *_frame.NAMES, *dir(builtins), "np", "math"}
     used = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Name):

@@ -20,6 +20,8 @@ interface FromCode {
   about?: string
   /** An animation brought it to its place. So its line of the code has other numbers, and one cannot move it by hand. */
   isPlayed?: true
+  /** The code said `space.keep`, so it stays where it is while an animation moves the space. Only the picture of a moment has it. */
+  isKept?: true
 }
 
 interface Drawn extends FromCode {
@@ -291,7 +293,7 @@ function isSceneObject(value: unknown): value is SceneObject {
   if (!isObject(value)) return false
   if (value.line !== undefined && !(Number.isSafeInteger(value.line) && (value.line as number) > 0)) return false
   if (value.about !== undefined && !(typeof value.about === 'string' && value.about.length <= LIMITS.aboutLength)) return false
-  if (!isMark(value.isPlayed)) return false
+  if (!isMark(value.isPlayed) || !isMark(value.isKept)) return false
   const needsNoColour = value.type === 'formula' || value.type === 'text' || value.type === 'mesh' || value.type === 'cells' || value.type === 'legend' || value.type === 'grid'
   if (!(needsNoColour && value.color === undefined) && !isColour(value.color)) return false
   switch (value.type) {
