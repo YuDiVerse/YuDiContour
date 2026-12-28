@@ -118,10 +118,10 @@ out vec4 result;
 ${SIGN_SHADER}
 void main() { result = paint * clamp(insideSign(from, kind.y) * kind.x + 0.5, 0.0, 1.0); }`
 
-/** `#rrggbb` or `#rrggbbaa` as four bytes in one number. */
-function wordOf(colour: string): number {
+/** `#rrggbb` or `#rrggbbaa` as four bytes in one number. `strength`: from 0 to 1, for something that is more transparent. */
+function wordOf(colour: string, strength = 1): number {
   const [red, green, blue, alpha = 255] = [1, 3, 5, 7].slice(0, (colour.length - 1) / 2).map(at => parseInt(colour.slice(at, at + 2), 16))
-  return (red | (green << 8) | (blue << 16) | (alpha << 24)) >>> 0
+  return (red | (green << 8) | (blue << 16) | (Math.round(alpha * strength) << 24)) >>> 0
 }
 
 /** Numbers that are sent to the graphics card. There is always room for `more` of them after `room(more)`. */
@@ -229,8 +229,9 @@ class LineBuffer implements PathSink {
   }
 
   /** The lines that follow have this colour. A point of the page lies at `scale * x + left`. */
-  start(colour: string, scale: number, left: number, top: number) {
-    this.colour = wordOf(colour)
+  start(colour: string, scale: number, left: number, top: number, strength = 1) {
+    this.end()
+    this.colour = wordOf(colour, strength)
     this.scale = scale
     this.left = left
     this.top = top
@@ -277,14 +278,16 @@ class LineBuffer implements PathSink {
 export interface LineLayer {
   canvas: HTMLCanvasElement
   buffer: LineBuffer
+  /** The lines of bent grids, which have another width. */
+  grids: LineBuffer
   arrows: ArrowBuffer
   points: PointBuffer
   /** Starts a picture of this size. */
   begin(width: number, height: number): void
   /** A free place for a frame, or null when there is no more room. */
   cell(width: number, height: number): Cell | null
-  /** Draws all lines in the buffer, the arrows above them, and the points above both. */
-  draw(width: number, arrowWidth: number): void
+  /** Draws the grids, all lines in the buffer, the arrows above them, and the points above both. */
+  draw(width: number, arrowWidth: number, gridWidth: number): void
 }
 
 /** A program with the inputs of one instance in the bound buffer. Null, with a message, when the graphics card refuses it. */
@@ -351,7 +354,7 @@ function create(): LineLayer | null {
   gl.clearColor(0, 0, 0, 0)
   const mostPixels = Math.min(8192, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number)
 
-  const [buffer, arrows, points] = [new LineBuffer(), new ArrowBuffer(), new PointBuffer()]
+  const [buffer, grids, arrows, points] = [new LineBuffer(), new LineBuffer(), new ArrowBuffer(), new PointBuffer()]
   type Input = readonly [name: string, count: number, at: number, isColour?: boolean]
   const ARROW_INPUTS: readonly Input[] = [['a', 2, 0], ['b', 2, 2], ['head', 1, 4], ['colour', 4, 5, true]]
   const POINT_INPUTS: readonly Input[] = [['a', 2, 0], ['about', 2, 2], ['colour', 4, 4, true]]
@@ -370,9 +373,10 @@ function create(): LineLayer | null {
 
   let [mostHeight, left, top, rowHeight] = [0, 0, 0, 0]
   return {
-    canvas, buffer, arrows, points,
+    canvas, buffer, grids, arrows, points,
     begin(width, height) {
       buffer.clear()
+      grids.clear()
       arrows.clear()
       points.clear()
       left = top = rowHeight = 0
@@ -394,14 +398,17 @@ function create(): LineLayer | null {
       rowHeight = Math.max(rowHeight, height)
       return cell
     },
-    draw(width, arrowWidth) {
-      buffer.end()
+    draw(width, arrowWidth, gridWidth) {
       const needed = top + rowHeight
       if (canvas.height < needed) canvas.height = Math.min(mostHeight, Math.ceil(needed / GROWTH) * GROWTH)
       gl.viewport(0, 0, canvas.width, canvas.height)
       gl.clear(gl.COLOR_BUFFER_BIT)
-      lineProgram.use(canvas, width, buffer.numbers)
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.max(0, buffer.count - 3))
+      for (const [lines, wide] of [[grids, gridWidth], [buffer, width]] as const) {
+        lines.end()
+        if (lines.count < 4) continue
+        lineProgram.use(canvas, wide, lines.numbers)
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lines.count - 3)
+      }
       drawThings(arrowProgram, ARROW_INPUTS, arrowWidth, arrows)
       drawThings(pointProgram, POINT_INPUTS, null, points)
     },

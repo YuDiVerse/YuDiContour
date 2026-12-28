@@ -17,7 +17,10 @@ scatter(np.tile(6*t - 5, 8), np.repeat(np.linspace(-2.5, 0, 8), 60), value=np.ti
 scatter([1.5, 1.5], [0, 1], color='#ff0000', size=20)
 `
 
-for (const [what, code, least] of [['curves', LINES, 3000], ['points', POINTS, 3000]] as const) test(`draws the same ${what} with WebGL as with strokes`, async ({ board, page }) => {
+/** With the bent grid of a polar frame behind it. */
+const ON_GRID = "plot('3', 0, 2*np.pi, color='#ff0000')"
+
+for (const [what, code, least] of [['curves', LINES, 3000], ['points', POINTS, 3000], ['bent grid', ON_GRID, 1000]] as const) test(`draws the same ${what} with WebGL as with strokes`, async ({ board, page }) => {
   // WebGL works with the processor here, which the app refuses because strokes are faster then
   await page.addInitScript(() => {
     const { getContext } = HTMLCanvasElement.prototype
@@ -33,6 +36,10 @@ for (const [what, code, least] of [['curves', LINES, 3000], ['points', POINTS, 3
 
   await board.open()
   await board.drawFrame()
+  if (code === ON_GRID) {
+    await board.tab('Properties')
+    await page.getByRole('radio', { name: 'Polar' }).check({ force: true })
+  }
   await board.run(code)
   await expect.poll(async () => (await board.drawnIn('red')).count).toBeGreaterThan(200)
   await board.saved()
@@ -48,11 +55,13 @@ for (const [what, code, least] of [['curves', LINES, 3000], ['points', POINTS, 3
   await page.waitForTimeout(300)
   expect(await hasLineLayer()).toBe(false)
   const result = await page.evaluate(async pictures => {
+    let size = 0
     const [a, b] = await Promise.all(pictures.map(async url => {
       const image = new Image()
       image.src = url
       await image.decode()
       const { width, height } = image
+      size = width
       const ctx = Object.assign(document.createElement('canvas'), { width, height }).getContext('2d')!
       ctx.drawImage(image, 0, 0)
       return ctx.getImageData(0, 0, width, height).data
@@ -65,9 +74,22 @@ for (const [what, code, least] of [['curves', LINES, 3000], ['points', POINTS, 3
       if (Math.max(b[at], b[at + 1], b[at + 2]) - Math.min(b[at], b[at + 1], b[at + 2]) > 150) coloured++
       if (differs(at) > 90) different++
     }
-    return { coloured, different, light: light[0] / light[1] }
+    // The thin lines of a grid have nearly the colour of what is behind them, so these are all pixels that differ from the one on their left
+    const width = 4 * size
+    const isEdge = (data: Uint8ClampedArray, at: number) => [0, 1, 2].some(one => Math.abs(data[at + one] - data[at + one - 4]) > 5 || Math.abs(data[at + one] - data[at + one - width]) > 5)
+    let [edges, lost] = [0, 0]
+    for (let at = 2 * width; at < a.length - 2 * width; at += 4) {
+      for (const [one, other] of [[a, b], [b, a]]) {
+        if (!isEdge(one, at)) continue
+        edges++
+        if (![-width, 0, width].some(row => [-4, 0, 4].some(column => isEdge(other, at + row + column)))) lost++
+      }
+    }
+    return { coloured, different, light: light[0] / light[1], edges, lost }
   }, [withWebgl, await picture()])
   expect(result.coloured).toBeGreaterThan(least)
   expect(result.different / result.coloured).toBeLessThan(0.02)
   expect(Math.abs(result.light - 1)).toBeLessThan(0.002)
+  expect(result.edges).toBeGreaterThan(10_000)
+  expect(result.lost / result.edges).toBeLessThan(0.01)
 })

@@ -4,8 +4,9 @@ import type { Scene, SceneObjectOf, TextObject } from '../core/board/scene'
 import type { Frame } from '../core/board/schema'
 import { nameOfFrame } from '../core/code/describe'
 import { apply, reverse, type Affine } from '../core/math/affine'
-import { boxAround, clipLine, clipPolygon, clipSegment, cornersOf, enlarged, isInPolygon, traceLines } from '../core/math/clip'
+import { boxAround, clipLine, clipPolygon, clipSegment, cornersOf, enlarged, isInPolygon, traceLines, type PathSink } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
+import type { Lines } from '../core/math/lines'
 import type { AngleUnit } from '../core/math/ticks'
 import { length, scale, type Vec2, type Vec3 } from '../core/math/vec'
 import { spaceGridOf, type SpaceGrid } from '../render3d/bent'
@@ -14,7 +15,7 @@ import type { SpacePictures } from '../render3d/layer'
 import type { ScreenSpace } from '../render3d/screen'
 import { angleUnit, type Preferences } from '../store/preferences'
 import { areNear } from '../core/text/place'
-import { gridFor, type ShownGrid } from './bent'
+import { gridFor, type BentGrid, type ShownGrid } from './bent'
 import type { Colours } from './colours'
 import { axisLine, gridLinesOf, labelsOf, TakenPlaces, type GridPlace, type Label } from './grid'
 import { lineLayer, type Cell } from './lines'
@@ -118,7 +119,6 @@ export function paint(ctx: Context, { layout, scenes, coordinatesOf, spaces, pic
   const textsIn = (placed: PlacedFrame) => texts.get(placed) ?? NOTHING
   stamps?.begin(isStill)
   slowly?.begin(new Set(shown.map(({ frame }) => frame.id)))
-  const curves = hasOnlyStrokes ? new Map<PlacedFrame, Aside>() : drawCurvesAside(shown, scenes, size, pixelRatio)
   /** Those of the board itself always have their usual size, because they say where one is. */
   const sizeOfLabels = (placed: PlacedFrame) => (look.growsLabels ? placed.paper : 1)
   const drawnGrid = ({ frame }: PlacedFrame) => (scenes[frame.id] ?? []).find(object => object.type === 'grid')
@@ -137,6 +137,12 @@ export function paint(ctx: Context, { layout, scenes, coordinatesOf, spaces, pic
     }
     return shown
   }
+  const colourOfGrid = ({ level }: PlacedFrame) => (level === 0 ? { colour: colours.grid, alpha: 1 } : { colour: colours.levels[level % colours.levels.length], alpha: 0.4 })
+  const { curves, bentGrids } = hasOnlyStrokes ? { curves: new Map<PlacedFrame, Aside>(), bentGrids: new Map<PlacedFrame, Aside>() }
+    : drawAside(shown, scenes, size, pixelRatio, placed => {
+      const bent = look.showsGrid && placed.frame.mode === '2d' ? gridOfFrame(placed).bent : undefined
+      return bent ? { ...bent, ...colourOfGrid(placed) } : null
+    })
   const labels = look.showsNumbers
     ? chooseLabels(ctx, board && { toScreen: board, visible: all, gridStep }, shown, sizeOfLabels, gridOfFrame, spaceGridOfFrame, angleUnit(look), pictures.canvas ? spaces : [], placed => [...takenIn(placed), ...shown.filter(({ parent }) => parent === placed).map(nameBoxOf)])
     : new Map<PlacedFrame | null, Label[]>()
@@ -320,8 +326,11 @@ export function paint(ctx: Context, { layout, scenes, coordinatesOf, spaces, pic
       const { place, bent } = gridOfFrame(placed)
       const scene = scenes[frame.id] ?? []
       if (reverse(toScreen)) {
-        if (look.showsGrid && !bent) drawGrid(ctx, place, level === 0 ? colours.grid : colour, level === 0 ? 1 : 0.4, pixel)
-        if (look.showsGrid && bent) drawBentGrid(ctx, bent, placed, level === 0 ? colours.grid : colour, level === 0 ? 1 : 0.4, pixel)
+        const { colour, alpha } = colourOfGrid(placed)
+        const aside = bentGrids.get(placed)
+        if (aside) copyAside(ctx, aside, pixelRatio)
+        else if (look.showsGrid && bent) drawBentGrid(ctx, bent, placed, colour, alpha, pixel)
+        else if (look.showsGrid) drawGrid(ctx, place, colour, alpha, pixel)
         if (frame.showsBasis) drawParentGrid(ctx, placed, colours, pixel)
         drawAxes(ctx, bent ? bent.axes : axesIn(place), colours.axis, pixel)
       } else drawFlat(ctx, toScreen, visible, colours.warning)
@@ -338,7 +347,7 @@ export function paint(ctx: Context, { layout, scenes, coordinatesOf, spaces, pic
         drawArrow(ctx, toScreen.origin, apply(toScreen, [0, 1]), colours.baseJ, 3, visible)
       }
       const aside = curves.get(placed)
-      if (aside) copyCurves(ctx, aside, pixelRatio)
+      if (aside) copyAside(ctx, aside, pixelRatio)
       else if (!slowly || !isSlow(scene) || !slowly.draw(ctx, frame.id, scene, { toScreen, visible, pixel }, pixelRatio, { text: colours.text, panel: colours.panel, line: colours.primary })) {
         drawObjects(ctx, scene, 'curves', { toScreen, visible, pixel })
         drawObjects(ctx, scene, 'arrows', { toScreen, visible, pixel })
@@ -471,23 +480,30 @@ function writeLines(ctx: Context, text: string, [x, y]: Vec2, width: number) {
   lines.forEach((line, index) => ctx.fillText(line, x, y + (index - (lines.length - 1) / 2) * LINE_HEIGHT))
 }
 
-/** The curves of a frame, its points and its many arrows on the line layer, and where they belong on the screen. */
+/** The curves of a frame, its points and its many arrows, or its bent grid, on the line layer, and where they belong on the screen. */
 interface Aside { layer: HTMLCanvasElement; cell: Cell; left: number; top: number; dots: Dots[] }
 
-/** Draws the curves, the points and the many arrows of all frames at once. A frame that is not in the result needs strokes. */
-function drawCurvesAside(shown: readonly PlacedFrame[], scenes: Picture['scenes'], size: Layout['size'], pixelRatio: number): Map<PlacedFrame, Aside> {
-  const result = new Map<PlacedFrame, Aside>()
+/** Draws the curves, the points, the many arrows and the bent grids of all frames at once. A frame that is not in a result needs strokes. */
+function drawAside(shown: readonly PlacedFrame[], scenes: Picture['scenes'], size: Layout['size'], pixelRatio: number, gridOf: (placed: PlacedFrame) => Pick<BentGrid, 'groups'> & { colour: string; alpha: number } | null) {
+  const [curves, bentGrids] = [new Map<PlacedFrame, Aside>(), new Map<PlacedFrame, Aside>()]
   const isCurve = (object: Scene[number]): object is SceneObjectOf<'curve'> => object.type === 'curve'
   const isArrows = (object: Scene[number]): object is SceneObjectOf<'arrows'> => object.type === 'arrows'
   const isPoints = (object: Scene[number]): object is SceneObjectOf<'points'> => object.type === 'points'
   const withCurves = shown.filter(({ frame }) => frame.mode === '2d' && scenes[frame.id]?.some(object => isCurve(object) || isArrows(object) || isPoints(object)))
-  const layer = withCurves.length > 0 ? lineLayer() : null
-  if (!layer) return result
+  const withGrids = shown.flatMap(placed => {
+    const grid = gridOf(placed)
+    return grid ? [{ placed, grid }] : []
+  })
+  const layer = withCurves.length + withGrids.length > 0 ? lineLayer() : null
+  if (!layer) return { curves, bentGrids }
   layer.begin(Math.ceil(size.width * pixelRatio), Math.ceil(size.height * pixelRatio))
-  for (const placed of withCurves) {
-    const { min, max } = placed.clip!
+  const cellFor = ({ clip }: PlacedFrame) => {
+    const { min, max } = clip!
     const [left, top] = [Math.floor(min[0] * pixelRatio), Math.floor(min[1] * pixelRatio)]
-    const cell = layer.cell(Math.ceil(max[0] * pixelRatio) - left, Math.ceil(max[1] * pixelRatio) - top)
+    return { left, top, cell: layer.cell(Math.ceil(max[0] * pixelRatio) - left, Math.ceil(max[1] * pixelRatio) - top) }
+  }
+  for (const placed of withCurves) {
+    const { left, top, cell } = cellFor(placed)
     if (!cell) continue
     const place = { toScreen: placed.toScreen, visible: placed.clip!, pixel: 1 / pixelRatio }
     const dots = scenes[placed.frame.id].filter(isCurve).map(curve => {
@@ -502,13 +518,23 @@ function drawCurvesAside(shown: readonly PlacedFrame[], scenes: Picture['scenes'
       layer.points.start(points.color, pixelRatio, cell, left, top)
       tracePoints(points, place, layer.points.taker(points.size, points.sign, points.colors))
     }
-    result.set(placed, { layer: layer.canvas, cell, left, top, dots })
+    curves.set(placed, { layer: layer.canvas, cell, left, top, dots })
   }
-  layer.draw(LINE_WIDTH * pixelRatio, ARROW_WIDTH * pixelRatio)
-  return result
+  // After the curves, which need a place more
+  for (const { placed, grid: { groups, colour, alpha } } of withGrids) {
+    const { left, top, cell } = cellFor(placed)
+    if (!cell) continue
+    for (const { lines, strength } of groups) {
+      layer.grids.start(colour, pixelRatio, cell.x - left, cell.y - top, alpha * strength)
+      traceBentGrid(lines, placed, 1 / pixelRatio, layer.grids)
+    }
+    bentGrids.set(placed, { layer: layer.canvas, cell, left, top, dots: [] })
+  }
+  layer.draw(LINE_WIDTH * pixelRatio, ARROW_WIDTH * pixelRatio, pixelRatio)
+  return { curves, bentGrids }
 }
 
-function copyCurves(ctx: Context, { layer, cell: { x, y, width, height }, left, top, dots }: Aside, pixelRatio: number) {
+function copyAside(ctx: Context, { layer, cell: { x, y, width, height }, left, top, dots }: Aside, pixelRatio: number) {
   ctx.setTransform(1, 0, 0, 1, 0, 0)
   ctx.drawImage(layer, x, y, width, height, left, top, width, height)
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
@@ -572,14 +598,17 @@ function drawGrid(ctx: Context, place: GridPlace, colour: string, alpha: number,
   ctx.globalAlpha = 1
 }
 
-/** The curves of a grid. In a picture of the app they are drawn with strokes, because they are few. */
-function drawBentGrid(ctx: Context, { groups }: NonNullable<ShownGrid['bent']>, { toScreen, clip }: PlacedFrame, colour: string, alpha: number, pixel: number) {
+const traceBentGrid = (lines: Lines, { toScreen, clip }: PlacedFrame, pixel: number, path: PathSink) =>
+  traceLines(lines, toScreen, enlarged(clip!, 2), 0.5 * pixel, path, () => {})
+
+/** The lines of a bent grid without the line layer. These strokes take most of the time of a picture. */
+function drawBentGrid(ctx: Context, { groups }: BentGrid, placed: PlacedFrame, colour: string, alpha: number, pixel: number) {
   ctx.strokeStyle = colour
   ctx.lineWidth = 1
   for (const { lines, strength } of groups) {
     ctx.globalAlpha = alpha * strength
     ctx.beginPath()
-    traceLines(lines, toScreen, enlarged(clip!, 2), 0.5 * pixel, ctx, () => {})
+    traceBentGrid(lines, placed, pixel, ctx)
     ctx.stroke()
   }
   ctx.globalAlpha = 1
