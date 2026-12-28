@@ -1,3 +1,4 @@
+import { cameraFor } from '../src/core/board/space'
 import { expectNoProblems } from './access'
 import { boardFile, expect, SLOW, test } from './fixtures'
 
@@ -29,6 +30,46 @@ test('makes a function and a vector with fingers only', async ({ board, page }) 
   const [canvas, sheet] = await Promise.all([board.canvas.boundingBox(), page.getByRole('complementary', { name: 'Panel' }).boundingBox()])
   expect(canvas!.height).toBeGreaterThan(200)
   expect(canvas!.y + canvas!.height).toBeLessThanOrEqual(sheet!.y + 1)
+})
+
+test('puts a vector down with two taps, and moves its tip with a finger', async ({ board, page }) => {
+  await board.show(boardFile([{ name: 'Plane', code: '# mine', x: -3, y: -3, width: 6, height: 6 }]))
+  await page.touchscreen.tap(...await board.at(2, 2))
+  await board.tools.getByRole('button', { name: 'Vector' }).tap()
+  await expect(page.getByText('Tap where the vector starts.')).toBeVisible()
+  // The card takes a part of the board, and then the frame lies somewhere else
+  const at = await board.plane()
+  await page.touchscreen.tap(...at(-1, -1))
+  await expect(page.getByText('Tap where it points.')).toBeVisible()
+  await page.touchscreen.tap(...at(1, 1))
+  const code = async () => (await board.frames())[0].code
+  await expect.poll(code).toMatch(/^# mine\ndraw\(\[2, 2\], color='#[0-9a-f]{6}', start=\[-1, -1\]\)$/)
+  await expect(page.getByTestId('announcer')).toContainText('done, 1 object', SLOW)
+
+  const now = await board.plane()
+  // The point lies 20 pixels above the middle of the finger
+  const [x, y] = now(2, -1)
+  await board.pull(now(1, 1), [x, y + 20])
+  await expect.poll(code).toMatch(/draw\(\[3, 0\], color='#[0-9a-f]{6}', start=\[-1, -1\]\)$/)
+})
+
+test('moves a tip in space with a finger, and up with the button for it', async ({ board, page }) => {
+  await board.show(boardFile([{ mode: '3d', x: -3, y: -3, width: 6, height: 6, code: "draw([2, 1, 1], color='#ff0000')" }]))
+  await expect(page.getByTestId('announcer')).toContainText('done', SLOW)
+  const camera = cameraFor({ position: [12, 7, 8], target: [0, 0, 0] }, 'z', { width: 300, height: 300 })
+  const [left, top] = await board.at(-3, 3)
+  const at = (place: [number, number, number], below = 0): [number, number] => {
+    const { x, y } = camera.project(place)!
+    return [left + x, top + y + below]
+  }
+  const code = async () => (await board.frames())[0].code
+  await page.touchscreen.tap(...at([2, 1, 1]))
+  await board.pull(at([2, 1, 1]), at([2, 4, 1], 20))
+  await expect.poll(code).toBe("draw([2, 4, 1], color='#ff0000')")
+  // Nothing covers the button
+  await page.getByRole('button', { name: 'Move up and down' }).tap()
+  await board.pull(at([2, 4, 1]), at([2, 4, 3], 20))
+  await expect.poll(code).toBe("draw([2, 4, 3], color='#ff0000')")
 })
 
 test('has room for fingers, and nothing is wider than the screen', async ({ board, page }) => {

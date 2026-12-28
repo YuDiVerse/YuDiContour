@@ -1,15 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Scene, SceneObject } from '../../src/core/board/scene'
-import type { Parameter } from '../../src/core/board/schema'
+import type { Frame, Parameter } from '../../src/core/board/schema'
 import { listenToPointers } from '../../src/render2d/input'
 import * as hand from '../../src/render2d/objectInput'
 import { screenSpace } from '../../src/render3d/screen'
 import { runPython } from '../../src/runtime/python'
 import { runByUser, undoChange } from '../../src/store/actions'
 import { cancelBuilding, startBuilding, useBuilding } from '../../src/store/building'
-import { deletePicked, pickNext } from '../../src/store/dragging'
+import { deletePicked } from '../../src/store/dragging'
 import { layoutIn } from '../../src/store/layout'
 import { shownScenes, useMoving } from '../../src/store/moving'
+import { pressArrow, pressEnter, putBack, takeNext } from '../../src/store/nudging'
 import { currentBoard, useApp } from '../../src/store/state'
 import { useUi } from '../../src/store/ui'
 import { done, setStatus } from '../store/fakePython'
@@ -26,8 +27,8 @@ let stop: () => void
 let readout: string | null
 
 const at = (x: number, y: number): [number, number] => [400 + 50 * x, 300 - 50 * y]
-const send = (type: string, [x, y]: [number, number], { pointerType = 'mouse', altKey = false } = {}) =>
-  canvas.dispatchEvent(Object.assign(new MouseEvent(type, { clientX: x, clientY: y, altKey, bubbles: true, cancelable: true }), { pointerId: 1, pointerType }))
+const send = (type: string, [x, y]: [number, number], { pointerType = 'mouse', altKey = false, shiftKey = false } = {}) =>
+  canvas.dispatchEvent(Object.assign(new MouseEvent(type, { clientX: x, clientY: y, altKey, shiftKey, bubbles: true, cancelable: true }), { pointerId: 1, pointerType }))
 const TOUCH = { pointerType: 'touch' }
 /** So far is the point above the middle of the finger. */
 const LIFT = 20
@@ -51,13 +52,14 @@ function drawn({ code, sliders }: { code: string; sliders: Readonly<Record<strin
   const point = (text: string | undefined) => (text ?? '0, 0').split(',').map(one => sliders[one.trim()] ?? Number(one)) as [number, number]
   return code.split('\n').flatMap((line, index): SceneObject[] => {
     if (!line.startsWith('draw(')) return []
-    const [v, s] = [point(/^draw\(\[(.*?)\]/.exec(line)?.[1]), point(/start=\[(.*?)\]/.exec(line)?.[1])]
-    return [{ type: 'vector', start: s, end: [s[0] + v[0], s[1] + v[1]], color: '#ff0000', line: index + 1 }]
+    const v = point(/^draw\(\[(.*?)\]/.exec(line)?.[1])
+    const s = point(/start=\[(.*?)\]/.exec(line)?.[1] ?? v.map(() => 0).join())
+    return [{ type: 'vector', start: s, end: v.map((value, axis) => value + s[axis]) as [number, number], color: '#ff0000', line: index + 1 }]
   })
 }
 
-async function show(code: string, parameters: Parameter[] = []) {
-  startWith(frameOf('a', { code, parameters }))
+async function show(code: string, parameters: Parameter[] = [], parts: Partial<Frame> = {}) {
+  startWith(frameOf('a', { code, parameters, ...parts }))
   if (code) {
     runByUser('a')
     await vi.waitFor(() => expect(getState().drawnBy.a).toBe(code))
@@ -68,7 +70,7 @@ async function show(code: string, parameters: Parameter[] = []) {
 beforeEach(() => {
   cancelBuilding()
   setStatus({ state: 'ready' })
-  useMoving.setState({ picked: null, held: null, note: null, isMoving: false, sliders: null })
+  useMoving.setState({ picked: null, held: null, note: null, isMoving: false, isUp: false, says: null, sliders: null })
   useUi.setState({ isViewer: false })
   vi.mocked(runPython).mockReset().mockImplementation(async order => done(drawn(order)))
   canvas = document.createElement('div')
@@ -198,7 +200,7 @@ describe('the object in hand', () => {
     await show('draw([2, 1])')
     const scene = getState().scenes.a
     const seen = [0, 1, 2].map(() => {
-      pickNext('a', scene, scene[0])
+      takeNext('a', scene[0])
       return useMoving.getState().picked!.handle?.part ?? null
     })
     expect(seen).toEqual([null, 'tip', null])
@@ -247,5 +249,134 @@ describe('a new vector', () => {
     expect(useBuilding.getState().building!.placing!.set).toEqual([])
     cancelBuilding()
     expect(steps()).toBe(0)
+  })
+})
+
+describe('in space', () => {
+  const SPACE = { mode: '3d', camera: { position: [12, 7, 8], target: [0, 0, 0] } } satisfies Partial<Frame>
+  /** Where a place of the 3D frame is on the screen. */
+  function seen(place: [number, number, number]): [number, number] {
+    const { camera, corner } = screenSpace(layoutIn(getState(), 'board', SIZE).frames[0], currentBoard().frames, 'z', 1)
+    const { x, y } = camera.project(place)!
+    return [x + corner[0], y + corner[1]]
+  }
+
+  it('moves the tip in the plane of the floor, with a line down to it', async () => {
+    await show('draw([2, 1, 1])', [], SPACE)
+    pull(seen([2, 1, 1]), seen([-1, 2, 1]))
+    expect(shown()).toMatchObject([{ end: [-1, 2, 1] }, { type: 'curve' }, { type: 'points', points: Float64Array.of(-1, 2, 0) }])
+    send('pointerup', seen([-1, 2, 1]))
+    expect(code()).toBe('draw([-1, 2, 1])')
+    expect(steps()).toBe(1)
+    expect(shown()).toHaveLength(1)
+  })
+
+  it('goes up and down with Shift, and on from there without it', async () => {
+    await show('draw([2, 1, 1])', [], SPACE)
+    send('pointerdown', seen([2, 1, 1]))
+    send('pointermove', seen([2, 1, 2]), { shiftKey: true })
+    send('pointermove', seen([2, 1, 3]), { shiftKey: true })
+    expect(shown()).toMatchObject([{ end: [2, 1, 3] }, {}, {}])
+    send('pointermove', seen([1, 1, 3]))
+    send('pointerup', seen([1, 1, 3]))
+    expect(code()).toBe('draw([1, 1, 3])')
+  })
+
+  it('turns the picture beside an object, and a new vector needs two clicks', async () => {
+    await show('draw([2, 1, 1])', [], SPACE)
+    const before = frameNow('a')!.camera.position
+    drag(seen([-2, 2, 0]), [100, 100])
+    expect(code()).toBe('draw([2, 1, 1])')
+    expect(frameNow('a')!.camera.position).not.toEqual(before)
+
+    await show('', [], SPACE)
+    useApp.setState({ selectedId: 'a' })
+    startBuilding('vector')
+    click(seen([1, 1, 0]))
+    click(seen([3, 2, 0]))
+    expect(code()).toMatch(/^draw\(\[2, 1, 0\], color='#[0-9a-f]{6}', start=\[1, 1, 0\]\)$/)
+  })
+})
+
+describe('with the keys', () => {
+  it('moves the object in hand, and all presses are one step', async () => {
+    await show('draw([2, 1])')
+    click(at(2, 1))
+    pressArrow([1, 0], false)
+    pressArrow([1, 0], false)
+    pressArrow([0, -1], false)
+    expect(shown()).toMatchObject([{ end: [4, 0] }])
+    expect(useMoving.getState().says?.text).toBe('The tip is at (4, 0). Enter puts it there, and Esc puts it back.')
+    expect(code()).toBe('draw([2, 1])')
+    pressEnter()
+    expect(code()).toBe('draw([4, 0])')
+    expect(steps()).toBe(1)
+    pressArrow([0, 1], false)
+    putBack()
+    expect(code()).toBe('draw([4, 0])')
+    expect(shown()).toMatchObject([{ end: [4, 0] }])
+  })
+
+  it('keeps what they moved when the user does something else', async () => {
+    await show('draw([2, 1])')
+    click(at(2, 1))
+    pressArrow([1, 0], false)
+    click(at(-3, -2))
+    expect(code()).toBe('draw([3, 1])')
+  })
+
+  it('moves a slider with larger steps than the grid', async () => {
+    await show('draw([a, 1])', [{ name: 'a', value: 2, min: -4, max: 6, step: 2 }])
+    click(at(2, 1))
+    pressArrow([1, 0], false)
+    pressEnter()
+    expect(frameNow('a')!.parameters[0].value).toBe(4)
+  })
+
+  it('puts a new vector down', async () => {
+    await show('')
+    startBuilding('vector')
+    pressArrow([1, 0], false)
+    pressEnter()
+    pressArrow([1, 0], false)
+    pressArrow([0, 1], false)
+    pressEnter()
+    expect(code()).toMatch(/^draw\(\[1, 1\], color='#[0-9a-f]{6}', start=\[1, 0\]\)$/)
+  })
+})
+
+describe('for who only looks', () => {
+  it('moves a point whose place is a slider, and nothing else', async () => {
+    await show('draw([a, 1])\ndraw([1, -2])', [{ name: 'a', value: 2, min: -4, max: 4, step: 1 }])
+    useUi.setState({ isViewer: true })
+    drag(at(2, 1), at(-1, 3))
+    expect(frameNow('a')!.parameters[0].value).toBe(-1)
+    drag(at(1, -2), at(3, -2))
+    expect(code()).toBe('draw([a, 1])\ndraw([1, -2])')
+  })
+})
+
+describe('the other tools', () => {
+  it('put a matrix down with one click for each column', async () => {
+    await show('')
+    startBuilding('matrix')
+    click(at(3, 1))
+    click(at(-1, 2))
+    expect(code()).toMatch(/^fill_determinant\(\[\[3, -1\], \[1, 2\]\], color='#[0-9a-f]{6}'\)$/)
+  })
+
+  it('put a text at its place, and wait for its words', async () => {
+    await show('')
+    startBuilding('text')
+    click(at(2, 3))
+    const { building } = useBuilding.getState()
+    expect(building).toMatchObject({ placing: null, form: { values: { x: '2', y: '3' } } })
+    expect(steps()).toBe(0)
+  })
+
+  it('ask for no place when they have none', async () => {
+    await show('')
+    startBuilding('function')
+    expect(useBuilding.getState().building!.placing).toBeNull()
   })
 })

@@ -69,6 +69,8 @@ export async function openShared(isMissing: boolean): Promise<void> {
   useApp.setState({
     isOpen: true, history: startHistory(board), foreignIds: new Set(board.frames.map(({ id }) => id)),
     scenes: Object.fromEntries(drawn.map(({ id }) => [id, scenes[id]])),
+    // So that a point can be found in its line, whose slider the visitor can drag
+    drawnBy: Object.fromEntries(drawn.map(({ id, code }) => [id, code])),
     drawnIn: Object.fromEntries(drawn.map(({ id, coordinates }) => [id, coordinates ?? null])),
   })
   onPythonStatus(resumeRuns)

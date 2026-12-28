@@ -1,11 +1,10 @@
 import { canChange, valueOf, withNumbers, type Grip, type Movable, type Moved, type Term } from '../code/movable'
-import { anglesOf, coordinatesOfPlace } from './coordinates'
+import { anglesOf } from './coordinates'
 import { handlesIn, withHandleAt, type Handle } from './grab'
-import { placeOf } from './ground'
+import { coordinatesOf, placeOf } from './ground'
 import { onStep, slidersOf } from './inputs'
 import type { SceneObject } from './scene'
 import type { Coordinates, Parameter } from './schema'
-import type { Vec } from '../math/vec'
 
 /** What a move of one point of an object does to its code, to the sliders and to its picture. */
 
@@ -34,6 +33,8 @@ export interface MoveOrder {
   movable: Movable
   /** Null: the whole object. */
   handle: Handle | null
+  /** The code stays as it is, so only sliders move. */
+  onlySliders?: boolean
 }
 
 const TURN = 2 * Math.PI
@@ -42,13 +43,14 @@ const TURN = 2 * Math.PI
 const whole = (grips: readonly Grip[]): Grip | undefined => grips.find(({ part }) => part === 'start' || part === 'place') ?? (grips.length === 1 && grips[0].part === 'point' ? grips[0] : undefined)
 
 /** Null when the code cannot move this point. */
-export function startMove({ code, parameters, coordinates, object, movable, handle }: MoveOrder): Move | null {
+export function startMove({ code, parameters, coordinates, object, movable, handle, onlySliders = false }: MoveOrder): Move | null {
   const { grips } = movable
   const grip = handle ? grips.find(({ part, index }) => part === handle.part && index === handle.index) : whole(grips)
-  if (!grip) return null
+  const isFree = (term: Term) => canChange(term) && (!onlySliders || term.slider !== null)
+  if (!grip?.terms.some(isFree)) return null
   const values = slidersOf({ parameters })
   const before: Moved = { numbers: new Map(), sliders: values }
-  const points = new Map(handlesIn(object).map(({ handle: { part, index }, at }) => [`${part} ${index}`, coordinatesOfPlace(coordinates, at)]))
+  const points = new Map(handlesIn(object).map(({ handle: { part, index }, at }) => [`${part} ${index}`, coordinatesOf(coordinates, at)]))
   const placeNow = ({ part, index }: Pick<Grip, 'part' | 'index'>) => points.get(`${part} ${index}`)
   const now = placeNow(grip)
   if (!now) return null
@@ -67,7 +69,7 @@ export function startMove({ code, parameters, coordinates, object, movable, hand
       const numbers = new Map<Term, number>()
       const wanted = new Map<string, number[]>()
       grip.terms.forEach((term, axis) => {
-        if (!canChange(term) || !Number.isFinite(target[axis])) return
+        if (!isFree(term) || !Number.isFinite(target[axis])) return
         let value = target[axis] - (base?.[axis] ?? 0)
         // One turn more or less is the same place, so the number stays near the one before
         if (angles.includes(axis)) value += TURN * Math.round((own[axis] - value) / TURN)
@@ -105,7 +107,7 @@ export function startMove({ code, parameters, coordinates, object, movable, hand
       const start = one.part === 'tip' ? known(startTerms(one), moved, axis => startNow?.[axis]) : null
       const startBefore = one.part === 'tip' ? known(startTerms(one), before, axis => startNow?.[axis]) : null
       const at = one.terms.map((term, axis) => (valueOf(term, moved) ?? drawn[axis] - (startBefore?.[axis] ?? 0)) + (start?.[axis] ?? 0))
-      picture = withHandleAt(picture, one, inPlane(at))
+      picture = withHandleAt(picture, one, placeOf(coordinates, at))
     }
     return picture
   }
@@ -113,11 +115,6 @@ export function startMove({ code, parameters, coordinates, object, movable, hand
   /** A vector without a start has zeros there, which can become numbers. */
   function startTerms(tip: Grip): readonly Term[] {
     return tip.base ?? grips.find(({ part }) => part === 'start')?.terms ?? tip.terms.map(() => ZERO)
-  }
-
-  function inPlane(at: readonly number[]): Vec {
-    // In space the coordinates are straight, because everything else needs Python or another way
-    return at.length === 3 ? [at[0], at[1], at[2]] : placeOf(coordinates, at)
   }
 }
 

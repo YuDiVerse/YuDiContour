@@ -58,7 +58,7 @@ export interface Picture {
   /** Nothing moves, so every formula has to be sharp. */
   isStill?: boolean
   /** The points of the object in hand that one can take hold of, in the plane of their frame. */
-  handles?: { frameId: string; at: readonly Vec2[]; isHeld: boolean } | null
+  handles?: { placed: PlacedFrame; at: readonly Vec2[]; isHeld: boolean } | null
 }
 
 type Context = CanvasRenderingContext2D
@@ -189,12 +189,9 @@ export function paint(ctx: Context, { layout, scenes, coordinatesOf, spaces, pic
   }
 
   /** Rings, so that the point itself stays visible. */
-  function drawHandles({ frameId, at, isHeld }: NonNullable<Picture['handles']>) {
-    const placed = shown.find(({ frame }) => frame.id === frameId)
-    if (!placed || placed.frame.mode !== '2d') return
+  function drawHandles({ placed, at, isHeld }: NonNullable<Picture['handles']>) {
     ctx.lineWidth = 1.5
-    for (const point of at) {
-      const [x, y] = apply(placed.toScreen, point)
+    for (const [x, y] of at) {
       if (!isVisibleIn(placed, [x, y])) continue
       for (const [radius, colour] of [[HANDLE_RING + 1.5, colours.panel], [HANDLE_RING, colours.primary]] as const) {
         ctx.beginPath()

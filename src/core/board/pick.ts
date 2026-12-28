@@ -55,20 +55,28 @@ function thinHits(ray: Ray, camera: Camera, { origin, basis }: Affine<Vec3>) {
   }
 }
 
+export interface Picked {
+  /** The id. */
+  frame: string
+  /** The place of the object in its scene. Null for the frame itself. */
+  object: number | null
+  /** How far it is along the ray through the point. */
+  t: number
+}
+
 /**
- * The id of the frame at a point of the picture: the one with the nearest thing under the pointer. One sees through a floor, so it
- * only counts when nothing else is there. The root is behind everything.
+ * What is at a point of the picture: the nearest thing under the pointer. One sees through a floor, so it only counts when
+ * nothing else is there. The root is behind everything.
  */
-export function pickFrame(space: readonly SpaceFrame[], scenes: Scenes, camera: Camera, [x, y]: Vec2): string {
+export function pickInSpace(space: readonly SpaceFrame[], scenes: Scenes, camera: Camera, [x, y]: Vec2): Picked {
   const ray = camera.ray(x, y)
-  let picked = space[0].frame.id
-  let nearest = Infinity
+  let picked: Picked = { frame: space[0].frame.id, object: null, t: Infinity }
   let floorOf: string | null = null
   let nearestFloor = Infinity
   for (const one of space) {
     const { frame, parent, toWorld } = one
-    const hit = (t: number | null | undefined) => {
-      if (typeof t === 'number' && t < nearest) [picked, nearest] = [frame.id, t]
+    const hit = (t: number | null | undefined, object: number | null = null) => {
+      if (typeof t === 'number' && t < picked.t) picked = { frame: frame.id, object, t }
     }
     const thin = thinHits(ray, camera, toWorld)
     const back = reverse(toWorld)
@@ -83,38 +91,38 @@ export function pickFrame(space: readonly SpaceFrame[], scenes: Scenes, camera: 
       hit(thin.lines([...corners, corners[0]].flat(), 0, 5, 3))
       for (const end of [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) hit(thin.lines([0, 0, 0, ...end], 0, 2, 3))
     }
-    for (const object of scenes[frame.id] ?? []) {
+    for (const [index, object] of (scenes[frame.id] ?? []).entries()) {
       switch (object.type) {
-        case 'vector': hit(thin.lines([...inSpace(object.start), ...inSpace(object.end)], 0, 2, 3)); break
+        case 'vector': hit(thin.lines([...inSpace(object.start), ...inSpace(object.end)], 0, 2, 3), index); break
         case 'points':
           for (let at = 0; at < object.points.length; at += object.dimension) {
-            hit(thin.point(object.points[at], object.points[at + 1], object.dimension === 3 ? object.points[at + 2] : 0, Math.max(NEAR, object.size / 2)))
+            hit(thin.point(object.points[at], object.points[at + 1], object.dimension === 3 ? object.points[at + 2] : 0, Math.max(NEAR, object.size / 2)), index)
           }
           break
         case 'arrows':
-          for (let at = 0; at < object.points.length / object.dimension; at += 2) hit(thin.lines(object.points, at, at + 2, object.dimension))
+          for (let at = 0; at < object.points.length / object.dimension; at += 2) hit(thin.lines(object.points, at, at + 2, object.dimension), index)
           break
         case 'curve': {
           let from = 0
           for (const end of object.ends) {
-            hit(thin.lines(object.points, from, end, object.dimension))
+            hit(thin.lines(object.points, from, end, object.dimension), index)
             from = end
           }
           break
         }
-        case 'mesh': if (local) hit(rayMesh(local, object)); break
+        case 'mesh': if (local) hit(rayMesh(local, object), index); break
         case 'determinant': {
           const [a, b, c] = object.vectors.map(inSpace)
           const shape = compose(toWorld, { origin: [0, 0, 0], basis: [a, b, c ?? cross(a, b)] })
-          if (c) hit(rayParallelepiped(ray, shape)?.t)
+          if (c) hit(rayParallelepiped(ray, shape)?.t, index)
           else {
             const area = rayPlane(ray, shape.origin, shape.basis[0], shape.basis[1])
-            if (area && area.u >= 0 && area.u <= 1 && area.v >= 0 && area.v <= 1) hit(area.t)
+            if (area && area.u >= 0 && area.u <= 1 && area.v >= 0 && area.v <= 1) hit(area.t, index)
           }
           break
         }
       }
     }
   }
-  return nearest < Infinity ? picked : floorOf ?? picked
+  return picked.t < Infinity || floorOf === null ? picked : { ...picked, frame: floorOf }
 }

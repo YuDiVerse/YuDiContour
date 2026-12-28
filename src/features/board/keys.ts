@@ -9,53 +9,7 @@ import { openDialog, toggleLarge, togglePanel, useUi } from '../../store/ui'
 import { frameInHand } from './running'
 import { closeTool, pressTool, TOOLS } from './tools'
 
-/** Every shortcut of the board. The dialog "Keyboard and mouse" shows `SHORTCUTS`. */
-
-export const SHORTCUTS: readonly { title: string; keys: readonly { keys: readonly string[]; text: string }[] }[] = [
-  {
-    title: 'Make', keys: [
-      { keys: ['1', '…', String(TOOLS.length)], text: 'Take a tool' },
-      { keys: ['Ctrl', 'Enter'], text: 'Run the code' },
-      { keys: ['R'], text: 'Run the code' },
-      { keys: ['Ctrl', 'Z'], text: 'Undo' },
-      { keys: ['Ctrl', 'Shift', 'Z'], text: 'Redo' },
-      { keys: ['Del'], text: 'Delete the selected object, or else the frame' },
-      { keys: ['Esc'], text: 'Close the form, make the panel small, go back to the board, or select nothing' },
-    ],
-  },
-  {
-    title: 'Look around', keys: [
-      { keys: ['W', 'A', 'S', 'D'], text: 'Move over the board, or turn a selected 3D frame' },
-      { keys: ['Shift', 'W', 'A', 'S', 'D'], text: 'Move inside a 3D frame' },
-      { keys: ['E'], text: 'Nearer' },
-      { keys: ['Q'], text: 'Further away' },
-      { keys: ['0'], text: 'Show everything' },
-      { keys: ['M'], text: 'Fill the board with the selected frame' },
-    ],
-  },
-  {
-    title: 'Frames', keys: [
-      { keys: ['N'], text: 'Select the next frame' },
-      { keys: ['Shift', 'N'], text: 'Select the frame before' },
-      { keys: ['←', '↑', '→', '↓'], text: 'Move the selected frame, when the board has the focus' },
-      { keys: ['Shift', '←', '↑', '→', '↓'], text: 'Change its size' },
-    ],
-  },
-  {
-    title: 'Code', keys: [
-      { keys: ['Ctrl', 'Space'], text: 'Show the names that fit' },
-      { keys: ['Ctrl', 'I'], text: 'Say what the name at the cursor means' },
-      { keys: ['Ctrl', 'F'], text: 'Search' },
-    ],
-  },
-  {
-    title: 'Windows', keys: [
-      { keys: ['\\'], text: 'Open or close the panel' },
-      { keys: ['?'], text: 'This list' },
-      { keys: ['Esc', 'Tab'], text: 'Leave the code editor. Tab alone writes spaces there' },
-    ],
-  },
-]
+/** What every key of the board does. The dialog "Keyboard and mouse" shows `shortcuts.ts`, so change that too. */
 
 /** Fields that need the letters themselves. A slider and a checkbox do not. */
 function isTyping(target: EventTarget | null): boolean {
@@ -122,10 +76,33 @@ function selectNext(by: 1 | -1) {
 /** One thing closes for each press, the innermost first. */
 function goBack(): boolean {
   if (useBuilding.getState().building || useUi.getState().form) closeTool()
+  else if (useMoving.getState().isMoving) void nudging().then(({ putBack }) => putBack())
   else if (useMoving.getState().picked) forget()
   else if (useUi.getState().isLarge) toggleLarge()
   else if (useApp.getState().maximized) minimize()
   else if (useApp.getState().selectedId !== null) select(null)
+  else return false
+  return true
+}
+
+const nudging = () => import('../../store/nudging')
+
+/** How many presses still wait for their code. An Enter after them must wait too, and not end the form. */
+let waiting = 0
+function nudge(act: (now: Awaited<ReturnType<typeof nudging>>) => void) {
+  waiting++
+  void nudging().then(act).finally(() => { waiting-- })
+}
+
+/** The arrows and Enter are for the new object as long as nobody has typed, and otherwise for the object in hand. */
+function pressForObject({ key, target, shiftKey }: KeyboardEvent): boolean {
+  const { building } = useBuilding.getState()
+  const placing = building?.placing
+  const isHere = isOnBoard(target) || (target instanceof HTMLElement && target.matches(placing ? 'form input:not([type])' : '[data-object]'))
+  if (!isHere || !(placing || useMoving.getState().picked)) return false
+  if (key in ARROWS) nudge(({ pressArrow }) => pressArrow(ARROWS[key], shiftKey))
+  // A row of the list is a button, which Enter presses anyway
+  else if (key === 'Enter' && (placing ? waiting > 0 || placing.next || placing.set.length > 0 : isOnBoard(target))) nudge(({ pressEnter }) => pressEnter())
   else return false
   return true
 }
@@ -162,7 +139,8 @@ function press(event: KeyboardEvent, mover: ReturnType<typeof createMover>, { ru
     const letter = letterOf(event)
     // A field of a form has its own undo
     if (isTyping(target) || !canEdit) return false
-    if (letter === 'z') (shiftKey ? redoChange : undoChange)()
+    if (useMoving.getState().isMoving && letter === 'z') void nudging().then(({ putBack }) => putBack())
+    else if (letter === 'z') (shiftKey ? redoChange : undoChange)()
     else if (letter === 'y' && !shiftKey) redoChange()
     else return false
     return true
@@ -170,6 +148,7 @@ function press(event: KeyboardEvent, mover: ReturnType<typeof createMover>, { ru
   if (event.altKey) return false
   // The editor needs Escape for itself: with Tab after it, the focus leaves
   if (key === 'Escape') return !(target instanceof HTMLElement && target.isContentEditable) && goBack()
+  if (pressForObject(event)) return true
   if (isTyping(target)) return false
   const { selectedId } = useApp.getState()
   if (canEdit && (key === 'Delete' || (key === 'Backspace' && isOnBoard(target))) && selectedId !== null) {

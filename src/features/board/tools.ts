@@ -9,7 +9,7 @@ export type ToolName = 'frame' | BuilderName | 'parameter' | 'data'
 
 export const TOOLS: readonly { name: ToolName; label: string; icon: IconName; help: string }[] = [
   { name: 'frame', label: 'Frame', icon: 'frame', help: 'A window with its own coordinates' },
-  { name: 'vector', label: 'Vector', icon: 'vector', help: 'An arrow from the origin' },
+  { name: 'vector', label: 'Vector', icon: 'vector', help: 'An arrow. Click where it starts, and then where it points' },
   { name: 'function', label: 'Function', icon: 'function', help: 'The graph of y = f(x)' },
   { name: 'curve', label: 'Curve', icon: 'curve', help: 'A path of a point, or the curve of an equation' },
   { name: 'surface', label: 'Surface', icon: 'surface', help: 'A surface in 3D' },

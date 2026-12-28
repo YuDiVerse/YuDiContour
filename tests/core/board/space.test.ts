@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Scene, SceneObject } from '../../../src/core/board/scene'
 import type { Frame } from '../../../src/core/board/schema'
 import { boundsOf, contentOf } from '../../../src/core/board/bounds'
-import { pickFrame } from '../../../src/core/board/pick'
+import { pickInSpace } from '../../../src/core/board/pick'
 import { cameraFor, rootOf, spaceOf } from '../../../src/core/board/space'
 import { apply } from '../../../src/core/math/affine'
 import type { Vec2, Vec3 } from '../../../src/core/math/vec'
@@ -45,7 +45,7 @@ describe('picking', () => {
     const all = spaceOf(frames, frames[0])
     const view = cameraFor(look, 'z', SIZE)
     const { x, y } = view.project(point)!
-    return pickFrame(all, scenes, view, [x, y] as Vec2)
+    return pickInSpace(all, scenes, view, [x, y] as Vec2).frame
   }
 
   it('needs a hit on the real floor of a skewed frame, and not only on the box around it', () => {

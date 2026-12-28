@@ -1,4 +1,5 @@
 import { parseColour } from '../board/colour'
+import { hasGround } from '../board/coordinates'
 import type { Mode } from '../board/schema'
 import { CORNERS, FONTS, SIDES } from '../board/text'
 import { axisNames, startValues, type AxisNames, type FrameAxes } from './axes'
@@ -193,9 +194,13 @@ export function modesFor({ builder, way }: Pick<Form, 'builder' | 'way'>): reado
 
 export const isStart = (name: string) => (STARTS as readonly string[]).includes(name)
 
-/** What the next click says. Empty: this form asks for no place. */
-export function clicksOf({ builder }: Pick<Form, 'builder'>): readonly string[] {
-  return builder === 'vector' ? ['where the vector starts', 'where it points'] : []
+/** What each click says. Empty: this form asks for no place, or nobody but Python knows the places of this frame. */
+export function clicksOf(form: Pick<Form, 'builder' | 'way' | 'values'>, { mode, coordinates }: FrameAxes): readonly string[] {
+  if (!hasGround(coordinates)) return []
+  if (form.builder === 'vector') return ['where the vector starts', 'where it points']
+  if (wayOf(form).isText) return form.values.place === 'point' ? ['where it stands'] : []
+  if (form.builder !== 'matrix' || coordinates) return []
+  return ['first', 'second', 'third'].slice(0, mode === '2d' ? 2 : 3).map(which => `where the ${which} column points`)
 }
 
 const identity = (size: number) => Array.from({ length: size }, (_, row) => Array.from({ length: size }, (_, column) => (row === column ? '1' : '0')))

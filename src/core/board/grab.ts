@@ -1,11 +1,15 @@
 import type { Part } from '../code/movable'
 import { apply, type Affine } from '../math/affine'
 import { isInPolygon } from '../math/clip'
+import type { Camera } from '../math/camera'
 import type { Box } from '../math/curve'
-import { distance, type Vec, type Vec2 } from '../math/vec'
+import { distance, dot, subtract, type Vec, type Vec2 } from '../math/vec'
+import { inSpace } from './bounds'
+import { pickInSpace } from './pick'
+import type { SpaceFrame } from './space'
 import type { Scene, SceneObject, TextObject } from './scene'
 
-/** Which object of a frame in the plane is under the pointer, and which point of it one takes hold of. */
+/** Which object of a frame is under the pointer, and which point of it one takes hold of. */
 
 export interface Handle { readonly part: Part; readonly index: number }
 
@@ -16,7 +20,7 @@ export interface Grabbed {
   handle: Handle | null
 }
 
-/** The points of an object that can be moved, in the plane of its frame. The one that is moved most often comes first. */
+/** The points of an object that can be moved, in its frame. The one that is moved most often comes first. */
 export function handlesIn(object: SceneObject): { handle: Handle; at: Vec }[] {
   switch (object.type) {
     case 'vector': return [{ handle: { part: 'tip', index: 0 }, at: object.end }, { handle: { part: 'start', index: 0 }, at: object.start }]
@@ -105,7 +109,48 @@ export function objectAt(scene: Scene, toScreen: Affine<Vec2>, point: Vec2, near
   return best && { index: (best as Grabbed).index, handle: (best as Grabbed).handle }
 }
 
-/** The object with one of its points at another place. `at` is in the plane of the frame. */
+/** Whatever is this much nearer hides what is behind it. A point on a surface is not behind it. */
+const BEHIND = 0.99
+const MOST_POINTS = 2000
+
+/**
+ * The same for the frames of a picture in space, without what has no point that one can take hold of. `boxOf` gives a box in the
+ * picture. With `onlyHandles` it does not look whether a surface is in front, which takes too long for every move of the pointer.
+ */
+export function objectInSpace(space: readonly SpaceFrame[], scenes: Readonly<Record<string, Scene>>, camera: Camera, point: Vec2, near: number, boxOf: (object: TextObject) => Box<Vec2> | undefined, onlyHandles = false): { frame: SpaceFrame; grabbed: Grabbed } | null {
+  const ray = camera.ray(...point)
+  let best: { frame: SpaceFrame; grabbed: Grabbed; rank: number; away: number; t: number } | null = null
+  for (const frame of space) {
+    const take = (grabbed: Grabbed, rank: number, away: number, place: Vec) => {
+      if (!(away <= near)) return
+      const t = dot(subtract(apply(frame.toWorld, inSpace(place)), ray.origin), ray.direction) / dot(ray.direction, ray.direction)
+      // On the same place of the screen the nearer one wins
+      if (!best || rank < best.rank || (rank === best.rank && (away < best.away - 1 || (away <= best.away + 1 && t < best.t)))) best = { frame, grabbed, rank, away, t }
+    }
+    const seen = (place: Vec): Vec2 => {
+      const at = camera.project(apply(frame.toWorld, inSpace(place)))
+      return at ? [at.x, at.y] : [NaN, NaN]
+    }
+    scenes[frame.frame.id]?.forEach((object, index) => {
+      if (object.type === 'formula' || object.type === 'text') {
+        const box = object.position && boxOf(object)
+        if (box && isInBox(point, box, 0)) take({ index, handle: { part: 'place', index: 0 } }, 0.5, 0, object.position!)
+        return
+      }
+      // Nobody wrote the numbers of a large cloud by hand, so the code cannot move its points
+      if (object.type === 'points' && object.points.length > MOST_POINTS * object.dimension) return
+      for (const { handle, at } of handlesIn(object)) take({ index, handle }, 0, distance(seen(at), point) + (handle.part === 'start' ? 1 : 0), at)
+      if (object.type === 'vector') take({ index, handle: null }, 1, distanceToSegment(point, seen(object.start), seen(object.end)), object.start)
+    })
+  }
+  const found = best as { frame: SpaceFrame; grabbed: Grabbed; t: number } | null
+  if (!found || onlyHandles) return found
+  const front = pickInSpace(space, scenes, camera, point)
+  const hides = front.object !== null && front.t < BEHIND * found.t ? scenes[front.frame][front.object] : null
+  return hides?.type === 'mesh' && (hides.color?.length ?? 7) === 7 ? null : found
+}
+
+/** The object with one of its points at another place in its frame. */
 export function withHandleAt(object: SceneObject, { part, index }: Handle, at: Vec): SceneObject {
   switch (object.type) {
     case 'vector': return part === 'tip' ? { ...object, end: at } : { ...object, start: at }

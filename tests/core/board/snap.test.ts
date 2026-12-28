@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { groundOf, pixelsPerUnit } from '../../../src/core/board/ground'
-import { snapped, type SnapOrder } from '../../../src/core/board/snap'
+import { snapped, stepped, type SnapOrder } from '../../../src/core/board/snap'
 import type { Coordinates } from '../../../src/core/board/schema'
 import type { Affine } from '../../../src/core/math/affine'
 import type { Vec2 } from '../../../src/core/math/vec'
@@ -72,5 +72,23 @@ describe('other coordinates', () => {
   it('has no way back for a flat frame, and for a mapping that only Python knows', () => {
     expect(groundOf(undefined, { origin: [0, 0], basis: [[1, 1], [2, 2]] })).toBeNull()
     expect(groundOf({ type: 'own', x: 'u', y: 'v', u: [0, 1], v: [0, 1] }, plain)).toBeNull()
+  })
+})
+
+describe('steps of the keys', () => {
+  const plain = { ground: { angles: [], logs: [null, null] }, gridStep: 0.5 }
+
+  it('go to the next line of the grid, also from between two lines', () => {
+    expect(stepped(1, 0, 1, plain)).toBe(1.5)
+    expect(stepped(1, 0, -1, plain)).toBe(0.5)
+    expect(stepped(1.2, 0, 1, plain)).toBe(1.5)
+    expect(stepped(1.2, 0, -1, plain)).toBe(1)
+    expect(stepped(0.1 + 0.2, 0, 1, { ...plain, gridStep: 0.1 })).toBe(0.4)
+  })
+
+  it('are 15° for an angle, and the next round number on a logarithmic axis', () => {
+    expect(stepped(0, 1, 1, { ground: { angles: [1], logs: [null, null] }, gridStep: 1 })).toBeCloseTo(Math.PI / 12, 11)
+    const logs = { ground: { angles: [], logs: [10, null] }, gridStep: 1 }
+    expect([stepped(9, 0, 1, logs), stepped(10, 0, 1, logs), stepped(10, 0, -1, logs), stepped(1, 0, -1, logs)]).toEqual([10, 20, 9, 0.9])
   })
 })

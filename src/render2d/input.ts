@@ -9,7 +9,7 @@ import { clipSegment } from '../core/math/clip'
 import { niceStep, snapToStep, stepValue, type TickStep } from '../core/math/ticks'
 import { distance, length, type Vec2, type Vec3 } from '../core/math/vec'
 import type { ScreenSpace } from '../render3d/screen'
-import { clickDraft, hasDraftParent, hasSelection, hoverDraft, panSpace, turnSpace, zoomSpace } from '../render3d/input'
+import { hasDraftParent, hasSelection, panSpace, turnSpace, zoomSpace } from '../render3d/input'
 import { addFrame, dispatch, select } from '../store/actions'
 import { drawnParts, finishDraft } from '../store/draft'
 import { maximize, minimize, setBoardView, setFrameView } from '../store/looking'
@@ -33,11 +33,9 @@ export type Preview =
   | { kind: 'frame'; id: string; changes: Pick<Frame, 'origin' | 'bounds'> }
   | { kind: 'outline'; border: Vec2[] }
 
-export interface InputHost extends Pick<Hand.ObjectHost, 'layout' | 'boxOf'> {
+export interface InputHost extends Pick<Hand.ObjectHost, 'layout' | 'boxOf' | 'space'> {
   /** What takes hold of objects, as soon as it has loaded. */
   hand(): typeof Hand | null
-  /** The picture of a 3D frame. */
-  space(placed: PlacedFrame): ScreenSpace
   /** The step of the board. */
   gridStep(): number
   preview(preview: Preview | null): void
@@ -45,12 +43,9 @@ export interface InputHost extends Pick<Hand.ObjectHost, 'layout' | 'boxOf'> {
   readout(text: string | null, at: Vec2, away?: Vec2): void
 }
 
-interface Gesture {
-  /** `isFree`: with Alt nothing pulls the point. */
-  move(to: Vec2, isFree: boolean): void
-  end(): void
-  cancel(): void
-}
+type Gesture = Hand.ObjectGesture
+
+const heldBy = ({ altKey, shiftKey }: MouseEvent): Hand.Held => ({ isFree: altKey, isUp: shiftKey })
 
 /** What the user looks around in: the board or a frame. */
 interface Looking {
@@ -87,7 +82,7 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
   const pointers = new Map<number, Vec2>()
   let gesture: Gesture | null = null
   let hand: ReturnType<typeof Hand.createObjectInput> | undefined
-  const objects = () => (hand ??= host.hand()?.createObjectInput({ layout: host.layout, boxOf: host.boxOf, tell }))
+  const objects = () => (hand ??= host.hand()?.createObjectInput({ layout: host.layout, space: host.space, boxOf: host.boxOf, tell }))
 
   const positionOf = ({ clientX, clientY }: MouseEvent): Vec2 => {
     const { left, top } = element.getBoundingClientRect()
@@ -314,20 +309,19 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
   function startDraw(point: Vec2): Gesture | null {
     const space = drawingSpaceAt(point)
     if (!space) return startDrawing(point)
-    return startTurn(space.placed.frame.id, point, now => { if (clickDraft(now, point)) setDrawing(false) })
+    return startTurn(space.placed.frame.id, point, now => { if (host.hand()?.clickDraft(now, point)) setDrawing(false) })
   }
 
-  function startPress(point: Vec2, isTouch: boolean, isPan: boolean, isFree: boolean): Gesture {
+  function startPress(point: Vec2, isTouch: boolean, isPan: boolean, held: Hand.Held): Gesture {
     const near = isTouch ? NEAR.touch : NEAR.mouse
-    const placing = isPan ? null : objects()?.startPlacing(point, isTouch, isFree)
+    const placed = frameAt(host.layout(), point)
+    const placing = isPan ? null : objects()?.startPlacing(point, isTouch, held)
     if (placing) return placing
     const grip = isPan ? null : gripAt(point, near)
     if (grip) return grip.handle ? startResize(grip.placed, grip.handle, point) : startMove(grip.placed, point)
-    const object = isPan ? null : objects()?.startObject(point, near, isTouch, id => startPan(id, point))
+    const object = isPan ? null : objects()?.startObject(point, near, isTouch, id => (placed?.frame.mode === '3d' ? startTurn(placed.frame.id, point) : startPan(id, point)))
     if (object) return object
     forget()
-    const layout = host.layout()
-    const placed = frameAt(layout, point)
     const id = placed?.frame.id ?? null
     if (placed?.frame.mode === '3d') {
       if (!hasSelection(host.space(placed))) select(id)
@@ -343,15 +337,15 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
 
   // Events
 
-  function showHover(point: Vec2, isFree = false) {
-    if (isPlacing() && objects()?.hoverPlacing(point, isFree)) {
+  function showHover(point: Vec2, held: Hand.Held) {
+    if (isPlacing() && objects()?.hoverPlacing(point, held)) {
       element.style.cursor = 'crosshair'
       return
     }
     const layout = host.layout()
     const placed = frameAt(layout, point)
     const drawing = drawingSpaceAt(point)
-    if (drawing) hoverDraft(drawing, point)
+    if (drawing) host.hand()?.hoverDraft(drawing, point)
     const grip = isDrawing() ? null : gripAt(point, NEAR.mouse)
     element.style.cursor = isDrawing() ? 'crosshair' : grip ? grip.handle ? CURSORS[`${grip.handle.x},${grip.handle.y}`] : 'move' : !isDrawing() && objects()?.canMoveAt(point, NEAR.mouse) ? 'move' : 'grab'
     const toScreen = placed ? placed.toScreen : layout.board
@@ -381,7 +375,7 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
     const isOther = isMouse && event.button !== 0
     if (isOther && !isIn3D(point)) return
     // Drawing goes on, and the other buttons still pan
-    const isPan = isOther || (isMouse && event.shiftKey && isIn3D(point))
+    const isPan = isOther || (isMouse && event.shiftKey && isIn3D(point) && !isPlacing() && !objects()?.canMoveAt(point, NEAR.mouse))
     pointers.set(event.pointerId, point)
     element.setPointerCapture(event.pointerId)
     tell(null, point)
@@ -390,7 +384,7 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
       gesture = startPinch()
       return
     }
-    gesture = isDrawing() && !isPan ? startDraw(point) : startPress(point, event.pointerType === 'touch', isPan, event.altKey)
+    gesture = isDrawing() && !isPan ? startDraw(point) : startPress(point, event.pointerType === 'touch', isPan, heldBy(event))
     if (element.style.cursor === 'grab') element.style.cursor = 'grabbing'
   }
 
@@ -404,11 +398,11 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
   const onMove = (event: PointerEvent) => {
     const point = positionOf(event)
     if (!pointers.has(event.pointerId)) {
-      if (event.pointerType !== 'touch') showHover(point, event.altKey)
+      if (event.pointerType !== 'touch') showHover(point, heldBy(event))
       return
     }
     pointers.set(event.pointerId, point)
-    gesture?.move(point, event.altKey)
+    gesture?.move(point, heldBy(event))
   }
 
   const release = (event: PointerEvent, isDone: boolean) => {
@@ -420,7 +414,7 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
     const [rest] = pointers.values()
     const id = wasPinch ? zoomTargetAt(rest) : null
     gesture = !wasPinch ? null : id !== null && spaceAt(id) ? startTurn(id, rest) : startPan(id, rest)
-    if (pointers.size === 0 && event.pointerType !== 'touch') showHover(positionOf(event))
+    if (pointers.size === 0 && event.pointerType !== 'touch') showHover(positionOf(event), heldBy(event))
   }
   const onUp = (event: PointerEvent) => release(event, true)
   // Also comes after every "up", and then the pointer is gone already
@@ -434,7 +428,7 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
     const amount = event.ctrlKey ? Math.max(-8, Math.min(8, turned)) * PINCH_SPEED : Math.max(-300, Math.min(300, turned)) * WHEEL_SPEED
     const point = positionOf(event)
     zoom(zoomTargetAt(point), point, Math.exp(-amount))
-    if (pointers.size === 0) showHover(point)
+    if (pointers.size === 0) showHover(point, heldBy(event))
   }
 
   /** Twice on a frame fills the board area with it, and twice again goes back. */

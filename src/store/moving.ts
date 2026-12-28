@@ -23,6 +23,8 @@ export interface Picked {
 interface Held {
   frameId: string
   object: SceneObject
+  /** Lines down to the floor, in space. */
+  beside?: readonly SceneObject[]
   /** Null: the scene does not have it yet. */
   instead: Picked | null
   /** After the end: it stays until this code has drawn a scene. */
@@ -32,15 +34,19 @@ interface Held {
 export interface Moving {
   picked: Picked | null
   held: Held | null
-  /** The pointer moves it now. */
+  /** The pointer or the keys move it now. */
   isMoving: boolean
+  /** In space it moves up and down, and with Shift in the plane of the floor. Otherwise it is the other way round. */
+  isUp: boolean
   /** The values that sliders have meanwhile. */
   sliders: { frameId: string; values: Readonly<Record<string, number>> } | null
   /** Why it cannot be moved, and where one can change it. */
   note: { text: string; frameId: string; line: number | null } | null
+  /** What the keys do with it. A quiet text is only for who cannot see the picture. */
+  says: { text: string; isQuiet: boolean } | null
 }
 
-const NOTHING: Moving = { picked: null, held: null, isMoving: false, sliders: null, note: null }
+const NOTHING: Moving = { picked: null, held: null, isMoving: false, isUp: false, sliders: null, note: null, says: null }
 export const useMoving = create<Moving>(() => NOTHING)
 const { getState, setState } = useMoving
 
@@ -52,22 +58,22 @@ export function indexOf(scene: Scene, picked: Picked): number {
   return scene.findIndex(object => isSame(picked)(object) && which++ === picked.which)
 }
 
-export const forget = (): void => { if (getState().picked || getState().note) setState({ picked: null, note: null }) }
+export const forget = (): void => { if (getState().picked || getState().note) setState({ picked: null, note: null, says: null, isUp: false }) }
 
 /** Shows an object that the code of a frame draws from now on, until its scene has it. */
 export const holdNew = (frameId: string, object: SceneObject, code: string): void =>
   setState({ held: { frameId, object, instead: null, waits: { code, scene: useApp.getState().scenes[frameId] } } })
 
 /** The scenes with what the pointer moves. */
-export function shownScenes(scenes: Readonly<Record<string, Scene>>, { held }: Pick<Moving, 'held'>, pale: { frameId: string; object: SceneObject } | null): Readonly<Record<string, Scene>> {
+export function shownScenes(scenes: Readonly<Record<string, Scene>>, { held }: Pick<Moving, 'held'>, pale: { frameId: string; objects: readonly SceneObject[] } | null): Readonly<Record<string, Scene>> {
   if (!held && !pale) return scenes
   const shown = { ...scenes }
   if (held) {
     const scene = shown[held.frameId] ?? []
     const index = held.instead ? indexOf(scene, held.instead) : scene.length
-    if (index >= 0) shown[held.frameId] = [...scene.slice(0, index), held.object, ...scene.slice(index + 1)]
+    if (index >= 0) shown[held.frameId] = [...scene.slice(0, index), held.object, ...scene.slice(index + 1), ...(held.beside ?? [])]
   }
-  if (pale) shown[pale.frameId] = [...(shown[pale.frameId] ?? []), pale.object]
+  if (pale) shown[pale.frameId] = [...(shown[pale.frameId] ?? []), ...pale.objects]
   return shown
 }
 

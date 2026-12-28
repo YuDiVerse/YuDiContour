@@ -21,6 +21,9 @@ export const systemsIn = (mode: Mode): readonly SystemName[] => (mode === '2d' ?
 
 export const isKnown = (coordinates: Coordinates): coordinates is Coordinates & KnownSystem => coordinates.type !== 'own'
 
+/** Whether the app knows the way back from a place. For the other mappings only Python can calculate places. */
+export const hasGround = (coordinates: Coordinates | undefined): boolean => !coordinates || isKnown(coordinates) || Boolean(coordinates.straight)
+
 /** From 0 for straight axes to 1. */
 const bendOf = ({ bend, straight }: ShownCoordinates): number => bend ?? (straight ? 0 : 1)
 

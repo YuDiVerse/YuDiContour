@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { draftBasis, draftPoint, frameFromDraft, problemWith, startDraft, withPoint, type Draft, type Plane } from '../../../src/core/board/draft'
+import { draftBasis, frameFromDraft, startDraft, withPoint, type Draft, type Plane } from '../../../src/core/board/draft'
+import { draftPoint, problemWith } from '../../../src/core/board/draftPoint'
 import { frameSchema } from '../../../src/core/board/schema'
 import type { Affine } from '../../../src/core/math/affine'
 import { perspectiveCamera } from '../../../src/core/math/camera'

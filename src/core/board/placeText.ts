@@ -42,7 +42,7 @@ export function placeText(coordinates: Coordinates | undefined, toScreen: Affine
 /** The coordinates of an object, with all the digits that the code gets. */
 export function valuesText({ names, angles }: { names: readonly string[]; angles: readonly number[] }, at: readonly number[], unit: AngleText): string {
   const texts = at.map((value, axis) => (angles.includes(axis) ? unit === 'degrees' ? `${plain((value * 180) / Math.PI)}°` : unit === 'pi' ? `${plain(value / Math.PI)}π` : plain(value) : plain(value)))
-  return withMinus(names.length === 0 ? `(${texts.join(', ')})` : names.map((name, axis) => `${name} = ${texts[axis]}`).join(', '))
+  return withMinus(names.length === 0 ? `(${texts.join(', ')})` : texts.map((text, axis) => `${names[axis]} = ${text}`).join(', '))
 }
 const plain = (value: number) => String(Number(value.toPrecision(4)))
 

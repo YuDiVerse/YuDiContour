@@ -4,7 +4,7 @@ import type { Coordinates } from '../src/core/board/schema.ts'
 import { countResults, resultsOf } from './count.ts'
 
 /**
- * Moves the board or turns 3D frames in the real app and measures the time between two pictures. The browser runs without
+ * Moves the board or a vector, or turns 3D frames in the real app, and measures the time between two pictures. The browser runs without
  * its limit of 60 pictures a second, so the time contains the work of the page and of the graphics card.
  */
 
@@ -13,8 +13,8 @@ export interface DrawCase {
   /** Milliseconds for one picture. */
   target: number
   frames: BenchFrame[]
-  /** `turn` turns every frame for each picture. */
-  move: 'pan' | 'zoom' | 'turn'
+  /** `turn` turns every frame for each picture. `drag` moves the tip of a vector, which is in the middle of the first frame. */
+  move: 'pan' | 'zoom' | 'turn' | 'drag'
   /** At least so many points must be in the picture. */
   points: number
 }
@@ -109,6 +109,14 @@ export const DRAW_CASES: DrawCase[] = [
     name: 'turn 200 formulas in 3D', target: 16, move: 'turn', points: 200,
     frames: [{ x: -8, y: -8, size: 16, mode: '3d', code: `${surface(60, ", color='#3b82f680'")}\n${formulas(200, ', k // 50 - 1.5')}` }],
   },
+  {
+    name: 'drag a vector among 100 curves', target: 16, move: 'drag', points: 20_000,
+    frames: [{ x: -8, y: -8, size: 16, code: 'draw([-2, 0], start=[2, 0])\nfor k in range(100):\n    plot(lambda x: np.sin(x + k/16) + k/16 - 3, -8, 8)' }],
+  },
+  {
+    name: 'drag a vector beside 100,000 triangles', target: 16, move: 'drag', points: 225 ** 2,
+    frames: [{ x: -8, y: -8, size: 16, mode: '3d', code: "draw([-2, 0, 0], start=[2, 0, 0])\nplot_surface('sin(x)*cos(y) - 2', -5, 5, -5, 5, resolution=224)" }],
+  },
 ]
 
 async function openBench(page: Page, frames: BenchFrame[]): Promise<number> {
@@ -135,10 +143,11 @@ export async function measureDrawing(browser: Browser, url: string, { name, fram
     const box = (await locator.boundingBox())!
     const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
     // Beside the frames, so that the board moves
-    const start = move === 'pan' ? { x: box.x + box.width - 20, y: middle.y } : middle
     const centers = frames.map(({ x, y, size }) => ({ x: middle.x + 50 * (x + size / 2), y: middle.y - 50 * (y + size / 2) }))
+    const start = move === 'pan' ? { x: box.x + box.width - 20, y: middle.y } : move === 'drag' ? centers[0] : middle
     await page.mouse.move(start.x, start.y)
-    if (move === 'pan') await page.mouse.down()
+    const isHeld = move === 'pan' || move === 'drag'
+    if (isHeld) await page.mouse.down()
     const times = await locator.evaluate(async (canvas: HTMLCanvasElement, { move, start, centers, seconds }) => {
       // A picture is there when the app has drawn a line on its canvas
       let drawings = 0
@@ -167,7 +176,7 @@ export async function measureDrawing(browser: Browser, url: string, { name, fram
       for (let started = begin; started - begin < seconds * 1000; started = performance.now()) {
         const angle = (started - begin) / 400
         const before = drawings
-        if (move === 'pan') {
+        if (move === 'pan' || move === 'drag') {
           point('pointermove', start.x + 120 * Math.sin(angle), start.y + 90 * Math.sin(0.7 * angle))
         } else if (move === 'turn') {
           for (const { x, y } of centers) {
@@ -186,7 +195,10 @@ export async function measureDrawing(browser: Browser, url: string, { name, fram
       CanvasRenderingContext2D.prototype.stroke = stroke
       return times
     }, { move, start, centers, seconds: SECONDS })
-    if (move === 'pan') await page.mouse.up()
+    if (move === 'drag') await page.mouse.move(start.x + 100, start.y + 50)
+    if (isHeld) await page.mouse.up()
+    // Otherwise the frame has moved, and not the vector
+    if (move === 'drag') await expect.poll(async () => (await new Board(page).frames())[0].code, 'the code of the vector').not.toContain(frames[0].code)
     if (process.env.BENCH_PICTURES) await page.screenshot({ path: `${process.env.BENCH_PICTURES}/${name.replace(/\W+/g, '_')}.png` })
     const sorted = times.slice(5).sort((a, b) => a - b)
     return { median: sorted[sorted.length >> 1], slow: sorted[Math.floor(0.95 * sorted.length)], pictures: sorted.length }

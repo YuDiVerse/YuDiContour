@@ -31,6 +31,10 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 - Simple scenes of Manim that run as they are
 - Frames inside of a frame with bent coordinates
 - Dragging a curve to change its formula
+- Dragging and placing in a frame with an own mapping. Python knows the way back from a place to its numbers, but the app would have to ask it for every movement
+- Dragging the ends of lines, circles and the other shapes of the functions that teach, such as `draw_segment`
+- A tool for a single point, which is put down with one click
+- Moving several objects together
 - Handwriting that becomes a formula
 - Registration with Embedly, for links in Medium. It costs $99 once
 - Complex numbers and complex functions

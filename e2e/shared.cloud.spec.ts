@@ -93,6 +93,40 @@ test('shows a shared board without Python, and runs it when a slider moves', asy
   expect(asked.length).toBeGreaterThan(0)
 })
 
+test('lets a visitor drag the slider of a point, and nothing else', async ({ page }) => {
+  const owner = await Owner.signIn('drags@example.com')
+  const [red, blue] = ['#ff0000', '#0000ff']
+  const arrows: SharedFrame = {
+    code: `draw([2, a], color='${red}')\ndraw([-2, 1], color='${blue}')`, parameters: [slider],
+    scene: [{ type: 'vector', start: [0, 0], end: [2, 1], color: red, line: 1 }, { type: 'vector', start: [0, 0], end: [-2, 1], color: blue, line: 2 }],
+  }
+  const { link } = await owner.share(sharedBoard('Two arrows', [arrows]))
+  await page.goto(`/s/${link}`)
+  await expect(canvas(page)).toBeVisible()
+  const board = new Board(page)
+  const at = await board.plane('frame0')
+  // The code for this comes after the first picture, and then the pointer says what it can move
+  const cursorAt = async (point: [number, number]) => {
+    await page.mouse.move(...point)
+    await page.mouse.move(point[0] + 1, point[1])
+    return canvas(page).evaluate(element => element.style.cursor)
+  }
+  await expect.poll(() => cursorAt(at(2, 1))).toBe('move')
+  expect(await cursorAt(at(-2, 1))).toBe('grab')
+  await board.drag(at(2, 1), at(3, -1))
+  await expect(page.getByRole('slider', { name: 'a' })).toHaveValue('-1')
+  await expect(said(page)).toContainText('done, 2 objects', SLOW)
+  // The other number of the tip is not that of a slider, so it stayed at 2
+  await board.drag(at(2, -1), at(2, 1))
+  await expect(page.getByRole('slider', { name: 'a' })).toHaveValue('1')
+
+  // Without a slider the hand moves the view
+  const height = async () => (await board.plane('frame0'))(0, 0)[1]
+  const before = await height()
+  await board.drag(at(-2, 1), at(-2, 0.5))
+  await expect.poll(height).toBeGreaterThan(before + 20)
+})
+
 test('leads through a shared lesson, and turns a shared space', async ({ page }) => {
   const owner = await Owner.signIn('shared-lesson@example.com')
   const lesson = { at: 0, steps: [{ title: 'Up', text: 'It opens up.', sliders: { a: 1 } }, { title: 'Down', text: 'Now it opens down.', sliders: { a: -1 } }] }

@@ -1,7 +1,5 @@
-import { apply, reverse, type Affine } from '../math/affine'
-import { rayLine, rayPlane, type Ray } from '../math/picking'
-import { niceStep, snapToStep } from '../math/ticks'
-import { add, cross, dot, length, scale, subtract, type Vec3 } from '../math/vec'
+import { reverse, type Affine } from '../math/affine'
+import { add, cross, dot, scale, subtract, type Vec3 } from '../math/vec'
 import { newFrame } from './create'
 import type { Frame } from './schema'
 
@@ -24,7 +22,7 @@ export interface Draft {
 }
 
 /** The two axes in the plane and the one that leaves it. */
-const AXES: Record<Plane, readonly [number, number, number]> = { xy: [0, 1, 2], xz: [0, 2, 1], yz: [1, 2, 0] }
+export const AXES: Record<Plane, readonly [number, number, number]> = { xy: [0, 1, 2], xz: [0, 2, 1], yz: [1, 2, 0] }
 const unit = (axis: number) => [0, 1, 2].map(one => (one === axis ? 1 : 0)) as Vec3
 
 const planeAxes = (plane: Plane): readonly [Vec3, Vec3, Vec3] => {
@@ -33,42 +31,6 @@ const planeAxes = (plane: Plane): readonly [Vec3, Vec3, Vec3] => {
 }
 
 export const startDraft = (parentId: string, plane: Plane): Draft => ({ parentId, plane, points: [], next: null })
-
-/**
- * The point that a line of sight means, or null when it does not meet the plane. `pixelsAt` says how large
- * a unit of the space is on the screen at a point.
- */
-export function draftPoint({ plane, points }: Draft, ray: Ray, toWorld: Affine<Vec3>, pixelsAt: (point: Vec3) => number, gridStep: number, snapPixels: number): Vec3 | null {
-  const [u, v, away] = AXES[plane]
-  const { basis } = toWorld
-  const start: Vec3 = points[0] ?? [0, 0, 0]
-  const origin = apply(toWorld, start)
-  const point = [...start] as Vec3
-  /** Moves the point along some axes. The step is the one for the place under the pointer. */
-  const moved = (ways: readonly (readonly [axis: number, by: number])[]) => {
-    const pixels = pixelsAt(ways.reduce((at, [axis, by]) => add(at, scale(basis[axis], by)), origin))
-    // The place is not in front of the camera
-    if (!(pixels > 0 && Number.isFinite(pixels))) return null
-    for (const [axis, by] of ways) point[axis] = snapToStep(start[axis] + by, niceStep(snapPixels / (pixels * length(basis[axis])), gridStep))
-    return point
-  }
-  if (points.length === 3) return moved([[away, rayLine(ray, origin, basis[away]).s]])
-  const hit = rayPlane(ray, origin, basis[u], basis[v])
-  return hit && moved([[u, hit.u], [v, hit.v]])
-}
-
-/** Why the draft cannot have this point next, or null. */
-export function problemWith({ points }: Draft, point: Vec3): string | null {
-  const [origin, i] = points
-  if (!origin) return null
-  const vector = subtract(point, origin)
-  if (length(vector) === 0) return 'A base vector needs a length. Choose another point than the origin.'
-  if (points.length === 2) {
-    const first = subtract(i, origin)
-    if (length(cross(first, vector)) <= 1e-9 * length(first) * length(vector)) return 'i and j must not lie on one line. Choose a point beside i.'
-  }
-  return null
-}
 
 /** The base vectors, with usual ones in the place of those that the user did not choose. Always right-handed when k is a usual one. */
 export function draftBasis({ plane, points: [origin, ...ends] }: Draft): [Vec3, Vec3, Vec3] {

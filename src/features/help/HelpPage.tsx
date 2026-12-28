@@ -33,6 +33,7 @@ export default function HelpPage() {
           <li>Open <Link to={{ page: 'example', name: 'tangent' }} className="link">an example</Link> or <Link to={{ page: 'lesson', name: 'determinant' }} className="link">a lesson</Link>, and move its slider. Nothing can break, and nothing is saved while you only look and play.</li>
           <li>Make <Link to={{ page: 'board', id: null }} className="link">a board of your own</Link>. Choose <Name>Function</Name> in the row of tools, type <code className="font-mono">sin(x)</code>, and add it. The frame comes by itself.</li>
           <li>Drag the empty board to move around, and turn the wheel or pinch to zoom. Inside a frame the same moves what the frame shows.</li>
+          <li>Choose <Name>Vector</Name>, click where it starts and then where it points. Drag its tip to change it. Points, texts and the columns of a matrix move in the same way, and their numbers in the code follow.</li>
           <li>Choose <Name>Slider</Name> to get a number that you can move, and use its name in the formula, as in <code className="font-mono">sin(a*x)</code>.</li>
           <li>Open the panel and its tab <Name>Code</Name>. Every tool has written a line of Python there, and you can change it. <Link to={{ page: 'docs' }} className="link">The reference</Link> has all functions.</li>
         </ol>

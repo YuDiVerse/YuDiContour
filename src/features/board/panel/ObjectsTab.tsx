@@ -39,8 +39,8 @@ function ObjectRow({ frame, item }: { frame: Frame; item: ListedObject }) {
   const remove = () => {
     if (dispatch({ type: 'setCode', id: frame.id, code: replaceLine(frame.code, line!, null) })) runByUser(frame.id)
   }
-  const pick = () => void import('../../../store/dragging').then(({ pickNext }) => {
-    pickNext(frame.id, useApp.getState().scenes[frame.id] ?? [], object)
+  const pick = () => void import('../../../store/nudging').then(({ takeNext }) => {
+    takeNext(frame.id, object)
     showFrame(frame.id)
   })
   const edit = () => { if (line !== null && !(isEditable && editLine(frame, line))) goToLine(frame.id, line) }
@@ -69,6 +69,8 @@ function FrameItem({ frame, children }: { frame: Frame; children: readonly Frame
   const isForeign = useApp(state => state.foreignIds.has(frame.id))
   const run = useApp(state => state.runs[frame.id])
   const isReady = usePython().state === 'ready'
+  // The picture shows other numbers than the code until the pointer lets go
+  const isMoving = useMoving(state => state.isMoving && state.picked?.frameId === frame.id)
   const isChanged = useApp(state => frame.code.trim() !== '' && state.drawnBy[frame.id] !== frame.code)
   return (
     <li>
@@ -94,7 +96,7 @@ function FrameItem({ frame, children }: { frame: Frame; children: readonly Frame
           ? <Hint text="Its code waits, and did not run yet." action="Look at the code" onClick={() => goToLine(frame.id, 1)} />
           : run?.status === 'failed'
             ? <Hint isError text={`${run.error.line === null ? '' : `Line ${run.error.line}: `}${run.error.message.split('\n')[0]}`} action="Show" onClick={() => goToLine(frame.id, run.error.line ?? 1)} />
-            : isChanged && isReady && run?.status !== 'working' && <Hint text="The code changed since the last run." action="Run" onClick={() => runByUser(frame.id)} />}
+            : isChanged && isReady && !isMoving && run?.status !== 'working' && <Hint text="The code changed since the last run." action="Run" onClick={() => runByUser(frame.id)} />}
         {children.length > 0 && <Frames frames={children} />}
       </div>
     </li>

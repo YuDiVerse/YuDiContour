@@ -5,7 +5,7 @@ import { loadPython } from '../../runtime/python'
 import { goToLine, select } from '../../store/actions'
 import { minimize } from '../../store/looking'
 import { useMoving } from '../../store/moving'
-import { WIDE } from '../../store/screen'
+import { TOUCH, WIDE } from '../../store/screen'
 import { useOpenRecord } from '../../store/saveStatus'
 import { findFrame, useApp, type AppState, type Run } from '../../store/state'
 import { openDialog, openPanel, useUi } from '../../store/ui'
@@ -111,14 +111,24 @@ export function HandNews() {
   const click = useClickText()
   // On a small screen the form is nothing else than this text
   const isInForm = !useMedia(WIDE, true)
-  const note = useMoving(state => state.note)
-  const text = click ? !isInForm && click : note?.text
-  if (!text) return null
+  const { note, says, isMoving, isUp } = useMoving()
+  const isInSpace = useApp(state => useMoving.getState().picked !== null && findFrame(state, state.selectedId)?.mode === '3d')
+  const isTouch = useMedia(TOUCH)
+  const text = says && !says.isQuiet ? says.text : (click ? !isInForm && click : note?.text ?? (isMoving && isInSpace && !isTouch && 'With Shift it goes up and down.'))
+  // It is always there, because a screen reader does not read what comes together with its text
+  const quiet = <p className="sr-only" role="status">{says?.isQuiet && says.text}</p>
+  if (!text && !(isInSpace && isTouch && !click)) return quiet
   return (
+    <>
+    {quiet}
     <div className="message shadow-(--float) flex items-center gap-3" role="status" data-testid="hand-news">
-      <p className="flex-1 min-w-0">{text}</p>
-      {!click && note?.line != null && <button className="link shrink-0 min-h-6" onClick={() => goToLine(note.frameId, note.line!)}>Show the line</button>}
+      {text
+        ? <p className="flex-1 min-w-0">{text}</p>
+        // A finger has no Shift
+        : <button className="key" aria-pressed={isUp} onClick={() => useMoving.setState({ isUp: !isUp })}>Move up and down</button>}
+      {!says && !click && note?.line != null && <button className="link shrink-0 min-h-6" onClick={() => goToLine(note.frameId, note.line!)}>Show the line</button>}
     </div>
+    </>
   )
 }
 

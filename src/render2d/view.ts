@@ -162,7 +162,7 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
     })), { frames, scenes, coordinatesOf, angles: angleUnit(look), selectedId, colours, up: upAxis(), pixelRatio, isStill })
     const drawn = paint(ctx, {
       layout: now, scenes, coordinatesOf, spaces, pictures, texts: places, selectedId, colours, pixelRatio, gridStep: settings.gridStep, look,
-      outline: preview?.kind === 'outline' ? preview.border : null, within, isFixed: isViewer, slowly, stamps, isStill, handles: hand?.handlesNow(),
+      outline: preview?.kind === 'outline' ? preview.border : null, within, isFixed: isViewer, slowly, stamps, isStill, handles: hand?.handlesNow(now, spaces),
     })
     const isLast = isStill && !placer.isWaiting
     ;(canvas as BoardCanvasElement).drawnTexts = isLast ? drawn : undefined

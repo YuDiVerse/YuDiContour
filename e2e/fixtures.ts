@@ -4,20 +4,20 @@ import { join } from 'node:path'
 import type { Coordinates } from '../src/core/board/schema'
 import type { BoardCanvasElement } from '../src/render2d/view'
 
-interface StoredFrame { name?: string; mode: string; code: string; parameters: { name: string }[]; bounds: { x: number; y: number; width: number; height: number } }
+interface StoredFrame { id: string; name?: string; mode: string; code: string; parameters: { name: string }[]; bounds: { x: number; y: number; width: number; height: number } }
 interface StoredBoard {
   updatedAt: number
   board: { settings: { name: string }; frames: StoredFrame[] }
 }
 
 /** A part of a frame in a file. What is left out has its usual value. */
-export interface FileFrame { id?: string; name?: string; mode?: '2d' | '3d'; code?: string; x?: number; y?: number; width?: number; height?: number; parameters?: object[]; coordinates?: Coordinates }
+export interface FileFrame { id?: string; name?: string; mode?: '2d' | '3d'; code?: string; x?: number; y?: number; width?: number; height?: number; parameters?: object[]; coordinates?: Coordinates; parentId?: string; basis?: number[][] }
 
 /** A board as the app writes it into a file. */
 export const boardFile = (frames: FileFrame[], zoom = 50) => ({
   format: 'yudimath-board', version: 3, id: 'file', settings: { name: 'From a file', gridStep: 1 }, view: { x: 0, y: 0, zoom },
-  frames: frames.map(({ id, name, mode = '2d', code = '', x = -4, y = -4, width = 8, height = 8, parameters = [], coordinates }, index) => ({
-    id: id ?? `frame${index}`, ...(name && { name }), parentId: null, mode, origin: [x + width / 2, y + height / 2, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+  frames: frames.map(({ id, name, mode = '2d', code = '', x = -4, y = -4, width = 8, height = 8, parameters = [], coordinates, parentId = null, basis = [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }, index) => ({
+    id: id ?? `frame${index}`, ...(name && { name }), parentId, mode, origin: [x + width / 2, y + height / 2, 0], basis,
     bounds: { x, y, width, height }, gridStep: 1, view: { x: 0, y: 0, zoom: 1 },
     camera: { position: [12, 7, 8], target: [0, 0, 0] }, code, parameters, ...(coordinates && { coordinates }),
   })),
@@ -52,6 +52,35 @@ export class Board {
   async at(x: number, y: number, zoom = 50): Promise<[number, number]> {
     const box = (await this.canvas.boundingBox())!
     return [box.x + box.width / 2 + zoom * x, box.y + box.height / 2 - zoom * y]
+  }
+
+  /** The way from the numbers of the first frame to the page, read from the numbers at its axes. */
+  async plane(id?: string): Promise<(x: number, y: number) => [number, number]> {
+    const box = (await this.canvas.boundingBox())!
+    const frame = id ?? (await this.frames())[0].id
+    const numbers = (await this.textsAtRest()).filter(one => one.frame === frame && one.kind === 'number' && one.text !== '0')
+      .map(({ text, box: { min, max } }) => ({ value: Number(text.replace('−', '-')), at: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2] }))
+    // The numbers of x are at one height
+    const heights = numbers.map(one => numbers.filter(other => Math.abs(other.at[1] - one.at[1]) < 1).length)
+    const isOfX = numbers.map((_, index) => heights[index] === Math.max(...heights))
+    const [across, up] = ([0, 1] as const).map(axis => {
+      const mine = numbers.filter((_, index) => isOfX[index] === (axis === 0)).sort((a, b) => a.value - b.value)
+      const [first, last] = [mine[0], mine[mine.length - 1]]
+      const unit = (last.at[axis] - first.at[axis]) / (last.value - first.value)
+      return (value: number) => first.at[axis] + unit * (value - first.value)
+    })
+    return (x, y) => [box.x + across(x), box.y + up(y)]
+  }
+
+  /** One finger, with real touches of the browser. */
+  async pull(from: [number, number], to: [number, number]) {
+    const client = await this.page.context().newCDPSession(this.page)
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...points: [number, number][]) =>
+      client.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y]) => ({ x, y })) })
+    await touch('touchStart', from)
+    await touch('touchMove', [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2])
+    await touch('touchMove', to)
+    await touch('touchEnd')
   }
 
   async drag(from: [number, number], to: [number, number]) {

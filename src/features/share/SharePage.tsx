@@ -15,7 +15,7 @@ import { useTask } from '../../ui/useTask'
 import { ZoomButtons } from '../board/Dock'
 import { useKeys } from '../board/keys'
 import LessonCard from '../board/LessonCard'
-import { Announcer, BoardText, MaximizedHeader, PythonState, RunNews } from '../board/Overlays'
+import { Announcer, BoardText, HandNews, MaximizedHeader, PythonState, RunNews } from '../board/Overlays'
 import Sliders, { useHasSliders } from '../board/Sliders'
 
 const Report = lazyPart('window for a report', () => import('./Report'))
@@ -149,6 +149,7 @@ function SharedBoard() {
         {isEmbedded && <Cover />}
         {!isSingle && <MaximizedHeader />}
         <div className="board-news">
+          <HandNews />
           <RunNews />
           {isRunning && <PythonState />}
         </div>

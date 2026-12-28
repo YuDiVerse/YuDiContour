@@ -1,7 +1,7 @@
 import { openDialog } from '../../store/ui'
 import { usePreferences } from '../../store/preferences'
 import Dialog from '../../ui/Dialog'
-import { SHORTCUTS } from '../board/keys'
+import { SHORTCUTS } from '../board/shortcuts'
 
 const POINTER: readonly [what: string, mouse: string, touch: string][] = [
   ['Move over the board', 'Drag', 'Drag with one finger'],

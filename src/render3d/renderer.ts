@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { ShownCoordinates } from '../core/board/coordinates'
 import type { Draft } from '../core/board/draft'
-import type { Scene } from '../core/board/scene'
+import { pointCount, type Scene } from '../core/board/scene'
 import type { Camera, Frame } from '../core/board/schema'
 import { cameraFor, longestOf, upVector, viewOf, type SpaceFrame, type UpAxis } from '../core/board/space'
 import type { Affine } from '../core/math/affine'
@@ -66,8 +66,9 @@ interface Part { key: readonly unknown[]; toWorld: Affine<Vec3>; objects: THREE.
 /** Everything of one root on the graphics card. */
 interface Space {
   scene: THREE.Scene
-  /** By the id of the frame: what the code drew, its curves that change with the view, and the frame itself. */
+  /** By the id of the frame: what is large, single things that the pointer can move, curves that change with the view, and the frame itself. */
   drawn: Map<string, Part>
+  things: Map<string, Part>
   graphs: Map<string, Part>
   looks: Map<string, Part>
   glass: { areas: readonly Area[]; sorted: Glass } | null
@@ -107,14 +108,21 @@ function turn(colour: string, turns: number, at: (angle: number) => Vec3): THREE
 }
 
 const NOTHING: Scene = []
-const scenesInParts = new WeakMap<Scene, readonly [still: Scene, graphs: Scene]>()
+type SceneParts = readonly [large: Scene, things: Scene, graphs: Scene]
+const scenesInParts = new WeakMap<Scene, SceneParts>()
+/** So many points of one object take longer than a part of a picture. */
+const LARGE = 1000
 
-/** After a zoom the curves of functions are other ones. A large surface beside them must not be made again for that. */
-function partsOf(scene: Scene): readonly [still: Scene, graphs: Scene] {
+/**
+ * After a zoom the curves of functions are other ones, and while the pointer moves an arrow that is another one in every picture.
+ * A large surface beside them must not be made again for that.
+ */
+function partsOf(scene: Scene): SceneParts {
   let parts = scenesInParts.get(scene)
   if (!parts) {
     const isGraph = (object: Scene[number]) => object.type === 'curve' && object.source !== 'drawn'
-    parts = [scene.filter(object => !isGraph(object)), scene.filter(isGraph)]
+    const isLarge = (object: Scene[number]) => !isGraph(object) && (object.type === 'mesh' || pointCount(object) > LARGE)
+    parts = [scene.filter(isLarge), scene.filter(object => !isLarge(object) && !isGraph(object)), scene.filter(isGraph)]
     scenesInParts.set(scene, parts)
   }
   return parts
@@ -174,8 +182,8 @@ export class SpaceRenderer {
     }
   }
 
-  private release({ drawn, graphs, looks, glass, endless, draft, shadow, texts }: Space) {
-    for (const { objects } of [...drawn.values(), ...graphs.values(), ...looks.values()]) removeAll(objects)
+  private release({ drawn, things, graphs, looks, glass, endless, draft, shadow, texts }: Space) {
+    for (const { objects } of [...drawn.values(), ...things.values(), ...graphs.values(), ...looks.values()]) removeAll(objects)
     if (glass) this.freeGlass(glass.sorted)
     texts?.free()
     if (endless) removeAll([endless.floor, ...endless.axes, ...endless.turns])
@@ -231,7 +239,7 @@ export class SpaceRenderer {
   private spaceFor(id: string): Space {
     let space = this.spaces.get(id)
     if (!space) {
-      space = { scene: new THREE.Scene(), drawn: new Map(), graphs: new Map(), looks: new Map(), glass: null, endless: null, draft: null, shadow: null, texts: null, last: [] }
+      space = { scene: new THREE.Scene(), drawn: new Map(), things: new Map(), graphs: new Map(), looks: new Map(), glass: null, endless: null, draft: null, shadow: null, texts: null, last: [] }
       this.spaces.set(id, space)
     }
     return space
@@ -250,7 +258,7 @@ export class SpaceRenderer {
       parts.set(id, part)
       isChanged = true
     }
-    for (const parts of [space.drawn, space.graphs, space.looks]) {
+    for (const parts of [space.drawn, space.things, space.graphs, space.looks]) {
       for (const [id, { objects }] of parts) {
         if (ids.has(id)) continue
         removeAll(objects)
@@ -266,8 +274,9 @@ export class SpaceRenderer {
       const lies = numbersOf(toWorld)
       // A surface takes long. The pictures for the list of boards have other colours, but most of them are not in it
       const heights = scenes[id]?.some(object => object.type === 'mesh' && object.color === undefined) ? colours.heights.join() : ''
-      const [still, graphs] = partsOf(scenes[id] ?? NOTHING)
-      renew(space.drawn, id, [heights, ...lies, ...still], toWorld, () => sceneObjects(still, toWorld, colours))
+      const [large, things, graphs] = partsOf(scenes[id] ?? NOTHING)
+      renew(space.drawn, id, [heights, ...lies, ...large], toWorld, () => sceneObjects(large, toWorld, colours))
+      renew(space.things, id, [...lies, ...things], toWorld, () => sceneObjects(things, toWorld, colours))
       renew(space.graphs, id, [...lies, ...graphs], toWorld, () => sceneObjects(graphs, toWorld, colours))
       const look = lookOf(one.frame, { scenes, ...settings })
       const kind = look.kind === 'lines' ? look.grid : look.kind
@@ -275,7 +284,7 @@ export class SpaceRenderer {
         ({ objects: isBare ? [] : frameObjects(one, colours, level, id === selectedId, look), glass: [] }))
     }
 
-    const areas = frames.flatMap(({ frame }) => space.drawn.get(frame.id)!.glass)
+    const areas = frames.flatMap(({ frame }) => [space.drawn, space.things].flatMap(parts => parts.get(frame.id)!.glass))
     if (!isSame(space.glass?.areas ?? [], areas)) {
       if (space.glass) this.freeGlass(space.glass.sorted)
       space.glass = areas.length > 0 ? { areas, sorted: new Glass(areas) } : null
@@ -303,7 +312,7 @@ export class SpaceRenderer {
 
   /** Under everything that is opaque. True when it is another one now. */
   private updateShadow(space: Space, up: UpAxis, colours: Colours): boolean {
-    const surfaces = [...space.drawn.values()].flatMap(({ objects }) => objects)
+    const surfaces = [...space.drawn.values(), ...space.things.values()].flatMap(({ objects }) => objects)
       .filter((object): object is THREE.Mesh => object instanceof THREE.Mesh && object.layers.isEnabled(SURFACE_LAYER))
     if (surfaces.length === 0 && !space.shadow) return false
     const key = [up, colours.shadow, ...surfaces]

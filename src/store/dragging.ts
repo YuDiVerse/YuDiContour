@@ -1,6 +1,8 @@
 import { newId } from '../core/board/create'
 import type { Grabbed, Handle } from '../core/board/grab'
 import { slidersOf } from '../core/board/inputs'
+import { hasGround } from '../core/board/coordinates'
+import { dropLines } from '../core/board/drop'
 import { startMove, type Step } from '../core/board/moves'
 import type { Scene } from '../core/board/scene'
 import { movableAt, withoutCall } from '../core/code/movable'
@@ -9,6 +11,7 @@ import { dispatch, runByUser, select } from './actions'
 import { indexOf, useMoving, type Picked } from './moving'
 import { keepPreview, previewCode } from './runner'
 import { currentBoard, findFrame, useApp } from './state'
+import { useUi } from './ui'
 
 /**
  * Moves the object in hand. The board changes once, at the end, so a drag is one step of undo, and a page that closes loses
@@ -25,7 +28,7 @@ export function pick(frameId: string, scene: Scene, grabbed: Grabbed | null): vo
     which: scene.slice(0, grabbed.index).filter(one => one.line === object.line && one.type === object.type).length,
   }
   if (picked) select(frameId)
-  setState({ picked, note: null })
+  setState({ picked, note: null, says: null })
 }
 
 /** Takes an object of the list in hand, and with the next press the next one of its points. */
@@ -71,12 +74,13 @@ export function dragOf(picked: Picked, scene: Scene): Drag | { why: string } {
   const frame = findFrame(useApp.getState(), frameId)
   const object = scene[indexOf(scene, picked)]
   if (!frame || !object || line === undefined) return { why: 'Only the code can move this.' }
+  if (!hasGround(frame.coordinates)) return { why: 'This frame has coordinates of its own, so only the code can move this.' }
   if (useApp.getState().drawnBy[frameId] !== frame.code) return { why: 'The code has changed since this picture. Run it first, and then move this.' }
   const others = scene.filter(one => one.line === line && one !== object)
   if (others.some(one => one.type === type)) return { why: `Line ${line} draws more than this, so only the code can move it.` }
   const movable = movableAt(frame.code, line, type, frame.parameters.map(({ name }) => name))
   if ('why' in movable) return movable
-  const move = startMove({ code: frame.code, parameters: frame.parameters, coordinates: frame.coordinates, object, movable, handle })
+  const move = startMove({ code: frame.code, parameters: frame.parameters, coordinates: frame.coordinates, object, movable, handle, onlySliders: useUi.getState().isViewer })
   if (!move) return { why: `Line ${line} calculates this point, so only the code can move it.` }
 
   let last: Step | null = null
@@ -85,7 +89,7 @@ export function dragOf(picked: Picked, scene: Scene): Drag | { why: string } {
     to(target) {
       last = move.to(target)
       const sliders = last.movesSliders ? { frameId, values: slidersOf({ parameters: last.sliders }) } : null
-      setState({ isMoving: true, sliders, held: last.object && { frameId, object: last.object, instead: picked, waits: null } })
+      setState({ isMoving: true, sliders, held: last.object && { frameId, object: last.object, instead: picked, waits: null, ...(frame.mode === '3d' && { beside: dropLines(last.object, handle) }) } })
       // Nothing but this object changes when no slider moves and its line draws nothing else
       if (last.movesSliders || movable.isUsed || others.length > 0 || !last.object) {
         previewCode(frameId, { code: last.code, sliders: last.sliders, isDraft: true })
@@ -93,11 +97,11 @@ export function dragOf(picked: Picked, scene: Scene): Drag | { why: string } {
       return last.at
     },
     end() {
-      if (!last || !keep(frameId, last)) return drag.cancel()
+      if (!last || !keep(frameId, last, frame.code)) return drag.cancel()
       setState({ isMoving: false, sliders: null })
       const { scenes } = useApp.getState()
       const { held } = getState()
-      if (held) setState({ held: { ...held, waits: { code: last.code, scene: scenes[frameId] } } })
+      if (held) setState({ held: { ...held, beside: [], waits: { code: last.code, scene: scenes[frameId] } } })
       keepPreview(frameId)
     },
     cancel() {
@@ -108,11 +112,11 @@ export function dragOf(picked: Picked, scene: Scene): Drag | { why: string } {
   return drag
 }
 
-/** Changes the board. False when nothing is new, or when that is not possible. */
-function keep(frameId: string, { code, sliders, movesSliders }: Step): boolean {
+/** Changes the board. False when nothing is new, or when that is not possible. `before` is the code at the start: nothing that came in between is lost. */
+function keep(frameId: string, { code, sliders, movesSliders }: Step, before: string): boolean {
   const { frames, lesson } = currentBoard()
   const frame = frames.find(({ id }) => id === frameId)
-  if (!frame || (frame.code === code && !movesSliders)) return false
+  if (!frame || frame.code !== before || (code === before && !movesSliders)) return false
   const gesture = newId()
   // Whoever only looks can still move sliders
   const isDone = frame.code === code

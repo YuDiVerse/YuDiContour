@@ -5,7 +5,7 @@ import { isName } from '../../../core/code/call'
 import { nameOfFrame } from '../../../core/code/describe'
 import type { Frame, Mode } from '../../../core/board/schema'
 import { axisNames } from '../../../core/code/axes'
-import { addSliders, cancelBuilding, changeForm, chooseTarget, finishBuilding, frameOf, slidersIn, targetsOf, typeNumbers, useBuilding, writtenBy, type Building } from '../../../store/building'
+import { addSliders, cancelBuilding, changeForm, chooseTarget, chooseWay, finishBuilding, frameOf, slidersIn, targetsOf, typeNumbers, useBuilding, writtenBy, type Building } from '../../../store/building'
 import { nextColour } from '../../../store/preferences'
 import { WIDE } from '../../../store/screen'
 import { useApp } from '../../../store/state'
@@ -80,7 +80,7 @@ function OpenForm({ building }: { building: Building }) {
       {ways.length > 1 && line === null && (
         <Choice
           label="Kind" isLabelHidden value={form.way} options={ways.map(([value, { label }]) => ({ value, text: label }))}
-          onChange={next => changeForm(changeWay(form, next, nextColour(0), frame))}
+          onChange={next => chooseWay(changeWay(form, next, nextColour(0), frame))}
         />
       )}
       {help && <p className="text-sm text-text-secondary">{help}</p>}

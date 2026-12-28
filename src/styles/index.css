@@ -901,6 +901,12 @@
     align-items: center;
   }
 
+  /* Beside the zoom buttons there is no room, so it is above them */
+  .board-page:not([data-panel], [data-form]) .board-news {
+    bottom: calc(max(var(--dock, 0px), 0.5rem) + 4.25rem);
+    width: calc(100% - 1.25rem);
+  }
+
   .board-dock .slot {
     flex: 1 1 0;
     width: auto;

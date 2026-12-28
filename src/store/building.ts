@@ -127,11 +127,16 @@ export function startBuilding(builder: BuilderName): void {
   if (selected) showFrame(selected.id)
 }
 
-const startPlacing = (form: Form, frameId: string): Placing | null =>
-  (clicksOf(form).length > 0 && findFrame(useApp.getState(), frameId)?.mode === '2d' ? { set: [], next: null } : null)
+/** What the clicks say that put the object of this form into its frame. */
+export function clicksIn(form: Form, frameId: string): readonly string[] {
+  const frame = findFrame(useApp.getState(), frameId)
+  return frame ? clicksOf(form, frame) : []
+}
+
+const startPlacing = (form: Form, frameId: string): Placing | null => (clicksIn(form, frameId).length > 0 ? { set: [], next: null } : null)
 
 /** What the next click says, such as `where the vector starts`. */
-export const nextClick = ({ form, placing }: Building): string | null => (placing && clicksOf(form)[placing.set.length]) ?? null
+export const nextClick = ({ form, frameId, placing }: Building): string | null => (placing && clicksIn(form, frameId)[placing.set.length]) ?? null
 
 /** The user does not want to put it down. The form has the numbers from then on. */
 export function typeNumbers(): void {
@@ -177,6 +182,13 @@ export function editLine(frame: Frame, line: number): boolean {
   select(frame.id)
   open({ form, frameId: frame.id, isNewFrame: false, line, sliders: [], placing: null })
   return true
+}
+
+/** Another way of the same tool, which can ask for other clicks. */
+export function chooseWay(form: Form): void {
+  changeForm(form)
+  const building = now()
+  if (building?.line === null) setBuilding({ ...building, placing: startPlacing(form, building.frameId) })
 }
 
 /** The user typed. A way that this frame cannot show gets a new one. */
