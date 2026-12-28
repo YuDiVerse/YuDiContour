@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from . import _check, _host
+from . import _bent, _check, _host
 
 BLUE, RED, GREEN, AMBER, VIOLET, PINK, GREY = "#3b82f6", "#ef4444", "#22c55e", "#f59e0b", "#8b5cf6", "#ec4899", "#8a93a6"
 
@@ -68,6 +68,24 @@ def needs(dimension, name):
         raise ValueError(f"{name}() needs a frame in {dimension}D")
 
 
+def shape(name, why, instead=""):
+    """For something whose lengths or right angles are its meaning. Bent axes have others, so it is only drawn when the user wants that."""
+    if _bent.system() is None:
+        return
+    if not _bent.bends_shapes():
+        raise ValueError(
+            f"{name}() is not drawn in {_bent.meaning()}, because {why}. {instead + ' ' if instead else ''}"
+            "To see its numbers there anyway, switch on “Bend shapes too” in the coordinates of the frame"
+        )
+    _host.note(name, f"is bent with the coordinates. In the picture {why}")
+
+
+def sums_numbers(name):
+    """For an area or a volume that is counted in the numbers of the coordinates."""
+    if _bent.system() is not None:
+        _host.note(name, "counts in the numbers of the coordinates. The picture has another size, because its cells do not have the same size")
+
+
 def vector(value, name, size=None):
     """Two or three numbers as an array. A frame in 2D has no place for three."""
     result = np.array(_check.point(value, name))
@@ -125,11 +143,12 @@ def marked(is_endless):
 class Drawing:
     """The objects of one call. `about` says what they show, for the list of objects and for screen readers."""
 
-    def __init__(self, about):
+    def __init__(self, about, function=None):
         self.about = {"about": about[:LONGEST_ABOUT]}
+        self.function = function
 
     def add(self, thing, **arrays):
-        _host.add({**thing, **self.about}, **arrays)
+        _host.add({**thing, **self.about}, self.function, **arrays)
 
     def arrow(self, end, colour, start=None):
         begin = np.zeros(len(end)) if start is None else np.asarray(start, dtype=float)

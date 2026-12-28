@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { LIMITS } from '../../../src/core/board/limits'
 import { packTable, unpackTable } from '../../../src/core/data/packed'
 import { DATASETS } from '../../../src/core/data/datasets'
-import { cellText, readKept, readTable, writeTable, type ReadOptions, type ReadTable, type Table } from '../../../src/core/data/table'
+import { readKept, readTable, type ReadOptions, type ReadTable, type Table } from '../../../src/core/data/table'
+import { cellText, writeTable } from '../../../src/core/data/writeTable'
 
 function read(text: string, options?: ReadOptions): ReadTable {
   const result = readTable(text, options)

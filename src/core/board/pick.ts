@@ -146,7 +146,7 @@ function outlineOf(object: SceneObject): Vec3[] {
       const { corner: [x, y], size: [width, height] } = object
       return [[x, y, 0], [x + width, y + height, 0]]
     }
-    case 'legend': return []
+    case 'legend': case 'grid': return []
     case 'mesh': return around(object.positions, 3)
     case 'determinant': return object.vectors.map(inSpace).reduce<Vec3[]>(
       (corners, [x, y, z]) => corners.flatMap((corner): Vec3[] => [corner, [corner[0] + x, corner[1] + y, corner[2] + z]]), [[0, 0, 0]])

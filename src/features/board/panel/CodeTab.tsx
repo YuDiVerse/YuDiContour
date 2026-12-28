@@ -1,4 +1,5 @@
 import { Suspense, useState } from 'react'
+import { drawnOf } from '../../../core/board/scene'
 import { nameOfFrame } from '../../../core/code/describe'
 import type { DocumentedFunction } from '../../../core/code/reference'
 import { dispatch, redoChange, runByUser, select, undoChange } from '../../../store/actions'
@@ -26,7 +27,7 @@ export default function CodeTab() {
   const frame = useApp(frameInHand)
   const frames = useApp(state => state.history.board.frames)
   const run = useApp(state => (frame ? state.runs[frame.id] : undefined))
-  const count = useApp(state => (frame ? state.scenes[frame.id]?.length ?? 0 : 0))
+  const count = useApp(state => (frame ? drawnOf(state.scenes[frame.id] ?? []).length : 0))
   const isForeign = useApp(state => frame !== undefined && state.foreignIds.has(frame.id))
   const size = usePreferences(state => state.editorSize)
   const goTo = useUi(state => state.goTo)

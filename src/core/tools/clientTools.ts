@@ -1,10 +1,12 @@
 import * as z from 'zod/mini'
 import { applyCommand } from '../board/commands'
 import type { Content } from '../board/content'
+import { formulasOf } from '../board/coordinates'
 import { DEFAULT_BOARD_VIEW, newBoard } from '../board/create'
+import { hasWork } from '../board/inputs'
 import { LIMITS } from '../board/limits'
 import { boxOf, viewOfBoxes } from '../board/place'
-import type { Board } from '../board/schema'
+import type { Board, Frame } from '../board/schema'
 import { hideKeys } from '../board/secrets'
 import { applyTool, type ToolContext } from './apply'
 import { refOf } from './boardText'
@@ -54,8 +56,10 @@ export type Changed = { ok: true; content: Content; frames: { frame: string; nam
 
 /** `frames`: the new ones and the different ones. Their code never ran, so it waits for the user as code from a stranger does. */
 function finish(before: Content, board: Board, changedIds: ReadonlySet<string>): Changed {
-  const old = new Map(before.board.frames.map(frame => [frame.id, frame.code]))
-  const waits = new Set(board.frames.filter(({ id, code }) => code.trim() !== '' && old.get(id) !== code).map(({ id }) => id))
+  // The formulas of an own mapping are code too
+  const codeOf = (frame: Frame) => frame.code + formulasOf(frame.coordinates)
+  const old = new Map(before.board.frames.map(frame => [frame.id, codeOf(frame)]))
+  const waits = new Set(board.frames.filter(frame => hasWork(frame) && old.get(frame.id) !== codeOf(frame)).map(({ id }) => id))
   return {
     ok: true,
     content: { board, finished: before.finished.filter(id => !waits.has(id)), foreign: [...new Set([...before.foreign, ...waits])] },

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { newBoard, newId } from '../core/board/create'
+import type { ShownCoordinates } from '../core/board/coordinates'
 import { startHistory, type History } from '../core/board/history'
 import type { Scene } from '../core/board/scene'
 import type { Frame, View } from '../core/board/schema'
@@ -31,6 +32,8 @@ export interface AppState {
   runs: Readonly<Record<string, Run>>
   /** The code that drew the scene of a frame. Its lines fit to the objects only while the frame has this code */
   drawnBy: Readonly<Record<string, string>>
+  /** The coordinates that the scene of a frame was calculated with, or null for straight axes. The grid follows the scene */
+  drawnIn: Readonly<Record<string, ShownCoordinates | null>>
   selectedId: string | null
   /** What a form that is open tries out in a frame, see `previewCode` */
   preview: { id: string } & ({ status: 'working' } | { status: 'done'; warnings: readonly string[] } | { status: 'failed'; message: string }) | null
@@ -56,6 +59,7 @@ export const emptyState = (): AppState => ({
   scenes: {},
   runs: {},
   drawnBy: {},
+  drawnIn: {},
   selectedId: null,
   preview: null,
   trialId: null,
@@ -75,3 +79,7 @@ export const currentBoard = () => useApp.getState().history.board
 
 export const findFrame = (state: AppState, id: string | null): Frame | undefined =>
   id === null ? undefined : state.history.board.frames.find(frame => frame.id === id)
+
+/** What the picture of a frame shows now. While a new one is calculated, its grid has to fit to the old one. */
+export const coordinatesShown = ({ drawnIn }: Pick<AppState, 'drawnIn'>, { id, coordinates }: Frame): ShownCoordinates | null =>
+  drawnIn[id] === undefined ? coordinates ?? null : drawnIn[id]

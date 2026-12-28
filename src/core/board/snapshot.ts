@@ -32,6 +32,7 @@ const ARRAYS: Partial<Record<SceneObject['type'], readonly (readonly [name: stri
   area: [['points', 'decimal'], ['ends', 'count']],
   points: [['points', 'decimal'], ['colors', 'bytes', true]],
   arrows: [['points', 'decimal']],
+  grid: [['points', 'decimal'], ['ends', 'count'], ['axes', 'bytes']],
   cells: [['colors', 'bytes']],
   mesh: [['positions', 'decimal'], ['normals', 'direction'], ['triangles', 'count']],
 }

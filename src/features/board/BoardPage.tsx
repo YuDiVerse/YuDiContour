@@ -20,6 +20,9 @@ import { useOpenTool } from './tools'
 import { useMedia } from './useMedia'
 import { useSeenHeight } from './useSeenHeight'
 
+/** The first pictures of the board come before the code of the forms. */
+const CALM_MS = 1000
+
 /** The board with everything around it. The panels take room of their own, so nothing but the dock lies above a picture. */
 export default function BoardPage() {
   const description = useId()
@@ -42,7 +45,12 @@ export default function BoardPage() {
   // The board is there first. Two pictures later the browser has shown it
   useEffect(() => {
     let request = requestAnimationFrame(() => { request = requestAnimationFrame(() => loadPython()) })
-    return () => cancelAnimationFrame(request)
+    // So that a form is there at once when somebody has drawn a frame
+    const timer = setTimeout(() => void import('./panel/ToolForm').catch(() => {}), CALM_MS)
+    return () => {
+      cancelAnimationFrame(request)
+      clearTimeout(timer)
+    }
   }, [])
 
   useEffect(() => () => useUi.setState({ isLarge: false }), [])

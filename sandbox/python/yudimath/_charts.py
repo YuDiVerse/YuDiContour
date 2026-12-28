@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from . import _check, _host
+from . import _bent, _check, _host
 from ._columns import SIGNS, bytes_of, complete, groups_of, is_constant, left_out, names, numbers, palette, short, show_legend
 from ._shapes import AMBER, BLUE, GREY, Drawing, faint, needs, positive, text, whole
 
@@ -128,7 +128,7 @@ def histogram(values, bins=None, low=None, high=None, density=False, color=None)
     if density:
         # All values count, also those outside, so that the bars fit to the curve of the distribution
         heights = heights / (len(found) * np.diff(borders))
-    drawing = Drawing(f"Histogram of {len(found):,} values")
+    drawing = Drawing(f"Histogram of {len(found):,} values", "histogram")
     _bars(drawing, borders[:-1], borders[1:], np.zeros(len(heights)), heights.astype(float), _check.colour(color, BLUE))
     return heights, borders
 
@@ -174,9 +174,9 @@ def plot_density(values, width=None, color=None):
     if end - start > 511 * wide / 6:
         at, heights = _narrow_density(found, wide)
     else:
-        at = np.linspace(start, end, 512)
+        at = _bent.steps([start, end], 512, "x", "plot_density")
         heights = _density(found, wide, at)
-    drawing = Drawing(f"Density of {len(found):,} values")
+    drawing = Drawing(f"Density of {len(found):,} values", "plot_density")
     colour = _check.colour(color, AMBER)
     drawing.areas([np.column_stack([np.concatenate([at, at[::-1]]), np.concatenate([heights, np.zeros(len(at))])])], faint(colour, "30"))
     drawing.lines([np.column_stack([at, heights])], colour)
@@ -234,7 +234,7 @@ def box_plot(groups, labels=None, points=True, color=None):
         raise ValueError(f"box_plot() needs 1 to {MOST_BARS:,} groups, not {len(groups)}")
     if labels is not None and len(labels) != len(groups):
         raise ValueError(f"box_plot() needs a label for each group, not {len(labels)} labels for {len(groups)} groups")
-    drawing = Drawing(f"{len(groups)} box plots" if len(groups) > 1 else "Box plot")
+    drawing = Drawing(f"{len(groups)} box plots" if len(groups) > 1 else "Box plot", "box_plot")
     colour = _check.colour(color, BLUE)
     result = []
     lines, singles, shown = [], [], []
@@ -300,7 +300,7 @@ def bar_chart(heights, labels=None, errors=None, meaning=None, color=None):
     left_out("bar_chart", int(np.isnan(values).sum()))
     if np.isnan(values).all():
         raise ValueError("bar_chart() needs at least 1 value, not 0")
-    drawing = Drawing(f"{len(values)} bars" if len(values) > 1 else "1 bar")
+    drawing = Drawing(f"{len(values)} bars" if len(values) > 1 else "1 bar", "bar_chart")
     colours = [_check.colour(color, BLUE)] * len(values) if color is None or isinstance(color, str) else palette(color, "bar_chart() color")
     if len(colours) < len(values):
         raise ValueError(f"bar_chart() needs a color for each bar, not {len(colours)} colors for {len(values)} bars")

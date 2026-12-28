@@ -56,8 +56,8 @@ class FormulaError(ValueError):
     """A formula that cannot be read."""
 
 
-def compile_formula(text, variables, parameters):
-    """Gives a function of the variables. The parameters are the sliders of the frame."""
+def compile_formula(text, variables, parameters, hint=None):
+    """Gives a function of the variables. The parameters are the sliders of the frame. `hint` helps with a name that is not known."""
 
     def fail(problem, node=None):
         place = f"\n  {text}\n  {' ' * node.col_offset}^" if node is not None and "\n" not in text else ""
@@ -90,7 +90,7 @@ def compile_formula(text, variables, parameters):
             fail("cannot have named arguments", node)
         if isinstance(node, ast.Name) and node.id not in (*variables, "np", "math"):
             if node.id not in known and node.id not in FUNCTIONS:
-                fail(f"uses {node.id!r}, which is not a variable, a parameter or a known function", node)
+                fail(f"uses {node.id!r}, which is not a variable, a parameter or a known function{f'. {hint}' if hint else ''}", node)
 
     def resolve(node):
         """Replaces `np.sin` and `math.sin` by `sin`, and sees that functions are called and numbers are not."""

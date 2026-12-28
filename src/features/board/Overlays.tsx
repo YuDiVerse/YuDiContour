@@ -1,3 +1,4 @@
+import { drawnOf } from '../../core/board/scene'
 import type { Frame } from '../../core/board/schema'
 import { listObjects, nameOfFrame, describeFrame } from '../../core/code/describe'
 import { loadPython } from '../../runtime/python'
@@ -128,7 +129,7 @@ function resultOf(frame: Frame, { runs, scenes }: AppState): string {
   if (!run || run.status === 'working') return ''
   if (run.status === 'stopped') return `${nameOfFrame(frame)}: ${run.message}`
   if (run.status === 'failed') return `${nameOfFrame(frame)} has a mistake${run.error.line === null ? '' : ` in line ${run.error.line}`}: ${run.error.message}`
-  return [`${nameOfFrame(frame)}: done, ${countText(scenes[frame.id]?.length ?? 0)}`, ...run.warnings].join('. ')
+  return [`${nameOfFrame(frame)}: done, ${countText(drawnOf(scenes[frame.id] ?? []).length)}`, ...run.warnings].join('. ')
 }
 
 /** What the canvas shows, for people who cannot see it. The object list has the details. */

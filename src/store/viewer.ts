@@ -4,7 +4,7 @@ import { unpackContent } from '../core/board/content'
 import { newId } from '../core/board/create'
 import { renewBoard } from '../core/board/file'
 import { startHistory } from '../core/board/history'
-import { hasSameInputs } from '../core/board/inputs'
+import { hasSameInputs, hasWork } from '../core/board/inputs'
 import { splitParts } from '../core/board/parts'
 import { LINK, type Board, type Frame } from '../core/board/schema'
 import { splitShown } from '../core/board/shareFile'
@@ -63,11 +63,13 @@ export async function openShared(isMissing: boolean): Promise<void> {
   const found = isMissing || !LINK.test(sharedLink) ? 'missing' : await read(sharedLink)
   if (typeof found === 'string') return useViewer.setState({ step: found })
   const { board, scenes } = found
+  const drawn = board.frames.filter(({ id }) => Object.hasOwn(scenes, id))
   readTablesFrom(dataOf(board))
   useUi.setState({ isPanelOpen: false, isViewer: true, hasPanel: false, fitsNext: true })
   useApp.setState({
     isOpen: true, history: startHistory(board), foreignIds: new Set(board.frames.map(({ id }) => id)),
-    scenes: Object.fromEntries(board.frames.filter(({ id }) => Object.hasOwn(scenes, id)).map(({ id }) => [id, scenes[id]])),
+    scenes: Object.fromEntries(drawn.map(({ id }) => [id, scenes[id]])),
+    drawnIn: Object.fromEntries(drawn.map(({ id, coordinates }) => [id, coordinates ?? null])),
   })
   onPythonStatus(resumeRuns)
   watchViews()
@@ -107,8 +109,7 @@ function allowRuns() {
   loadPython()
 }
 
-const hasCode = ({ code }: Frame) => code.trim() !== ''
-export const useHasCode = () => useApp(state => state.history.board.frames.some(hasCode))
+export const useHasCode = () => useApp(state => state.history.board.frames.some(hasWork))
 export const useIsWorking = () => useApp(state => Object.values(state.runs).some(({ status }) => status === 'working'))
 
 /** Runs all code of the board, or stops it. */
@@ -117,7 +118,7 @@ export function runShared(): void {
   const working = Object.keys(runs).filter(id => runs[id].status === 'working')
   if (working.length > 0) return working.forEach(stopRun)
   if (!useViewer.getState().isRunning) allowRuns()
-  currentBoard().frames.filter(hasCode).forEach(({ id }) => runByUser(id))
+  currentBoard().frames.filter(hasWork).forEach(({ id }) => runByUser(id))
 }
 
 /** Puts the board, as it is now, to the boards of this browser and of the account, and opens it there. Gives the room when there is none. */

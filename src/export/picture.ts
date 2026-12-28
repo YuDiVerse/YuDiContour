@@ -15,7 +15,7 @@ import { screenSpace } from '../render3d/screen'
 import { upAxis, usePreferences, type Preferences } from '../store/preferences'
 import { scenesFor } from '../store/runner'
 import { seenInPicture } from '../store/seen'
-import { useApp, type AppState } from '../store/state'
+import { coordinatesShown, useApp, type AppState } from '../store/state'
 import { onFormulas } from '../text/formulas'
 import { fontStyles } from './fonts'
 import { SvgContext } from './svg'
@@ -126,7 +126,7 @@ export async function makeFramePicture(board: Board, frame: Frame, size: Size, d
   const others = [...seenInPicture(layout, board.frames)].filter(([id]) => !Object.hasOwn(drawn, id))
   const scenes = { ...await patiently(scenesFor(new Map(others))), ...drawn }
   const colours = readColours(document.documentElement)
-  return draw(layout, scenes, { format: 'webp', pixelRatio: 2, colours, look: usePreferences.getState(), title: nameOfFrame(frame) }, board)
+  return draw(layout, scenes, { format: 'webp', pixelRatio: 2, colours, look: usePreferences.getState(), title: nameOfFrame(frame) }, board, Object.keys(drawn))
 }
 
 type Scenes = AppState['scenes']
@@ -147,7 +147,9 @@ const scenesOf = (layout: Layout): Promise<Scenes> => patiently(scenesFor(seenIn
 const patiently = async (scenes: Promise<Scenes>): Promise<Scenes> =>
   await Promise.race([scenes, new Promise<null>(resolve => setTimeout(() => resolve(null), PATIENCE_MS))]) ?? useApp.getState().scenes
 
-async function draw(layout: Layout, scenes: Scenes, { format, pixelRatio, colours, look, title, isBare = false }: Drawing, { frames, settings } = useApp.getState().history.board): Promise<Blob> {
+async function draw(layout: Layout, scenes: Scenes, { format, pixelRatio, colours, look, title, isBare = false }: Drawing, { frames, settings } = useApp.getState().history.board, changedIds: readonly string[] = []): Promise<Blob> {
+  const state = useApp.getState()
+  const coordinatesOf = (frame: Frame) => (changedIds.includes(frame.id) ? frame.coordinates ?? null : coordinatesShown(state, frame))
   const { size } = layout
   const [width, height] = [Math.round(size.width * pixelRatio), Math.round(size.height * pixelRatio)]
 
@@ -192,7 +194,7 @@ async function draw(layout: Layout, scenes: Scenes, { format, pixelRatio, colour
       isBuilding = false
       pictures = drawSpaces()
       paint(surface, {
-        layout, scenes, spaces, pictures, texts, selectedId: null, colours, pixelRatio, gridStep: settings.gridStep, look, outline: null, hasOnlyStrokes: true, slowly,
+        layout, scenes, coordinatesOf, spaces, pictures, texts, selectedId: null, colours, pixelRatio, gridStep: settings.gridStep, look, outline: null, hasOnlyStrokes: true, slowly,
       })
       // Many points take long, and the user goes on working meanwhile
       if (isBuilding) await new Promise(resolve => setTimeout(resolve))

@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from . import _host
+from . import _bent, _host
 from ._formula import compile_formula
 
 #: Inputs for one call. More are split, which also keeps the numbers in the cache of the processor
@@ -18,7 +18,9 @@ def function_of(formula, variables, name):
     if callable(formula):
         return formula
     if isinstance(formula, str):
-        return compile_formula(formula, variables, _host.parameters())
+        names = _bent.variables(variables, name)
+        hint = None if _bent.system() is None else f"In {_bent.meaning()} a formula of {name}() has the variable{'s' if len(names) > 1 else ''} {' and '.join(names)}"
+        return compile_formula(formula, names, _host.parameters(), hint)
     kind = type(formula).__name__
     raise TypeError(f"{name}() needs a function or a formula as text, for example 'x**2', not {kind}")
 
@@ -145,3 +147,11 @@ class Values:
         if row.size == count:
             return row.reshape(count)
         raise TypeError(f"{self.name}() needs one number for each input, but the function returned the shape {row.shape}")
+
+
+def use_mapping(formulas):
+    """The places of a frame with a mapping of its own, from formulas in u, v and in 3D w."""
+    names = _bent.NAMES["own"][: len(formulas)]
+    hint = f"The mapping of a frame has the variables {', '.join(names)}, and its sliders"
+    parts = [compile_formula(formula, names, _host.parameters(), hint) for formula in formulas]
+    _host.mapping(Values(lambda *given: [part(*given) for part in parts], len(parts), len(parts), "The mapping"))

@@ -31,6 +31,7 @@ export const python = {
   forgetFrame: vi.fn(),
   runPython: vi.fn<Run>(async () => done()),
   samplePython: vi.fn<(request: { frame: string }) => Promise<unknown>>(async () => null),
+  locateInPython: vi.fn<(request: { frame: string; at: readonly number[] }) => Promise<number[][] | null>>(async () => null),
   hasTable: vi.fn<(hash: string) => boolean>(() => true),
   giveTable: vi.fn<(table: Omit<DataRequest, 'type'>) => void>(),
 }

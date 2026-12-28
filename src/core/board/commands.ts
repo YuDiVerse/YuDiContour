@@ -1,10 +1,10 @@
 import { add, type Vec3 } from '../math/vec'
-import { renamed } from '../code/rename'
 import { renewFrames, tooLarge, writeBoard } from './file'
+import { coordinatesInMode } from './coordinates'
 import { byteLength, LIMITS } from './limits'
 import { STEP_SLIDER } from './lesson'
 import { describeIssues, structureProblems } from './problems'
-import { frameSchema, settingsSchema, tableSchema, type Board, type Frame, type Mode, type Parameter, type Settings, type TableAbout } from './schema'
+import { frameSchema, settingsSchema, tableSchema, type Board, type Coordinates, type Frame, type Mode, type Parameter, type Settings, type TableAbout } from './schema'
 
 /** Every change that can be undone. The interface, an import and later the assistant all use these. */
 export type Command =
@@ -16,9 +16,11 @@ export type Command =
   | { type: 'setParameters'; id: string; parameters: Parameter[] }
   /** What a form writes: a line of code, and the sliders that it needs. */
   | { type: 'setContent'; id: string; code: string; parameters: Parameter[] }
-  /** Also in the code. In a lesson sliders with the same name are one, and the steps name them too. */
-  | { type: 'renameSlider'; id: string; name: string; to: string }
+  /** `codes` has the code of each frame with the new name, see `renamedCodes`. In a lesson sliders with the same name are one, and the steps name them too. */
+  | { type: 'renameSlider'; id: string; name: string; to: string; codes: Readonly<Record<string, string>> }
   | { type: 'setMode'; id: string; mode: Mode }
+  /** What the numbers of the frame mean. Null is for straight axes. */
+  | { type: 'setCoordinates'; id: string; coordinates: Coordinates | null }
   | { type: 'changeSettings'; changes: Partial<Settings> }
   /** Adds a table of data, or puts it in the place of the one with this name. */
   | { type: 'putData'; table: TableAbout }
@@ -104,14 +106,14 @@ export function applyCommand(board: Board, command: Command): CommandResult {
       break
     }
     case 'renameSlider': {
-      const { name, to } = command
+      const { name, to, codes } = command
       const { lesson } = board
       const has = ({ parameters }: Frame, wanted: string) => parameters.some(one => one.name === wanted)
       const all = lesson ? board.frames : [frame]
       if (!has(frame, name) || name === to) return { ok: true, board }
       if ((lesson && to === STEP_SLIDER) || all.some(one => has(one, to))) return failed(`There is a slider ${to} already.`)
       for (const one of all) {
-        if (has(one, name)) changed.set(one.id, { ...one, code: renamed(one.code, name, to), parameters: one.parameters.map(slider => (slider.name === name ? { ...slider, name: to } : slider)) })
+        if (has(one, name)) changed.set(one.id, { ...one, code: codes[one.id] ?? one.code, parameters: one.parameters.map(slider => (slider.name === name ? { ...slider, name: to } : slider)) })
       }
       if (!lesson) break
       const newName = (old: string) => (old === name ? to : old)
@@ -122,6 +124,12 @@ export function applyCommand(board: Board, command: Command): CommandResult {
       }))
       return checked({ ...board, lesson: { ...lesson, steps } }, board.frames.map(one => changed.get(one.id) ?? one), new Set(changed.values()))
     }
+    case 'setCoordinates': {
+      const next = withCoordinates(frame, command.coordinates ?? undefined)
+      if (same(next, frame)) return { ok: true, board }
+      changed.set(frame.id, next)
+      break
+    }
     case 'setMode': {
       if (command.mode === frame.mode) return { ok: true, board }
       const parent = board.frames.find(({ id }) => id === frame.parentId)
@@ -130,12 +138,16 @@ export function applyCommand(board: Board, command: Command): CommandResult {
       const ids = withDescendants(board.frames, [frame.id])
       for (const one of board.frames) {
         if (!ids.has(one.id) || one.mode === command.mode) continue
-        changed.set(one.id, { ...one, mode: command.mode })
+        changed.set(one.id, { ...withCoordinates(one, one.coordinates && coordinatesInMode(one.coordinates, command.mode)), mode: command.mode })
       }
       break
     }
   }
   return checked(board, board.frames.map(one => changed.get(one.id) ?? one), new Set(changed.values()))
+}
+
+function withCoordinates({ coordinates: _, ...frame }: Frame, coordinates: Coordinates | undefined): Frame {
+  return { ...frame, ...(coordinates && { coordinates }) }
 }
 
 function withData(board: Board, command: Extract<Command, { type: 'putData' | 'removeData' }>): CommandResult {

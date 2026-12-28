@@ -6,6 +6,8 @@ import sys
 
 import numpy as np
 
+from . import _bent
+
 #: The file name of the user's code in a traceback
 CODE = "<code>"
 
@@ -50,8 +52,11 @@ def number(value, name):
 
 def span(minimum, maximum, letter, function):
     """The two ends of a range, in the right order."""
+    if minimum is None and maximum is None and (whole := _bent.span_of(letter, function)):
+        return list(whole)
     if minimum is None or maximum is None:
-        raise TypeError(f"{function}() needs {letter}_min and {letter}_max")
+        name = _bent.name_of(letter, function)
+        raise TypeError(f"{function}() needs {letter}_min and {letter}_max" + ("" if name == letter else f", the ends of {name}"))
     start = number(minimum, f"{function}() {letter}_min")
     end = number(maximum, f"{function}() {letter}_max")
     if not start < end:

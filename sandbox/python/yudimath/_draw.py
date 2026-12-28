@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from . import _check, _host, _shapes
+from . import _bent, _check, _host, _shapes
 
 
 def draw(vector, color=None, start=None):
@@ -15,6 +15,8 @@ def draw(vector, color=None, start=None):
     >>> draw([2, 3], color='#22c55e')
     """
     values = _check.point(vector, "draw() vector")
+    if start is None and _bent.system() == "logarithmic":
+        raise ValueError("draw() starts at 0, which has no place on a logarithmic axis. Give it a start, such as draw([2, 3], start=[1, 1])")
     begin = [0.0] * len(values) if start is None else _check.point(start, "draw() start")
     if len(begin) != len(values):
         raise ValueError(f"draw() start must have {len(values)} numbers like the vector, not {len(begin)}")
@@ -56,6 +58,7 @@ def fill_determinant(matrix, color=None, sign=False):
     values = _check.matrix(matrix, "fill_determinant")
     if values.shape not in ((2, 2), (3, 3)):
         raise ValueError(f"fill_determinant() needs a 2x2 or 3x3 matrix, but the shape is {values.shape}")
+    _shapes.shape("fill_determinant", "the area is not the determinant")
     size = _determinant(values)
     filled = _check.colour(color, _shapes.RED if sign and size < 0 else _shapes.BLUE)
     # Half transparent, unless the user wrote the transparency: `#rgba` and `#rrggbbaa` have it

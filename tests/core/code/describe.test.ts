@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { SceneObject } from '../../../src/core/board/scene'
+import type { DrawnObject } from '../../../src/core/board/scene'
 import { describeFrame, describeObject, listObjects } from '../../../src/core/code/describe'
 import { readCall } from '../../../src/core/code/call'
 import { newFrame } from '../../../src/core/board/create'
 
 const color = '#ff0000'
-const vector = (line?: number): SceneObject => ({ type: 'vector', start: [0, 0], end: [2, -3.5], color, line })
-const curve = (source: 'plot' | 'plot_parametric' | 'plot_implicit', line?: number): SceneObject =>
+const vector = (line?: number): DrawnObject => ({ type: 'vector', start: [0, 0], end: [2, -3.5], color, line })
+const curve = (source: 'plot' | 'plot_parametric' | 'plot_implicit', line?: number): DrawnObject =>
   ({ type: 'curve', source, dimension: 2, points: new Float64Array([0, 0, 1, 1]), ends: new Uint32Array([2]), color, line })
 
 describe('describeObject', () => {
@@ -33,7 +33,7 @@ describe('listObjects', () => {
   })
 
   it('takes the objects of one call that belong together as one, with what it says about them', () => {
-    const about = (text: string, one: SceneObject): SceneObject => ({ ...one, about: text })
+    const about = (text: string, one: DrawnObject): DrawnObject => ({ ...one, about: text })
     const code = "plot_tangent('x', 1)\nfor t in range(2):\n    draw_line([0, t], [1, 0])"
     const list = listObjects([about('Tangent', curve('plot', 1)), about('Tangent', vector(1)), about('Line A', vector(3)), about('Line B', vector(3))], code)
     expect(list.map(({ title, line, isAlone }) => [title, line, isAlone])).toEqual([['Tangent', 1, true], ['Line A', 3, false], ['Line B', 3, false]])

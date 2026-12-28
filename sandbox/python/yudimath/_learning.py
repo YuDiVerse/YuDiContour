@@ -9,7 +9,7 @@ from ._columns import PALETTE, SIGNS, bytes_of, complete, groups_of, is_constant
 from ._distributions import generator
 from ._evaluate import Values, function_of, values_at
 from ._numbers import slopes
-from ._shapes import AMBER, BLUE, GREY, RED, Drawing, faint, needs, positive, text, whole
+from ._shapes import AMBER, BLUE, GREY, RED, Drawing, faint, needs, positive, shape, text, whole
 
 #: A model must learn within the seconds of a run
 MOST_WORK = 400_000_000
@@ -105,6 +105,7 @@ def draw_pca(points, color=None):
 
     >>> draw_pca([[1, 1], [2, 1.5], [3, 3], [4, 3.2], [5, 5]])
     """
+    shape("draw_pca", "a right angle is not one")
     values, _ = table(points, "draw_pca", least=2)
     if values.shape[1] not in (2, 3) or values.shape[1] > _host.dimension():
         raise ValueError(f"draw_pca() cannot draw {values.shape[1]} numbers for each point in a frame in {_host.dimension()}D. Draw the scores of pca() instead")
@@ -180,6 +181,7 @@ def draw_k_means(points, count, step=None, start=None, starts=10, seed=0):
 
     >>> draw_k_means([[1, 1], [1, 2], [2, 1], [6, 5], [7, 6], [6, 6]], 2)
     """
+    shape("draw_k_means", "the nearest center is another one")
     name = "draw_k_means"
     values, _ = table(points, name)
     if values.shape[1] not in (2, 3) or values.shape[1] > _host.dimension():
@@ -242,6 +244,7 @@ def draw_descent(formula, start, rate=0.1, steps=20, color=None):
 
     >>> draw_descent('x**2/2 + 2*y**2', [4, 1.5], rate=0.2, steps=15)
     """
+    shape("draw_descent", "the steepest way is not this one")
     name = "draw_descent"
     values = Values(function_of(formula, "xy", name), 2, 1, name)
     place = np.array(_check.point(start, f"{name}() start"))

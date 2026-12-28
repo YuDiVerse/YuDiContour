@@ -4,7 +4,8 @@ import { renewFrames } from '../core/board/file'
 import { execute, executeAll, redo, startHistory, undo, type ExecuteResult, type History } from '../core/board/history'
 import { hasSameInputs, usesData } from '../core/board/inputs'
 import type { Board, Frame } from '../core/board/schema'
-import { hasFinished, hasFinishedOnce, requestRun } from './runner'
+import { wantsStillness } from './preferences'
+import { dropPicture, hasFinished, hasFinishedOnce, isAwaited, moveGrid, requestRun, startMove } from './runner'
 import { currentBoard, useApp, type Notice } from './state'
 import { mayChange, useUi } from './ui'
 
@@ -33,11 +34,12 @@ function show(history: History, mayRun: (frame: Frame, before: Frame | undefined
   const ids = new Set(frames.map(({ id }) => id))
   const keep = <T>(record: Readonly<Record<string, T>>) =>
     Object.keys(record).every(id => ids.has(id)) ? record : Object.fromEntries(Object.entries(record).filter(([id]) => ids.has(id)))
-  setState(({ scenes, runs, drawnBy, selectedId, maximized }) => ({
+  setState(({ scenes, runs, drawnBy, drawnIn, selectedId, maximized }) => ({
     history,
     scenes: keep(scenes),
     runs: keep(runs),
     drawnBy: keep(drawnBy),
+    drawnIn: keep(drawnIn),
     selectedId: selectedId !== null && ids.has(selectedId) ? selectedId : null,
     maximized: maximized && ids.has(maximized.id) ? maximized : null,
   }))
@@ -45,8 +47,20 @@ function show(history: History, mayRun: (frame: Frame, before: Frame | undefined
   const { foreignIds } = getState()
   for (const frame of frames) {
     const old = before.get(frame.id)
-    if (!(old && hasSameInputs(old, frame) && !(isDataNew && usesData(frame))) && !foreignIds.has(frame.id) && mayRun(frame, old)) requestRun(frame.id, { isDraft })
+    if (old && hasSameInputs(old, frame) && !(isDataNew && usesData(frame))) continue
+    const isBent = old !== undefined && JSON.stringify(old.coordinates) !== JSON.stringify(frame.coordinates)
+    const straight = isBent && !isDraft && !wantsStillness() ? straightBetween(old, frame) : null
+    if (straight) startMove(frame, straight)
+    if (!foreignIds.has(frame.id) && mayRun(frame, old)) requestRun(frame.id, { isDraft })
+    else if (isBent && !isAwaited(frame.id)) dropPicture(frame.id)
+    if (straight && !isAwaited(frame.id)) moveGrid(frame.id)
   }
+}
+
+/** The straight axes, when one of both frames has them and nothing else of their coordinates is different. */
+function straightBetween(before: Frame, after: Frame) {
+  const [{ straight: old, ...one }, { straight, ...other }] = [before.coordinates ?? { type: null }, after.coordinates ?? { type: null }] as [Partial<NonNullable<Frame['coordinates']>>, Partial<NonNullable<Frame['coordinates']>>]
+  return JSON.stringify(one) === JSON.stringify(other) && !(old && straight) ? old ?? straight ?? null : null
 }
 
 /** Moving a slider changes nothing but its value. */
@@ -74,6 +88,8 @@ export function dispatch(command: Command, gesture?: string): boolean {
   // Code runs when the user asks for it. When something else changes that it uses, it runs again at once
   const mayRun = (frame: Frame, before: Frame | undefined) => command.type !== 'setCode' && before !== undefined &&
     (hasTried(frame) ||
+      // The user has written new formulas for the coordinates, or this makes them 3D
+      ((command.type === 'setCoordinates' || command.type === 'setMode') && hasTried(before)) ||
       // The picture of an open form uses the sliders too
       (command.type === 'setParameters' && getState().preview?.id === frame.id))
   if (result.history !== history) show(result.history, mayRun, command.type === 'setParameters')

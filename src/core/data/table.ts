@@ -1,8 +1,8 @@
 import { LIMITS } from '../board/limits'
+import { isMissing } from './writeTable'
 
 /**
- * Tables of data: reads CSV and what a spreadsheet copies, and writes the form in which the app keeps them. A file can come from
- * a stranger. Its cells are only texts and numbers, and nothing here gives them a meaning beyond that.
+ * Tables of data: reads CSV and what a spreadsheet copies. `writeTable.ts` writes them. A file can come from a stranger. Its cells are only texts and numbers, and nothing here gives them a meaning beyond that.
  */
 
 export type Kind = 'number' | 'text'
@@ -18,8 +18,6 @@ export interface Problem { row: number; column: number; text: string }
 export const DELIMITERS = { ',': 'Commas', ';': 'Semicolons', '\t': 'Tabs', '|': 'Bars' } as const
 export type Delimiter = keyof typeof DELIMITERS
 
-const MISSING = new Set(['', 'na', 'n/a', '#n/a', 'nan', 'null', '?'])
-const isMissing = (cell: string) => cell.length < 5 && MISSING.has(cell.toLowerCase())
 /** Among numbers these mean nothing else. Among texts they can be an answer, such as “none”. */
 const isNoNumber = (cell: string) => isMissing(cell) || cell === '-' || cell.toLowerCase() === 'none'
 
@@ -255,26 +253,6 @@ function codesOf(cells: readonly string[]): { names: string[]; codes: Uint32Arra
     return place
   })
   return { names: [...places.keys()], codes }
-}
-
-/** A cell as text. A missing one is empty. */
-export function cellText(column: Column, row: number): string {
-  if (column.kind === 'text') return column.names[column.codes[row]]
-  return Number.isNaN(column.values[row]) ? '' : String(column.values[row])
-}
-
-const quoted = (text: string) => (/[",\r\n]/.test(text) || isMissing(text) !== (text === '') ? `"${text.replaceAll('"', '""')}"` : text)
-
-/** The form in which tables are kept: commas, points in numbers, and nothing for a missing cell. */
-export function writeTable({ rows, columns }: Table): string {
-  const lines = [columns.map(({ name }) => `"${name.replaceAll('"', '""')}"`).join(',')]
-  const texts = columns.map(column => (column.kind === 'text' ? column.names.map(quoted) : []))
-  // One column with a missing cell would be an empty line, which is no row
-  const empty = columns.length === 1 ? '""' : ''
-  for (let row = 0; row < rows; row++) {
-    lines.push(columns.map((column, index) => (column.kind === 'text' ? texts[index][column.codes[row]] : cellText(column, row)) || empty).join(','))
-  }
-  return `${lines.join('\n')}\n`
 }
 
 /** Reads what `writeTable` wrote. Null when it is something else. */

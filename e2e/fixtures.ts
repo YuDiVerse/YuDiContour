@@ -14,7 +14,7 @@ export interface FileFrame { id?: string; name?: string; mode?: '2d' | '3d'; cod
 
 /** A board as the app writes it into a file. */
 export const boardFile = (frames: FileFrame[], zoom = 50) => ({
-  format: 'yudimath-board', version: 2, id: 'file', settings: { name: 'From a file', gridStep: 1 }, view: { x: 0, y: 0, zoom },
+  format: 'yudimath-board', version: 3, id: 'file', settings: { name: 'From a file', gridStep: 1 }, view: { x: 0, y: 0, zoom },
   frames: frames.map(({ id, name, mode = '2d', code = '', x = -4, y = -4, width = 8, height = 8, parameters = [] }, index) => ({
     id: id ?? `frame${index}`, ...(name && { name }), parentId: null, mode, origin: [x + width / 2, y + height / 2, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
     bounds: { x, y, width, height }, gridStep: 1, view: { x: 0, y: 0, zoom: 1 },

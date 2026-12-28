@@ -16,7 +16,10 @@ export const slidersOf = ({ parameters }: { parameters: readonly Pick<Parameter,
   Object.fromEntries(parameters.map(({ name, value }) => [name, value]))
 
 export const hasSameInputs = (a: Frame, b: Frame): boolean =>
-  a.code === b.code && a.mode === b.mode && isSame(slidersOf(a), slidersOf(b)) && (!USES_AXES.test(b.code) || isSame(axesOf(a), axesOf(b)))
+  a.code === b.code && a.mode === b.mode && isSame(a.coordinates, b.coordinates) && isSame(slidersOf(a), slidersOf(b)) && (!USES_AXES.test(b.code) || isSame(axesOf(a), axesOf(b)))
+
+/** Python has something to do for this frame. An own mapping needs it for its grid, also without code. */
+export const hasWork = ({ code, coordinates }: Pick<Frame, 'code' | 'coordinates'>): boolean => code.trim() !== '' || coordinates?.type === 'own'
 
 /** The code can read the tables of the board. */
 export const usesData = ({ code }: Pick<Frame, 'code'>) => /\bdataset\b/.test(code)

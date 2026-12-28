@@ -52,6 +52,7 @@ export function structureProblems(frames: readonly Frame[]): string[] {
     const parent = byId.get(frame.parentId)
     if (!parent) problems.push(`frames[${index}].parentId names a frame that does not exist`)
     else if (parent.mode === '3d' && frame.mode === '2d') problems.push(`frames[${index}].mode must be "3d", because the frame around it is 3D`)
+    else if (parent.coordinates) problems.push('a frame cannot be inside one with bent coordinates, because its own straight axes would have no place there')
     let depth = 1
     for (let next = parent; next; next = next.parentId === null ? undefined : byId.get(next.parentId)) {
       if (next === frame) {

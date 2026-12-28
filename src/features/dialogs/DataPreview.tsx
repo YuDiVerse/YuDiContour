@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from 'react'
 import { LIMITS } from '../../core/board/limits'
-import { cellText, DELIMITERS, readTable, type DecimalSign, type Delimiter, type Kind, type Problem, type ReadOptions, type ReadTable, type Table } from '../../core/data/table'
+import { DELIMITERS, readTable, type DecimalSign, type Delimiter, type Kind, type Problem, type ReadOptions, type ReadTable, type Table } from '../../core/data/table'
+import { cellText } from '../../core/data/writeTable'
 import { problemOfName } from '../../store/adding'
 import { useApp } from '../../store/state'
 import Dialog from '../../ui/Dialog'

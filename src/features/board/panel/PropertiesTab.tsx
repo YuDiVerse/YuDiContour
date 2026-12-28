@@ -4,6 +4,7 @@ import { LIMITS } from '../../../core/board/limits'
 import type { Frame, Mode, Parameter } from '../../../core/board/schema'
 import { problemWithSlider } from '../../../core/board/sliderProblem'
 import { nameOfFrame } from '../../../core/code/describe'
+import { renamedCodes } from '../../../core/code/rename'
 import { clearBoard, dispatch, duplicateFrame, runByUser } from '../../../store/actions'
 import { cameraFrameOf, fitCamera, lookFrom, resetCamera, setCamera } from '../../../store/cameras'
 import { maximize, minimize, setFrameView } from '../../../store/looking'
@@ -166,8 +167,9 @@ function SliderItem({ frame: { id, parameters }, slider }: { frame: Frame; slide
   const rename = () => {
     if (name === slider.name) return
     if (problem) return setName(slider.name)
-    const drawn = currentBoard().frames.filter(frame => hasFinished(frame))
-    if (!dispatch({ type: 'renameSlider', id, name: slider.name, to: name })) return setName(slider.name)
+    const { frames } = currentBoard()
+    const drawn = frames.filter(frame => hasFinished(frame))
+    if (!dispatch({ type: 'renameSlider', id, name: slider.name, to: name, codes: renamedCodes(frames, slider.name, name) })) return setName(slider.name)
     for (const { id, code } of drawn) if (findFrame(useApp.getState(), id)?.code !== code) runByUser(id)
   }
   return (

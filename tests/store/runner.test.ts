@@ -211,7 +211,7 @@ describe('another view', () => {
   it('samples the curves again after a zoom, without running the code', async () => {
     await start([vector, curve])
     const finer = { ...curve, points: Float64Array.of(0, 0, 0.5, 0.5, 1, 1), ends: Uint32Array.of(3) }
-    python.samplePython.mockResolvedValue({ type: 'sampled', id: 1, curves: [{ index: 1, curve: finer }], warnings: ['new'] })
+    python.samplePython.mockResolvedValue({ type: 'sampled', id: 1, objects: [{ index: 1, object: finer }], warnings: ['new'] })
     zoom(1.1)
     await pause()
     expect(python.samplePython).not.toHaveBeenCalled()
@@ -228,7 +228,7 @@ describe('another view', () => {
     await isDone('b')
     await start([curve])
     const finer = { ...curve, points: new Float64Array(8), ends: Uint32Array.of(4) }
-    python.samplePython.mockResolvedValue({ type: 'sampled', id: 1, curves: [{ index: 0, curve: finer }], warnings: [] })
+    python.samplePython.mockResolvedValue({ type: 'sampled', id: 1, objects: [{ index: 0, object: finer }], warnings: [] })
     const warnings = () => (getState().runs.a as Extract<Run, { status: 'done' }>).warnings
     zoom(3)
     await vi.waitFor(() => expect(warnings()).toEqual([expect.stringMatching(/as they were before you moved.*1,000,001/)]))
@@ -250,8 +250,8 @@ describe('another view', () => {
     runByUser('b')
     await isDone('b')
     await start([curve])
-    python.samplePython.mockResolvedValueOnce({ type: 'sampled', id: 1, curves: [{ index: 0, curve: { ...curve, points: new Float64Array(8), ends: Uint32Array.of(4) } }], warnings: [] })
-    python.samplePython.mockResolvedValueOnce({ type: 'sampled', id: 2, curves: [{ index: 0, curve }], warnings: [] })
+    python.samplePython.mockResolvedValueOnce({ type: 'sampled', id: 1, objects: [{ index: 0, object: { ...curve, points: new Float64Array(8), ends: Uint32Array.of(4) } }], warnings: [] })
+    python.samplePython.mockResolvedValueOnce({ type: 'sampled', id: 2, objects: [{ index: 0, object: curve }], warnings: [] })
     zoom(3)
     await vi.waitFor(() => expect(getState().runs.a).toMatchObject({ warnings: [expect.any(String)] }))
     zoom(1)
@@ -297,7 +297,7 @@ describe('another view', () => {
       await isDone(id)
     }
     await pause()
-    python.samplePython.mockReset().mockResolvedValue({ type: 'sampled', id: 1, curves: [], warnings: [] })
+    python.samplePython.mockReset().mockResolvedValue({ type: 'sampled', id: 1, objects: [], warnings: [] })
     select('c')
     zoom(3)
     await pause()
@@ -322,7 +322,7 @@ describe('another view', () => {
     // The window shows less than the 200 units, and the picture shows them all in 1000 pixels
     expect(whole.get('a')).toMatchObject({ mode: '2d', seen: { visible: { min: [0, 0], max: [1000, 50] }, toScreen: { origin: [500, 25] } } })
     const longer = { ...curve, points: Float64Array.of(-100, 0, 100, 1) }
-    python.samplePython.mockResolvedValue({ type: 'sampled', id: 1, curves: [{ index: 1, curve: longer }], warnings: ['new'] })
+    python.samplePython.mockResolvedValue({ type: 'sampled', id: 1, objects: [{ index: 1, object: longer }], warnings: ['new'] })
     expect(await scenesFor(whole)).toEqual({ a: [vector, longer] })
     expect(python.samplePython).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ frame: 'a', view: whole.get('a'), isExport: true }))
     expect(getState().scenes).toBe(scenes)

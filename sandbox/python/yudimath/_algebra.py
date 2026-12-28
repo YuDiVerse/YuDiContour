@@ -8,8 +8,8 @@ from . import _check, _host
 from ._evaluate import Values
 from ._learning import fit_polynomial
 from ._shapes import (
-    AMBER, BLUE, GREEN, GREY, PINK, RED, TINY, VIOLET, Drawing, faint, needs, square_matrix, text, tuple_text,
-    unit, vector, whole,
+    AMBER, BLUE, GREEN, GREY, PINK, RED, TINY, VIOLET, Drawing, faint, needs, shape, square_matrix, text,
+    tuple_text, unit, vector, whole,
 )  # fmt: skip
 
 #: Lines of the grid to each side of the origin
@@ -60,6 +60,7 @@ def draw_map(matrix, t=1, color=None, reach=None, straight=False):
 
     >>> draw_map([[2, 1], [1, 1]], 0.5)
     """
+    shape("draw_map", "the grid of a matrix is not made of straight lines")
     name = "draw_map"
     values = square_matrix(matrix, name)
     size = len(values)
@@ -83,6 +84,7 @@ def draw_eigenvectors(matrix, color=None):
 
     >>> draw_eigenvectors([[2, 1], [1, 2]])
     """
+    shape("draw_eigenvectors", "a matrix does not only stretch an arrow along a line")
     name = "draw_eigenvectors"
     values = square_matrix(matrix, name)
     colour = _check.colour(color, AMBER)
@@ -110,6 +112,7 @@ def draw_span(vectors, color=None):
 
     >>> draw_span([[1, 2], [2, 4]])
     """
+    shape("draw_span", "the multiples of a vector are not on a straight line")
     values = _of_frame(vectors, "draw_span", "vector")
     colour = _check.colour(color)
     space, _ = _range_and_kernel(values.T)
@@ -128,6 +131,7 @@ def draw_column_space(matrix, color=None):
 
     >>> draw_column_space([[1, 2], [2, 4]])
     """
+    shape("draw_column_space", "the multiples of a vector are not on a straight line")
     values = _of_frame(_check.matrix(matrix, "draw_column_space").T, "draw_column_space", "column").T
     space, _ = _range_and_kernel(values)
     drawing = Drawing(f"Column space: {_kind_of(space)}")
@@ -143,6 +147,7 @@ def draw_null_space(matrix, color=None):
 
     >>> draw_null_space([[1, 2], [2, 4]])
     """
+    shape("draw_null_space", "the multiples of a vector are not on a straight line")
     _, space = _range_and_kernel(_of_frame(matrix, "draw_null_space", "row"))
     drawing = Drawing(f"Null space: {_kind_of(space)}")
     _space(drawing, space, _check.colour(color, PINK))
@@ -160,6 +165,7 @@ def draw_projection(vector, onto, color=None):
 
     >>> draw_projection([2, 3], [3, 1])
     """
+    shape("draw_projection", "a right angle is not one")
     name = "draw_projection"
     values = _vector(vector, f"{name}() vector")
     is_one = hasattr(onto, "__len__") and len(onto) > 0 and not hasattr(onto[0], "__len__")
@@ -189,6 +195,7 @@ def draw_least_squares(points, degree=1, color=None, squares=False):
 
     >>> draw_least_squares([[-2, -1], [0, 1], [1, 1], [3, 4]])
     """
+    shape("draw_least_squares", "the squares do not have the size of the errors")
     name = "draw_least_squares"
     needs(2, name)
     values = _check.matrix(points, name)
@@ -227,6 +234,7 @@ def draw_coordinates(vector, basis, color=None):
 
     >>> draw_coordinates([3, 2], [[1, -1], [1, 1]])
     """
+    shape("draw_coordinates", "arrows cannot be added one after the other")
     name = "draw_coordinates"
     values = _vector(vector, f"{name}() vector")
     columns = square_matrix(basis, name)
@@ -257,6 +265,7 @@ def draw_svd(matrix, step=3, color=None):
 
     >>> draw_svd([[2, 1], [0, 1]], step=2)
     """
+    shape("draw_svd", "a matrix does not turn and stretch a circle")
     name = "draw_svd"
     values = square_matrix(matrix, name)
     now = _check.number(step, f"{name}() step")
@@ -288,6 +297,7 @@ def draw_cross(a, b, color=None):
 
     >>> draw_cross([2, 0, 0], [1, 2, 0])
     """
+    shape("draw_cross", "a right angle is not one")
     name = "draw_cross"
     needs(3, name)
     first, second = vector(a, f"{name}() a", 3), vector(b, f"{name}() b", 3)

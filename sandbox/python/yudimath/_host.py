@@ -5,7 +5,7 @@ import json
 import _yudimath_host
 import numpy as np
 
-from . import _check
+from . import _bent, _check
 
 
 class LimitError(Exception):
@@ -40,10 +40,16 @@ def parameters():
     return {name: value for name, value in values.items() if isinstance(value, (int, float))}
 
 
-def add(thing, **arrays):
-    """Adds an object to the scene. Large lists of numbers are arrays with one dimension."""
-    text = json.dumps({**thing, "line": _check.user_line()})
+def add(thing, function=None, **arrays):
+    """Adds an object to the scene. Large lists of numbers are arrays with one dimension. `function` drew it, when that matters for its order."""
+    turned = {"isTurned": True} if _bent.is_turned(function) else {}
+    text = json.dumps({**thing, **turned, "line": _check.user_line()})
     _raise(_yudimath_host.add(text, {name: np.ascontiguousarray(array) for name, array in arrays.items()}))
+
+
+def mapping(values):
+    """Gives the app the places of an own mapping."""
+    _yudimath_host.mapping(values)
 
 
 def note(function, text):

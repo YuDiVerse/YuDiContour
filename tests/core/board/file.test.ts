@@ -27,9 +27,9 @@ const HOSTILE: [string, string, RegExp][] = [
   ['JSON that is no board', '[1, 2, 3]', /not a Contour board/],
   ['null', 'null', /not a Contour board/],
   ['a file of another program', '{"version":"1.0.0","frames":[]}', /not a Contour board/],
-  ['a newer version', broken('version', 3), /newer version/],
+  ['a newer version', broken('version', 4), /newer version/],
   ['the version before', broken('version', 1), /older version/],
-  ['an old or invented version', broken('version', -1), /^version must be 2$/],
+  ['an old or invented version', broken('version', -1), /^version must be 3$/],
   ['a file that is too large', broken('settings.name', 'x'.repeat(LIMITS.boardBytes)), /The limit is 512 KB/],
   ['deep nesting', good.replace('"frames":[', `"frames":[${'['.repeat(200_000)}${']'.repeat(200_000)},`), /^frames\[0\] must be an object/],
   ['a deep object as a setting', broken('settings.gridStep', JSON.parse('{"a":'.repeat(5000) + '1' + '}'.repeat(5000))), /^settings\.gridStep must be a number$/],
@@ -71,7 +71,7 @@ describe('reading a board', () => {
 
   it('is fast even for a file that is wrong everywhere', () => {
     const start = performance.now()
-    expect(problems(`{"format":"yudimath-board","version":2,"frames":[${'0,'.repeat(200_000)}0]}`).length).toBeGreaterThan(0)
+    expect(problems(`{"format":"yudimath-board","version":3,"frames":[${'0,'.repeat(200_000)}0]}`).length).toBeGreaterThan(0)
     expect(performance.now() - start).toBeLessThan(3000)
   })
 

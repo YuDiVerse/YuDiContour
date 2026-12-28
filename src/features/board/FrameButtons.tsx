@@ -1,4 +1,5 @@
 import { nameOfFrame } from '../../core/code/describe'
+import { hasWork } from '../../core/board/inputs'
 import { dispatch, duplicateFrame, runByUser } from '../../store/actions'
 import { maximize } from '../../store/looking'
 import { stopRun } from '../../store/runner'
@@ -15,11 +16,11 @@ export default function FrameButtons() {
   // The form has buttons of its own, and its frame is not a part of the board yet
   const isBusy = useOpenTool() !== null
   if (!frame || isBusy) return null
-  const { id, code } = frame
+  const { id } = frame
   const name = nameOfFrame(frame)
   return (
     <div role="group" aria-label={`Buttons of ${name}`} className="frame-buttons card flex items-center p-1 rounded-[17px]!">
-      {code.trim() !== '' && (
+      {hasWork(frame) && (
         <button className="key key-flat key-icon" onClick={() => (isWorking ? stopRun(id) : runByUser(id))} disabled={!isReady && !isWorking} aria-label={`${isWorking ? 'Stop' : 'Run'} ${name}`} title={isWorking ? 'Stop the code' : 'Run the code (R)'}>
           <Icon name={isWorking ? 'stop' : 'run'} className="w-4.5 h-4.5" />
         </button>

@@ -30,6 +30,9 @@ export const LIMITS = {
   /** From a 3D camera to the point it looks at, in units */
   cameraDistance: [1e-6, 1e9],
   gridStep: [0.25, 20],
+  /** Of one formula of a mapping, in characters */
+  mappingLength: 300,
+  logarithmBase: [1.01, 1000],
   objectsPerRun: 2000,
   pointsPerRun: 500_000,
   /** Of all frames together, see `amount.ts` */
@@ -47,6 +50,8 @@ export const LIMITS = {
   legendText: 60,
   legendEntries: 12,
   legendColours: 16,
+  /** Numbers at a bent grid */
+  gridLabels: 200,
   /** Tables of data, which lie beside the board. The bytes are those of the file, and of the text that is kept */
   tables: 10,
   dataBytes: 10 * 1024 * 1024,

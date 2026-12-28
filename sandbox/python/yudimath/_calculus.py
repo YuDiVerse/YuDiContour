@@ -8,11 +8,11 @@ from typing import NamedTuple
 
 import numpy as np
 
-from . import _check, _host, _series
+from . import _bent, _check, _host, _series
 from ._evaluate import Values, function_of, values_at
 from ._numbers import between, integral, slope_at, slopes, solve
 from ._plot import IMPLICIT_CELLS, IMPLICIT_MOST
-from ._shapes import AMBER, BLUE, GREEN, GREY, RED, TINY, Drawing, faint, needs, positive, text, tuple_text, whole
+from ._shapes import AMBER, BLUE, GREEN, GREY, RED, TINY, Drawing, faint, needs, positive, shape, sums_numbers, text, tuple_text, whole
 
 KINDS = ("left", "right", "midpoint", "trapezoid")
 #: Points of the border of an area
@@ -45,7 +45,7 @@ def plot_tangent(formula, at, color=None):
     slope, problem = slope_at(values, place)
     height = values_at(values, np.array([place]))[0, 0]
     colour = _check.colour(color, AMBER)
-    drawing = Drawing(f"Tangent at x = {text(place)}, " + ("which does not exist" if problem else f"with the slope {text(slope)}"))
+    drawing = Drawing(f"Tangent at x = {text(place)}, " + ("which does not exist" if problem else f"with the slope {text(slope)}"), name)
     if problem:
         _host.note(name, f"found no tangent at x = {text(place)}: {problem}")
     else:
@@ -70,7 +70,7 @@ def plot_derivative(formula, x_min=None, x_max=None, color=None):
     # Calls the function once, so that an error in it is shown as it is
     span = _check.span(x_min, x_max, "x", name)
     values_at(values, np.linspace(*span, 5))
-    drawing = Drawing(f"Derivative of {_name_of(formula)}")
+    drawing = Drawing(f"Derivative of {_name_of(formula)}", name)
     derivative = Values(_keeping_numbers(values), 1, 1, name)
     drawing.plot({"type": "graph", "x": span, "color": _check.colour(color, AMBER)}, derivative, name)
 
@@ -113,7 +113,8 @@ def plot_riemann(formula, x_min=None, x_max=None, count=8, kind="left", color=No
         _host.note(name, "cannot find the integral, so the error is not known")
     error = math.nan if exact is None else total - exact
 
-    drawing = Drawing(f"{kind.capitalize()} sum of {parts} areas: {text(total)}, error {text(error)}")
+    sums_numbers(name)
+    drawing = Drawing(f"{kind.capitalize()} sum of {parts} areas: {text(total)}, error {text(error)}", name)
     colour = _check.colour(color, BLUE)
     above, below, outlines = [], [], []
     for x, after, low, high in zip(edges[:-1], edges[1:], left, right):
@@ -153,12 +154,13 @@ def fill_between(formula, other, x_min=None, x_max=None, color=None):
     first = Values(function_of(formula, "x", name), 1, 1, name)
     height = None if callable(other) or isinstance(other, str) else _check.number(other, f"{name}() other")
     second = Values((lambda x: height) if height is not None else function_of(other, "x", name), 1, 1, name)
-    x = np.linspace(*span, BORDER + 1)
+    x = _bent.steps(span, BORDER + 1, "x", name)
     upper, lower = values_at(first, x)[0], values_at(second, x)[0]
     size = integral(lambda places: np.abs(values_at(first, places)[0] - values_at(second, places)[0]), *span)
     if size is None:
         _host.note(name, "cannot find the size of this area")
-    drawing = Drawing("Area between two graphs" + ("" if size is None else f", size {text(size)}"))
+    sums_numbers(name)
+    drawing = Drawing("Area between two graphs" + ("" if size is None else f", size {text(size)}"), name)
     drawing.areas(_strips(x, upper, lower), faint(_check.colour(color, BLUE), "60"))
     return math.nan if size is None else size
 
@@ -185,7 +187,7 @@ def plot_limit(formula, at, limit, epsilon=0.5, color=None):
     allowed = positive(epsilon, f"{name}() epsilon")
     result = _delta(lambda places: values_at(values, places)[0] - height, place, allowed)
     colour = _check.colour(color, GREEN)
-    drawing = Drawing(f"Limit {text(height)} at x = {text(place)} with epsilon {text(allowed)}: delta {text(result) if result else 'does not exist'}")
+    drawing = Drawing(f"Limit {text(height)} at x = {text(place)} with epsilon {text(allowed)}: delta {text(result) if result else 'does not exist'}", name)
     drawing.band(1, height - allowed, height + allowed, faint(colour, "28"))
     drawing.line(np.array([place, height]), np.array([1.0, 0.0]), faint(colour, "90"))
     if result > 0:
@@ -225,7 +227,7 @@ def plot_taylor(formula, at, degree, x_min=None, x_max=None, radius=None, color=
         raise ValueError(f"{name}() cannot find the derivatives at x = {text(place)}, because of {problem}. Use functions of NumPy, such as np.sin") from None
     if not np.isfinite(parts).all():
         raise ValueError(f"{name}() needs a function that has a value and all derivatives at x = {text(place)}")
-    drawing = Drawing(f"Taylor polynomial of degree {power} of {_name_of(formula)} at x = {text(place)}")
+    drawing = Drawing(f"Taylor polynomial of degree {power} of {_name_of(formula)} at x = {text(place)}", name)
     if radius is not None:
         size = positive(radius, f"{name}() radius")
         drawing.band(0, place - size, place + size, faint(GREEN, "28"))
@@ -285,6 +287,7 @@ def plot_gradient(formula, at, color=None):
 
     >>> plot_gradient('x**2/4 + y**2', [2, 1])
     """
+    shape("plot_gradient", "a right angle is not one")
     name = "plot_gradient"
     place, _, gradient, problem = _gradient_at(formula, at, name)
     colour = _check.colour(color, AMBER)
@@ -310,7 +313,7 @@ def plot_tangent_plane(formula, at, color=None, reach=2):
     place, height, gradient, problem = _gradient_at(formula, at, name)
     far = positive(reach, f"{name}() reach")
     colour = _check.colour(color, AMBER)
-    drawing = Drawing(f"Tangent plane at {tuple_text(place)}" + (f" with the slopes {tuple_text(gradient)}" if problem is None else ", which does not exist"))
+    drawing = Drawing(f"Tangent plane at {tuple_text(place)}" + (f" with the slopes {tuple_text(gradient)}" if problem is None else ", which does not exist"), name)
     if problem is None:
         first, second = np.array([2 * far, 0, 2 * far * gradient[0]]), np.array([0, 2 * far, 2 * far * gradient[1]])
         corner = np.array([*place, height]) - (first + second) / 2
@@ -394,10 +397,11 @@ def plot_slopes(formula, x_min=None, x_max=None, y_min=None, y_max=None, count=2
     needs(2, name)
     spans = [_check.span(x_min, x_max, "x", name), _check.span(y_min, y_max, "y", name)]
     along = whole(count, f"{name}() count", 2, 80)
-    places = _grid([np.linspace(*span, along) for span in spans])
+    lines = [_bent.steps(span, along, letter, name) for span, letter in zip(spans, "xy")]
+    places = _grid(lines)
     slope = values_at(Values(function_of(formula, "xy", name), 2, 1, name), *places.T)[0]
+    cell = _grid([np.gradient(line) for line in lines])[~np.isnan(slope)]
     places, slope = places[~np.isnan(slope)], slope[~np.isnan(slope)]
-    cell = np.array([(end - start) / (along - 1) for start, end in spans])
     # An endless slope is a vertical line
     is_flat = np.isfinite(slope)
     direction = np.stack([np.where(is_flat, 1.0, 0.0), np.where(is_flat, slope, 1.0)], axis=1)
@@ -405,7 +409,7 @@ def plot_slopes(formula, x_min=None, x_max=None, y_min=None, y_max=None, count=2
     half = 0.38 * direction / np.hypot(*(direction / cell).T)[:, None]
     if len(places) == 0:
         _host.note(name, "drew nothing, because the function has no value in this range")
-    Drawing(f"Slopes of y′ = {_name_of(formula)}").segments(places - half, places + half, _check.colour(color, GREY))
+    Drawing(f"Slopes of y′ = {_name_of(formula)}", name).segments(places - half, places + half, _check.colour(color, GREY))
 
 
 def plot_solution(formula, start, x_min=None, x_max=None, color=None):
@@ -425,7 +429,8 @@ def plot_solution(formula, start, x_min=None, x_max=None, color=None):
     name = "plot_solution"
     needs(2, name)
     low, high = _check.span(x_min, x_max, "x", name)
-    begin = _pair(start, f"{name}() start")
+    # The point has the order of the coordinates, and the solution goes over its first variable
+    begin = _pair(start, f"{name}() start")[:: -1 if _bent.is_turned(name) else 1]
     if not low <= begin[0] <= high:
         raise ValueError(f"{name}() start must have an x from {text(low)} to {text(high)}, not {text(begin[0])}")
     function = function_of(formula, "xy", name)
@@ -446,7 +451,7 @@ def plot_solution(formula, start, x_min=None, x_max=None, color=None):
             continue
         reason = "the slope changes so quickly that it needs too many steps. Use a shorter range" if is_long else "it gets too large there" if abs(y) > 1e7 * max(1.0, abs(begin[1])) else "the slope has no value there or grows without end"
         _host.note(name, f"drew the solution only to x = {text(x)}, because {reason}")
-    drawing = Drawing(f"Solution of y′ = {_name_of(formula)} through {tuple_text(begin)}")
+    drawing = Drawing(f"Solution of y′ = {_name_of(formula)} through {tuple_text(begin)}", name)
     colour = _check.colour(color, AMBER)
     curve = [np.stack(between(*found), axis=1) for found in (back[:, ::-1], on)]
     drawing.lines([np.concatenate([curve[0], curve[1][1:]])], colour)
@@ -482,7 +487,8 @@ def plot_columns(formula, x_min=None, x_max=None, y_min=None, y_max=None, count=
     total = float(size.prod() * heights.sum()) if known.all() else math.nan
     if not known.all():
         _host.note(name, "has no sum, because the function has no value at one of the places")
-    drawing = Drawing(f"{along} × {along} columns: volume {text(total)}")
+    sums_numbers(name)
+    drawing = Drawing(f"{along} × {along} columns: volume {text(total)}", name)
     for is_part, colour in ((known & (heights >= 0), _check.colour(color, BLUE)), (known & (heights < 0), RED)):
         if (is_part & (heights != 0)).any():
             drawing.surface(*_block(np.where(is_part, heights, 0).reshape(along, along), lines), colour)

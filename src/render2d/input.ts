@@ -2,16 +2,19 @@ import { newFrame, newId } from '../core/board/create'
 import { frameAt, isVisibleIn, panned, placedFrame, zoomed, type Layout, type PlacedFrame } from '../core/board/layout'
 import { placeAfterMove } from '../core/board/commands'
 import { LIMITS } from '../core/board/limits'
+import { placesText, placeText } from '../core/board/placeText'
 import type { Frame, View } from '../core/board/schema'
 import { apply, reverse, type Affine } from '../core/math/affine'
 import { clipSegment } from '../core/math/clip'
-import { niceStep, numberLabel, snapToStep, stepValue, type TickStep } from '../core/math/ticks'
+import { niceStep, snapToStep, stepValue, type TickStep } from '../core/math/ticks'
 import { distance, length, type Vec2, type Vec3 } from '../core/math/vec'
 import type { ScreenSpace } from '../render3d/screen'
 import { clickDraft, hasDraftParent, hasSelection, hoverDraft, panSpace, selectInSpace, turnSpace, zoomSpace } from '../render3d/input'
 import { addFrame, dispatch, select } from '../store/actions'
 import { finishDraft, useDraft } from '../store/draft'
 import { maximize, minimize, setBoardView, setFrameView } from '../store/looking'
+import { usePreferences } from '../store/preferences'
+import { locate } from '../store/runner'
 import { useApp } from '../store/state'
 import { setDrawing, useUi } from '../store/ui'
 import { isPagePinched } from './pageZoom'
@@ -71,14 +74,6 @@ const CURSORS: Record<string, string> = { '1,1': 'nesw-resize', '-1,-1': 'nesw-r
 /** The steps to snap to along both axes of a coordinate system. */
 const snapSteps = ({ basis }: Affine<Vec2>, gridStep: number) =>
   basis.map(vector => niceStep(SNAP_PIXELS / length(vector), gridStep)) as [TickStep, TickStep]
-
-/** The coordinates of a point, with as many digits as a pixel can show. */
-function coordinatesText(toScreen: Affine<Vec2>, point: Vec2): string | null {
-  const at = reverse(toScreen)?.point(point)
-  if (!at) return null
-  const [u, v] = at.map((value, axis) => numberLabel(value, Math.floor(Math.log10(1 / length(toScreen.basis[axis])))))
-  return `(${u}, ${v})`.replaceAll('-', '−').replaceAll('e−', 'e-')
-}
 
 const isDrawing = () => useUi.getState().isDrawing
 
@@ -338,7 +333,21 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
     const grip = isDrawing() ? null : gripAt(point, NEAR.mouse)
     element.style.cursor = isDrawing() ? 'crosshair' : grip ? grip.handle ? CURSORS[`${grip.handle.x},${grip.handle.y}`] : 'move' : 'grab'
     const toScreen = placed ? placed.toScreen : layout.board
-    host.readout(toScreen && placed?.frame.mode !== '3d' ? coordinatesText(toScreen, point) : null, point)
+    if (!toScreen || placed?.frame.mode === '3d') return tell(null, point)
+    const coordinates = placed?.frame.coordinates
+    const text = placeText(coordinates, toScreen, point, usePreferences.getState().angles)
+    const place = text === null && coordinates ? reverse(toScreen)?.point(point) : undefined
+    if (!placed || !coordinates || !place) return tell(text, point)
+    // Only Python knows the way back of an own mapping. Until it answers, the last text stays where the pointer is
+    const mine = ++lastQuestion
+    void locate(placed.frame.id, place).then(answers => { if (mine === lastQuestion) host.readout(answers && placesText(coordinates, '2d', answers), point) })
+  }
+
+  /** Counts the texts, because the answer of Python can come after the pointer has left. */
+  let lastQuestion = 0
+  function tell(text: string | null, point: Vec2) {
+    lastQuestion++
+    host.readout(text, point)
   }
 
   const onDown = (event: PointerEvent) => {
@@ -353,7 +362,7 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
     const isPan = isOther || (isMouse && event.shiftKey && isIn3D(point))
     pointers.set(event.pointerId, point)
     element.setPointerCapture(event.pointerId)
-    host.readout(null, point)
+    tell(null, point)
     if (pointers.size === 2) {
       gesture?.cancel()
       gesture = startPinch()
@@ -394,7 +403,7 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
   const onUp = (event: PointerEvent) => release(event, true)
   // Also comes after every "up", and then the pointer is gone already
   const onLost = (event: PointerEvent) => release(event, false)
-  const onLeave = (event: PointerEvent) => host.readout(null, positionOf(event))
+  const onLeave = (event: PointerEvent) => tell(null, positionOf(event))
 
   const onWheel = (event: WheelEvent) => {
     if (isPagePinched()) return

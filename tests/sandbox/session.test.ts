@@ -370,7 +370,7 @@ describe('sampling again for another view', () => {
     const there = { ...VIEW_2D, seen: { ...VIEW_2D.seen, toScreen: { ...VIEW_2D.seen.toScreen, origin: [low, high] } } } as typeof VIEW_2D
     const again = session.sample({ id: 1, frame: 'away', view: there })
     expect(again).toMatchObject({ type: 'sampled', warnings: [] })
-    expect(again.type === 'sampled' && again.curves[0].curve.ends.length).toBe(1)
+    expect(again.type === 'sampled' && (again.objects[0].object as CurveObject).ends.length).toBe(1)
   })
 
   const near = { ...VIEW_2D, seen: { toScreen: { origin: [600, 600], basis: [[6000, 0], [0, -6000]] }, visible: { min: [0, 0], max: [1200, 1200] } } } as typeof VIEW_2D
@@ -379,8 +379,8 @@ describe('sampling again for another view', () => {
     const [before] = draw("plot('sin(50*x)', -5, 5)\ndraw([1, 1])", { frame: 'a' }) as CurveObject[]
     const again = session.sample({ id: 1, frame: 'a', view: near })
     if (again.type !== 'sampled') throw new Error(again.type)
-    expect(again.curves.map(({ index }) => index)).toEqual([0])
-    const xs = again.curves[0].curve.points.filter((_, index) => index % 2 === 0)
+    expect(again.objects.map(({ index }) => index)).toEqual([0])
+    const xs = (again.objects[0].object as CurveObject).points.filter((_, index) => index % 2 === 0)
     expect(Math.max(...xs)).toBeLessThan(0.2)
     expect(Math.max(...before.points.filter((_, index) => index % 2 === 0))).toBe(5)
   })
@@ -388,7 +388,7 @@ describe('sampling again for another view', () => {
   it('gives the curves for a picture without a change for the window', () => {
     // Zoomed in, an implicit curve is traced on the visible part only
     run("plot_implicit('y - x', -10, 10, -10, 10)\nplot('x + 1', 0, 5)", { frame: 'a', view: near })
-    const largest = (reply: ReturnType<typeof session.sample>) => reply.type === 'sampled' && reply.curves.map(({ curve }) => Math.max(...curve.points))
+    const largest = (reply: ReturnType<typeof session.sample>) => reply.type === 'sampled' && reply.objects.map(({ object }) => Math.max(...(object as CurveObject).points))
     const picture = session.sample({ id: 1, frame: 'a', view: VIEW_2D, isExport: true })
     expect(largest(picture)).toEqual([expect.closeTo(10, 9), 6])
     // Later the window shows all of it too, and still gets the long curve

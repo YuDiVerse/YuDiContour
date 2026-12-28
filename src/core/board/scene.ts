@@ -129,14 +129,30 @@ export interface MeshObject extends Mesh, FromCode {
   grid: boolean
 }
 
+/**
+ * The bent grid of a frame with a mapping of its own. It is not a thing that the code drew, so lists and descriptions leave it out.
+ */
+export interface GridObject extends Lines {
+  type: 'grid'
+  line?: undefined
+  about?: undefined
+  /** For each line the coordinate that stays the same on it. */
+  axes: Uint8Array
+  /** Numbers at the lines, with their place and the coordinate that they belong to. */
+  labels: { text: string; at: number[]; axis: number }[]
+}
+
 export type SceneObject =
-  | VectorObject | DeterminantObject | TextObject | PointsObject | ArrowsObject | AreaObject | CurveObject | MeshObject | CellsObject | LegendObject
+  | GridObject | VectorObject | DeterminantObject | TextObject | PointsObject | ArrowsObject | AreaObject | CurveObject | MeshObject | CellsObject | LegendObject
 export type Scene = readonly SceneObject[]
+/** What the code drew. The grid of a frame is only there because of its coordinates. */
+export type DrawnObject = Exclude<SceneObject, GridObject>
+export const drawnOf = (scene: Scene): DrawnObject[] => scene.filter(object => object.type !== 'grid')
 export type SceneObjectOf<T extends SceneObject['type']> = Extract<SceneObject, { type: T }>
 
 /** How many points an object has, for the limit of a run. */
 export function pointCount(object: SceneObject): number {
-  if (object.type === 'curve' || object.type === 'points' || object.type === 'arrows') return object.points.length / object.dimension
+  if (object.type === 'curve' || object.type === 'points' || object.type === 'arrows' || object.type === 'grid') return object.points.length / object.dimension
   if (object.type === 'area') return object.points.length / 2
   if (object.type === 'cells') return object.columns * object.rows
   return object.type === 'mesh' ? object.positions.length / 3 : 0
@@ -156,6 +172,7 @@ export function buffersOf(scene: Scene): ArrayBuffer[] {
     if (object.type === 'curve' || object.type === 'area') return [object.points.buffer, object.ends.buffer]
     if (object.type === 'points') return object.colors ? [object.points.buffer, object.colors.buffer] : [object.points.buffer]
     if (object.type === 'arrows') return [object.points.buffer]
+    if (object.type === 'grid') return [object.points.buffer, object.ends.buffer, object.axes.buffer]
     if (object.type === 'cells') return [object.colors.buffer]
     return object.type === 'mesh' ? [object.positions.buffer, object.normals.buffer, object.triangles.buffer] : []
   }) as ArrayBuffer[]
@@ -195,6 +212,11 @@ const isMark = (value: unknown) => value === undefined || value === true
 
 const isCurve = (value: Record<string, unknown>) =>
   CURVE_SOURCES.includes(value.source) && isMark(value.endless) && (value.dimension === 2 || value.dimension === 3) && areParts(value, value.dimension)
+
+const isGrid = ({ dimension, axes, labels, ...value }: Record<string, unknown>) =>
+  (dimension === 2 || dimension === 3) && areParts(value, dimension) && axes instanceof Uint8Array && axes.length === (value.ends as Uint32Array).length &&
+  axes.every(axis => axis < dimension) && Array.isArray(labels) && labels.length <= LIMITS.gridLabels &&
+  areAll(labels, one => isObject(one) && isShortText(one.text) && isPoint(one.at, [dimension]) && [0, 1, 2].slice(0, dimension).includes(one.axis as number))
 
 const isArrows = ({ dimension, points }: Record<string, unknown>) =>
   (dimension === 2 || dimension === 3) && points instanceof Float64Array && points.length % (2 * dimension) === 0 && areFinite(points)
@@ -239,7 +261,7 @@ function isSceneObject(value: unknown): value is SceneObject {
   if (!isObject(value)) return false
   if (value.line !== undefined && !(Number.isSafeInteger(value.line) && (value.line as number) > 0)) return false
   if (value.about !== undefined && !(typeof value.about === 'string' && value.about.length <= LIMITS.aboutLength)) return false
-  const needsNoColour = value.type === 'formula' || value.type === 'text' || value.type === 'mesh' || value.type === 'cells' || value.type === 'legend'
+  const needsNoColour = value.type === 'formula' || value.type === 'text' || value.type === 'mesh' || value.type === 'cells' || value.type === 'legend' || value.type === 'grid'
   if (!(needsNoColour && value.color === undefined) && !isColour(value.color)) return false
   switch (value.type) {
     case 'vector':
@@ -262,6 +284,7 @@ function isSceneObject(value: unknown): value is SceneObject {
     case 'mesh': return isMesh(value)
     case 'cells': return isCells(value)
     case 'legend': return isLegend(value)
+    case 'grid': return isGrid(value)
     default: return false
   }
 }

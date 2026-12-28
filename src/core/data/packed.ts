@@ -1,7 +1,8 @@
 import { hashOf, pack, unpack } from '../board/gzip'
 import { byteLength, LIMITS } from '../board/limits'
 import type { TableAbout } from '../board/schema'
-import { writeTable, type Table } from './table'
+import type { Table } from './table'
+import { writeTable } from './writeTable'
 
 /**
  * A table of a board as it is stored and sent: CSV, compressed. Its name is the hash of these bytes, so it never changes, two

@@ -134,8 +134,9 @@ async function answer(request: Request, { session, loadImports, prepareHelp, add
   if (request.type === 'data') return session.keepData(request.hash, request.text, request.columns)
   if (request.type === 'sample') {
     const reply = session.sample(request)
-    return send(reply, reply.type === 'sampled' ? buffersOf(reply.curves.map(({ curve }) => curve)) : [])
+    return send(reply, reply.type === 'sampled' ? buffersOf(reply.objects.map(({ object }) => object)) : [])
   }
+  if (request.type === 'locate') return send(session.locate(request))
   if (request.type === 'help') {
     const { id, question } = request
     return send({ type: 'helped', id, answer: await (question.ask === 'prepare' ? prepareHelp() : question.ask === 'package' ? addPackage(question.name) : help(question)) })

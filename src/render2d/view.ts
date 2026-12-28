@@ -13,7 +13,7 @@ import { forgetWords } from '../text/blocks'
 import { areFormulasLoading, onFormulas } from '../text/formulas'
 import { layoutIn, type Shown } from '../store/layout'
 import { fitBoard, keepWhole, maximize, outermost, setBoardView } from '../store/looking'
-import { currentBoard, findFrame, useApp, type AppState } from '../store/state'
+import { coordinatesShown, currentBoard, findFrame, useApp, type AppState } from '../store/state'
 import { useUi } from '../store/ui'
 import { upAxis, usePreferences } from '../store/preferences'
 import { readColours, type Colours } from './colours'
@@ -46,7 +46,7 @@ export interface ViewElements {
 
 const sameParts = (a: AppState, b: AppState) =>
   a.history.board.frames === b.history.board.frames && a.history.board.view === b.history.board.view &&
-  a.history.board.settings === b.history.board.settings && a.scenes === b.scenes && a.selectedId === b.selectedId && a.maximized === b.maximized
+  a.history.board.settings === b.history.board.settings && a.scenes === b.scenes && a.drawnIn === b.drawnIn && a.selectedId === b.selectedId && a.maximized === b.maximized
 
 /** The canvas says what it shows, for tests, and only when nothing moves. */
 export type BoardCanvasElement = HTMLCanvasElement & { drawnTexts?: readonly DrawnText[] }
@@ -128,7 +128,7 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
       draft: draft && one.frames.some(({ frame }) => frame.id === draft.parentId) ? draft : null,
     })), { frames, scenes, selectedId, colours, up: upAxis(), pixelRatio, isStill })
     const drawn = paint(ctx, {
-      layout: now, scenes, spaces, pictures, texts: places, selectedId, colours, pixelRatio, gridStep: settings.gridStep, look: usePreferences.getState(),
+      layout: now, scenes, coordinatesOf: frame => coordinatesShown(useApp.getState(), frame), spaces, pictures, texts: places, selectedId, colours, pixelRatio, gridStep: settings.gridStep, look: usePreferences.getState(),
       outline: preview?.kind === 'outline' ? preview.border : null, within, isFixed: isViewer, slowly, stamps, isStill,
     })
     const isLast = isStill && !placer.isWaiting

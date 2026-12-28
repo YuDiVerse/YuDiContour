@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { newCoordinates } from '../../src/core/board/coordinates'
 import type { Layout } from '../../src/core/board/layout'
+import { placesText } from '../../src/core/board/placeText'
+import type { Coordinates } from '../../src/core/board/schema'
 import type { Vec3 } from '../../src/core/math/vec'
 import { listenToPointers, type InputHost, type Preview } from '../../src/render2d/input'
 import { screenSpace } from '../../src/render3d/screen'
 import { setDraft, useDraft } from '../../src/store/draft'
 import { layoutIn } from '../../src/store/layout'
 import { maximize } from '../../src/store/looking'
+import { usePreferences } from '../../src/store/preferences'
 import { currentBoard, useApp } from '../../src/store/state'
 import { setDrawing, useUi } from '../../src/store/ui'
 import { frameNow, frameOf, startWith } from '../store/helpers'
@@ -225,6 +229,28 @@ it('shows the coordinates in the system under the pointer', () => {
   expect(readout).toBeNull()
   send('pointermove', 525, 200, finger(1))
   expect(readout).toBeNull()
+})
+
+it('shows bent coordinates by their names, and asks Python about an own mapping', async () => {
+  // The middle of the frame is at [2, 2] of the board, and a unit is 50 pixels
+  const over = (coordinates: Coordinates) => {
+    startWith(frameOf('inner', { origin: [2, 2, 0], bounds: { x: 1, y: 1, width: 2, height: 2 }, coordinates }))
+    send('pointermove', 525, 175)
+  }
+  over({ type: 'polar' })
+  expect(readout).toBe('r = 0.71, θ = 0.79')
+  usePreferences.setState({ angles: 'degrees' })
+  over({ type: 'polar' })
+  expect(readout).toBe('r = 0.71, θ = 45°')
+  usePreferences.setState({ angles: 'numbers' })
+  over({ type: 'logarithmic', x: false, y: true, base: 10 })
+  expect(readout).toBe('x = 0.50, y = 3.2')
+  over({ type: 'polar', straight: { shift: [0, 0], scale: [0.5, 0.25] } })
+  expect(readout).toBe('r = 1.00, θ = 2.00')
+  over(newCoordinates('own', '2d'))
+  await vi.waitFor(() => expect(readout).toBeNull())
+  expect([placesText(newCoordinates('own', '2d'), '2d', []), placesText(newCoordinates('own', '2d'), '2d', [[1, 2]]), placesText(newCoordinates('own', '2d'), '2d', [[1, 2], [-1, -2]])])
+    .toEqual(['No coordinates here', 'u = 1.00, v = 2.00', '2 answers: u = 1.00, v = 2.00 or u = −1.00, v = −2.00'])
 })
 
 describe('a 3D frame', () => {

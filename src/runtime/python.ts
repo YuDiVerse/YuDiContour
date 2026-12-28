@@ -1,5 +1,5 @@
 import { LIMITS } from '../core/board/limits'
-import type { DataRequest, PageRequest, Reply, Request, RunRequest, SampleRequest } from './protocol'
+import type { DataRequest, LocateRequest, PageRequest, Reply, Request, RunRequest, SampleRequest } from './protocol'
 import { readReply } from './protocol'
 
 /**
@@ -252,7 +252,7 @@ function limitTime(seconds: number, message: string) {
   pending!.timer = setTimeout(() => end(worker, { type: 'stopped', reason: 'time', message }), seconds * 1000)
 }
 
-function ask(request: RunRequest | SampleRequest, onProgress: Pending['onProgress'] = () => {}) {
+function ask(request: RunRequest | SampleRequest | LocateRequest, onProgress: Pending['onProgress'] = () => {}) {
   return new Promise<Reply | Extract<RunResult, { type: 'stopped' }>>(resolve => {
     const [worker] = workers
     if (pending || worker?.status.state !== 'ready') throw new Error('Python is not ready')
@@ -296,6 +296,12 @@ export function giveTable(table: Omit<DataRequest, 'type'>): void {
 export async function samplePython(request: Omit<SampleRequest, 'type'>): Promise<Extract<Reply, { type: 'sampled' }> | null> {
   const reply = await ask({ ...request, type: 'sample' })
   return reply.type === 'sampled' ? reply : null
+}
+
+/** Finds the coordinates of an own mapping at a place. Null when the frame has to run first. */
+export async function locateInPython(request: Omit<LocateRequest, 'type'>): Promise<number[][] | null> {
+  const reply = await ask({ ...request, type: 'locate' })
+  return reply.type === 'located' ? reply.answers : null
 }
 
 /** Ends the run in progress. */

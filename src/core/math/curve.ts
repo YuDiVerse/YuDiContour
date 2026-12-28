@@ -23,6 +23,12 @@ export interface CurveOptions<V extends Vec> {
   maxPoints?: number
   /** For a picture that is replaced soon. */
   isRough?: boolean
+  /** Where to start, in the place of equal steps: the corners of a line that is bent. Both ends of the range are among them. */
+  starts?: Float64Array
+  /** After which of the `starts` there is a gap, because another line begins. */
+  gaps?: ReadonlySet<number>
+  /** Also gives what lies outside the visible part, only not as exactly. So an area stays closed. */
+  isWhole?: boolean
 }
 
 export interface SampledCurve<V extends Vec> {
@@ -86,20 +92,25 @@ const SAME_PLACE = 0.1
  * then, it is a break. A steep line comes together.
  */
 export function sampleCurve<V extends Vec>(curve: CurveFunction, options: CurveOptions<V>): SampledCurve<V> {
-  const { range, toScreen, start = 256, isRough = false } = options
+  const { range, toScreen, start = 256, isRough = false, gaps, isWhole = false } = options
   const { tolerance = isRough ? 1 : 0.5, maxPoints = isRough ? 100_000 : 200_000 } = options
   const dimension = toScreen.origin.length
   const box = options.visible && grow(options.visible)
   const [low, high] = box ? [box.min, box.max] : [toScreen.origin.map(() => -Infinity), toScreen.origin.map(() => Infinity)]
+  // Every interval gets a point inside at once, because two points say nothing about the curve between them
+  const starts = options.starts ?? gridLines(range, Math.max(1, Math.min(start, Math.floor((maxPoints - 1) / 2))))
+  const intervals = starts.length - 1
 
   // The samples. `next` is the one after it along the curve, so they need no sorting
   let count = 0
-  let [ts, points, screens] = [new Float64Array(4096), new Float64Array(4096 * dimension), new Float64Array(4096 * dimension)]
-  let next = new Int32Array(4096)
+  // Many short lines are sampled one after the other, so the memory fits to the start
+  const room = Math.min(4096, 8 * starts.length)
+  let [ts, points, screens] = [new Float64Array(room), new Float64Array(room * dimension), new Float64Array(room * dimension)]
+  let next = new Int32Array(room)
   /** 0 where the curve has no value. */
-  let valid = new Uint8Array(4096)
+  let valid = new Uint8Array(room)
   /** What is between a sample and the next one. */
-  let after = new Uint8Array(4096)
+  let after = new Uint8Array(room)
 
   /** Evaluates the curve and adds the samples. Returns the number of the first one. */
   const addSamples = (t: Float64Array): number => {
@@ -211,7 +222,8 @@ export function sampleCurve<V extends Vec>(curve: CurveFunction, options: CurveO
       if (Number.isNaN(offLow) && Number.isNaN(offHigh) && isHidden(a, b, low)) continue
       const off = Number.isNaN(offLow) ? offHigh : Number.isNaN(offHigh) ? offLow : Math.min(offLow, offHigh)
       if (ts[b] - ts[a] <= smallest) {
-        if (valid[a] && valid[b] && gap(a, b) > Math.max(1, tolerance)) after[a] = BROKEN
+        // A logarithm goes to infinity so slowly that both sides of its pole end at the same height, far from the point between them
+        if (valid[a] && valid[b] && Math.max(gap(a, b), off) > Math.max(1, tolerance)) after[a] = BROKEN
         continue
       }
       after[a] = OPEN
@@ -222,15 +234,16 @@ export function sampleCurve<V extends Vec>(curve: CurveFunction, options: CurveO
     }
   }
 
-  // Every interval gets a point inside at once, because two points say nothing about the curve between them
-  const starts = gridLines(range, Math.max(1, Math.min(start, Math.floor((maxPoints - 1) / 2))))
-  const intervals = starts.length - 1
   addSamples(Float64Array.from({ length: 2 * intervals + 1 }, (_, index) => {
     const from = starts[index >> 1]
     return index % 2 === 0 ? from : from + dividedAt(1, 2, index >> 1) * (starts[(index >> 1) + 1] - from)
   }))
   next[2 * intervals] = -1
-  for (let index = 0; index < intervals; index++) divide(2 * index, 2 * index + 1, 1, 2 * index + 2, 0, false)
+  for (let index = 0; index < intervals; index++) {
+    if (gaps?.has(index)) {
+      for (const at of [2 * index, 2 * index + 1]) [next[at], after[at]] = [at + 1, BROKEN]
+    } else divide(2 * index, 2 * index + 1, 1, 2 * index + 2, 0, false)
+  }
 
   let complete = true
   for (let round = 1; open.length > 0; round++) {
@@ -324,7 +337,7 @@ export function sampleCurve<V extends Vec>(curve: CurveFunction, options: CurveO
         continue
       }
       let [enter, leave] = [0, 1]
-      for (let axis = 0; axis < dimension; axis++) {
+      for (let axis = 0; axis < dimension && !isWhole; axis++) {
         const from = screens[a * dimension + axis]
         const step = screens[b * dimension + axis] - from
         if (step === 0) {

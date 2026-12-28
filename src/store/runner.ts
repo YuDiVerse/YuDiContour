@@ -1,9 +1,10 @@
 import { whyTooMuch } from '../core/board/amount'
-import { axesOf, slidersOf, usesData } from '../core/board/inputs'
-import type { CurveObject, Scene } from '../core/board/scene'
-import type { Frame, Parameter } from '../core/board/schema'
-import type { KnownName, RunRequest, SeenIn } from '../runtime/protocol'
-import { forgetFrame, giveTable, hasTable, onPythonStatus, pythonStatus, renewPython, runPython, samplePython, stopPython, type RunResult } from '../runtime/python'
+import { formulasOf, type ShownCoordinates } from '../core/board/coordinates'
+import { axesOf, hasWork, slidersOf, usesData } from '../core/board/inputs'
+import { drawnOf, type Scene, type SceneObject } from '../core/board/scene'
+import type { Coordinates, Frame, Parameter } from '../core/board/schema'
+import { FOLLOWING, type KnownName, type RunRequest, type SeenIn } from '../runtime/protocol'
+import { forgetFrame, giveTable, hasTable, locateInPython, onPythonStatus, pythonStatus, renewPython, runPython, samplePython, stopPython, type RunResult } from '../runtime/python'
 import { onAreaChange } from './area'
 import { isShown, isStillGood, seenIn } from './seen'
 import { currentBoard, findFrame, useApp, type AppState, type Run } from './state'
@@ -31,6 +32,11 @@ const waiting = new Map<string, Wanted>()
 /** The frames whose curves are needed for another view. */
 const waitingForView = new Set<string>()
 const fineTimers = new Map<string, ReturnType<typeof setTimeout>>()
+/** From straight axes to the shape of the coordinates, or back. */
+const BEND_MS = 900
+interface Move { from: number; to: 0 | 1; start: number; straight: NonNullable<Coordinates['straight']> }
+/** The frames that are on this way. */
+const moves = new Map<string, Move>()
 /** The view that the curves of a frame were sampled for. Null when finer ones were too much for the board. */
 const sampledFor = new Map<string, SeenIn | null>()
 let isWorking = false
@@ -48,12 +54,12 @@ const tasks: (() => Promise<void>)[] = []
 /** What a form tries out in a frame, before the user adds it. The sliders are the new ones, beside those of the frame. */
 interface Content { code: string; sliders: readonly Parameter[] }
 /** The picture of a frame, the code that drew it, and what the last run did. */
-interface Shown { scene?: Scene; drawnBy?: string; run?: Run }
+interface Shown { scene?: Scene; drawnBy?: string; drawnIn?: ShownCoordinates | null; run?: Run }
 /** `before` comes back when the user closes the form. */
 const previews = new Map<string, Content & { before: Shown }>()
 
 /**
- * The code that finished last, by frame. Only code that has finished before runs
+ * The code that finished last, by frame, together with the formulas of an own mapping. Only code that has finished before runs
  * again without the user: after undo, and when a board opens. Otherwise a loop without an end would
  * keep the processor busy every time.
  */
@@ -64,21 +70,26 @@ const finishedCodes = new Set<string>()
 const values = new Map<string, readonly KnownName[]>()
 export const valuesOf = (id: string): readonly KnownName[] => values.get(id) ?? []
 
-const isBlank = (code: string) => code.trim() === ''
+type Work = Pick<Frame, 'code' | 'coordinates'>
 
-export const hasFinished = ({ id, code }: Pick<Frame, 'id' | 'code'>) => finished.get(id) === code
-export const hasFinishedOnce = ({ code }: Pick<Frame, 'code'>) => isBlank(code) || finishedCodes.has(code)
+const keyOf = ({ code, coordinates }: Work) => code + formulasOf(coordinates)
 
-export function rememberFinished({ id, code }: Pick<Frame, 'id' | 'code'>): void {
-  finished.set(id, code)
-  finishedCodes.add(code)
+export const hasFinished = (frame: Work & Pick<Frame, 'id'>) => finished.get(frame.id) === keyOf(frame)
+export const hasFinishedOnce = (frame: Work) => !hasWork(frame) || finishedCodes.has(keyOf(frame))
+
+export function rememberFinished(frame: Work & Pick<Frame, 'id'>): void {
+  finished.set(frame.id, keyOf(frame))
+  finishedCodes.add(keyOf(frame))
 }
+
+/** A run of this frame is on its way. */
+export const isAwaited = (id: string): boolean => waiting.has(id) || (running?.id === id && !running.isForPicture)
 
 /** Forgets everything about the frames of a board that was closed. */
 export function resetRunner(): void {
   session++
   for (const timer of fineTimers.values()) clearTimeout(timer)
-  for (const one of [waiting, waitingForView, fineTimers, sampledFor, finished, finishedCodes, previews, values]) one.clear()
+  for (const one of [waiting, waitingForView, fineTimers, sampledFor, finished, finishedCodes, previews, values, moves]) one.clear()
   stopLoading?.()
   renewPython()
 }
@@ -118,22 +129,28 @@ async function runWithData(order: Omit<RunRequest, 'type'>, onProgress: (text: s
 
 const setRun = (id: string, run: Run) => useApp.setState(({ runs }) => ({ runs: { ...runs, [id]: run } }))
 
-const setScene = (id: string, scene: Scene, code: string) =>
-  useApp.setState(({ scenes, drawnBy }) => ({ scenes: { ...scenes, [id]: scene }, drawnBy: { ...drawnBy, [id]: code } }))
+const setScene = (id: string, scene: Scene, code: string, coordinates: ShownCoordinates | null) =>
+  useApp.setState(({ scenes, drawnBy, drawnIn }) => ({ scenes: { ...scenes, [id]: scene }, drawnBy: { ...drawnBy, [id]: code }, drawnIn: { ...drawnIn, [id]: coordinates } }))
 
 function shownNow(id: string): Shown {
-  const { scenes, drawnBy, runs } = useApp.getState()
-  return { scene: scenes[id], drawnBy: drawnBy[id], run: runs[id] }
+  const { scenes, drawnBy, drawnIn, runs } = useApp.getState()
+  return { scene: scenes[id], drawnBy: drawnBy[id], drawnIn: drawnIn[id], run: runs[id] }
 }
 
 /** Shows this without a run. Python has no functions for it, so its curves do not follow the view. */
-function showWithoutRun(id: string, { scene, drawnBy, run }: Shown) {
+function showWithoutRun(id: string, { scene, drawnBy, drawnIn, run }: Shown) {
   clearTimeout(fineTimers.get(id))
   for (const one of [waiting, waitingForView, fineTimers, sampledFor]) one.delete(id)
-  const put = <T>(record: Readonly<Record<string, T>>, value: T | undefined) =>
-    Object.fromEntries([...Object.entries(record).filter(([one]) => one !== id), ...(value === undefined ? [] : [[id, value] as const])])
-  useApp.setState(state => ({ scenes: put(state.scenes, scene), drawnBy: put(state.drawnBy, drawnBy), runs: put(state.runs, run) }))
+  useApp.setState(state => ({
+    scenes: withOne(state.scenes, id, scene), drawnBy: withOne(state.drawnBy, id, drawnBy), drawnIn: withOne(state.drawnIn, id, drawnIn), runs: withOne(state.runs, id, run),
+  }))
 }
+
+const withOne = <T>(record: Readonly<Record<string, T>>, id: string, value: T | undefined): Record<string, T> =>
+  Object.fromEntries([...Object.entries(record).filter(([one]) => one !== id), ...(value === undefined ? [] : [[id, value] as const])])
+
+/** Takes away a picture that is wrong now and that no run will replace, because its numbers mean something else in the new coordinates. */
+export const dropPicture = (id: string): void => showWithoutRun(id, {})
 
 /** A frame without code has no picture. Python is not needed for that. */
 function clearPicture(id: string) {
@@ -175,10 +192,43 @@ export function previewCode(id: string, content: Content | null): void {
   if (canRun || isOwed) requestRun(id, { isByUser: isOwed })
 }
 
+/** What a run or the grid shows at this moment. */
+function coordinatesNow({ id, coordinates }: Frame): ShownCoordinates | null {
+  const move = moves.get(id)
+  if (!coordinates || !move) return coordinates ?? null
+  const part = Math.min(1, Math.max(0, performance.now() - move.start) / BEND_MS)
+  if (part < 1) return { ...coordinates, straight: move.straight, bend: move.from + (move.to - move.from) * part * part * (3 - 2 * part) }
+  moves.delete(id)
+  return coordinates
+}
+
+/**
+ * Lets the frame move between straight axes and the shape of its coordinates. Its runs show the way, and the grid of a frame
+ * without a run moves alone.
+ */
+export function startMove(frame: Frame, straight: Move['straight']): void {
+  const to = frame.coordinates?.straight ? 0 : 1
+  const from = moves.has(frame.id) ? coordinatesNow(frame)?.bend ?? 1 - to : 1 - to
+  moves.set(frame.id, { from, to, start: performance.now(), straight })
+}
+
+/** For a frame that nothing runs for. */
+export function moveGrid(id: string): void {
+  const startedIn = session
+  requestAnimationFrame(function step() {
+    const frame = findFrame(useApp.getState(), id)
+    if (session !== startedIn || !frame || !moves.has(id) || isAwaited(id)) return
+    const coordinates = coordinatesNow(frame)
+    const isMoving = moves.has(id)
+    useApp.setState(({ drawnIn }) => ({ drawnIn: withOne(drawnIn, id, isMoving ? coordinates : undefined) }))
+    if (isMoving) requestAnimationFrame(step)
+  })
+}
+
 /** Runs the code of a frame soon. `isDraft`: more changes are coming, so be quick, and draw it well after the last one. */
 export function requestRun(id: string, { isByUser = false, isDraft = false }: Partial<Wanted> = {}): void {
-  const { code } = previews.get(id) ?? findFrame(useApp.getState(), id) ?? {}
-  if (code !== undefined && isBlank(code)) {
+  const frame = findFrame(useApp.getState(), id)
+  if (frame && !hasWork({ ...frame, ...previews.get(id) })) {
     clearPicture(id)
     if (isByUser) setRun(id, { status: 'done', output: '', warnings: ['There is no code to run yet. Add something with the tools below the board, or write Python here.'] })
     return
@@ -245,7 +295,11 @@ function orderFor(frame: Frame, view: SeenIn, isDraft = false) {
   const preview = previews.get(frame.id)
   // The sliders of the frame can move while a form is open
   const parameters = preview ? [...preview.sliders, ...frame.parameters] : frame.parameters
-  return { id: ++lastId, frame: frame.id, code: (preview ?? frame).code, sliders: slidersOf({ parameters }), axes: axesOf(frame), view, draft: isDraft }
+  const coordinates = coordinatesNow(frame)
+  return {
+    id: ++lastId, frame: frame.id, code: (preview ?? frame).code, sliders: slidersOf({ parameters }), axes: axesOf(frame), view,
+    draft: isDraft || coordinates?.bend !== undefined, ...(coordinates && { coordinates }),
+  }
 }
 
 /** Why the board has no room for this picture of a frame, or null. */
@@ -267,7 +321,7 @@ async function runFor(id: string, { isByUser, isDraft }: Wanted) {
   const startedIn = session
   const view = seenIn(state, frame)
   const preview = previews.get(id)
-  const { code } = preview ?? frame
+  const work = { id, code: (preview ?? frame).code, coordinates: frame.coordinates }
   const mention = (text?: string) => {
     if (isWanted(id, startedIn) && preview === undefined) setRun(id, { status: 'working', ...(text && { text }) })
   }
@@ -275,7 +329,9 @@ async function runFor(id: string, { isByUser, isDraft }: Wanted) {
   const timer = setTimeout(() => { isMentioned = true; mention() }, MENTION_AFTER_MS)
 
   running = { id, isPreview: preview !== undefined }
-  const answer = await runWithData(orderFor(frame, view, isDraft), text => { if (text !== null || isMentioned) mention(text ?? undefined) }).finally(() => {
+  const order = orderFor(frame, view, isDraft)
+  const coordinates = order.coordinates ?? null
+  const answer = await runWithData(order, text => { if (text !== null || isMentioned) mention(text ?? undefined) }).finally(() => {
     running = null
     clearTimeout(timer)
   })
@@ -283,10 +339,12 @@ async function runFor(id: string, { isByUser, isDraft }: Wanted) {
 
   const result = withinBoard(id, answer)
   const isGood = result.type === 'result' && result.error === null
+  // Some functions refuse bent coordinates, and they can work at the end of the way
+  if (!isGood && coordinates?.bend !== undefined && moves.delete(id)) return requestRun(id, { isByUser })
   if (isGood) {
-    if (preview) finishedCodes.add(code)
+    if (preview) finishedCodes.add(keyOf(work))
     else {
-      rememberFinished({ id, code })
+      rememberFinished(work)
       // Not while a slider moves
       if (result.names) values.set(id, result.names)
     }
@@ -294,11 +352,18 @@ async function runFor(id: string, { isByUser, isDraft }: Wanted) {
   } else {
     // The old picture does not follow the view, because that could start this code again
     sampledFor.delete(id)
+    const { drawnIn, scenes } = useApp.getState()
+    // It has the old coordinates, and nobody could read it in the new ones
+    if ((scenes[id] ?? result.type === 'result') && JSON.stringify(drawnIn[id] ?? null) !== JSON.stringify(coordinates)) {
+      const grid = result.type === 'result' && result.scene.length > 0 ? result.scene : undefined
+      useApp.setState({ scenes: withOne(scenes, id, grid), drawnIn: withOne(drawnIn, id, grid && coordinates) })
+    }
   }
   if (preview !== undefined) {
     // The user typed on, or closed the form
     if (previews.get(id) !== preview) return
-    if (isGood && result.type === 'result') setScene(id, result.scene, code)
+    if (isGood && result.type === 'result') setScene(id, result.scene, work.code, coordinates)
+    if (coordinates?.bend !== undefined) requestRun(id)
     const problem = result.type === 'stopped' ? result.message : result.error?.message
     useApp.setState({
       preview: problem ? { id, status: 'failed', message: problem }
@@ -307,23 +372,24 @@ async function runFor(id: string, { isByUser, isDraft }: Wanted) {
     return followView()
   }
   // After a mistake or a stop the last picture stays, so that the user does not lose sight of it
-  if (result.type === 'result' && isGood) setScene(id, result.scene, code)
+  if (result.type === 'result' && isGood) setScene(id, result.scene, work.code, coordinates)
+  if (coordinates?.bend !== undefined) requestRun(id, { isByUser: waiting.get(id)?.isByUser })
   // The user pressed Run again, so this is not the result to wait for
   if (waiting.get(id)?.isByUser) return
   if (result.type === 'stopped') return setRun(id, { status: 'stopped', message: result.message })
   if (result.error) return setRun(id, { status: 'failed', error: result.error, output: result.output })
-  setRun(id, { status: 'done', output: result.output, warnings: warningsOf(result.scene, result.warnings) })
+  setRun(id, { status: 'done', output: result.output, warnings: warningsOf(work.code, result.scene, result.warnings) })
   // The view can have changed since the run started
   followView()
 }
 
 /** What the run said. A picture without anything in it gets a reason. */
-const warningsOf = (scene: Scene, warnings: string[]) =>
-  scene.length === 0 && warnings.length === 0 ? ['The code ran, but it did not draw anything'] : warnings
+const warningsOf = (code: string, scene: Scene, warnings: string[]) =>
+  code.trim() !== '' && drawnOf(scene).length === 0 && warnings.length === 0 ? ['The code ran, but it did not draw anything'] : warnings
 
-function withCurves(scene: Scene, curves: readonly { index: number; curve: CurveObject }[]): Scene {
+function withObjects(scene: Scene, objects: readonly { index: number; object: SceneObject }[]): Scene {
   const next = [...scene]
-  for (const { index, curve } of curves) if (next[index]?.type === 'curve') next[index] = curve
+  for (const { index, object } of objects) if (next[index]?.type === object.type) next[index] = object
   return next
 }
 
@@ -341,23 +407,26 @@ async function sampleFrame(id: string) {
     if (hasFinished(frame)) requestRun(id)
     return
   }
-  const finer = withCurves(scene, result.curves)
+  const finer = withObjects(scene, result.objects)
   const problem = whyNoRoom(id, finer)
   // Curves that were refused are right for no view. The next change of the board tries it again, also after a zoom back
   sampledFor.set(id, problem === null ? view : null)
-  if (result.curves.length === 0) return
+  if (result.objects.length === 0) return
   const next = problem === null ? finer : scene
   useApp.setState(({ scenes }) => ({ scenes: { ...scenes, [id]: next } }))
   if (useApp.getState().runs[id]?.status === 'done') {
     const { output } = useApp.getState().runs[id] as Extract<Run, { status: 'done' }>
-    setRun(id, { status: 'done', output, warnings: warningsOf(next, problem === null ? result.warnings : [...result.warnings, `Its curves are as they were before you moved. ${problem}`]) })
+    setRun(id, { status: 'done', output, warnings: warningsOf(frame.code, next, problem === null ? result.warnings : [...result.warnings, `Its curves are as they were before you moved. ${problem}`]) })
   }
 }
 
-/** The frame has curves, which Python can sample again, and which are too coarse or end too early for this view. */
+/** The frame has something, mostly curves, which Python can sample again, and which is too coarse or ends too early for this view. */
 function needsCurves(id: string, view: SeenIn): boolean {
   const sampled = sampledFor.get(id)
-  return sampled !== undefined && (sampled === null || !isStillGood(sampled, view)) && useApp.getState().scenes[id]?.some(object => object.type === 'curve' && object.source !== 'drawn') === true
+  const { scenes, drawnIn } = useApp.getState()
+  // In bent coordinates also straight lines and areas have points between their ends
+  const follows = (object: SceneObject) => (object.type === 'curve' && object.source !== 'drawn') || (Boolean(drawnIn[id]) && FOLLOWING.includes(object.type))
+  return sampled !== undefined && (sampled === null || !isStillGood(sampled, view)) && scenes[id]?.some(follows) === true
 }
 
 /**
@@ -390,13 +459,34 @@ async function sceneFor(id: string, view: SeenIn): Promise<Scene | undefined> {
   const [frame, scene] = [findFrame(state, id), state.scenes[id]]
   if (!frame || !scene || !needsCurves(id, view)) return scene
   const result = await samplePython({ id: ++lastId, frame: id, view, isExport: true })
-  if (result) return withCurves(scene, result.curves)
+  if (result) return withObjects(scene, result.objects)
   if (!previews.has(id) && !hasFinished(frame)) return scene
   // As in `sampleFrame`, but the screen keeps its scene. Else it would run for the window again, the board would be
   // saved again, and the next picture of it would start all of this once more
   running = { id, isPreview: false, isForPicture: true }
   const run = await runWithData(orderFor(frame, view), () => {}).finally(() => { running = null })
   return run.type === 'result' && run.error === null ? run.scene : scene
+}
+
+/** The last place that somebody asked for. An older one is of no use any more. */
+let sought: { id: string; at: readonly number[]; resolve: (answers: number[][] | null) => void } | null = null
+
+/** Which coordinates of an own mapping lie at a place. Null when nobody can say it, or when another place was asked for meanwhile. */
+export function locate(id: string, at: readonly number[]): Promise<number[][] | null> {
+  sought?.resolve(null)
+  if (pythonStatus().state !== 'ready') return Promise.resolve(sought = null)
+  return new Promise(resolve => {
+    const isFirst = sought === null
+    sought = { id, at, resolve }
+    if (!isFirst) return
+    tasks.push(async () => {
+      const wanted = sought!
+      sought = null
+      // It has the formulas since the last run that worked
+      wanted.resolve(sampledFor.has(wanted.id) ? await locateInPython({ id: ++lastId, frame: wanted.id, at: wanted.at }).catch(() => null) : null)
+    })
+    resumeRuns()
+  })
 }
 
 /**
@@ -411,10 +501,10 @@ export function runApart(frame: Frame, view: SeenIn, signal: AbortSignal): Promi
     const name = `apart-${frame.id}`
     const task = async () => {
       if (session !== startedIn) return stopped('Another board was opened')
-      const { code, parameters } = frame
+      const { code, parameters, coordinates } = frame
       running = { id: name, isPreview: false, isForPicture: true }
-      const result = await runWithData({ id: ++lastId, frame: name, code, sliders: slidersOf({ parameters }), axes: axesOf(frame), view, draft: false }, () => {}).finally(() => { running = null })
-      if (result.type === 'result' && result.error === null && session === startedIn) finishedCodes.add(code)
+      const result = await runWithData({ id: ++lastId, frame: name, code, sliders: slidersOf({ parameters }), axes: axesOf(frame), view, draft: false, ...(coordinates && { coordinates }) }, () => {}).finally(() => { running = null })
+      if (result.type === 'result' && result.error === null && session === startedIn) finishedCodes.add(keyOf(frame))
       forgetFrame(name)
       finish(result)
     }

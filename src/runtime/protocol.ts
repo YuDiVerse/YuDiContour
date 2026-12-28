@@ -1,8 +1,9 @@
-import { areAll, isScene, type CurveObject, type Scene } from '../core/board/scene'
+import type { ShownCoordinates } from '../core/board/coordinates'
+import { areAll, isScene, type Scene, type SceneObject } from '../core/board/scene'
 import type { Mode } from '../core/board/schema'
 import type { ColumnAbout } from '../core/data/table'
-import type { Affine } from '../core/math/affine'
-import type { Box } from '../core/math/curve'
+import type { Seen } from '../core/math/bend'
+import { CODE_NAMES } from '../core/math/coordinates'
 import { isFiniteVec, type Vec, type Vec2, type Vec3 } from '../core/math/vec'
 
 /**
@@ -10,12 +11,7 @@ import { isFiniteVec, type Vec, type Vec2, type Vec3 } from '../core/math/vec'
  * worker runs code of strangers, so everything from there can be forged and is only data.
  */
 
-/** Where a frame is seen, in pixels. Curves are sampled for it. */
-export interface Seen<V extends Vec> {
-  toScreen: Affine<V>
-  visible: Box<V>
-}
-
+export type { Seen }
 export type SeenIn = { mode: '2d'; seen: Seen<Vec2> } | { mode: '3d'; seen: Seen<Vec3> }
 
 export interface RunRequest {
@@ -27,6 +23,8 @@ export interface RunRequest {
   /** The origin and the base vectors of the frame in its parent. The code has them as `origin`, `base_i` and so on. */
   axes: { origin: readonly number[]; basis: readonly (readonly number[])[] }
   view: SeenIn
+  /** What the numbers of the frame mean, when its axes are not straight. Samples of the frame later use the same. */
+  coordinates?: ShownCoordinates
   /** Coarser and faster, while a slider moves. */
   draft: boolean
   /** The tables of the board. `why` says why one is not here. */
@@ -41,6 +39,9 @@ export interface DataRequest { type: 'data'; hash: string; text: string; columns
  * saved, so the ones on the screen and their warnings stay.
  */
 export interface SampleRequest { type: 'sample'; id: number; frame: string; view: SeenIn; isExport?: boolean }
+
+/** Asks which coordinates of an own mapping lie at a place of the frame, before its base vectors. */
+export interface LocateRequest { type: 'locate'; id: number; frame: string; at: readonly number[] }
 
 /**
  * A name of the code, for the editor. `about` is such as `array, 3 × 2`, and `like` lets Python make something of the same
@@ -73,7 +74,7 @@ export interface PingRequest { type: 'ping' }
 /** Frees what was kept for a deleted frame. Null is for another board: then the help forgets the text that it has read. */
 export interface ForgetRequest { type: 'forget'; frame: string | null }
 
-export type Request = RunRequest | SampleRequest | ForgetRequest | DataRequest | PingRequest | HelpRequest
+export type Request = RunRequest | SampleRequest | LocateRequest | ForgetRequest | DataRequest | PingRequest | HelpRequest
 
 /** What the app asks the page around the workers. A new worker comes with a port. */
 export interface PageRequest { type: 'start' | 'end'; worker: number }
@@ -98,10 +99,12 @@ export type Reply =
   | { type: 'loading'; id: number; text: string }
   /** `names`: what the run left in its variables. */
   | { type: 'result'; id: number; scene: Scene; warnings: string[]; output: string; error: CodeError | null; rounds: number; names?: KnownName[] }
-  /** The curves of the frame for the new view, by their place in the scene. */
-  | { type: 'sampled'; id: number; curves: { index: number; curve: CurveObject }[]; warnings: string[] }
+  /** What of the frame needs other points for the new view, by its place in the scene: curves, and in bent coordinates more. */
+  | { type: 'sampled'; id: number; objects: { index: number; object: SceneObject }[]; warnings: string[] }
   /** The functions are gone or give other values now, so the code must run again. */
   | { type: 'changed'; id: number }
+  /** All coordinates that were found. A mapping that folds has several for one place. */
+  | { type: 'located'; id: number; answers: number[][] }
   /** `help.ts` checks what is in it. */
   | { type: 'helped'; id: number; answer: unknown }
 
@@ -109,6 +112,10 @@ const MOST_TEXT = 30_000
 const MOST_WARNINGS = 50
 const MOST_NAMES = 200
 const MOST_MEMBERS = 1000
+export const MOST_ANSWERS = 100
+
+/** The things that can need other points after a zoom. */
+export const FOLLOWING: readonly SceneObject['type'][] = ['curve', 'area', 'cells', 'grid']
 
 type Fields = Record<string, unknown>
 const isObject = (value: unknown): value is Fields => typeof value === 'object' && value !== null
@@ -142,11 +149,13 @@ function isReply(reply: Fields): boolean {
       return isWhole(reply.id) && isWarnings(reply.warnings) && isText(reply.output) && isWhole(reply.rounds) &&
         (reply.error === null || isCodeError(reply.error)) && (reply.names === undefined || isNames(reply.names)) && isScene(reply.scene)
     case 'sampled': {
-      const { id, curves, warnings } = reply
-      return isWhole(id) && isWarnings(warnings) && Array.isArray(curves) &&
-        areAll(curves, one => isObject(one) && isWhole(one.index)) && isScene(curves.map(one => one.curve)) &&
-        curves.every(one => one.curve.type === 'curve')
+      const { id, objects, warnings } = reply
+      return isWhole(id) && isWarnings(warnings) && Array.isArray(objects) &&
+        areAll(objects, one => isObject(one) && isWhole(one.index)) && isScene(objects.map(one => one.object)) &&
+        objects.every(one => FOLLOWING.includes(one.object.type))
     }
+    case 'located': return isWhole(reply.id) && Array.isArray(reply.answers) && reply.answers.length <= MOST_ANSWERS &&
+      areAll(reply.answers, one => isVec(one, 2) || isVec(one, 3))
     default: return false
   }
 }
@@ -170,6 +179,10 @@ const isAxes = (value: unknown): boolean =>
 const isDataList = (value: unknown) => Array.isArray(value) && value.every(one =>
   isObject(one) && isText(one.name) && isText(one.hash) && (one.why === undefined || isText(one.why)))
 
+/** They come from a board, which was checked when it was opened. */
+const isCoordinates = (value: unknown) => value === undefined ||
+  (isObject(value) && Object.hasOwn(CODE_NAMES, value.type as string) && (value.bend === undefined || (typeof value.bend === 'number' && value.bend >= 0 && value.bend <= 1)))
+
 const isData = ({ hash, text, columns }: Fields) => isText(hash) && typeof text === 'string' && Array.isArray(columns) &&
   columns.every(one => isObject(one) && isText(one.name) && (one.kind === 'number' || one.kind === 'text'))
 
@@ -181,9 +194,9 @@ export function readRequest(value: unknown): Request | null {
   if (value.type === 'help') return isWhole(value.id) && isObject(value.question) ? value as unknown as Request : null
   if (value.type === 'forget' && value.frame === null) return { type: 'forget', frame: null }
   if (typeof value.frame !== 'string') return null
-  const { type, id, code, sliders, axes, view, draft, isExport, data } = value
-  const isGood = type === 'forget' || (type === 'sample' && isWhole(id) && isView(view) && ['undefined', 'boolean'].includes(typeof isExport)) ||
+  const { type, id, code, sliders, axes, view, draft, isExport, data, coordinates, at } = value
+  const isGood = type === 'forget' || (type === 'locate' && isWhole(id) && (isVec(at, 2) || isVec(at, 3))) || (type === 'sample' && isWhole(id) && isView(view) && ['undefined', 'boolean'].includes(typeof isExport)) ||
     (type === 'run' && isWhole(id) && isView(view) && typeof code === 'string' && typeof draft === 'boolean' &&
-      isAxes(axes) && isObject(sliders) && Object.values(sliders).every(Number.isFinite) && (data === undefined || isDataList(data)))
+      isAxes(axes) && isCoordinates(coordinates) && isObject(sliders) && Object.values(sliders).every(Number.isFinite) && (data === undefined || isDataList(data)))
   return isGood ? value as unknown as Request : null
 }

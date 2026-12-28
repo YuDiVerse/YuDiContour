@@ -283,6 +283,8 @@ const RENDERERS: { [T in SceneObject['type']]: Renderer<T> | null } = {
   text: null,
   // Python refuses surfaces in a 2D frame
   mesh: null,
+  // `grid.ts` draws it, below everything else
+  grid: null,
 }
 
 const rendererOf = <T extends SceneObject['type']>({ type }: { type: T }) => RENDERERS[type] as Renderer<T> | null

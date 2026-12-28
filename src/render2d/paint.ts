@@ -1,8 +1,10 @@
 import { isVisibleIn, type Layout, type PlacedFrame } from '../core/board/layout'
+import type { ShownCoordinates } from '../core/board/coordinates'
 import type { Scene, SceneObjectOf, TextObject } from '../core/board/scene'
+import type { Frame } from '../core/board/schema'
 import { nameOfFrame } from '../core/code/describe'
 import { apply, reverse, type Affine } from '../core/math/affine'
-import { boxAround, clipLine, clipPolygon, clipSegment, cornersOf, enlarged, isInPolygon } from '../core/math/clip'
+import { boxAround, clipLine, clipPolygon, clipSegment, cornersOf, enlarged, isInPolygon, traceLines } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
 import { length, scale, type Vec2, type Vec3 } from '../core/math/vec'
 import { spaceLabels } from '../render3d/labels'
@@ -10,6 +12,7 @@ import type { SpacePictures } from '../render3d/layer'
 import type { ScreenSpace } from '../render3d/screen'
 import type { Preferences } from '../store/preferences'
 import { areNear } from '../core/text/place'
+import { gridFor, type ShownGrid } from './bent'
 import type { Colours } from './colours'
 import { axisLine, gridLinesOf, labelsOf, TakenPlaces, type GridPlace, type Label } from './grid'
 import { lineLayer, type Cell } from './lines'
@@ -22,6 +25,8 @@ import { drawText, NOTHING, type FrameTexts } from './texts'
 export interface Picture {
   layout: Layout
   scenes: Readonly<Record<string, Scene>>
+  /** What the numbers of a frame mean in its scene. Null is for straight axes. */
+  coordinatesOf: (frame: Frame) => ShownCoordinates | null
   /** Of the board. A frame has its own. */
   gridStep: number
   selectedId: string | null
@@ -92,7 +97,7 @@ export function measureIn(ctx: Context) {
 }
 
 /** Gives everything with a text that it drew. */
-export function paint(ctx: Context, { layout, scenes, spaces, pictures, texts, gridStep, selectedId, outline, colours, look, pixelRatio, within, isFixed = false, hasOnlyStrokes = false, slowly, stamps, isStill = true }: Picture): DrawnText[] {
+export function paint(ctx: Context, { layout, scenes, coordinatesOf, spaces, pictures, texts, gridStep, selectedId, outline, colours, look, pixelRatio, within, isFixed = false, hasOnlyStrokes = false, slowly, stamps, isStill = true }: Picture): DrawnText[] {
   const { size, board, frames } = layout
   const pixel = 1 / pixelRatio
   const all: Box<Vec2> = { min: [0, 0], max: [size.width, size.height] }
@@ -114,17 +119,28 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, texts, g
   const curves = hasOnlyStrokes ? new Map<PlacedFrame, Aside>() : drawCurvesAside(shown, scenes, size, pixelRatio)
   /** Those of the board itself always have their usual size, because they say where one is. */
   const sizeOfLabels = (placed: PlacedFrame) => (look.growsLabels ? placed.paper : 1)
+  const grids = new Map<PlacedFrame, ShownGrid>()
   /** The numbers of the board itself are places and no angles. */
-  const placeOf = ({ frame, toScreen, clip }: PlacedFrame): GridPlace =>
-    ({ toScreen, visible: clip!, gridStep: frame.gridStep, ...(look.angles !== 'numbers' && { angles: look.angles }) })
+  const gridOfFrame = (placed: PlacedFrame): ShownGrid => {
+    let shown = grids.get(placed)
+    if (!shown) {
+      const { frame, toScreen, clip } = placed
+      const place = { toScreen, visible: clip!, gridStep: frame.gridStep }
+      const coordinates = frame.mode === '2d' ? coordinatesOf(frame) : null
+      shown = coordinates ? gridFor(place, coordinates, (scenes[frame.id] ?? []).find(object => object.type === 'grid'), look.angles === 'degrees' ? 'degrees' : 'pi')
+        : { place: { ...place, ...(look.angles !== 'numbers' && { units: [look.angles, undefined] }) } }
+      grids.set(placed, shown)
+    }
+    return shown
+  }
   const labels = look.showsNumbers
-    ? chooseLabels(ctx, board && { toScreen: board, visible: all, gridStep }, shown, sizeOfLabels, placeOf, pictures.canvas ? spaces : [], placed => [...takenIn(placed), ...shown.filter(({ parent }) => parent === placed).map(nameBoxOf)])
+    ? chooseLabels(ctx, board && { toScreen: board, visible: all, gridStep }, shown, sizeOfLabels, gridOfFrame, pictures.canvas ? spaces : [], placed => [...takenIn(placed), ...shown.filter(({ parent }) => parent === placed).map(nameBoxOf)])
     : new Map<PlacedFrame | null, Label[]>()
 
   if (board) {
     const place = { toScreen: board, visible: all, gridStep }
     if (look.showsGrid) drawGrid(ctx, place, colours.grid, 0.9, pixel)
-    drawAxes(ctx, place, colours.axis, pixel)
+    drawAxes(ctx, axesIn(place), colours.axis, pixel)
     drawNumbers(null, () => colours.label, colours.background)
   }
 
@@ -184,9 +200,10 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, texts, g
     return [...taken, ...([[1, 0], [0, 1]] as Vec2[]).flatMap(unit => boxesAlong(toScreen.origin, apply(toScreen, unit)))]
   }
 
-  /** In a chart the axes have other units, and the base vectors would only hide it. */
+  /** In a chart, or on axes that are not those of the base vectors, the vectors would only hide it. */
   function hasBase({ frame }: PlacedFrame) {
-    return frame.showsBasis || !(scenes[frame.id] ?? []).some(({ type }) => type === 'legend')
+    const coordinates = coordinatesOf(frame)
+    return frame.showsBasis || ((!coordinates || (coordinates.type === 'polar' && !coordinates.straight)) && !(scenes[frame.id] ?? []).some(({ type }) => type === 'legend'))
   }
 
   /** The name of a frame, and what it covers of what lies around the frame. */
@@ -296,12 +313,13 @@ export function paint(ctx: Context, { layout, scenes, spaces, pictures, texts, g
     if (!isWhole) ctx.clip()
     if (frame.mode === '2d') {
       const visible = clip!
-      const place = placeOf(placed)
+      const { place, bent } = gridOfFrame(placed)
       const scene = scenes[frame.id] ?? []
       if (reverse(toScreen)) {
-        if (look.showsGrid) drawGrid(ctx, place, level === 0 ? colours.grid : colour, level === 0 ? 1 : 0.4, pixel)
+        if (look.showsGrid && !bent) drawGrid(ctx, place, level === 0 ? colours.grid : colour, level === 0 ? 1 : 0.4, pixel)
+        if (look.showsGrid && bent) drawBentGrid(ctx, bent, placed, level === 0 ? colours.grid : colour, level === 0 ? 1 : 0.4, pixel)
         if (frame.showsBasis) drawParentGrid(ctx, placed, colours, pixel)
-        drawAxes(ctx, place, colours.axis, pixel)
+        drawAxes(ctx, bent ? bent.axes : axesIn(place), colours.axis, pixel)
       } else drawFlat(ctx, toScreen, visible, colours.warning)
       drawNumbers(placed, colourOfAxis, ground)
       if (frame.showsBasis) {
@@ -550,14 +568,30 @@ function drawGrid(ctx: Context, place: GridPlace, colour: string, alpha: number,
   ctx.globalAlpha = 1
 }
 
-function drawAxes(ctx: Context, place: GridPlace, colour: string, pixel: number) {
+/** The curves of a grid. In a picture of the app they are drawn with strokes, because they are few. */
+function drawBentGrid(ctx: Context, { groups }: NonNullable<ShownGrid['bent']>, { toScreen, clip }: PlacedFrame, colour: string, alpha: number, pixel: number) {
+  ctx.strokeStyle = colour
+  ctx.lineWidth = 1
+  for (const { lines, strength } of groups) {
+    ctx.globalAlpha = alpha * strength
+    ctx.beginPath()
+    traceLines(lines, toScreen, enlarged(clip!, 2), 0.5 * pixel, ctx, () => {})
+    ctx.stroke()
+  }
+  ctx.globalAlpha = 1
+}
+
+/** A logarithm has no zero, so there is no axis across it. */
+const axesIn = (place: GridPlace) => ([0, 1] as const).flatMap(axis => {
+  const line = typeof place.units?.[1 - axis] === 'number' ? null : axisLine(place, axis)
+  return line ? [line] : []
+})
+
+function drawAxes(ctx: Context, lines: readonly [Vec2, Vec2][], colour: string, pixel: number) {
   ctx.strokeStyle = colour
   ctx.lineWidth = 1.5
   ctx.beginPath()
-  for (const axis of [0, 1] as const) {
-    const line = axisLine(place, axis)
-    if (line) traceLine(ctx, ...line, 1.5, pixel)
-  }
+  for (const line of lines) traceLine(ctx, ...line, 1.5, pixel)
   ctx.stroke()
 }
 
@@ -620,7 +654,7 @@ function drawParentGrid(ctx: Context, { frame, outer, toScreen, clip }: PlacedFr
  * The labels that are drawn. The frame on top chooses first. A label is left out when it would lie on
  * another one, under a frame, or when a border would cut it.
  */
-function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly PlacedFrame[], sizeIn: (placed: PlacedFrame) => number, placeOf: (placed: PlacedFrame) => GridPlace, spaces: readonly ScreenSpace[], takenIn: (placed: PlacedFrame | null) => readonly Box<Vec2>[]): Map<PlacedFrame | null, Label[]> {
+function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly PlacedFrame[], sizeIn: (placed: PlacedFrame) => number, gridOfFrame: (placed: PlacedFrame) => ShownGrid, spaces: readonly ScreenSpace[], takenIn: (placed: PlacedFrame | null) => readonly Box<Vec2>[]): Map<PlacedFrame | null, Label[]> {
   const widthOf = measureIn(ctx)
   const taken = new TakenPlaces()
   const chosen = new Map<PlacedFrame | null, Label[]>()
@@ -635,8 +669,9 @@ function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly Pla
     if (placed && Math.min(...sizeOf(placed.clip!)) < 40) continue
     const space = spaces.find(one => one.placed === placed)
     if (placed?.frame.mode === '3d' && !space) continue
-    const place = placed ? placeOf(placed) : board
-    if (!place) continue
+    const grid = placed ? gridOfFrame(placed) : board && { place: board }
+    if (!grid) continue
+    const { place } = grid
     const above = shown.slice(index + 1).map(({ border }) => border)
     // Its own border, those around it, and those drawn on top of it
     const own = cornersOf(place.visible)
@@ -644,7 +679,9 @@ function chooseLabels(ctx: Context, board: GridPlace | null, shown: readonly Pla
     // Found as if they had their usual size, in a picture that is so much smaller or larger
     const labelSize = placed ? sizeIn(placed) : 1
     if (labelSize < LEAST_LABELS) continue
-    const labels = (space ? labelsInSpace(space, labelSize, widthOf) : labelsOf(smaller(place, labelSize), widthOf)).map(label => larger(label, labelSize))
+    const labels = space ? labelsInSpace(space, labelSize, widthOf).map(label => larger(label, labelSize))
+      : grid.bent ? grid.bent.labels(text => labelSize * widthOf(text)).map(label => ({ ...label, height: label.height * labelSize }))
+        : labelsOf(smaller(place, labelSize), widthOf).map(label => larger(label, labelSize))
     const others = takenIn(placed)
     chosen.set(placed, labels.filter(label =>
       !others.some(other => areNear(boxOf(label), other, 1)) &&

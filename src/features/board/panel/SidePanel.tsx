@@ -3,11 +3,8 @@ import { openPanel, toggleLarge, togglePanel, useUi, type PanelTab } from '../..
 import Icon, { type IconName } from '../../../ui/Icon'
 import { useOpenTool } from '../tools'
 import { lazyPart } from '../../../ui/lazyPart'
-import BuilderForm from './BuilderForm'
 import CodeTab from './CodeTab'
-import FrameForm from './FrameForm'
 import ObjectsTab from './ObjectsTab'
-import SliderForm from './SliderForm'
 
 const TABS: readonly { name: PanelTab; label: string; icon: IconName }[] = [
   { name: 'objects', label: 'Objects', icon: 'objects' },
@@ -18,6 +15,9 @@ const TABS: readonly { name: PanelTab; label: string; icon: IconName }[] = [
 
 const AssistantTab = lazyPart('assistant', () => import('./AssistantTab'))
 const PropertiesTab = lazyPart('properties', () => import('./PropertiesTab'))
+const ToolForm = lazyPart('form', () => import('./ToolForm'))
+
+const LOADING = <p role="status" className="p-4 text-sm text-text-secondary">Loading…</p>
 
 /** On a wide screen at the right side, and on a phone a sheet at the bottom. The form of a tool takes the place of the tabs. */
 export default function SidePanel() {
@@ -36,7 +36,7 @@ export default function SidePanel() {
   if (tool) {
     return (
       <div className="h-full overflow-y-auto">
-        {tool === 'frame' ? <FrameForm /> : tool === 'parameter' ? <SliderForm /> : <BuilderForm />}
+        <Suspense fallback={LOADING}><ToolForm tool={tool} /></Suspense>
       </div>
     )
   }
@@ -61,7 +61,7 @@ export default function SidePanel() {
         <button className="key key-flat key-icon lg:hidden" onClick={togglePanel} aria-label="Close the panel"><Icon name="down" /></button>
       </div>
       <div id="tab-panel" role="tabpanel" aria-labelledby={`tab-${tab}`} className="flex-1 min-h-0 overflow-y-auto">
-        <Suspense fallback={<p role="status" className="p-4 text-sm text-text-secondary">Loading…</p>}>
+        <Suspense fallback={LOADING}>
           {tab === 'objects' ? <ObjectsTab /> : tab === 'code' ? <CodeTab /> : tab === 'properties' ? <PropertiesTab /> : <AssistantTab />}
         </Suspense>
       </div>

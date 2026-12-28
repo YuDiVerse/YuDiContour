@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyCommand } from '../../../src/core/board/commands'
+import { renamedCodes } from '../../../src/core/code/rename'
 import { readBoard, writeBoard } from '../../../src/core/board/file'
 import { atStep, betweenSteps, freeSliders } from '../../../src/core/board/lesson'
 import type { Board, LessonStep } from '../../../src/core/board/schema'
@@ -107,7 +108,7 @@ describe('a lesson in a file', () => {
 describe('a new name for a slider', () => {
   const base = lesson(step({ hidden: ['a', 'b'] }), step({ sliders: { a: 7, b: 1 } }))
   const board = { ...base, frames: base.frames.map(one => ({ ...one, code: "plot('a*x', -a, 1)" })) }
-  const rename = (from: Board, to: string) => applyCommand(freeze(from), { type: 'renameSlider', id: 'flat', name: 'a', to })
+  const rename = (from: Board, to: string) => applyCommand(freeze(from), { type: 'renameSlider', id: 'flat', name: 'a', to, codes: renamedCodes(from.frames, 'a', to) })
 
   it('is new in every frame and in the steps, so the lesson goes on', () => {
     const result = rename(board, 'p')

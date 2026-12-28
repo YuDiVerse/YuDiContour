@@ -1,13 +1,19 @@
 import type { PyodideAPI } from 'pyodide'
 import type { PyBufferView, PyCallable, PyProxy } from 'pyodide/ffi'
+import { gridOf } from '../src/core/board/bentGrid'
+import { bendingOf, usualRanges, type ShownCoordinates } from '../src/core/board/coordinates'
 import { LIMITS } from '../src/core/board/limits'
 import { pointCount, textLength, type SceneObject } from '../src/core/board/scene'
 import { DATASETS } from '../src/core/data/datasets'
 import { readKept, type ColumnAbout, type Table } from '../src/core/data/table'
 import { reverse } from '../src/core/math/affine'
+import type { Bending } from '../src/core/math/bend'
 import { cornersOf } from '../src/core/math/clip'
+import { ANGLES } from '../src/core/math/coordinates'
 import { gridLines } from '../src/core/math/evaluate'
-import type { CodeError, KnownName, Reply, RunRequest, SampleRequest, SeenIn } from '../src/runtime/protocol'
+import { coordinatesFor } from '../src/core/math/locate'
+import { MOST_ANSWERS, type CodeError, type KnownName, type LocateRequest, type Reply, type RunRequest, type SampleRequest, type SeenIn } from '../src/runtime/protocol'
+import { bendObject } from './bend'
 import { calculate, isEmpty, nameOf, tracedRanges, type Evaluate, type PlotOrder, type Plotted } from './plots'
 
 /**
@@ -41,11 +47,19 @@ interface Kept {
   part: string
 }
 
-const partOf = (order: PlotOrder, { mode, seen }: SeenIn) =>
-  (order.type === 'implicit' && mode === '2d' ? JSON.stringify(tracedRanges(order, seen)) : '')
+/** Something in bent coordinates as Python drew it, kept to bend it again for another view. */
+interface KeptObject { object: SceneObject; isTurned: boolean; index: number }
+
+/** The coordinates of a frame, with the values of its own mapping. */
+interface Shape { coordinates: ShownCoordinates; mapping?: PythonValues }
+
+const partOf = (order: PlotOrder, { mode, seen }: SeenIn, bending?: Bending) =>
+  (order.type === 'implicit' && mode === '2d' && !bending ? JSON.stringify(tracedRanges(order, seen)) : '')
 
 /** The largest coordinate in the visible part of a frame in 2D. What has no end must go farther. */
-function farthestSeen(view: SeenIn): number {
+function farthestSeen(view: SeenIn, coordinates?: ShownCoordinates): number {
+  // The app cuts what is endless in bent coordinates, so any length is enough
+  if (coordinates) return Math.min(LIMITS.coordinate, Math.max(...usualRanges(coordinates, view.mode).flat().map(Math.abs)))
   const back = view.mode === '2d' ? reverse(view.seen.toScreen) : null
   const all = view.mode === '2d' && back ? cornersOf(view.seen.visible).flatMap(corner => back.point(corner)).map(Math.abs) : [0]
   return Math.min(LIMITS.coordinate, Math.max(...all))
@@ -57,6 +71,10 @@ interface Values { names: (Omit<KnownName, 'members'> & { members?: string; own?
 /** What a frame has after its run. */
 interface FrameState {
   kept: Kept[]
+  keptObjects: KeptObject[]
+  shape: Shape | null
+  /** The place of the grid of an own mapping in the scene. */
+  grid: number | null
   warnings: { index: number | null; text: string; /** Only for something that is outside of what the user sees */ line?: number | null }[]
   /** The lines of the plots that can be seen, by the index of the plot. */
   seen: Map<number, number | null>
@@ -67,6 +85,11 @@ class CodeFailed extends Error {}
 
 const KNOWN_INPUTS = 8
 
+const TOO_MANY_POINTS = `One run can draw up to ${LIMITS.pointsPerRun.toLocaleString('en')} points. Use a lower resolution`
+
+const NOWHERE = (isMany = false) => `cannot be shown, because ${isMany ? 'they have' : 'it has'} no place in these coordinates. On a logarithmic axis only positive numbers have one`
+
+
 export interface Session {
   /** Imports the large packages that the code uses. They must be loaded. */
   importPackages(code: string): void
@@ -74,6 +97,8 @@ export interface Session {
   isReadable(code: string): boolean
   run(request: Omit<RunRequest, 'type'>): Result
   sample(request: Omit<SampleRequest, 'type'>): Sampled
+  /** The coordinates of an own mapping at a place. */
+  locate(request: Omit<LocateRequest, 'type'>): Extract<Reply, { type: 'located' | 'changed' }>
   forget(frame: string): void
   /** Keeps a table of the board for all runs. The hash says which one it is. */
   keepData(hash: string, text: string, columns: readonly ColumnAbout[]): void
@@ -81,7 +106,7 @@ export interface Session {
 
 /** Python must be loaded with NumPy. `files` are the sources of the package `yudimath`, and `datasets` the tables that everybody has, as CSV. */
 export function createSession(python: PyodideAPI, files: Record<string, string>, datasets: Readonly<Record<string, string>>): Session {
-  python.registerJsModule('_yudimath_host', { add, plot, note, data })
+  python.registerJsModule('_yudimath_host', { add, plot, note, data, mapping })
   install(python, files)
   const runModule = python.pyimport('yudimath._run')
   const evaluateModule = python.pyimport('yudimath._evaluate')
@@ -90,7 +115,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
   const frames = new Map<string, FrameState>()
   let rounds = 0
   /** The run in progress. A task that the code left behind can call us later and finds nothing. */
-  let current: { view: SeenIn; draft: boolean; data: NonNullable<RunRequest['data']>; scene: SceneObject[]; points: number; characters: number; state: FrameState } | null = null
+  let current: { view: SeenIn; bending?: Bending; draft: boolean; data: NonNullable<RunRequest['data']>; scene: SceneObject[]; points: number; characters: number; state: FrameState } | null = null
 
   /** By hash, and those that everybody has by their name. */
   const tables = new Map<string, Table | null>()
@@ -148,12 +173,42 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     }
   }
 
+  /** The bending of a frame for a view. Only Python knows the places of an own mapping. */
+  function bendingFor({ coordinates, mapping: values }: Shape, view: SeenIn): Bending {
+    return bendingOf(coordinates, view, values && (given => {
+      const { evaluate, end } = evaluatorOf(values)
+      try {
+        return evaluate(given)
+      } finally {
+        end()
+      }
+    }))
+  }
+
+  /** The formulas of an own mapping, before the code of the frame starts. */
+  function mapping(values: PythonValues): void {
+    const { state, view } = current!
+    state.shape!.mapping = values.copy()
+    current!.bending = bendingFor(state.shape!, view)
+  }
+
   /** `arrays` has the large lists of the object, which would take long as JSON. */
   function add(json: string, arrays: PyProxy): string | undefined {
     if (!current) return 'The run has ended, so nothing can be drawn'
-    const { line, ...object } = JSON.parse(json) as SceneObject & { line: number | null }
+    const { line, isTurned = false, ...object } = JSON.parse(json) as SceneObject & { line: number | null; isTurned?: boolean }
     const large = arrays.toJs({ dict_converter: Object.fromEntries }) as Record<string, Float64Array | Uint32Array>
-    return addToScene(withOrigin({ ...object, ...large } as SceneObject, { line }))
+    const whole = withOrigin({ ...object, ...large } as SceneObject, { line })
+    const { bending, view, draft, state, scene } = current
+    if (!bending) return addToScene(whole)
+    if (pointCount(whole) > LIMITS.pointsPerRun) return TOO_MANY_POINTS
+    const { object: bent, lost, followsView } = bendObject(whole, isTurned, bending, view, draft)
+    if (lost) {
+      const place = `${line === null ? '' : `Line ${line}: `}`
+      state.warnings.push({ index: null, text: `${place}${lost === 'a part' ? 'a part of what it draws' : lost.of === 1 ? 'what it draws' : `${lost.count.toLocaleString('en')} of ${lost.of.toLocaleString('en')} points`} ${NOWHERE(lost !== 'a part' && lost.of > 1)}` })
+    }
+    if (!bent) return
+    if (followsView) state.keptObjects.push({ object: whole, isTurned, index: scene.length })
+    return addToScene(bent)
   }
 
   /** Something that the user should know about what a function drew. */
@@ -173,7 +228,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     current!.characters += textLength(object)
     if (scene.length >= LIMITS.objectsPerRun) return `One run can draw up to ${LIMITS.objectsPerRun.toLocaleString('en')} objects`
     if (current!.points > LIMITS.pointsPerRun) {
-      return `One run can draw up to ${LIMITS.pointsPerRun.toLocaleString('en')} points. Use a lower resolution`
+      return TOO_MANY_POINTS
     }
     if (current!.characters > LIMITS.textCharacters) {
       return `The texts and formulas of one run can have up to ${LIMITS.textCharacters.toLocaleString('en')} characters`
@@ -182,11 +237,11 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
   }
 
   /** Says why the user does not see all of it, or null. `isOutside`: there is something, but not in the visible part. */
-  function warningFor(order: PlotOrder, plotted: Plotted, level: number, hasValues: boolean, problem: string | null, view: SeenIn): { text: string; isOutside?: boolean } | null {
+  function warningFor(order: PlotOrder, plotted: Plotted, level: number, hasValues: boolean, problem: string | null, view: SeenIn, bending?: Bending): { text: string; isOutside?: boolean } | null {
     const place = `${order.line === null ? '' : `Line ${order.line}: `}${nameOf(order)}`
     if (plotted.missing) return { text: `${place} ${plotted.missing}` }
     if (!isEmpty(plotted)) return null
-    if (order.type === 'implicit' && view.mode === '2d' && tracedRanges(order, view.seen).isPart) return { text: `${place} has nothing in the visible part of the frame`, isOutside: true }
+    if (order.type === 'implicit' && view.mode === '2d' && tracedRanges(order, view.seen, bending).isPart) return { text: `${place} has nothing in the visible part of the frame`, isOutside: true }
     if (!hasValues) return { text: `${place} drew nothing, because the function has no value in this range${problem ? ` (${problem})` : ''}` }
     if (order.type === 'implicit' || order.type === 'implicit3d') {
       const which = order.type === 'implicit' && order.levels.length > 1 ? ` for the level ${level}` : ''
@@ -203,7 +258,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     if (warning) state.warnings.push({ index, text: warning.text, ...(warning.isOutside && { line }) })
   }
 
-  function plotWith(order: PlotOrder, values: PythonValues, view: SeenIn, draft: boolean) {
+  function plotWith(order: PlotOrder, values: PythonValues, view: SeenIn, draft: boolean, bending?: Bending) {
     const { evaluate, end } = evaluatorOf(values)
     let known: Kept['known'] | null = null
     let hasValues = false
@@ -218,12 +273,12 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
         }
         return results
       }
-      const plotted = calculate(order, keep, view, draft)
+      const plotted = calculate(order, keep, view, draft, bending)
       // The whole graph is outside the visible part. Its values now tell later whether the function is the same
       if (plotted && !known && order.type === 'graph') keep([gridLines(order.x, KNOWN_INPUTS - 1)])
       const results = plotted?.map((one, index) => ({
         plotted: { ...one, object: withOrigin(one.object, order) },
-        warning: warningFor(order, one, order.type === 'implicit' ? order.levels[index].value : 0, hasValues, values.problem, view),
+        warning: warningFor(order, one, order.type === 'implicit' ? order.levels[index].value : 0, hasValues, values.problem, view, bending),
       }))
       return results ? { results, known } : null
     } finally {
@@ -233,11 +288,11 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
 
   function plot(json: string, values: PythonValues): string | undefined {
     if (!current) return 'The run has ended, so nothing can be drawn'
-    const { view, draft, state, scene } = current
+    const { view, draft, state, scene, bending } = current
     const order = JSON.parse(json) as PlotOrder
     let result: ReturnType<typeof plotWith>
     try {
-      result = plotWith(order, values, view, draft)
+      result = plotWith(order, values, view, draft, bending)
     } catch (error) {
       if (error instanceof CodeFailed) return
       throw error
@@ -254,12 +309,13 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
       noteWarning(state, index + at, order, one)
     }
     if ((order.type === 'graph' || order.type === 'parametric' || order.type === 'implicit') && result.known) {
-      state.kept.push({ order, values: values.copy(), index, known: result.known, part: draft ? 'draft' : partOf(order, view) })
+      state.kept.push({ order, values: values.copy(), index, known: result.known, part: draft ? 'draft' : partOf(order, view, bending) })
     }
   }
 
   function forget(frame: string) {
     for (const { values } of frames.get(frame)?.kept ?? []) values.destroy()
+    frames.get(frame)?.shape?.mapping?.destroy()
     frames.delete(frame)
   }
 
@@ -277,21 +333,28 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
 
     keepData(hash, text, columns) { tables.set(hash, readKept(text, columns)) },
 
-    run({ id, frame, code, sliders, axes, view, draft, data = [] }) {
+    run({ id, frame, code, sliders, axes, view, draft, data = [], coordinates }) {
       forget(frame)
       rounds = 0
-      const state: FrameState = { kept: [], warnings: [], seen: new Map() }
-      current = { view, draft, data, scene: [], points: 0, characters: 0, state }
+      const state: FrameState = { kept: [], keptObjects: [], shape: coordinates ? { coordinates } : null, grid: null, warnings: [], seen: new Map() }
+      const isOwn = coordinates?.type === 'own'
+      current = { view, draft, data, scene: [], points: 0, characters: 0, state, ...(state.shape && !isOwn && { bending: bendingFor(state.shape, view) }) }
       frames.set(frame, state)
       try {
-        const { output, error, values } = JSON.parse(runModule.run(code, JSON.stringify({ sliders, ...axes, seen: farthestSeen(view), isDraft: draft }))) as { output: string; error: CodeError | null; values: Values | null }
+        const { output, error, values } = JSON.parse(runModule.run(code, JSON.stringify({ sliders, ...axes, seen: farthestSeen(view, coordinates), isDraft: draft, coordinates: coordinates ? aboutOf(coordinates, view) : null }))) as { output: string; error: CodeError | null; values: Values | null }
         const { scene, points, characters } = current
         // The code can catch the error of a limit, but the run still drew too much
         const isTooMuch = scene.length > LIMITS.objectsPerRun || points > LIMITS.pointsPerRun || characters > LIMITS.textCharacters
         const tooMuch = isTooMuch && !error ? { message: 'The run drew more than is allowed', line: null, details: '' } : error
+        // Its grid is also there when the code has a mistake, because the frame would be empty without it
+        const grid = isOwn && current.bending ? gridOf(current.bending, coordinates, view) : null
+        if (!tooMuch && grid) {
+          state.grid = scene.length
+          scene.push(grid)
+        }
         if (tooMuch) forget(frame)
         return {
-          type: 'result', id, scene: tooMuch ? [] : scene, warnings: tooMuch ? [] : textsOf(state), output, error: tooMuch, rounds,
+          type: 'result', id, scene: !tooMuch ? scene : grid ? [grid] : [], warnings: tooMuch ? [] : textsOf(state), output, error: tooMuch, rounds,
           ...(values && !tooMuch && { names: values.names.map(({ members, own = [], ...one }) => ({ ...one, ...(members !== undefined && { ...(members.length <= 200 && { type: members }), members: [...own, ...values.members[members]] }) })) }),
         }
       } finally {
@@ -303,28 +366,51 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
       const state = frames.get(frame)
       if (!state) return { type: 'changed', id }
       rounds = 0
-      const curves: Extract<Sampled, { type: 'sampled' }>['curves'] = []
+      const objects: Extract<Sampled, { type: 'sampled' }>['objects'] = []
       try {
+        const bending = state.shape ? bendingFor(state.shape, view) : undefined
         for (const kept of state.kept) {
           const { order, values, index, known } = kept
-          const part = partOf(order, view)
+          const part = partOf(order, view, bending)
           if (part !== '' && part === kept.part) continue
           if (!isStillTheSame(values, known)) return { type: 'changed', id }
-          const result = plotWith(order, values, view, false)
+          const result = plotWith(order, values, view, false, bending)
           if (!result) return { type: 'changed', id }
           for (const [at, one] of result.results.entries()) {
             if (one.plotted.object.type !== 'curve') return { type: 'changed', id }
-            curves.push({ index: index + at, curve: one.plotted.object })
+            objects.push({ index: index + at, object: one.plotted.object })
             if (!isExport) noteWarning(state, index + at, order, one)
           }
           if (!isExport) kept.part = part
+        }
+        if (bending) {
+          for (const { object, isTurned, index } of state.keptObjects) {
+            const bent = bendObject(object, isTurned, bending, view, false).object
+            if (bent) objects.push({ index, object: bent })
+          }
+          if (state.grid !== null) objects.push({ index: state.grid, object: gridOf(bending, state.shape!.coordinates, view) })
         }
       } catch (error) {
         // The run shows the error to the user, with its line
         if (error instanceof CodeFailed) return { type: 'changed', id }
         throw error
       }
-      return { type: 'sampled', id, curves, warnings: textsOf(state) }
+      return { type: 'sampled', id, objects, warnings: textsOf(state) }
+    },
+
+    locate({ id, frame, at }) {
+      const shape = frames.get(frame)?.shape
+      if (!shape?.mapping || shape.coordinates.type !== 'own') return { type: 'changed', id }
+      const { evaluate, end } = evaluatorOf(shape.mapping)
+      try {
+        const answers = coordinatesFor(evaluate, usualRanges(shape.coordinates, at.length === 2 ? '2d' : '3d'), at)
+        return { type: 'located', id, answers: answers.slice(0, MOST_ANSWERS) }
+      } catch (error) {
+        if (error instanceof CodeFailed) return { type: 'changed', id }
+        throw error
+      } finally {
+        end()
+      }
     },
   }
 
@@ -343,6 +429,19 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     } finally {
       end()
     }
+  }
+}
+
+/** What the drawing functions have to know about the coordinates. */
+function aboutOf(coordinates: ShownCoordinates, { mode }: SeenIn) {
+  const { type, bendsShapes = false } = coordinates
+  const ranges = usualRanges(coordinates, mode)
+  return {
+    type, bendsShapes,
+    // An angle has a whole turn, and an own mapping the part that its grid shows
+    ranges: ranges.map((range, axis) => (type === 'own' || ANGLES[type].some(angle => angle === axis) ? range : null)),
+    logs: type === 'logarithmic' ? [coordinates.x, coordinates.y] : [false, false, false],
+    formulas: type === 'own' ? [coordinates.x, coordinates.y, coordinates.z].slice(0, ranges.length) : null,
   }
 }
 

@@ -1,3 +1,4 @@
+import { hasWork } from '../../core/board/inputs'
 import type { Frame } from '../../core/board/schema'
 import { runByUser } from '../../store/actions'
 import { stopRun } from '../../store/runner'
@@ -13,10 +14,10 @@ export function frameInHand(state: AppState): Frame | undefined {
   return chosenFrame(state) ?? (frames.length === 1 ? frames[0] : undefined)
 }
 
-/** The frames that Run means. Without a selected one they are all that have code. */
+/** The frames that Run means. Without a selected one they are all that have something to run. */
 function framesToRun(state: AppState): Frame[] {
   const frame = frameInHand(state)
-  return frame ? [frame] : state.history.board.frames.filter(({ code }) => code.trim() !== '')
+  return frame ? [frame] : state.history.board.frames.filter(hasWork)
 }
 
 export function runShown(): void {
@@ -29,6 +30,6 @@ export function runShown(): void {
 
 export function useRunState(): { isWorking: boolean; isReady: boolean; hasCode: boolean } {
   const isWorking = useApp(state => framesToRun(state).some(({ id }) => state.runs[id]?.status === 'working'))
-  const hasCode = useApp(state => framesToRun(state).some(({ code }) => code.trim() !== ''))
+  const hasCode = useApp(state => framesToRun(state).some(hasWork))
   return { isWorking, isReady: usePython().state === 'ready', hasCode }
 }

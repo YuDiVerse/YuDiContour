@@ -20,7 +20,7 @@ export interface SharedFrame { id?: string; name?: string; mode?: '2d' | '3d'; c
 
 export const sharedBoard = (name: string, frames: SharedFrame[], extra: object = {}): { board: Board; scenes: Scenes } => ({
   board: {
-    format: 'yudimath-board', version: 2, id: 'shared', settings: { name, gridStep: 1 }, view: { x: 0, y: 0, zoom: 50 },
+    format: 'yudimath-board', version: 3, id: 'shared', settings: { name, gridStep: 1 }, view: { x: 0, y: 0, zoom: 50 },
     frames: frames.map(({ id = '', name: title, mode = '2d', code = '', parameters = [], x }, index) => ({
       id: id || `frame${index}`, ...title && { name: title }, parentId: null, mode, origin: [x ?? 12 * index, 0, 0], basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
       bounds: { x: (x ?? 12 * index) - 5, y: -4, width: 10, height: 8 }, gridStep: 1, view: { x: 0, y: 0, zoom: 1 },

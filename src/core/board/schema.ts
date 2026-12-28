@@ -40,6 +40,36 @@ export const cameraSchema = z.strictObject({
   z.refine(({ position, target }) => Math.hypot(...position.map((value, index) => value - target[index])) > 1e-9,
     'must not have its position at its target'))
 
+/** A formula in Python for one number of the place, such as `u*cos(v)`. */
+const mappingFormula = z.string().check(z.trim(), z.minLength(1), z.maxLength(LIMITS.mappingLength))
+const range = z.tuple([coordinate, coordinate]).check(z.refine(([low, high]) => low < high, 'needs a start that is less than its end'))
+const scale = coordinate.check(z.refine(value => Math.abs(value) >= 1e-12, 'must not be zero'))
+const axes = <T extends z.ZodMiniType>(one: T) => z.array(one).check(z.minLength(2), z.maxLength(3))
+const shownAs = {
+  /** Straight axes in the place of bent ones: a coordinate lies at `shift + scale · coordinate`. */
+  straight: z.optional(z.strictObject({ shift: axes(coordinate), scale: axes(scale) })),
+  /** Also bends circles, right angles and other shapes that mean something else then. */
+  bendsShapes: z.optional(z.literal(true)),
+}
+
+/** What the coordinates of a frame mean, see `core/math/coordinates.ts`. A frame without them has straight axes. */
+const coordinatesSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('polar'), ...shownAs }),
+  z.strictObject({ type: z.literal('logarithmic'), x: z.boolean(), y: z.boolean(), base: between(...LIMITS.logarithmBase), ...shownAs })
+    .check(z.refine(({ x, y }) => x || y, 'needs an axis with a logarithm')),
+  z.strictObject({ type: z.literal('cylindrical'), ...shownAs }),
+  z.strictObject({ type: z.literal('spherical'), ...shownAs }),
+  /** The place for the coordinates u, v and in 3D w. Only Python reads the formulas. */
+  z.strictObject({
+    type: z.literal('own'), x: mappingFormula, y: mappingFormula, z: z.optional(mappingFormula),
+    /** For which coordinates the frame shows its grid. */
+    u: range, v: range, w: z.optional(range), ...shownAs,
+  }),
+])
+
+const FLAT = ['polar', 'logarithmic']
+const SPATIAL = ['cylindrical', 'spherical']
+
 /**
  * The origin, the base vectors and the border are in the coordinates of the parent, or of the board.
  * They have three components in 2D as well, so that changing the mode loses nothing.
@@ -65,7 +95,14 @@ export const frameSchema = z.strictObject({
   parameters: z.array(parameterSchema).check(
     z.maxLength(LIMITS.parameters),
     z.refine(list => new Set(list.map(({ name }) => name)).size === list.length, 'must not have the same name twice')),
-})
+  coordinates: z.optional(coordinatesSchema),
+}).check(z.refine(({ mode, coordinates }) => {
+  if (!coordinates) return true
+  const { type, straight } = coordinates
+  const size = mode === '2d' ? 2 : 3
+  return !(mode === '2d' ? SPATIAL : FLAT).includes(type) && (!straight || (straight.shift.length === size && straight.scale.length === size)) &&
+    (coordinates.type !== 'own' || (coordinates.z !== undefined) === (size === 3) && (coordinates.w !== undefined) === (size === 3))
+}, 'has coordinates that do not fit to its mode'))
 
 export const settingsSchema = z.strictObject({
   name: z.string().check(z.trim(), z.minLength(1), z.maxLength(LIMITS.nameLength)),
@@ -109,7 +146,7 @@ export const tableSchema = z.strictObject({
 export const LINK = /^[A-Za-z0-9_-]{24}$/
 
 export const BOARD_FORMAT = 'yudimath-board'
-export const BOARD_VERSION = 2
+export const BOARD_VERSION = 3
 
 export const boardSchema = z.strictObject({
   format: z.literal(BOARD_FORMAT),
@@ -131,6 +168,7 @@ export type Parameter = z.infer<typeof parameterSchema>
 export type Settings = z.infer<typeof settingsSchema>
 export type View = z.infer<ReturnType<typeof viewSchema>>
 export type Camera = z.infer<typeof cameraSchema>
+export type Coordinates = z.infer<typeof coordinatesSchema>
 export type Frame = z.infer<typeof frameSchema>
 export type LessonStep = z.infer<typeof lessonSchema>['steps'][number]
 export type TableAbout = z.infer<typeof tableSchema>

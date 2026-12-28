@@ -1,3 +1,4 @@
+import { drawnOf } from '../../../core/board/scene'
 import { goToLine } from '../../../store/actions'
 import { findFrame, useApp, type Run } from '../../../store/state'
 import { wish, WISHES } from '../../../store/wishes'
@@ -9,7 +10,7 @@ export const countText = (count: number) => (count === 1 ? '1 object' : `${count
 
 /** What the last run of a frame did, when there is more to say than that it worked, and what its code printed. */
 export default function Results({ run, id }: { run: Run; id: string }) {
-  const count = useApp(state => state.scenes[id]?.length ?? 0)
+  const count = useApp(state => drawnOf(state.scenes[id] ?? []).length)
   const frame = useApp(state => findFrame(state, id))
   const oldPicture = count > 0 && <p className="mt-1">The picture is still from the last run that worked.</p>
   if (run.status === 'working') return <p className="message">{run.text ?? 'Running the code…'}</p>

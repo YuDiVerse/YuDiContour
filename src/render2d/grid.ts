@@ -1,6 +1,7 @@
 import { apply, reverse, type Affine } from '../core/math/affine'
 import { clipLine, cornersOf, enlarged } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
+import { logLines, logTicks } from '../core/math/logTicks'
 import { angleTicks, multiplesIn, niceAngle, niceStep, stepValue, ticks, type AngleUnit, type Tick, type TickStep } from '../core/math/ticks'
 import { length, type Vec2 } from '../core/math/vec'
 
@@ -11,9 +12,12 @@ export interface GridPlace {
   toScreen: Affine<Vec2>
   visible: Box<Vec2>
   gridStep: number
-  /** The x axis counts angles. The values stay radians. */
-  angles?: AngleUnit
+  /** What the axes count when these are not only numbers. */
+  units?: readonly [x: Unit | undefined, y: Unit | undefined]
 }
+
+/** Angles, whose values stay radians, or the base of a logarithm, whose values are the exponents. */
+export type Unit = AngleUnit | number
 
 export interface GridLine {
   from: Vec2
@@ -43,7 +47,7 @@ const farthest = (min: number, max: number) => Math.max(Math.abs(min), Math.abs(
  * The lines at the multiples of the grid step times a power of ten. Every tenth line belongs to the
  * next larger step, so a zoom only makes lines weaker or stronger. The axes are not among them.
  */
-export function gridLinesOf({ toScreen, visible, gridStep, angles }: GridPlace): GridLine[] {
+export function gridLinesOf({ toScreen, visible, gridStep, units }: GridPlace): GridLine[] {
   const range = rangeIn(toScreen, visible)
   if (!range) return []
   const { basis: [i, j] } = toScreen
@@ -54,9 +58,10 @@ export function gridLinesOf({ toScreen, visible, gridStep, angles }: GridPlace):
     const along = axis === 0 ? j : i
     // The distance between two lines, which is less than the length of the base vector when they are skewed
     const pixels = area / length(along)
-    if (axis === 0 && angles) {
-      lines.push(...angleLines(min, max, pixels, angles).flatMap(({ value, strength }) => {
-        const line = clipLine(apply(toScreen, [value, 0]), along, visible)
+    const unit = units?.[axis]
+    if (unit) {
+      lines.push(...(typeof unit === 'number' ? logLines(min, max, pixels, unit) : angleLines(min, max, pixels, unit)).flatMap(({ value, strength }) => {
+        const line = clipLine(apply(toScreen, axis === 0 ? [value, 0] : [0, value]), along, visible)
         return line ? [{ from: line[0], to: line[1], strength }] : []
       }))
       continue
@@ -81,7 +86,7 @@ export function gridLinesOf({ toScreen, visible, gridStep, angles }: GridPlace):
 const [STRONG_ANGLES, WEAK_ANGLES] = [90, 22]
 
 /** Lines at the angles that people know, because tenths of them would mean nothing. */
-function angleLines(min: number, max: number, pixels: number, unit: AngleUnit): { value: number; strength: number }[] {
+export function angleLines(min: number, max: number, pixels: number, unit: AngleUnit): { value: number; strength: number }[] {
   const [strong, weak] = [STRONG_ANGLES, WEAK_ANGLES].map(least => niceAngle(Math.max(least / pixels, farthest(min, max) * FINEST), unit))
   return angleTicks(min, max, weak, unit).flatMap(({ value }) => {
     if (value === 0) return []
@@ -104,13 +109,14 @@ export interface Label {
   axis: 0 | 1 | 2 | null
 }
 
-const LABEL_HEIGHT = 12
+export const LABEL_HEIGHT = 12
 /** Between a label and its axis. The head of a base vector fits between them. */
-const GAP = 7
+export const GAP = 7
 /** Between two labels. */
-const [SPACE_X, SPACE_Y] = [14, 12]
+export const SPACE_X = 14
+const SPACE_Y = 12
 /** Between two labels along the axis, also when they are short. */
-const LEAST_DISTANCE = 44
+export const LEAST_DISTANCE = 44
 
 /** Two vectors along the borders of the screen, in either order. */
 const isUpright = ({ basis: [i, j] }: Affine<Vec2>) => {
@@ -130,12 +136,14 @@ function numbersAlong({ origin, basis }: Affine<Vec2>, axis: 0 | 1, visible: Box
  * The numbers on both axes. When an axis is not visible, its numbers stand at the border of the
  * visible part, so that one always sees where one is.
  */
-export function labelsOf({ toScreen, visible, gridStep, angles }: GridPlace, widthOf: (text: string) => number): Label[] {
+export function labelsOf({ toScreen, visible, gridStep, units }: GridPlace, widthOf: (text: string) => number): Label[] {
   const range = rangeIn(toScreen, visible)
   if (!range) return []
   const back = reverse(toScreen)!
   const result: Label[] = []
-  const axisIsVisible = ([0, 1] as const).map(axis => range[0][1 - axis] <= 0 && range[1][1 - axis] >= 0)
+  /** There is no place for the zero of a logarithm. */
+  const isLogarithmic = ([0, 1] as const).map(axis => typeof units?.[axis] === 'number')
+  const axisIsVisible = ([0, 1] as const).map(axis => range[0][1 - axis] <= 0 && range[1][1 - axis] >= 0 && !isLogarithmic[1 - axis])
 
   for (const axis of [0, 1] as const) {
     const along = toScreen.basis[axis]
@@ -148,22 +156,23 @@ export function labelsOf({ toScreen, visible, gridStep, angles }: GridPlace, wid
 
     // As near as the labels allow. How wide they are depends on the step, and the ends have the longest ones
     let width = 0
-    const unit = axis === 0 ? angles : undefined
+    const unit = units?.[axis]
     let step: TickStep = niceStep(gridStep, gridStep)
     let angle = 0
+    let apartInPowers = 1
     /** All numbers from one value to another. */
-    const ticksIn = (from: number, to: number): Tick[] => (unit ? angleTicks(from, to, angle, unit) : ticks(from, to, step))
+    const ticksIn = (from: number, to: number): Tick[] =>
+      (typeof unit === 'number' ? logTicks(from, to, apartInPowers, unit) : unit ? angleTicks(from, to, angle, unit) : ticks(from, to, step))
     for (let round = 0; round < 4; round++) {
       const across = Math.min((width + SPACE_X) / Math.abs(along[0]), (LABEL_HEIGHT + SPACE_Y) / Math.abs(along[1]))
       const least = Math.max(across, LEAST_DISTANCE / size, farthest(min, max) * FINEST)
       if (!Number.isFinite(least)) break
-      if (unit) angle = niceAngle(least, unit)
+      if (typeof unit === 'number') apartInPowers = least
+      else if (unit) angle = niceAngle(least, unit)
       else step = niceStep(least, gridStep)
       const apart = unit ? angle : stepValue(step)
-      const widest = Math.max(...[min, max].map(end => {
-        const [tick] = ticksIn(Math.floor(end / apart) * apart, Math.floor(end / apart) * apart)
-        return tick ? widthOf(tick.label) : 0
-      }))
+      const widest = Math.max(0, ...(typeof unit === 'number' ? ticksIn(min, max) : [min, max].flatMap(end => ticksIn(Math.floor(end / apart) * apart, Math.floor(end / apart) * apart).slice(0, 1)))
+        .map(({ label }) => widthOf(label)))
       if (widest <= width) break
       width = widest
     }
@@ -178,16 +187,19 @@ export function labelsOf({ toScreen, visible, gridStep, angles }: GridPlace, wid
     if (isUpright(toScreen)) {
       const across = Math.abs(normal[0]) > 0.5 ? 0 : 1
       const room = 2 * GAP + (across === 0 ? width : LABEL_HEIGHT)
-      const [low, high] = [start[across] - visible.min[across], visible.max[across] - start[across]]
+      // The line at 1 is no axis, so with a logarithm they stand below or on the left of everything
+      const isAtBorder = isLogarithmic[1 - axis]
+      const at = isAtBorder ? (normal[across] > 0 ? visible.max : visible.min)[across] : start[across]
+      const [low, high] = [at - visible.min[across], visible.max[across] - at]
       // An axis at the border has them on its other side. Otherwise they would lie on the axis and on its base vector
       const [here, there] = normal[across] > 0 ? [high, low] : [low, high]
-      if (here >= 0 && here < room && there >= room) normal = [-normal[0], -normal[1]]
+      if (!isAtBorder && here >= 0 && here < room && there >= room) normal = [-normal[0], -normal[1]]
       const [least, most] = normal[across] > 0
         ? [visible.min[across], visible.max[across] - room]
         : [visible.min[across] + room, visible.max[across]]
       if (least > most) continue
       const moved: Vec2 = [...start]
-      moved[across] = Math.min(most, Math.max(least, start[across]))
+      moved[across] = Math.min(most, Math.max(least, at))
       start = moved
     }
 

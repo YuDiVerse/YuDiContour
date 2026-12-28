@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from . import _check
+from . import _bent, _check
 from ._columns import complete, is_constant, numbers, show_legend
 from ._distributions import INFINITY, Distribution, make
 from ._evaluate import Values
@@ -82,7 +82,7 @@ def _shade(drawing, given, low, high, colour):
     if first < last:
         # Many corners where the curve can be seen, and others nearer and nearer to both ends, for long tails and for heights without a limit
         chances = np.geomspace(1e-7, 0.5, 120)
-        at = np.unique(np.clip(np.concatenate([np.linspace(start, end, 400), given.ppf(chances), given.isf(chances)]), first, last))
+        at = np.unique(np.clip(np.concatenate([_bent.steps([start, end], 400, "x", "draw_distribution"), given.ppf(chances), given.isf(chances)]), first, last))
         drawing.areas([np.column_stack([np.concatenate([at, at[::-1]]), np.concatenate([given.pdf(at), np.zeros(len(at))])])], colour)
 
 
@@ -116,7 +116,7 @@ def draw_distribution(given, low=None, high=None, color=None):
     if start > end:
         raise ValueError(f"{name}() low must not be more than high")
     colour = _check.colour(color, BLUE)
-    drawing = Drawing(f"Distribution {found}")
+    drawing = Drawing(f"Distribution {found}", name)
     chance = 1.0
     if low is not None or high is not None:
         chance = _between(found, start, end)
@@ -173,7 +173,7 @@ def draw_means(given, size, count=1000, seed=0, bins=40):
         low, high = middle - 6 * (last - first), middle + 6 * (last - first)
     if not low < high:
         raise ValueError(f"{name}() has nothing to show, because all values are the same")
-    drawing = Drawing(f"Means of {samples:,} samples with {many:,} {'value' if many == 1 else 'values'} from {found}")
+    drawing = Drawing(f"Means of {samples:,} samples with {many:,} {'value' if many == 1 else 'values'} from {found}", name)
     heights, borders = np.histogram(means, parts, (low, high))
     outside = samples - int(heights.sum())
     # The means outside count too, so that the bars fit to the curve
@@ -183,7 +183,7 @@ def draw_means(given, size, count=1000, seed=0, bins=40):
     drawing.lines([[*bar, bar[0]] for bar in corners], BLUE)
     entries = [(f"means of samples with n = {many:,}", BLUE, "square")]
     if expected is not None:
-        at = np.linspace(low, high, 400)
+        at = _bent.steps([low, high], 400, "x", "draw_means")
         drawing.lines([np.column_stack([at, expected.pdf(at)])], AMBER)
         entries.append((f"{expected}, as for a single value" if is_cauchy else f"normal, SD = {text(expected.sd)}", AMBER))
     else:
@@ -221,7 +221,7 @@ def draw_intervals(given, size, count=50, level=0.95, seed=0):
     reach = make("t", [many - 1, None]).isf((1 - sure) / 2) * values.std(axis=1, ddof=1) / math.sqrt(many)
     low, high = middles - reach, middles + reach
     contains = (low <= found.mean) & (found.mean <= high)
-    drawing = Drawing(f"{samples} confidence intervals of {_percent(sure)} from samples with {many:,} values")
+    drawing = Drawing(f"{samples} confidence intervals of {_percent(sure)} from samples with {many:,} values", name)
     at = np.arange(1.0, samples + 1)
     drawing.segments([[found.mean, 0]], [[found.mean, samples + 1]], GREEN)
     entries = [(f"true mean {text(found.mean)}", GREEN, "square")]
@@ -269,7 +269,7 @@ def draw_p_value(statistic, given, side=None, color=None):
         raise ValueError(f"{name}() side must be 'both', 'left' or 'right', not {str(side)[:40]!r}")
     colour = _check.colour(color, RED)
     p, tails = _p_value(found, at, side)
-    drawing = Drawing(f"p-value {_chance_text(p).removeprefix('= ')} for {found}")
+    drawing = Drawing(f"p-value {_chance_text(p).removeprefix('= ')} for {found}", name)
     for low, high in tails:
         _shade(drawing, found, low, high, faint(colour, "80"))
     _curve(drawing, found, BLUE, name)
@@ -427,7 +427,7 @@ def draw_regression(x, y, level=0.95, bands=True, residuals=True, color=None):
     line = Line(across, up, sure)
     colour = _check.colour(color, AMBER)
     drawing = Drawing(f"Line {line} through {line.count:,} points")
-    at = np.linspace(across.min(), across.max(), 100)
+    at = _bent.steps([across.min(), across.max()], 100, "x", "draw_regression")
     heights = line.predict(at)
     entries = [(str(line), colour[:7])]
     if bands:
@@ -465,7 +465,7 @@ def draw_bayes(successes, failures, first=1, second=1, level=0.95):
     before = make("beta", [first, second])
     after, likely = before.after(wins, losses), make("beta", [1, 1]).after(wins, losses)
     sure = _level(level, name)
-    drawing = Drawing(f"Belief about a chance after {wins:,} successes and {losses:,} failures")
+    drawing = Drawing(f"Belief about a chance after {wins:,} successes and {losses:,} failures", name)
     low, high = after.ppf((1 - sure) / 2), after.isf((1 - sure) / 2)
     _shade(drawing, after, low, high, faint(BLUE, "40"))
     entries = []

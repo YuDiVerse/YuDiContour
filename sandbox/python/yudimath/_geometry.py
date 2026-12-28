@@ -9,11 +9,12 @@ from typing import NamedTuple
 
 import numpy as np
 
-from . import _check, _host
+from . import _bent, _check, _host
 from ._evaluate import Values, function_of, values_at
 from ._plot import IMPLICIT_3D_CELLS, IMPLICIT_3D_MOST
 from ._shapes import (
-    AMBER, BLUE, GREEN, GREY, PINK, TINY, VIOLET, Drawing, across, faint, far, marked, needs, positive, text, tuple_text, unit, vector,
+    AMBER, BLUE, GREEN, GREY, PINK, TINY, VIOLET, Drawing, across, faint, far, marked, needs, positive, shape, text, tuple_text, unit,
+    vector,
 )  # fmt: skip
 
 #: What rounding leaves of numbers that take each other away
@@ -125,6 +126,10 @@ def draw_plane(normal, offset=0, color=None, reach=5):
     return plane
 
 
+def _circle_instead():
+    return "A circle around the middle is plot('2', 0, 2*np.pi)." if _bent.system() == "polar" else ""
+
+
 def draw_circle(center, radius, color=None, normal=None):
     """Draw a circle. Gives it, for draw_intersection.
 
@@ -135,6 +140,7 @@ def draw_circle(center, radius, color=None, normal=None):
 
     >>> draw_circle([1, 1], 2)
     """
+    shape("draw_circle", "the points at the same distance are not on this curve", _circle_instead())
     name = "draw_circle"
     middle = vector(center, f"{name}() center")
     size = positive(radius, f"{name}() radius")
@@ -165,6 +171,7 @@ def plot_conic(equation, color=None, location=None):
 
     >>> plot_conic('x**2/9 + y**2/4 - 1')
     """
+    shape("plot_conic", "the equation has another shape")
     name = "plot_conic"
     needs(2, name)
     colour = _check.colour(color)
@@ -207,6 +214,7 @@ def plot_quadric(equation, x_min=None, x_max=None, y_min=None, y_max=None, z_min
 
     >>> plot_quadric('x**2 + y**2 - z**2 - 1', -4, 4, -4, 4, -4, 4)
     """
+    shape("plot_quadric", "the equation has another shape")
     name = "plot_quadric"
     needs(3, name)
     ends = ((x_min, x_max), (y_min, y_max), (z_min, z_max))
@@ -272,6 +280,7 @@ def draw_distance(a, b, color=None):
 
     >>> draw_distance([3, -1], draw_line([0, 1], [2, 1]))
     """
+    shape("draw_distance", "the shortest way is not this one")
     name = "draw_distance"
     first, second = sorted((_shape(a, name), _shape(b, name)), key=lambda one: _ORDER.index(type(one)))
     if isinstance(second, Circle):
@@ -304,6 +313,7 @@ def draw_angle(a, b, at=None, color=None, size=1):
 
     >>> draw_angle([3, 0], [2, 2])
     """
+    shape("draw_angle", "the angle is another one")
     name = "draw_angle"
     first, second = _shape(a, name), _shape(b, name)
     if isinstance(first, Circle) or isinstance(second, Circle):

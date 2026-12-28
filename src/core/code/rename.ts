@@ -393,3 +393,7 @@ export function renamed(code: string, name: string, to: string): string {
   }
   return result + code.slice(last)
 }
+
+/** The code of every frame with the new name, by the id of the frame. */
+export const renamedCodes = (frames: readonly { id: string; code: string }[], name: string, to: string): Record<string, string> =>
+  Object.fromEntries(frames.map(({ id, code }) => [id, renamed(code, name, to)]))

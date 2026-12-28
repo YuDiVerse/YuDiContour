@@ -1,4 +1,4 @@
-import type { Scene, SceneObject } from '../board/scene'
+import { drawnOf, type DrawnObject, type Scene } from '../board/scene'
 import type { Frame } from '../board/schema'
 import type { Vec } from '../math/vec'
 import { isName, lineOf, readCall, type Call } from './call'
@@ -37,7 +37,7 @@ export interface Description {
 }
 
 /** `call` is the code that drew the object, when it is known. */
-export function describeObject(object: SceneObject, call: Call | null = null): Description {
+export function describeObject(object: DrawnObject, call: Call | null = null): Description {
   const [first, second, third] = formulasOf(call)
   const titled = (title: string, detail = ''): Description => ({ title: shorter(title), detail: shorter(detail) })
   if (object.about !== undefined) return titled(object.about)
@@ -78,7 +78,7 @@ export function describeObject(object: SceneObject, call: Call | null = null): D
 }
 
 /** What many objects of one line are called together. */
-function manyOf(object: SceneObject): string {
+function manyOf(object: DrawnObject): string {
   switch (object.type) {
     case 'vector': return 'vectors'
     case 'determinant': return object.dimension === 2 ? 'areas' : 'volumes'
@@ -96,7 +96,7 @@ function manyOf(object: SceneObject): string {
 
 export interface ListedObject extends Description {
   /** The first one, when there are many from the same line. */
-  object: SceneObject
+  object: DrawnObject
   /** The line that drew it, as long as the code is still the same. */
   line: number | null
   /** The line draws only this, so it can be changed and deleted. */
@@ -108,8 +108,9 @@ export interface ListedObject extends Description {
  * one item. `code` is the code that drew them, or null when the user changed it since then, because its lines can be
  * others now. The objects of one call that belong together are one item too.
  */
-export function listObjects(scene: Scene, code: string | null): ListedObject[] {
-  const keyOf = (object: SceneObject) => `${object.line} ${object.about ?? manyOf(object)}`
+export function listObjects(all: Scene, code: string | null): ListedObject[] {
+  const scene = drawnOf(all)
+  const keyOf = (object: DrawnObject) => `${object.line} ${object.about ?? manyOf(object)}`
   const counts = new Map<string, number>()
   const onLine = new Map<number | undefined, number>()
   for (const object of scene) {
