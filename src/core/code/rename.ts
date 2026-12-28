@@ -3,6 +3,8 @@
  * brackets, statements, and where a name means something else.
  */
 
+import { inFormula } from './formulaName'
+
 interface Token {
   kind: 'name' | 'number' | 'text' | 'sign' | 'end'
   text: string
@@ -266,11 +268,6 @@ function formulasIn(tokens: readonly Token[], closing: ReadonlyMap<number, numbe
   }
   return found
 }
-
-const inFormula = (name: string) => new RegExp(`(?<![\\w.])${name}(?!\\w)`, 'g')
-
-/** A formula with another name for one of the sliders in it. */
-export const renamedInFormula = (formula: string, name: string, to: string): string => formula.replace(inFormula(name), to)
 
 /**
  * The code with another name for one of its sliders, also in the formulas and in the fields of f-strings. A name after a

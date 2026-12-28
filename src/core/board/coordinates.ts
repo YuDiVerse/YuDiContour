@@ -1,4 +1,4 @@
-import { renamedInFormula } from '../code/rename'
+import { renamedInFormula } from '../code/formulaName'
 import { reverse } from '../math/affine'
 import type { Bending, Seen } from '../math/bend'
 import { boxAround, cornersOf } from '../math/clip'
