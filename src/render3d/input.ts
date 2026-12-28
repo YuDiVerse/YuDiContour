@@ -1,9 +1,7 @@
 import { draftPoint, problemWith, canDrawIn, withPoint } from '../core/board/draft'
 import { LIMITS } from '../core/board/limits'
-import { pickFrame } from '../core/board/pick'
 import { pannedInSpace, zoomedInSpace, type Look } from '../core/math/orbit'
 import type { Vec2 } from '../core/math/vec'
-import { select } from '../store/actions'
 import { setCamera, turnCamera } from '../store/cameras'
 import { draftFor, draftParent, finishDraft, setDraft, useDraft } from '../store/draft'
 import { useApp } from '../store/state'
@@ -14,7 +12,8 @@ import type { ScreenSpace } from './screen'
 /** Points of a new frame snap to steps of at least this many pixels. */
 const SNAP_PIXELS = 18
 
-const inPicture = ({ corner }: ScreenSpace, [x, y]: Vec2): Vec2 => [x - corner[0], y - corner[1]]
+/** A point of the page in the picture of a 3D frame. */
+export const inPicture = ({ corner }: ScreenSpace, [x, y]: Vec2): Vec2 => [x - corner[0], y - corner[1]]
 const lookOf = ({ placed: { frame: { camera } } }: ScreenSpace) => ({ position: camera.position, target: camera.target }) as Look
 
 export const turnSpace = (space: ScreenSpace, from: Vec2, to: Vec2) =>
@@ -33,10 +32,6 @@ export const hasSelection = (space: ScreenSpace) => isIn(space, useApp.getState(
 
 /** True when the user draws a frame in this picture. */
 export const hasDraftParent = (space: ScreenSpace) => isIn(space, draftParent(useApp.getState())?.id)
-
-/** Selects what is under the pointer. */
-export const selectInSpace = (space: ScreenSpace, at: Vec2) =>
-  select(pickFrame(space.frames, useApp.getState().scenes, space.camera, inPicture(space, at)))
 
 /** The point under the pointer for the frame that the user draws, or null when it cannot be here. */
 function pointFor(space: ScreenSpace, at: Vec2) {

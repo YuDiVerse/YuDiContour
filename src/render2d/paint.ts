@@ -57,6 +57,8 @@ export interface Picture {
   stamps?: Stamps
   /** Nothing moves, so every formula has to be sharp. */
   isStill?: boolean
+  /** The points of the object in hand that one can take hold of, in the plane of their frame. */
+  handles?: { frameId: string; at: readonly Vec2[]; isHeld: boolean } | null
 }
 
 type Context = CanvasRenderingContext2D
@@ -71,6 +73,8 @@ const RADIUS = 16
 /** What lies behind a frame shines through this weakly. */
 const COVER = 0.96
 const HANDLE_SIZE = 8
+/** The radius of the ring around a point of an object. */
+const HANDLE_RING = 8
 
 /** Where the frame can be made larger or smaller: the corners and the middle of each side. */
 export function handlesOf({ border: [topLeft, topRight, bottomRight, bottomLeft] }: PlacedFrame): { x: -1 | 0 | 1; y: -1 | 0 | 1; at: Vec2 }[] {
@@ -100,7 +104,7 @@ export function measureIn(ctx: Context) {
 }
 
 /** Gives everything with a text that it drew. */
-export function paint(ctx: Context, { layout, scenes, coordinatesOf, spaces, pictures, texts, gridStep, selectedId, outline, colours, look, pixelRatio, within, isFixed = false, hasOnlyStrokes = false, slowly, stamps, isStill = true }: Picture): DrawnText[] {
+export function paint(ctx: Context, { layout, scenes, coordinatesOf, spaces, pictures, texts, gridStep, selectedId, outline, colours, look, pixelRatio, within, isFixed = false, hasOnlyStrokes = false, slowly, stamps, isStill = true, handles }: Picture): DrawnText[] {
   const { size, board, frames } = layout
   const pixel = 1 / pixelRatio
   const all: Box<Vec2> = { min: [0, 0], max: [size.width, size.height] }
@@ -173,6 +177,7 @@ export function paint(ctx: Context, { layout, scenes, coordinatesOf, spaces, pic
 
   const selected = shown.find(({ frame }) => frame.id === selectedId)
   if (selected && !isFixed && !isWholeWindow(selected)) drawSelection(selected)
+  if (handles) drawHandles(handles)
   if (outline) {
     ctx.beginPath()
     tracePolygon(ctx, clipPolygon(outline, enlarged(all, 10)))
@@ -181,6 +186,25 @@ export function paint(ctx: Context, { layout, scenes, coordinatesOf, spaces, pic
     ctx.setLineDash([6, 4])
     ctx.stroke()
     ctx.setLineDash([])
+  }
+
+  /** Rings, so that the point itself stays visible. */
+  function drawHandles({ frameId, at, isHeld }: NonNullable<Picture['handles']>) {
+    const placed = shown.find(({ frame }) => frame.id === frameId)
+    if (!placed || placed.frame.mode !== '2d') return
+    ctx.lineWidth = 1.5
+    for (const point of at) {
+      const [x, y] = apply(placed.toScreen, point)
+      if (!isVisibleIn(placed, [x, y])) continue
+      for (const [radius, colour] of [[HANDLE_RING + 1.5, colours.panel], [HANDLE_RING, colours.primary]] as const) {
+        ctx.beginPath()
+        ctx.arc(x, y, radius, 0, 2 * Math.PI)
+        ctx.strokeStyle = colour
+        ctx.globalAlpha = isHeld ? 0.6 : 1
+        ctx.stroke()
+      }
+    }
+    ctx.globalAlpha = 1
   }
 
   /** Fills the path. The light goes over the whole window, so a small path has the same colours as everything around it. */

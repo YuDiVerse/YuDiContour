@@ -1,16 +1,19 @@
 import { useId } from 'react'
-import { changeWay, fieldsOf, modesFor, rangesOf, resizeMatrix, WAYS, wayOf, type Field, type Form, type Range } from '../../../core/code/builders'
+import { changeWay, fieldsOf, isStart, modesFor, rangesOf, resizeMatrix, WAYS, wayOf, type Field, type Form, type Range } from '../../../core/code/builders'
 import { LIMITS } from '../../../core/board/limits'
 import { isName } from '../../../core/code/call'
 import { nameOfFrame } from '../../../core/code/describe'
 import type { Frame, Mode } from '../../../core/board/schema'
 import { axisNames } from '../../../core/code/axes'
-import { addSliders, cancelBuilding, changeForm, chooseTarget, finishBuilding, frameOf, slidersIn, targetsOf, useBuilding, writtenBy, type Building } from '../../../store/building'
+import { addSliders, cancelBuilding, changeForm, chooseTarget, finishBuilding, frameOf, slidersIn, targetsOf, typeNumbers, useBuilding, writtenBy, type Building } from '../../../store/building'
 import { nextColour } from '../../../store/preferences'
+import { WIDE } from '../../../store/screen'
 import { useApp } from '../../../store/state'
 import { Choice } from '../../../ui/fields'
 import Icon from '../../../ui/Icon'
 import { TOOLS } from '../tools'
+import { useClickText } from '../useClickText'
+import { useMedia } from '../useMedia'
 import { usePython } from '../usePython'
 import ColourField from './ColourField'
 import FormShell from './FormShell'
@@ -54,7 +57,10 @@ function OpenForm({ building }: { building: Building }) {
   const frame = useApp(state => frameOf(state, building))
   const python = usePython()
   const preview = useApp(state => state.preview)
+  const click = useClickText()
+  const isWide = useMedia(WIDE, true)
   if (!frame) return null
+  if (click && !isWide) return <PlacingCard building={building} text={click} />
 
   const way = wayOf(form)
   const written = writtenBy(building, frame)
@@ -80,7 +86,8 @@ function OpenForm({ building }: { building: Building }) {
       {help && <p className="text-sm text-text-secondary">{help}</p>}
 
       {form.builder === 'matrix' && <MatrixFields form={form} mode={frame.mode} problems={shownProblems} />}
-      <Fields key={`${form.way} ${frame.mode} ${frame.coordinates?.type}`} fields={fieldsOf(form, frame).filter(({ kind }) => !way.isText || kind !== 'number')} form={form} problems={shownProblems} setValue={setValue} />
+      <Fields key={`${form.way} ${frame.mode} ${frame.coordinates?.type}`} fields={fieldsOf(form, frame).filter(({ kind, name }) => (!way.isText || kind !== 'number') && !isStart(name))} form={form} problems={shownProblems} setValue={setValue} isFirst />
+      {form.builder === 'vector' && <Fields title="Where it starts" prefix="Start" fields={fieldsOf(form, frame).filter(({ name }) => isStart(name))} form={form} problems={shownProblems} setValue={setValue} isFirst={false} />}
       {way.isText && <LookFields form={form} frame={frame} problems={shownProblems} setValue={setValue} />}
       {missing.length > 0 && (
         <div className="message tone-warning flex items-center gap-3">
@@ -107,27 +114,41 @@ function OpenForm({ building }: { building: Building }) {
   )
 }
 
+/** On a small screen the picture has the room while one puts something into it. */
+function PlacingCard({ building, text }: { building: Building; text: string }) {
+  const { label, icon } = TOOLS.find(({ name }) => name === building.form.builder)!
+  return (
+    <section aria-label={`New ${label.toLowerCase()}`} className="px-4 pt-1 pb-4 space-y-3">
+      <p role="status" className="flex items-center gap-2.5 min-h-8"><Icon name={icon} className="w-5 h-5 shrink-0 text-link" />{text}</p>
+      <div className="flex gap-3">
+        <button className="key flex-1" onClick={typeNumbers}>Type the numbers</button>
+        <button className="key" onClick={cancelBuilding}>Cancel</button>
+      </div>
+    </section>
+  )
+}
+
 interface PartProps {
   form: Form
   problems: Readonly<Record<string, string>>
   setValue: (name: string) => (value: string) => void
 }
 
-function Fields({ fields, form, problems, setValue }: PartProps & { fields: readonly Field[] }) {
+function Fields({ fields, form, problems, setValue, isFirst, title = 'Components', prefix = 'Coordinate' }: PartProps & { fields: readonly Field[]; isFirst: boolean; title?: string; prefix?: string }) {
   if (fields.length === 0) return null
   const [{ name, kind, label }] = fields
   if (kind === 'text' || kind === 'latex') return <LongInput label={label} isCode={kind === 'latex'} value={form.values[name] ?? ''} problem={problems[name]} onChange={setValue(name)} />
   const areNumbers = fields.every(({ kind }) => kind === 'number')
   const inputs = fields.map(({ name, label }, index) => (
     <TextInput
-      key={name} label={label} isWide={!areNumbers} isFirst={index === 0} value={form.values[name] ?? ''} problem={problems[name]} onChange={setValue(name)}
-      name={areNumbers ? `Coordinate ${label}` : label === 'Equation' ? label : `Formula for ${label.replace(/\s*=$/, '')}`}
+      key={name} label={label} isWide={!areNumbers} isFirst={isFirst && index === 0} value={form.values[name] ?? ''} problem={problems[name]} onChange={setValue(name)}
+      name={areNumbers ? `${prefix} ${label}` : label === 'Equation' ? label : `Formula for ${label.replace(/\s*=$/, '')}`}
     />
   ))
   if (!areNumbers) return <div className="space-y-2">{inputs}</div>
   return (
     <fieldset>
-      <legend className="mb-1 text-sm font-medium">Where it points</legend>
+      <legend className="mb-1 text-sm font-medium">{title}</legend>
       <div className={`grid gap-2 ${fields.length === 3 ? 'grid-cols-3' : 'grid-cols-2'}`}>{inputs}</div>
     </fieldset>
   )

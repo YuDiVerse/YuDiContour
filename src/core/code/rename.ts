@@ -5,7 +5,7 @@
 
 import { inFormula } from './formulaName'
 
-interface Token {
+export interface Token {
   kind: 'name' | 'number' | 'text' | 'sign' | 'end'
   text: string
   from: number
@@ -22,7 +22,7 @@ const NUMBER = /\d\w*(?:\.\w*)?|\.\d\w*/y
 const SIGN = /\*\*=|\/\/=|>>=|<<=|[-+*/%@&|^<>=!:]=|->|\*\*|\/\/|<<|>>|[^\s\w]/uy
 
 /** The tokens, and the place of the closing bracket for each opening one. */
-function read(code: string): { tokens: Token[]; closing: Map<number, number> } {
+export function tokensOf(code: string): { tokens: Token[]; closing: Map<number, number> } {
   const tokens: Token[] = []
   const closing = new Map<number, number>()
   const open: number[] = []
@@ -121,7 +121,7 @@ function read(code: string): { tokens: Token[]; closing: Map<number, number> } {
   return { tokens, closing }
 }
 
-interface Statement {
+export interface Statement {
   /** The places of its first token and after its last one. */
   from: number
   to: number
@@ -131,7 +131,7 @@ interface Statement {
 
 const WITH_BLOCK = new Set(['for', 'while', 'if', 'elif', 'else', 'try', 'except', 'finally', 'with', 'def', 'class', 'async'])
 
-function statementsOf(code: string, tokens: readonly Token[]): Statement[] {
+export function statementsOf(code: string, tokens: readonly Token[]): Statement[] {
   const statements: Statement[] = []
   let indent = 0
   for (let from = 0; from < tokens.length; from++) {
@@ -276,7 +276,7 @@ function formulasIn(tokens: readonly Token[], closing: ReadonlyMap<number, numbe
  * it gets the new name everywhere.
  */
 export function renamed(code: string, name: string, to: string): string {
-  const { tokens, closing } = read(code)
+  const { tokens, closing } = tokensOf(code)
   const statements = statementsOf(code, tokens)
   const textAt = (index: number) => tokens[index]?.text
   const opening = (index: number) => textAt(tokens[index].bracket)

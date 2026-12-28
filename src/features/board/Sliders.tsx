@@ -6,6 +6,7 @@ import { freeSliders } from '../../core/board/lesson'
 import type { Frame, Parameter } from '../../core/board/schema'
 import { nameOfFrame } from '../../core/code/describe'
 import { dispatch, select } from '../../store/actions'
+import { useMoving } from '../../store/moving'
 import { wantsStillness } from '../../store/preferences'
 import { currentBoard, findFrame, useApp, type AppState } from '../../store/state'
 import { openPanel, useUi } from '../../store/ui'
@@ -74,7 +75,9 @@ export const valueText = ({ value, step }: Pick<Parameter, 'value' | 'step'>) =>
 function SliderRow({ frame, slider }: { frame: Frame; slider: Parameter }) {
   const [isPlaying, setIsPlaying] = useState(false)
   const hasPanel = useUi(state => state.hasPanel)
-  const { name, value, min, max, step } = slider
+  const { name, min, max, step } = slider
+  // The pointer can move it in the picture too
+  const value = useMoving(({ sliders }) => (sliders?.frameId === frame.id ? sliders.values[name] : undefined)) ?? slider.value
   usePlaying(frame.id, name, isPlaying)
   return (
     <div role="group" aria-label={`Slider ${name}`} className="flex items-center gap-1 min-w-0">
@@ -98,7 +101,7 @@ function SliderRow({ frame, slider }: { frame: Frame; slider: Parameter }) {
               {name}
             </button>
           )}
-          <output className="shrink-0 font-mono text-sm">{valueText(slider)}</output>
+          <output className="shrink-0 font-mono text-sm">{valueText({ value, step })}</output>
         </div>
         <Slider
           className="-mt-0.5 pointer-coarse:-my-2" aria-label={name} min={min} max={max} step={step} value={value}

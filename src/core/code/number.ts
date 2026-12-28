@@ -20,3 +20,15 @@ export function writeNumber(value: number): string {
   if (steps === 0 || Math.abs(value - steps * part) > 1e-12 * Math.abs(value)) return String(value)
   return angleTicks((steps - 0.5) * part, (steps + 0.5) * part, part, 'pi')[0].label
 }
+
+/** The multiples of π that people write as a fraction. */
+const PARTS_OF_PI = [1, 2, 3, 4, 5, 6, 8, 9, 10, 12, 18, 36]
+
+/** A number as code. `isAngle`: a known part of a turn is written with π. */
+export function numberCode(value: number, isAngle = false): string {
+  const parts = value / Math.PI
+  const below = isAngle && value !== 0 ? PARTS_OF_PI.find(one => Math.abs(parts * one - Math.round(parts * one)) < 1e-9 && Math.round(parts * one) !== 0) : undefined
+  if (below === undefined) return String(Number(value.toPrecision(12)))
+  const above = Math.round(parts * below)
+  return `${above < 0 ? '-' : ''}${Math.abs(above) === 1 ? '' : `${Math.abs(above)}*`}np.pi${below === 1 ? '' : `/${below}`}`
+}

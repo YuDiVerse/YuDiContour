@@ -74,6 +74,9 @@ const formula = (name: string, label: string, variables: string[], result?: stri
 
 const LETTERS = ['x', 'y', 'z'] as const
 const point = ({ shown }: Axes) => shown.map((name, axis) => number(LETTERS[axis], name))
+/** The point where a vector starts. */
+export const STARTS = ['startX', 'startY', 'startZ'] as const
+const start = ({ shown }: Axes) => shown.map((name, axis) => number(STARTS[axis], name))
 /** The height of a graph over the other coordinates. */
 const height = ({ shown, code, order }: Axes) => {
   const result = shown[order.at(-1)!]
@@ -102,8 +105,8 @@ export const WAYS: { readonly [B in BuilderName]: Readonly<Record<string, Way>> 
   vector: {
     vector: {
       label: 'Vector', call: 'draw', ranges: [], noColor: null,
-      fields: point,
-      start: { x: '2', y: '1', z: '1' },
+      fields: axes => [...point(axes), ...start(axes)],
+      start: { x: '2', y: '1', z: '1', startX: '0', startY: '0', startZ: '0' },
     },
   },
   function: {
@@ -164,10 +167,11 @@ export const WAYS: { readonly [B in BuilderName]: Readonly<Record<string, Way>> 
 
 export const wayOf = ({ builder, way }: Pick<Form, 'builder' | 'way'>): Way => WAYS[builder][way]
 
-/** The fields that the form shows now. A text in a corner has no point. */
-export const fieldsOf = (form: Pick<Form, 'builder' | 'way' | 'values'>, frame: FrameAxes): readonly Field[] => {
+/** The fields that the form shows now. A text in a corner has no point, and a start that the form cannot read stays as it is. */
+export const fieldsOf = (form: Pick<Form, 'builder' | 'way' | 'values' | 'rest'>, frame: FrameAxes): readonly Field[] => {
   const way = wayOf(form)
   const fields = way.fields(axesOf(frame))
+  if (form.builder === 'vector' && form.rest.start !== undefined) return fields.filter(({ name }) => !isStart(name))
   return way.isText && form.values.place !== 'point' ? fields.filter(({ kind }) => kind !== 'number') : fields
 }
 
@@ -187,6 +191,13 @@ export function modesFor({ builder, way }: Pick<Form, 'builder' | 'way'>): reado
   return builder === 'function' || (builder === 'curve' && way === 'equation') ? ['2d'] : ['2d', '3d']
 }
 
+export const isStart = (name: string) => (STARTS as readonly string[]).includes(name)
+
+/** What the next click says. Empty: this form asks for no place. */
+export function clicksOf({ builder }: Pick<Form, 'builder'>): readonly string[] {
+  return builder === 'vector' ? ['where the vector starts', 'where it points'] : []
+}
+
 const identity = (size: number) => Array.from({ length: size }, (_, row) => Array.from({ length: size }, (_, column) => (row === column ? '1' : '0')))
 
 /** `frame` is where it will be drawn, because a good example depends on what the coordinates are. */
@@ -194,10 +205,11 @@ export function startForm(builder: BuilderName, color: string, way = Object.keys
   const { start, noColor } = WAYS[builder][way]
   const own = startValues(frame, `${builder} ${way}`)
   const { coordinates } = frame
+  // An arrow from 0 has no place on a logarithmic axis
+  const from: Record<string, string> = builder === 'vector' && coordinates?.type === 'logarithmic' ? { startX: String(Number(coordinates.x)), startY: String(Number(coordinates.y)) } : {}
   return {
-    builder, way, values: { ...start, ...own }, matrix: [['2', '1'], ['0', '1']], color: noColor === null ? color : null,
-    // An arrow from 0 has no place there
-    rest: builder === 'vector' && coordinates?.type === 'logarithmic' ? { start: `[${[coordinates.x, coordinates.y].map(Number).join(', ')}]` } : {},
+    builder, way, values: { ...start, ...own, ...from }, matrix: [['2', '1'], ['0', '1']], color: noColor === null ? color : null,
+    rest: {},
   }
 }
 
@@ -246,7 +258,8 @@ export function writeForm(form: Form, frame: FrameAxes, sliders: readonly string
     names.forEach(one => unknown.add(one))
     return code
   }
-  const valueOf = (name: string) => read(name, toValue(form.values[name] ?? '', sliders))
+  // Without a start it is the origin
+  const valueOf = (name: string) => read(name, toValue(form.values[name]?.trim() || (isStart(name) ? '0' : ''), sliders))
 
   const fields = fieldsOf(form, frame)
   const written = (name: string, kind: 'text' | 'latex') => {
@@ -264,7 +277,12 @@ export function writeForm(form: Form, frame: FrameAxes, sliders: readonly string
   })
 
   let positional = [...codes, ...limits]
-  if (form.builder === 'vector') positional = [`[${codes.join(', ')}]`]
+  const named: Record<string, string> = {}
+  if (form.builder === 'vector') {
+    const [tip, from] = [codes.filter((_, index) => !isStart(fields[index].name)), codes.filter((_, index) => isStart(fields[index].name))]
+    positional = [`[${tip.join(', ')}]`]
+    if (from.some(code => code !== '0')) named.start = `[${from.join(', ')}]`
+  }
   const numbers = codes.filter((_, index) => fields[index].kind === 'number')
   const place = numbers.length > 0 ? `[${numbers.join(', ')}]` : pythonText(form.values.place ?? '')
   if (form.builder === 'text') positional = [codes[0], place]
@@ -273,7 +291,7 @@ export function writeForm(form: Form, frame: FrameAxes, sliders: readonly string
     positional = [`[${rows.join(', ')}]`, ...(way.isText ? [place] : [])]
   }
   const look = way.isText ? writeLook(form, frame.mode, valueOf) : {}
-  const line = writeCall(way.call, positional, { color: form.color === null ? undefined : pythonText(form.color), ...look, ...form.rest })
+  const line = writeCall(way.call, positional, { color: form.color === null ? undefined : pythonText(form.color), ...look, ...named, ...form.rest })
   return { line: Object.keys(problems).length > 0 ? null : line, problems, unknown: [...unknown] }
 }
 
@@ -357,7 +375,15 @@ function readInto(form: Form, way: Way, { positional, named }: Call, variables: 
   } else if (form.builder === 'vector' || way.isText) {
     const parts = given.length === 1 && partsOf(given[0])
     if (!parts || parts.length < 2 || parts.length > 3) return null
-    ;['x', 'y', 'z'].forEach((name, index) => { values[name] = read(parts[index] ?? '0') })
+    LETTERS.forEach((name, index) => { values[name] = read(parts[index] ?? '0') })
+    if (form.builder === 'vector') {
+      STARTS.forEach(name => { values[name] = '0' })
+      const from = rest.start && partsOf(rest.start)?.map(code => textForForm(code, variables))
+      if (from?.length === parts.length && from.every(text => text !== null)) {
+        from.forEach((text, index) => { values[STARTS[index]] = text })
+        delete rest.start
+      }
+    }
   } else if (form.builder !== 'matrix') {
     const formulas: string[] = []
     while (typeof given[0]?.value === 'string') formulas.push(given.shift()!.value as string)

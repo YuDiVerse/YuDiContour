@@ -51,8 +51,11 @@ let session = 0
 /** Other work for Python. It comes before the runs, because somebody waits for it. */
 const tasks: (() => Promise<void>)[] = []
 
-/** What a form tries out in a frame, before the user adds it. The sliders are the new ones, beside those of the frame. */
-interface Content { code: string; sliders: readonly Parameter[] }
+/**
+ * What a form or a drag tries out in a frame, before it is a part of the board. A slider with the name of one of the frame takes its
+ * place. `isDraft`: the pointer moves, so every picture on the way is shown, and it has to come soon.
+ */
+interface Content { code: string; sliders: readonly Parameter[]; isDraft?: boolean }
 /** The picture of a frame, the code that drew it, and what the last run did. */
 interface Shown { scene?: Scene; drawnBy?: string; drawnIn?: ShownCoordinates | null; run?: Run }
 /** `before` comes back when the user closes the form. */
@@ -170,7 +173,7 @@ export function previewCode(id: string, content: Content | null): void {
     if (!frame || (old?.code === content.code && old.sliders === content.sliders)) return
     previews.set(id, { ...content, before: old?.before ?? shownNow(id) })
     useApp.setState({ preview: { id, status: 'working' } })
-    requestRun(id)
+    requestRun(id, { isDraft: content.isDraft === true })
     return
   }
   useApp.setState({ preview: null })
@@ -190,6 +193,13 @@ export function previewCode(id: string, content: Content | null): void {
   // The user did not add the code, or it never worked
   if (frame.code !== old.code || !canRun) showWithoutRun(id, before.run?.status === 'working' ? { ...before, run } : before)
   if (canRun || isOwed) requestRun(id, { isByUser: isOwed })
+}
+
+/** The board has now what the preview showed. Its picture stays until the run of the board is done. */
+export function keepPreview(id: string): void {
+  previews.delete(id)
+  useApp.setState({ preview: null })
+  requestRun(id)
 }
 
 /** What a run or the grid shows at this moment. */
@@ -293,8 +303,8 @@ async function runFrame(id: string, wanted: Wanted) {
 /** What Python has to run for a frame, or for the form that is open in it. */
 function orderFor(frame: Frame, view: SeenIn, isDraft = false) {
   const preview = previews.get(frame.id)
-  // The sliders of the frame can move while a form is open
-  const parameters = preview ? [...preview.sliders, ...frame.parameters] : frame.parameters
+  // The sliders of the frame can move while a form is open. A form has none with the same name
+  const parameters = preview ? [...frame.parameters, ...preview.sliders] : frame.parameters
   const coordinates = coordinatesNow(frame)
   return {
     id: ++lastId, frame: frame.id, code: (preview ?? frame).code, sliders: slidersOf({ parameters }), axes: axesOf(frame), view,
@@ -364,7 +374,7 @@ async function runFor(id: string, { isByUser, isDraft }: Wanted) {
   }
   if (preview !== undefined) {
     // The user typed on, or closed the form
-    if (previews.get(id) !== preview) return
+    if (previews.get(id) !== preview && !(preview.isDraft && previews.get(id)?.isDraft)) return
     if (isGood && result.type === 'result') setScene(id, result.scene, work.code, coordinates)
     if (isOnWay) requestRun(id)
     const problem = result.type === 'stopped' ? result.message : result.error?.message

@@ -1,0 +1,89 @@
+import { create } from 'zustand'
+import type { Handle } from '../core/board/grab'
+import type { Scene, SceneObject } from '../core/board/scene'
+import { findFrame, useApp } from './state'
+import { useUi } from './ui'
+
+/**
+ * The object that the user has in hand, and what it looks like while the pointer moves it. `dragging.ts` moves it, and its code
+ * comes after the first picture.
+ */
+
+/** An object of a scene. Its place there can change with every run, and its line cannot while the pointer moves it. */
+export interface Picked {
+  frameId: string
+  line: number | undefined
+  type: SceneObject['type']
+  /** Which one of those with this line and type. */
+  which: number
+  handle: Handle | null
+}
+
+/** An object that is drawn instead of one of the scene, or beside it. */
+interface Held {
+  frameId: string
+  object: SceneObject
+  /** Null: the scene does not have it yet. */
+  instead: Picked | null
+  /** After the end: it stays until this code has drawn a scene. */
+  waits: { code: string; scene: Scene | undefined } | null
+}
+
+export interface Moving {
+  picked: Picked | null
+  held: Held | null
+  /** The pointer moves it now. */
+  isMoving: boolean
+  /** The values that sliders have meanwhile. */
+  sliders: { frameId: string; values: Readonly<Record<string, number>> } | null
+  /** Why it cannot be moved, and where one can change it. */
+  note: { text: string; frameId: string; line: number | null } | null
+}
+
+const NOTHING: Moving = { picked: null, held: null, isMoving: false, sliders: null, note: null }
+export const useMoving = create<Moving>(() => NOTHING)
+const { getState, setState } = useMoving
+
+const isSame = (picked: Picked) => (object: SceneObject) => object.line === picked.line && object.type === picked.type
+
+/** The place of an object in a scene, or -1. */
+export function indexOf(scene: Scene, picked: Picked): number {
+  let which = 0
+  return scene.findIndex(object => isSame(picked)(object) && which++ === picked.which)
+}
+
+export const forget = (): void => { if (getState().picked || getState().note) setState({ picked: null, note: null }) }
+
+/** Shows an object that the code of a frame draws from now on, until its scene has it. */
+export const holdNew = (frameId: string, object: SceneObject, code: string): void =>
+  setState({ held: { frameId, object, instead: null, waits: { code, scene: useApp.getState().scenes[frameId] } } })
+
+/** The scenes with what the pointer moves. */
+export function shownScenes(scenes: Readonly<Record<string, Scene>>, { held }: Pick<Moving, 'held'>, pale: { frameId: string; object: SceneObject } | null): Readonly<Record<string, Scene>> {
+  if (!held && !pale) return scenes
+  const shown = { ...scenes }
+  if (held) {
+    const scene = shown[held.frameId] ?? []
+    const index = held.instead ? indexOf(scene, held.instead) : scene.length
+    if (index >= 0) shown[held.frameId] = [...scene.slice(0, index), held.object, ...scene.slice(index + 1)]
+  }
+  if (pale) shown[pale.frameId] = [...(shown[pale.frameId] ?? []), pale.object]
+  return shown
+}
+
+useApp.subscribe((state, before) => {
+  const { held, picked, isMoving } = getState()
+  if (held?.waits) {
+    const { frameId, waits: { code, scene } } = held
+    const run = state.runs[frameId]?.status
+    // The scene of the new code is there, or there will be none
+    if (findFrame(state, frameId)?.code !== code || (state.scenes[frameId] !== scene && state.drawnBy[frameId] === code) || run === 'failed' || run === 'stopped') setState({ held: null })
+  }
+  if (!picked || isMoving) return
+  if (state.selectedId !== picked.frameId || state.history.board.id !== before.history.board.id) return forget()
+  const scene = state.scenes[picked.frameId]
+  if (scene !== before.scenes[picked.frameId] && indexOf(scene ?? [], picked) < 0) forget()
+})
+
+/** Nobody has it in hand any more when a form opens. */
+useUi.subscribe((state, before) => { if (state.isDrawing && !before.isDrawing) forget() })

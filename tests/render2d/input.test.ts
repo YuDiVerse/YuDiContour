@@ -5,6 +5,7 @@ import { placesText } from '../../src/core/board/placeText'
 import type { Coordinates } from '../../src/core/board/schema'
 import type { Vec3 } from '../../src/core/math/vec'
 import { listenToPointers, type InputHost, type Preview } from '../../src/render2d/input'
+import * as hand from '../../src/render2d/objectInput'
 import { screenSpace } from '../../src/render3d/screen'
 import { setDraft, useDraft } from '../../src/store/draft'
 import { layoutIn } from '../../src/store/layout'
@@ -51,7 +52,7 @@ beforeEach(() => {
   ;[preview, readout] = [null, null]
   layout = () => layoutIn(getState(), getState().maximized ? 'maximized' : 'board', SIZE)
   const host: InputHost = {
-    layout, space: placed => screenSpace(placed, currentBoard().frames, 'z', 1), gridStep: () => 1,
+    layout, boxOf: () => undefined, hand: () => hand, space: placed => screenSpace(placed, currentBoard().frames, 'z', 1), gridStep: () => 1,
     preview: next => { preview = next }, readout: text => { readout = text },
   }
   stop = listenToPointers(canvas, host)

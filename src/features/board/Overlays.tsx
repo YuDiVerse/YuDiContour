@@ -4,6 +4,8 @@ import { countText, describeFrame, listObjects, nameOfFrame } from '../../core/c
 import { loadPython } from '../../runtime/python'
 import { goToLine, select } from '../../store/actions'
 import { minimize } from '../../store/looking'
+import { useMoving } from '../../store/moving'
+import { WIDE } from '../../store/screen'
 import { useOpenRecord } from '../../store/saveStatus'
 import { findFrame, useApp, type AppState, type Run } from '../../store/state'
 import { openDialog, openPanel, useUi } from '../../store/ui'
@@ -11,6 +13,8 @@ import Icon, { type IconName } from '../../ui/Icon'
 import Link from '../../ui/Link'
 import { frameInHand } from './running'
 import { pressTool, useOpenTool, type ToolName } from './tools'
+import { useClickText } from './useClickText'
+import { useMedia } from './useMedia'
 import { usePython } from './usePython'
 
 /** What lies above the board. None of it takes a click that is meant for the board. */
@@ -98,6 +102,22 @@ export function RunNews() {
     <div className={`message shadow-(--float) w-full flex items-center gap-3 ${news.isError ? 'tone-error' : 'tone-warning'}`} data-testid="run-news">
       <p className="flex-1 min-w-0 line-clamp-3 break-words">{isNamed && `${nameOfFrame(frame)}. `}{news.line !== null && <b>Line {news.line}: </b>}{news.text}</p>
       {hasPanel && <button className="link shrink-0 min-h-6" onClick={() => { if (news.line !== null) return goToLine(frame.id, news.line); select(frame.id); openPanel('code') }}>Show</button>}
+    </div>
+  )
+}
+
+/** What the next click of a new object does, or why the object in hand does not move. */
+export function HandNews() {
+  const click = useClickText()
+  // On a small screen the form is nothing else than this text
+  const isInForm = !useMedia(WIDE, true)
+  const note = useMoving(state => state.note)
+  const text = click ? !isInForm && click : note?.text
+  if (!text) return null
+  return (
+    <div className="message shadow-(--float) flex items-center gap-3" role="status" data-testid="hand-news">
+      <p className="flex-1 min-w-0">{text}</p>
+      {!click && note?.line != null && <button className="link shrink-0 min-h-6" onClick={() => goToLine(note.frameId, note.line!)}>Show the line</button>}
     </div>
   )
 }

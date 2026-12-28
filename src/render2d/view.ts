@@ -9,7 +9,8 @@ import { createSpaceLayer } from '../render3d/layer'
 import { screenSpace } from '../render3d/screen'
 import { useDraft } from '../store/draft'
 import { freeBox, freeSize, fromFree, setAreaSize, toFree } from '../store/area'
-import { startBuilding } from '../store/building'
+import { startBuilding, useBuilding } from '../store/building'
+import { shownScenes, useMoving } from '../store/moving'
 import { forgetWords } from '../text/blocks'
 import { areFormulasLoading, onFormulas } from '../text/formulas'
 import { layoutIn, type Shown } from '../store/layout'
@@ -23,7 +24,7 @@ import { buildWhenNeeded } from './large'
 import { forgetTextWidths, measureIn, paint, visiblePart, type DrawnText } from './paint'
 import { createSpokenTexts } from './spoken'
 import { Stamps } from './stamps'
-import { NOTHING, TextPlacer } from './texts'
+import { NOTHING, TextPlacer, type PlacedText } from './texts'
 
 /**
  * Draws the board and keeps it right, without React. A picture is drawn when something in it changed,
@@ -32,6 +33,8 @@ import { NOTHING, TextPlacer } from './texts'
 
 /** The board is still when nothing changed for this long. Then texts look for better places. */
 const REST_MS = 200
+/** The first pictures come before the code that takes hold of objects. */
+const HAND_MS = 1000
 /** A board that is narrower or lower than this many pixels, as on a phone. */
 const SMALL_BOARD = 480
 
@@ -74,6 +77,17 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
 
   const spaceIn = (placed: PlacedFrame) => screenSpace(placed, useApp.getState().history.board.frames, upAxis(), pixelRatio)
 
+  /** What takes hold of objects. Nobody needs it for the first picture, so its code comes after that, or with the pointer. */
+  let hand: typeof import('./objectInput') | null = null
+  let isHandComing = false
+  function loadHand() {
+    if (isHandComing) return
+    isHandComing = true
+    // Without a connection the next move of the pointer tries again
+    import('./objectInput').then(loaded => { hand = loaded; redraw() }, () => { isHandComing = false })
+  }
+  const handTimer = setTimeout(loadHand, HAND_MS)
+
   const redraw = () => { request ||= requestAnimationFrame(() => draw()) }
   /** Draws once more when nothing moved for a moment. */
   let rest: ReturnType<typeof setTimeout> | undefined
@@ -95,6 +109,20 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
   const space = createSpaceLayer(redraw)
   const slowly = buildWhenNeeded(redraw)
 
+  /** Where the texts of the last picture are, by the id of the frame. */
+  let lastTexts = new Map<string, readonly PlacedText[]>()
+
+  /** The scenes with what the pointer moves. The same as long as nothing of it changes, because what is made for 3D is kept by them. */
+  let shown: { parts: readonly unknown[]; scenes: AppState['scenes'] } | null = null
+  function scenesNow() {
+    const { scenes } = useApp.getState()
+    const { held } = useMoving.getState()
+    const { building } = useBuilding.getState()
+    const parts = [scenes, held, building, hand]
+    if (!shown || shown.parts.some((part, index) => part !== parts[index])) shown = { parts, scenes: shownScenes(scenes, { held }, building && hand ? hand.paleOf(building) : null) }
+    return shown.scenes
+  }
+
   /** Above the selected frame, or in it when there is no room. */
   function placeTools({ board, frames }: Layout, selectedId: string | null) {
     const placed = board && frames.find(({ frame }) => frame.id === selectedId)
@@ -112,7 +140,8 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
     cancelAnimationFrame(request)
     request = 0
     if (!(size.width > 0 && size.height > 0)) return
-    const { scenes, selectedId, history: { board: { settings, frames } } } = useApp.getState()
+    const { selectedId, history: { board: { settings, frames } } } = useApp.getState()
+    const scenes = scenesNow()
     const now = layout()
     const { draft } = useDraft.getState()
     const look = usePreferences.getState()
@@ -124,6 +153,7 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
     const places = placer.place({
       layout: now, spaces, scenes, colours, widthOf: measureIn(ctx), free: freeBox(), covers, isStill, growsLabels: look.growsLabels,
     })
+    lastTexts = new Map([...places].map(([{ frame }, { texts }]) => [frame.id, texts]))
     const pictures = space.draw(spaces.map(one => ({
       root: one.placed.frame, frames: one.frames, part: visiblePart(one, pixelRatio),
       size: { width: Math.round(one.size.width * pixelRatio), height: Math.round(one.size.height * pixelRatio) },
@@ -132,7 +162,7 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
     })), { frames, scenes, coordinatesOf, angles: angleUnit(look), selectedId, colours, up: upAxis(), pixelRatio, isStill })
     const drawn = paint(ctx, {
       layout: now, scenes, coordinatesOf, spaces, pictures, texts: places, selectedId, colours, pixelRatio, gridStep: settings.gridStep, look,
-      outline: preview?.kind === 'outline' ? preview.border : null, within, isFixed: isViewer, slowly, stamps, isStill,
+      outline: preview?.kind === 'outline' ? preview.border : null, within, isFixed: isViewer, slowly, stamps, isStill, handles: hand?.handlesNow(),
     })
     const isLast = isStill && !placer.isWaiting
     ;(canvas as BoardCanvasElement).drawnTexts = isLast ? drawn : undefined
@@ -254,6 +284,7 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
   const stops = [
     () => { isOver = true },
     () => clearTimeout(rest),
+    () => clearTimeout(handTimer),
     onFormulas(redraw),
     () => observer.disconnect(),
     () => canvas.removeEventListener('contextrestored', redraw),
@@ -268,21 +299,29 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
       redraw()
     }),
     useDraft.subscribe(redraw),
+    useMoving.subscribe(redraw),
+    useBuilding.subscribe(redraw),
     useUi.subscribe(startWhenNew),
     listenToPointers(canvas, {
       layout,
       space: spaceIn,
+      hand() {
+        loadHand()
+        return hand
+      },
+      boxOf: (id, object) => lastTexts.get(id)?.find(text => text.object === object)?.box,
       gridStep: () => useApp.getState().history.board.settings.gridStep,
       preview(next) {
         preview = next
         redraw()
       },
-      readout(text, [x, y]: Vec2) {
+      readout(text, [x, y]: Vec2, away = [-1, -1]) {
         readout.hidden = text === null
         if (text === null) return
         readout.textContent = text
         // On the other side of the pointer when there is no room
-        const [isRight, isLow] = [x > size.width - 160, y > size.height - 48]
+        const isRight = x > size.width - 160 || (away[0] > 0 && x > 160)
+        const isLow = y > size.height - 48 || (away[1] > 0 && y > 48)
         readout.style.transform = `translate(${x + (isRight ? -14 : 14)}px, ${y + (isLow ? -14 : 18)}px) translate(${isRight ? '-100%' : '0'}, ${isLow ? '-100%' : '0'})`
       },
     }),

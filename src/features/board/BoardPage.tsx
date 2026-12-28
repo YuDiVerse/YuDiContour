@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useId, useRef, type CSSProperties } from 'react'
 import BoardCanvas from '../../render2d/BoardCanvas'
 import { loadPython } from '../../runtime/python'
+import { useBuilding } from '../../store/building'
 import { usePreferences } from '../../store/preferences'
 import { WIDE } from '../../store/screen'
 import { useSignedIn } from '../../store/signedIn'
@@ -10,7 +11,7 @@ import { lazyPart } from '../../ui/lazyPart'
 import Dock, { ZoomButtons } from './Dock'
 import FrameButtons from './FrameButtons'
 import { useKeys } from './keys'
-import { Announcer, BoardText, CloudNews, EmptyBoard, MaximizedHeader, PythonState, RunNews } from './Overlays'
+import { Announcer, BoardText, CloudNews, EmptyBoard, HandNews, MaximizedHeader, PythonState, RunNews } from './Overlays'
 import PanelGrip from './panel/PanelGrip'
 import SidePanel from './panel/SidePanel'
 import { runShown } from './running'
@@ -31,6 +32,7 @@ export default function BoardPage() {
   const isOpen = useApp(state => state.isOpen)
   const isPanelOpen = useUi(state => state.isPanelOpen)
   const hasForm = useOpenTool() !== null
+  const isPlacing = useBuilding(({ building }) => Boolean(building?.placing))
   const isSignedIn = useSignedIn(state => state.accountId !== null)
   const hasSliders = useHasSliders()
   const hasLesson = useApp(state => state.history.board.lesson !== undefined)
@@ -65,7 +67,7 @@ export default function BoardPage() {
   if (!isOpen) return <p role="status" className="h-full flex items-center justify-center text-text-secondary">Opening the board…</p>
   return (
     <div
-      ref={page} className="board-page glow" data-panel={isPanelOpen || undefined} data-form={hasForm || undefined} data-lesson={hasLesson || undefined} data-large={isLarge || undefined}
+      ref={page} className="board-page glow" data-panel={isPanelOpen || undefined} data-form={hasForm || undefined} data-placing={isPlacing || undefined} data-lesson={hasLesson || undefined} data-large={isLarge || undefined}
       style={{ '--panel-width': width, '--panel-height': height } as CSSProperties}
     >
       <TopBar isCovered={isCovered} />
@@ -76,6 +78,7 @@ export default function BoardPage() {
         <EmptyBoard />
         <MaximizedHeader />
         <div className="board-news">
+          <HandNews />
           <CloudNews />
           <RunNews />
           <PythonState />

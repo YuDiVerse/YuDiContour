@@ -15,6 +15,8 @@ test('makes a function and a vector with fingers only', async ({ board, page }) 
   await expect(said).toContainText('done, 1 object', SLOW)
 
   await board.tools.getByRole('button', { name: 'Vector' }).tap()
+  // While one can put it into the picture, the form is only a small card
+  await page.getByRole('button', { name: 'Type the numbers' }).tap()
   await form.getByRole('textbox').nth(0).fill('3')
   await form.getByRole('textbox').nth(1).fill('-1')
   await form.getByRole('button', { name: 'Add' }).tap()

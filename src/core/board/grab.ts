@@ -1,0 +1,124 @@
+import type { Part } from '../code/movable'
+import { apply, type Affine } from '../math/affine'
+import { isInPolygon } from '../math/clip'
+import type { Box } from '../math/curve'
+import { distance, type Vec, type Vec2 } from '../math/vec'
+import type { Scene, SceneObject, TextObject } from './scene'
+
+/** Which object of a frame in the plane is under the pointer, and which point of it one takes hold of. */
+
+export interface Handle { readonly part: Part; readonly index: number }
+
+export interface Grabbed {
+  /** The place of the object in the scene. */
+  index: number
+  /** Null for the rest of the object, such as the line of an arrow. */
+  handle: Handle | null
+}
+
+/** The points of an object that can be moved, in the plane of its frame. The one that is moved most often comes first. */
+export function handlesIn(object: SceneObject): { handle: Handle; at: Vec }[] {
+  switch (object.type) {
+    case 'vector': return [{ handle: { part: 'tip', index: 0 }, at: object.end }, { handle: { part: 'start', index: 0 }, at: object.start }]
+    case 'points': return Array.from({ length: object.points.length / object.dimension }, (_, index) =>
+      ({ handle: { part: 'point', index }, at: [...object.points.subarray(index * object.dimension, (index + 1) * object.dimension)] as Vec }))
+    case 'determinant': return object.vectors.map((at, index) => ({ handle: { part: 'column', index }, at }))
+    case 'formula': case 'text': return object.position ? [{ handle: { part: 'place', index: 0 }, at: object.position }] : []
+    default: return []
+  }
+}
+
+/** From a point to a line between two others. */
+export function distanceToSegment(point: Vec2, a: Vec2, b: Vec2): number {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]]
+  const size = dx * dx + dy * dy
+  const part = size > 0 ? Math.min(1, Math.max(0, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / size)) : 0
+  return distance(point, [a[0] + part * dx, a[1] + part * dy])
+}
+
+const isInBox = ([x, y]: Vec2, { min, max }: Box<Vec2>, by: number) => x >= min[0] - by && x <= max[0] + by && y >= min[1] - by && y <= max[1] + by
+
+/**
+ * Points come before lines, and lines before areas, because one can take hold of an area everywhere else. Among equals the nearest one
+ * is taken, and on the same place the one that lies on top. `near` is the reach in pixels, and `boxOf` says where a text stands.
+ * `onlyHandles` leaves curves out, which only a click has to find.
+ */
+export function objectAt(scene: Scene, toScreen: Affine<Vec2>, point: Vec2, near: number, boxOf: (object: TextObject) => Box<Vec2> | undefined, onlyHandles = false): Grabbed | null {
+  const onScreen = ([x, y]: Vec | readonly number[]) => apply(toScreen, [x, y])
+  let best: (Grabbed & { rank: number; away: number }) | null = null
+  const take = (index: number, handle: Handle | null, rank: number, away: number) => {
+    if (away <= near && (!best || rank < best.rank || (rank === best.rank && away <= best.away))) best = { index, handle, rank, away }
+  }
+  const { origin: [left, top], basis: [i, j] } = toScreen
+  /** Without an object for each point, because curves have many. `from` and `to` count points. */
+  const alongLines = (index: number, points: Float64Array, size: number, from: number, to: number) => {
+    let least = Infinity
+    let [px, py] = [NaN, NaN]
+    for (let at = from; at < to; at++) {
+      const [u, v] = [points[at * size], points[at * size + 1]]
+      const x = left + u * i[0] + v * j[0] - point[0]
+      const y = top + u * i[1] + v * j[1] - point[1]
+      const [dx, dy] = [x - px, y - py]
+      const long = dx * dx + dy * dy
+      const part = long > 0 ? Math.min(1, Math.max(0, -(px * dx + py * dy) / long)) : 0
+      const away = Math.hypot(px + part * dx, py + part * dy)
+      if (away < least) least = away
+      ;[px, py] = [x, y]
+    }
+    take(index, null, 1, least)
+  }
+  scene.forEach((object, index) => {
+    if (onlyHandles && (object.type === 'curve' || object.type === 'arrows')) return
+    switch (object.type) {
+      case 'vector':
+        // The tip of a short arrow has priority over its start
+        handlesIn(object).forEach(({ handle, at }) => take(index, handle, 0, distance(onScreen(at), point) + (handle.part === 'start' ? 1 : 0)))
+        take(index, null, 1, distanceToSegment(point, onScreen(object.start), onScreen(object.end)))
+        break
+      case 'points': {
+        const { points, dimension } = object
+        for (let at = 0; at < points.length / dimension; at++) take(index, { part: 'point', index: at }, 0, distance(onScreen([points[at * dimension], points[at * dimension + 1]]), point))
+        break
+      }
+      case 'determinant': {
+        handlesIn(object).forEach(({ handle, at }) => take(index, handle, 0, distance(onScreen(at), point)))
+        const [a, b] = object.vectors
+        if (object.dimension === 2 && isInPolygon(point, [[0, 0], a, [a[0] + b[0], a[1] + b[1]], b].map(onScreen))) take(index, null, 2, 0)
+        break
+      }
+      case 'formula': case 'text': {
+        const box = boxOf(object)
+        if (box && isInBox(point, box, 0)) take(index, object.position ? { part: 'place', index: 0 } : null, 0.5, 0)
+        break
+      }
+      case 'curve': {
+        let from = 0
+        for (const end of object.ends) {
+          alongLines(index, object.points, object.dimension, from, end)
+          from = end
+        }
+        break
+      }
+      case 'arrows': for (let at = 0; at < object.points.length / object.dimension; at += 2) alongLines(index, object.points, object.dimension, at, at + 2)
+    }
+  })
+  return best && { index: (best as Grabbed).index, handle: (best as Grabbed).handle }
+}
+
+/** The object with one of its points at another place. `at` is in the plane of the frame. */
+export function withHandleAt(object: SceneObject, { part, index }: Handle, at: Vec): SceneObject {
+  switch (object.type) {
+    case 'vector': return part === 'tip' ? { ...object, end: at } : { ...object, start: at }
+    case 'points': {
+      const points = object.points.slice()
+      points.set(at.slice(0, object.dimension), index * object.dimension)
+      return { ...object, points }
+    }
+    case 'determinant': {
+      const vectors = object.vectors.map((vector, column) => (column === index ? at : vector))
+      return { ...object, vectors }
+    }
+    case 'formula': case 'text': return { ...object, position: at }
+    default: return object
+  }
+}

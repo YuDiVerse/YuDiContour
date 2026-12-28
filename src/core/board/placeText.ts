@@ -39,6 +39,13 @@ export function placeText(coordinates: Coordinates | undefined, toScreen: Affine
   return withMinus(textOf(coordinates, '2d', at as Vec2, changes, unit))
 }
 
+/** The coordinates of an object, with all the digits that the code gets. */
+export function valuesText({ names, angles }: { names: readonly string[]; angles: readonly number[] }, at: readonly number[], unit: AngleText): string {
+  const texts = at.map((value, axis) => (angles.includes(axis) ? unit === 'degrees' ? `${plain((value * 180) / Math.PI)}°` : unit === 'pi' ? `${plain(value / Math.PI)}π` : plain(value) : plain(value)))
+  return withMinus(names.length === 0 ? `(${texts.join(', ')})` : names.map((name, axis) => `${name} = ${texts[axis]}`).join(', '))
+}
+const plain = (value: number) => String(Number(value.toPrecision(4)))
+
 /** What Python has found for an own mapping, which can put several coordinates at one place. */
 export function placesText(coordinates: Coordinates, mode: Mode, answers: readonly (readonly number[])[]): string {
   if (answers.length === 0) return 'No coordinates here'

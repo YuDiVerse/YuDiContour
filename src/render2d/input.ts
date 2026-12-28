@@ -1,5 +1,5 @@
 import { newFrame, newId } from '../core/board/create'
-import { frameAt, isVisibleIn, panned, placedFrame, zoomed, type Layout, type PlacedFrame } from '../core/board/layout'
+import { frameAt, isVisibleIn, panned, placedFrame, zoomed, type PlacedFrame } from '../core/board/layout'
 import { placeAfterMove } from '../core/board/commands'
 import { LIMITS } from '../core/board/limits'
 import { placesText, placeText } from '../core/board/placeText'
@@ -9,7 +9,7 @@ import { clipSegment } from '../core/math/clip'
 import { niceStep, snapToStep, stepValue, type TickStep } from '../core/math/ticks'
 import { distance, length, type Vec2, type Vec3 } from '../core/math/vec'
 import type { ScreenSpace } from '../render3d/screen'
-import { clickDraft, hasDraftParent, hasSelection, hoverDraft, panSpace, selectInSpace, turnSpace, zoomSpace } from '../render3d/input'
+import { clickDraft, hasDraftParent, hasSelection, hoverDraft, panSpace, turnSpace, zoomSpace } from '../render3d/input'
 import { addFrame, dispatch, select } from '../store/actions'
 import { drawnParts, finishDraft } from '../store/draft'
 import { maximize, minimize, setBoardView, setFrameView } from '../store/looking'
@@ -18,7 +18,10 @@ import { locate } from '../store/runner'
 import { useApp } from '../store/state'
 import { setDrawing, useUi } from '../store/ui'
 import { isPagePinched } from './pageZoom'
+import type * as Hand from './objectInput'
 import { handlesOf } from './paint'
+import { takeBack, useBuilding } from '../store/building'
+import { forget } from '../store/moving'
 
 /**
  * Mouse, touch and pen on the board, all as pointer events. One finger or the mouse has one gesture at
@@ -30,20 +33,21 @@ export type Preview =
   | { kind: 'frame'; id: string; changes: Pick<Frame, 'origin' | 'bounds'> }
   | { kind: 'outline'; border: Vec2[] }
 
-export interface InputHost {
-  /** What is on the screen now, with the preview. */
-  layout(): Layout
+export interface InputHost extends Pick<Hand.ObjectHost, 'layout' | 'boxOf'> {
+  /** What takes hold of objects, as soon as it has loaded. */
+  hand(): typeof Hand | null
   /** The picture of a 3D frame. */
   space(placed: PlacedFrame): ScreenSpace
   /** The step of the board. */
   gridStep(): number
   preview(preview: Preview | null): void
-  /** Text beside the pointer, or null for none. */
-  readout(text: string | null, at: Vec2): void
+  /** Text beside a point, or null for none. `away` is the way to what it shall not cover. */
+  readout(text: string | null, at: Vec2, away?: Vec2): void
 }
 
 interface Gesture {
-  move(to: Vec2): void
+  /** `isFree`: with Alt nothing pulls the point. */
+  move(to: Vec2, isFree: boolean): void
   end(): void
   cancel(): void
 }
@@ -76,10 +80,14 @@ const snapSteps = ({ basis }: Affine<Vec2>, gridStep: number) =>
   basis.map(vector => niceStep(SNAP_PIXELS / length(vector), gridStep)) as [TickStep, TickStep]
 
 const isDrawing = () => useUi.getState().isDrawing
+/** The user puts a new object down with clicks. */
+const isPlacing = () => Boolean(useBuilding.getState().building?.placing)
 
 export function listenToPointers(element: HTMLElement, host: InputHost): () => void {
   const pointers = new Map<number, Vec2>()
   let gesture: Gesture | null = null
+  let hand: ReturnType<typeof Hand.createObjectInput> | undefined
+  const objects = () => (hand ??= host.hand()?.createObjectInput({ layout: host.layout, boxOf: host.boxOf, tell }))
 
   const positionOf = ({ clientX, clientY }: MouseEvent): Vec2 => {
     const { left, top } = element.getBoundingClientRect()
@@ -309,15 +317,25 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
     return startTurn(space.placed.frame.id, point, now => { if (clickDraft(now, point)) setDrawing(false) })
   }
 
-  function startPress(point: Vec2, near: number, isPan: boolean): Gesture {
+  function startPress(point: Vec2, isTouch: boolean, isPan: boolean, isFree: boolean): Gesture {
+    const near = isTouch ? NEAR.touch : NEAR.mouse
+    const placing = isPan ? null : objects()?.startPlacing(point, isTouch, isFree)
+    if (placing) return placing
     const grip = isPan ? null : gripAt(point, near)
     if (grip) return grip.handle ? startResize(grip.placed, grip.handle, point) : startMove(grip.placed, point)
+    const object = isPan ? null : objects()?.startObject(point, near, isTouch, id => startPan(id, point))
+    if (object) return object
+    forget()
     const layout = host.layout()
     const placed = frameAt(layout, point)
     const id = placed?.frame.id ?? null
     if (placed?.frame.mode === '3d') {
       if (!hasSelection(host.space(placed))) select(id)
-      return isPan ? startPan(id, point) : startTurn(placed.frame.id, point, space => selectInSpace(space, point))
+      return isPan ? startPan(id, point) : startTurn(placed.frame.id, point, space => {
+        const loaded = objects()
+        if (loaded) loaded.selectInSpace(space, point)
+        else select(id)
+      })
     }
     select(id)
     return startPan(id, point)
@@ -325,13 +343,17 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
 
   // Events
 
-  function showHover(point: Vec2) {
+  function showHover(point: Vec2, isFree = false) {
+    if (isPlacing() && objects()?.hoverPlacing(point, isFree)) {
+      element.style.cursor = 'crosshair'
+      return
+    }
     const layout = host.layout()
     const placed = frameAt(layout, point)
     const drawing = drawingSpaceAt(point)
     if (drawing) hoverDraft(drawing, point)
     const grip = isDrawing() ? null : gripAt(point, NEAR.mouse)
-    element.style.cursor = isDrawing() ? 'crosshair' : grip ? grip.handle ? CURSORS[`${grip.handle.x},${grip.handle.y}`] : 'move' : 'grab'
+    element.style.cursor = isDrawing() ? 'crosshair' : grip ? grip.handle ? CURSORS[`${grip.handle.x},${grip.handle.y}`] : 'move' : !isDrawing() && objects()?.canMoveAt(point, NEAR.mouse) ? 'move' : 'grab'
     const toScreen = placed ? placed.toScreen : layout.board
     if (!toScreen || placed?.frame.mode === '3d') return tell(null, point)
     const coordinates = placed?.frame.coordinates
@@ -345,9 +367,9 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
 
   /** Counts the texts, because the answer of Python can come after the pointer has left. */
   let lastQuestion = 0
-  function tell(text: string | null, point: Vec2) {
+  function tell(text: string | null, point: Vec2, away?: Vec2) {
     lastQuestion++
-    host.readout(text, point)
+    host.readout(text, point, away)
   }
 
   const onDown = (event: PointerEvent) => {
@@ -368,7 +390,7 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
       gesture = startPinch()
       return
     }
-    gesture = isDrawing() && !isPan ? startDraw(point) : startPress(point, isMouse ? NEAR.mouse : NEAR.touch, isPan)
+    gesture = isDrawing() && !isPan ? startDraw(point) : startPress(point, event.pointerType === 'touch', isPan, event.altKey)
     if (element.style.cursor === 'grab') element.style.cursor = 'grabbing'
   }
 
@@ -382,11 +404,11 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
   const onMove = (event: PointerEvent) => {
     const point = positionOf(event)
     if (!pointers.has(event.pointerId)) {
-      if (event.pointerType !== 'touch') showHover(point)
+      if (event.pointerType !== 'touch') showHover(point, event.altKey)
       return
     }
     pointers.set(event.pointerId, point)
-    gesture?.move(point)
+    gesture?.move(point, event.altKey)
   }
 
   const release = (event: PointerEvent, isDone: boolean) => {
@@ -425,12 +447,20 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
   }
 
   const onKey = (event: KeyboardEvent) => {
+    // Alt alone would open the menu of the browser in the middle of a drag
+    if (event.key === 'Alt' && (gesture || isPlacing())) return event.preventDefault()
     const isOnField = event.target instanceof Element && event.target.closest('button, input, textarea, select') !== null
     if (event.key === 'Enter' && isDrawing() && !isOnField && finishDraft()) {
       event.preventDefault()
       return setDrawing(false)
     }
-    if (event.key !== 'Escape' || (!gesture && !isDrawing())) return
+    if (event.key !== 'Escape') return
+    if (!gesture && !isDrawing()) {
+      // One click back, and only then the form closes
+      if (!takeBack()) return
+      event.stopImmediatePropagation()
+      return
+    }
     // Otherwise the same key would also close the maximized frame
     event.stopImmediatePropagation()
     gesture?.cancel()

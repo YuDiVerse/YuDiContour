@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { splitColour } from '../core/board/colour'
 import type { CurveObject, MeshObject, Scene, SceneObjectOf } from '../core/board/scene'
-import { floorCorners } from '../core/board/pick'
+import { floorCorners } from '../core/board/bounds'
 import { SIGNS, type Sign } from '../core/board/sign'
 import type { SpaceFrame } from '../core/board/space'
 import { apply, type Affine } from '../core/math/affine'

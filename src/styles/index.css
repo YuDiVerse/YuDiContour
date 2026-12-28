@@ -947,6 +947,15 @@
     height: calc(var(--free) * 0.54);
   }
 
+  /* One puts something into the picture, which needs the room, and only reads what the next tap does */
+  .board-page[data-placing] .board-panel {
+    height: auto;
+  }
+
+  .board-page[data-placing] .panel-grip {
+    display: none;
+  }
+
   /* The whole window, above the keyboard */
   .board-page[data-large] .board-panel {
     position: fixed;

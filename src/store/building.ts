@@ -8,7 +8,7 @@ import type { Frame, Mode, Parameter, View } from '../core/board/schema'
 import { problemWithSlider } from '../core/board/sliderProblem'
 import { cameraFor, rootOf, spaceOf } from '../core/board/space'
 import { USUAL_SIZE } from '../core/board/text'
-import { modesFor, readForm, startForm, wayOf, writeForm, type BuilderName, type Form, type Written } from '../core/code/builders'
+import { clicksOf, modesFor, readForm, startForm, wayOf, writeForm, type BuilderName, type Form, type Written } from '../core/code/builders'
 import { appendLine, lineOf, replaceLine } from '../core/code/call'
 import type { Size } from '../core/math/camera'
 import type { Vec3 } from '../core/math/vec'
@@ -35,6 +35,15 @@ export interface Building {
   line: number | null
   /** Sliders that the user made for a name in a formula. */
   sliders: readonly Parameter[]
+  /** The user puts it into the picture with clicks. Null: the form has the numbers. */
+  placing: Placing | null
+}
+
+export interface Placing {
+  /** What the clicks have said, in the coordinates of the frame. */
+  set: readonly (readonly number[])[]
+  /** The place under the pointer, and the frame that it is in. */
+  next: { frameId: string; at: readonly number[] } | null
 }
 
 export const useBuilding = create<{ building: Building | null }>(() => ({ building: null }))
@@ -75,9 +84,11 @@ function contentOf(building: Building, frame: Frame): { code: string; parameters
   }
 }
 
-function set(building: Building): void {
+export function setBuilding(building: Building): void {
   useBuilding.setState({ building })
   dismiss('change')
+  // Python is not needed for what the pointer moves
+  if (building.placing) return
   const frame = frameOf(useApp.getState(), building)
   if (!frame) return
   // While something is wrong, the last picture stays
@@ -112,8 +123,28 @@ export function startBuilding(builder: BuilderName): void {
   left = earlier ?? { view: state.history.board.view, size: areaSize(), maximized: state.maximized }
   const frameId = selected?.id ?? tryNewFrame(modesFor(form)[0])
   if (frameId === null) return
-  open({ form: wayOf(form).isText ? { ...form, values: { ...form.values, size: sizeOnScreen(frameId) } } : form, frameId, isNewFrame: !selected, line: null, sliders: [] })
+  open({ form: wayOf(form).isText ? { ...form, values: { ...form.values, size: sizeOnScreen(frameId) } } : form, frameId, isNewFrame: !selected, line: null, sliders: [], placing: startPlacing(form, frameId) })
   if (selected) showFrame(selected.id)
+}
+
+const startPlacing = (form: Form, frameId: string): Placing | null =>
+  (clicksOf(form).length > 0 && findFrame(useApp.getState(), frameId)?.mode === '2d' ? { set: [], next: null } : null)
+
+/** What the next click says, such as `where the vector starts`. */
+export const nextClick = ({ form, placing }: Building): string | null => (placing && clicksOf(form)[placing.set.length]) ?? null
+
+/** The user does not want to put it down. The form has the numbers from then on. */
+export function typeNumbers(): void {
+  const building = now()
+  if (building?.placing) setBuilding({ ...building, placing: null })
+}
+
+/** Takes the last click back. False when there was none. */
+export function takeBack(): boolean {
+  const building = now()
+  if (!building?.placing || building.placing.set.length === 0) return false
+  setBuilding({ ...building, placing: { set: building.placing.set.slice(0, -1), next: null } })
+  return true
 }
 
 /** A new text is as large as usual on the screen, also in a frame that is zoomed far out. Empty when it is that anyway. */
@@ -134,7 +165,7 @@ function sizeOnScreen(id: string): string {
 function open(building: Building) {
   setDrawing(false)
   useUi.setState({ form: null })
-  set(building)
+  setBuilding(building)
 }
 
 /** Opens the form for a line of code, or asks for a board that can be changed. False when a form cannot change this line. */
@@ -144,7 +175,7 @@ export function editLine(frame: Frame, line: number): boolean {
   if (!mayChange()) return true
   cancelBuilding()
   select(frame.id)
-  open({ form, frameId: frame.id, isNewFrame: false, line, sliders: [] })
+  open({ form, frameId: frame.id, isNewFrame: false, line, sliders: [], placing: null })
   return true
 }
 
@@ -153,10 +184,10 @@ export function changeForm(form: Form): void {
   const building = now()
   const frame = building && frameOf(useApp.getState(), building)
   if (!building || !frame) return
-  if (modesFor(form).includes(frame.mode)) return set({ ...building, form })
+  if (modesFor(form).includes(frame.mode)) return setBuilding({ ...building, form, placing: null })
   const frameId = leaveFrame(building) ? tryNewFrame(modesFor(form)[0]) : null
   if (frameId === null) return stop()
-  set({ ...building, form, frameId, isNewFrame: true })
+  setBuilding({ ...building, form, frameId, isNewFrame: true, placing: null })
 }
 
 /** Takes the preview away from the frame. */
@@ -179,7 +210,7 @@ export function chooseTarget(target: { id: string } | { mode: Mode }): void {
   const { form } = building
   const isOther = building.line === null && before?.coordinates?.type !== frame?.coordinates?.type
   const next = isOther ? { ...startForm(form.builder, nextColour(0), form.way, frame), color: form.color } : form
-  set({ ...building, form: next, frameId, isNewFrame: 'mode' in target, sliders: 'mode' in target ? building.sliders : withoutTaken(building.sliders, frameId) })
+  setBuilding({ ...building, form: next, placing: building.placing && startPlacing(next, frameId), frameId, isNewFrame: 'mode' in target, sliders: 'mode' in target ? building.sliders : withoutTaken(building.sliders, frameId) })
   select(frameId)
   showFrame(frameId)
 }
@@ -202,7 +233,7 @@ export function addSliders(names: readonly string[]): void {
     if (problem) return notify({ key: 'change', kind: 'error', text: `${name} cannot be a slider. ${problem}` })
     sliders.push(slider)
   }
-  set({ ...building, sliders })
+  setBuilding({ ...building, sliders })
 }
 
 const stop = () => useBuilding.setState({ building: null })
