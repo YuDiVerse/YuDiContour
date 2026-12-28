@@ -21,8 +21,8 @@ export const TOOLS: readonly { name: ToolName; label: string; icon: IconName; he
 
 const isBuilder = (name: ToolName): name is BuilderName => (BUILDERS as readonly string[]).includes(name)
 
-/** The tool whose form is open. */
-export function useOpenTool(): ToolName | null {
+/** The tool whose form is open. The form for animations belongs to a thing that is there already. */
+export function useOpenTool(): ToolName | 'animate' | null {
   const builder = useBuilding(({ building }) => building?.form.builder ?? null)
   const form = useUi(({ form }) => form)
   return builder ?? form

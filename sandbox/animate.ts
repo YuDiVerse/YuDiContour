@@ -1,4 +1,4 @@
-import { outlineOf } from '../src/core/board/bounds'
+import { numbersOf, outlineOf } from '../src/core/board/bounds'
 import { eased, whenEased } from '../src/core/board/ease'
 import { lookBetween, placed } from '../src/core/board/film'
 import { LIMITS } from '../src/core/board/limits'
@@ -86,13 +86,6 @@ const [FEWEST_BENDS, MOST_BENDS, BEND_POINTS] = [12, 48, 250_000]
 
 /** Pictures in a second for a way that is bent, and how many at least. */
 const EACH_SECOND = 12
-
-/** The numbers that the code gave for an arrow, a single point or a text. */
-function numbersOf(object: SceneObject): readonly number[] | null {
-  if (object.type === 'vector') return object.end.map((value, axis) => value - object.start[axis]!)
-  if (object.type === 'points' && object.points.length === object.dimension) return [...object.points]
-  return object.type === 'text' || object.type === 'formula' ? object.position ?? null : null
-}
 
 /** The same thing with other numbers. */
 function withNumbers(object: SceneObject, numbers: Vec): SceneObject {

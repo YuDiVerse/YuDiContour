@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { Frame } from '../../../core/board/schema'
 import { readForm } from '../../../core/code/builders'
-import { lineOf, replaceLine } from '../../../core/code/call'
+import { lineOf, splitName } from '../../../core/code/call'
 import { describeObjects, listObjects, nameOfFrame, type ListedObject } from '../../../core/code/describe'
-import { dispatch, goToLine, runByUser, select } from '../../../store/actions'
+import { goToLine, runByUser, select } from '../../../store/actions'
 import { editLine } from '../../../store/building'
 import { showFrame } from '../../../store/looking'
 import { indexOf, useMoving } from '../../../store/moving'
@@ -26,7 +26,7 @@ const MOST = 50
 const useIsPicked = ({ id }: Frame, { object, line, isAlone }: ListedObject) => useMoving(({ picked }) => {
   if (picked?.frameId !== id) return false
   const scene = useApp.getState().scenes[id] ?? []
-  return scene[indexOf(scene, picked)] === object || (line !== null && line === picked.line && (object.about !== undefined || (!isAlone && object.type === picked.type)))
+  return scene[indexOf(scene, picked)] === object || (line !== null && object.line === picked.line && (object.about !== undefined || (!isAlone && object.type === picked.type)))
 })
 
 function ObjectRow({ frame, item }: { frame: Frame; item: ListedObject }) {
@@ -34,11 +34,12 @@ function ObjectRow({ frame, item }: { frame: Frame; item: ListedObject }) {
   const isPicked = useIsPicked(frame, item)
   const row = useRef<HTMLLIElement>(null)
   useEffect(() => { if (isPicked) row.current?.scrollIntoView({ block: 'nearest' }) }, [isPicked])
-  const isEditable = isAlone && line !== null && readForm(lineOf(frame.code, line) ?? '', frame) !== null
+  const isEditable = isAlone && line !== null && readForm(splitName(lineOf(frame.code, line) ?? '')[1], frame) !== null
   const color = 'color' in object ? object.color : undefined
   const remove = () => {
-    if (dispatch({ type: 'setCode', id: frame.id, code: replaceLine(frame.code, line!, null) })) runByUser(frame.id)
+    void import('../../../store/dragging').then(({ deleteLine }) => deleteLine(frame, line!))
   }
+  const animate = () => void import('../../../store/animating').then(({ startAnimating }) => startAnimating(frame.id, line!))
   const pick = () => void import('../../../store/nudging').then(({ takeNext }) => {
     takeNext(frame.id, object)
     showFrame(frame.id)
@@ -56,6 +57,7 @@ function ObjectRow({ frame, item }: { frame: Frame; item: ListedObject }) {
       {line !== null && (
         <>
           <button className="key key-flat key-icon" onClick={edit} aria-label={`${isEditable ? 'Change' : 'Show the code of'} ${title}`} title={isEditable ? 'Change' : 'Show the code'}><Icon name={isEditable ? 'edit' : 'code'} className="w-4 h-4" /></button>
+          {isAlone && <button className="key key-flat key-icon" onClick={animate} aria-label={`Animate ${title}`} title="Animate"><Icon name="animate" className="w-4 h-4" /></button>}
           {isAlone && <button className="key key-flat key-icon" onClick={remove} aria-label={`Delete ${title}`} title="Delete"><Icon name="trash" className="w-4 h-4" /></button>}
         </>
       )}

@@ -55,11 +55,25 @@ const START: readonly [string, number] = ['start', 2]
 
 const REPEATS = new Set(['for', 'while', 'async'])
 
-interface Item { name: string | null; from: number; to: number }
+export interface Item { name: string | null; from: number; to: number }
 
 /** The end of some tokens. A text with fields ends after the last of them. */
-const endOf = (tokens: readonly Token[], { from, to }: Pick<Item, 'from' | 'to'>) =>
+export const endOf = (tokens: readonly Token[], { from, to }: Pick<Item, 'from' | 'to'>) =>
   tokens.slice(from, to).reduce((end, token) => Math.max(end, token.to ?? token.from + token.text.length), 0)
+
+/** What stands between the commas of a bracket. */
+export function itemsIn({ tokens, closing }: ReturnType<typeof tokensOf>, bracket: number): Item[] {
+  const end = closing.get(bracket)!
+  const items: Item[] = []
+  let start = bracket + 1
+  for (let index = start; index <= end; index++) {
+    if (index < end && !(tokens[index].bracket === bracket && tokens[index].text === ',')) continue
+    const isNamed = tokens[start + 1]?.text === '=' && tokens[start].kind === 'name'
+    if (index > start) items.push(isNamed ? { name: tokens[start].text, from: start + 2, to: index } : { name: null, from: start, to: index })
+    start = index + 1
+  }
+  return items
+}
 
 const calculated = (line: number, text: string) => `Line ${line} calculates its place from ${text}, so only the code can move it.`
 
@@ -67,7 +81,7 @@ const calculated = (line: number, text: string) => `Line ${line} calculates its 
 export const constantOf = (text: string): number | null => readNumber(text.replace(/\b(?:np|numpy|math)\s*\.\s*(?=(?:pi|tau|e)\b)/g, ''))
 
 /** The names that the code gives a value itself, so that they are no sliders any more. */
-function namesSetIn(tokens: readonly Token[], statements: readonly Statement[]): Set<string> {
+export function namesSetIn(tokens: readonly Token[], statements: readonly Statement[]): Set<string> {
   const names = new Set<string>()
   for (const { from, to } of statements) {
     const first = tokens[from].text
@@ -91,20 +105,77 @@ function lineAt(code: string, offset: number): number {
   return count
 }
 
-/** The code without the call that begins in this line, or null when the line has more than that, or belongs to a loop, a function or an animation. */
-export function withoutCall(code: string, line: number): string | null {
+/** The code read once, with the lines of each statement. */
+export function readCode(code: string) {
   const { tokens, closing } = tokensOf(code)
   const statements = statementsOf(code, tokens)
-  const spans = statements.map(one => [lineAt(code, tokens[one.from].from), lineAt(code, endOf(tokens, one) - 1)])
-  const at = spans.findIndex(([first]) => first === line)
-  if (at < 0) return null
-  const [first, last] = spans[at]
-  const { from, to, indent } = statements[at]
-  if (indent > 0 || tokens[from].kind !== 'name' || tokens[from].text === 'play' || tokens[from + 1]?.text !== '(' || closing.get(from + 1) !== to - 1) return null
-  if (spans.some(([begin, end], index) => index !== at && begin <= last && end >= first)) return null
+  const spans = statements.map(one => [lineAt(code, tokens[one.from].from), lineAt(code, endOf(tokens, one) - 1)] as const)
+  return {
+    code, tokens, closing, statements, spans,
+    /** The place of the bracket when the whole statement is one call, which can have a name: `v = draw(…)`. */
+    callIn({ from, to }: Statement): { name: string | null; bracket: number } | null {
+      const isNamed = tokens[from + 1]?.text === '='
+      const first = isNamed ? from + 2 : from
+      if (tokens[from].kind !== 'name' || tokens[first]?.kind !== 'name' || tokens[first + 1]?.text !== '(' || closing.get(first + 1) !== to - 1) return null
+      return { name: isNamed ? tokens[from].text : null, bracket: first + 1 }
+    },
+    /** No other statement has a part of its lines. */
+    isApart: (at: number) => !spans.some(([begin, end], index) => index !== at && begin <= spans[at][1] && end >= spans[at][0]),
+  }
+}
+export type ReadCode = ReturnType<typeof readCode>
+
+export interface Edit { from: number; to: number; text: string }
+
+/** The code with other text at these places, which do not touch each other. When the last line goes, so does the end of the one before it. */
+export function edited(code: string, edits: readonly Edit[]): string {
+  const text = [...edits].sort((a, b) => b.from - a.from).reduce((now, { from, to, text }) => now.slice(0, from) + text + now.slice(to), code)
+  return code.endsWith('\n') ? text : text.replace(/\n$/, '')
+}
+
+/** Takes the whole lines of a statement away. */
+export function withoutLines({ code, spans }: ReadCode, at: number): Edit {
   const lines = code.split('\n')
-  lines.splice(first - 1, last - first + 1)
-  return lines.join('\n')
+  const start = (line: number) => lines.slice(0, line - 1).reduce((sum, text) => sum + text.length + 1, 0)
+  return { from: start(spans[at][0]), to: Math.min(code.length, start(spans[at][1] + 1)), text: '' }
+}
+
+/** The header `with drawing() as v:` right before this statement, whose block has only this. */
+export function blockOf({ tokens, statements }: ReadCode, at: number): { at: number; name: string } | null {
+  const { from, to, indent } = statements[at - 1] ?? { from: 0, to: 0, indent: 0 }
+  const words = tokens.slice(from, to).map(({ text }) => text)
+  const isBlock = words.length === 7 && words.slice(0, 5).join(' ') === 'with drawing ( ) as' && words[6] === ':'
+  return isBlock && indent === 0 && statements[at].indent > 0 && !((statements[at + 1]?.indent ?? 0) > 0) ? { at: at - 1, name: words[5] } : null
+}
+
+/**
+ * The code without the call that begins in this line, or null when the line has more than that, or belongs to a loop, a function
+ * or an animation. What an animation does with it goes too.
+ */
+export function withoutCall(code: string, line: number): string | null {
+  const read = readCode(code)
+  const { tokens, statements, spans, callIn, isApart } = read
+  const at = spans.findIndex(([first]) => first === line)
+  const call = at < 0 ? null : callIn(statements[at])
+  if (!call || tokens[call.bracket - 1].text === 'play' || !isApart(at)) return null
+  const block = blockOf(read, at)
+  if ((statements[at].indent > 0 && !block) || (block && !isApart(block.at))) return null
+  const names = [call.name, block?.name].filter(name => name != null)
+  const isMeant = (from: number, to: number) => tokens.slice(from, to).some(({ kind, text }, index) => kind === 'name' && names.includes(text) && tokens[from + index - 1]?.text !== '.')
+  const edits = [withoutLines(read, at), ...(block ? [withoutLines(read, block.at)] : [])]
+  for (const [index, { from, to, indent }] of statements.entries()) {
+    if (index === at || index === block?.at || !isMeant(from, to)) continue
+    const other = callIn(statements[index])
+    if (!other || other.name !== null || indent > 0 || tokens[other.bracket - 1].text !== 'play' || !isApart(index)) return null
+    const items = itemsIn(read, other.bracket)
+    const kept = items.filter(item => !isMeant(item.from, item.to))
+    if (kept.every(({ name }) => name !== null)) edits.push(withoutLines(read, index))
+    else {
+      const texts = kept.map(({ name, from, to }) => `${name === null ? '' : `${name}=`}${code.slice(tokens[from].from, endOf(tokens, { from, to }))}`)
+      edits.push({ from: tokens[other.bracket].from + 1, to: tokens[to - 1].from, text: texts.join(', ') })
+    }
+  }
+  return edited(code, edits)
 }
 
 /**
@@ -138,21 +209,9 @@ export function movableAt(code: string, line: number, type: string, sliders: rea
 
   const set = namesSetIn(tokens, statements)
   if (set.has(name)) return { why: `Line ${line} calls a function of this code, so only the code can move it.` }
-  /** What stands between the commas of a bracket. */
-  const itemsIn = (bracket: number): Item[] => {
-    const end = closing.get(bracket)!
-    const items: Item[] = []
-    let start = bracket + 1
-    for (let index = start; index <= end; index++) {
-      if (index < end && !(tokens[index].bracket === bracket && tokens[index].text === ',')) continue
-      const isNamed = tokens[start + 1]?.text === '=' && tokens[start].kind === 'name'
-      if (index > start) items.push(isNamed ? { name: tokens[start].text, from: start + 2, to: index } : { name: null, from: start, to: index })
-      start = index + 1
-    }
-    return items
-  }
+  const itemsOf = (bracket: number) => itemsIn({ tokens, closing }, bracket)
   const textOf = (item: Item) => code.slice(tokens[item.from].from, endOf(tokens, item))
-  const all = itemsIn(from + 1)
+  const all = itemsOf(from + 1)
   if (all.some(item => item.name === null && tokens[item.from].text.startsWith('*'))) return { why: calculated(line, textOf(all[0])) }
   const argument = ([wanted, place]: readonly [string, number]) => all.find(item => item.name === wanted) ?? (all[place]?.name === null ? all[place] : undefined)
 
@@ -161,7 +220,7 @@ export function movableAt(code: string, line: number, type: string, sliders: rea
     const { from: first, to: last } = item
     const opening = tokens[first].text
     if ((opening === '[' || opening === '(') && closing.get(first) === last - 1) {
-      const items = itemsIn(first)
+      const items = itemsOf(first)
       // `(2)` is a number, and `[x for x in …]` is calculated
       const isList = opening === '[' || tokens.slice(first, last).some(token => token.bracket === first && token.text === ',')
       return isList && !tokens.slice(first, last).some(token => token.bracket === first && token.text === 'for') ? items : null
@@ -171,7 +230,7 @@ export function movableAt(code: string, line: number, type: string, sliders: rea
     const array = isOfModule ? first + 2 : first
     const bracket = array + 1
     if (tokens[array]?.text !== 'array' || tokens[bracket]?.text !== '(' || closing.get(bracket) !== last - 1) return null
-    const inside = itemsIn(bracket)
+    const inside = itemsOf(bracket)
     return inside.length === 1 && inside[0].name === null ? listOf(inside[0]) : null
   }
   const termOf = (item: Item): Term => {
@@ -247,7 +306,7 @@ export const valueOf = (term: Term, { numbers, sliders }: Moved): number | undef
 
 /** The code with the new numbers. Everything else stays as it is. `isAngle` says it for a coordinate by its place. */
 export function withNumbers(code: string, { grips }: Movable, { numbers }: Moved, isAngle: (axis: number) => boolean = () => false): string {
-  const edits: { from: number; to: number; text: string }[] = []
+  const edits: Edit[] = []
   for (const { terms, insertAt } of grips) {
     const isMoved = terms.some(term => numbers.has(term) && numbers.get(term) !== term.value)
     if (!isMoved) continue
@@ -257,5 +316,5 @@ export function withNumbers(code: string, { grips }: Movable, { numbers }: Moved
       if (value !== undefined && value !== term.value) edits.push({ from: term.from, to: term.to, text: numberCode(value, isAngle(axis)) })
     })
   }
-  return edits.sort((a, b) => b.from - a.from).reduce((text, edit) => text.slice(0, edit.from) + edit.text + text.slice(edit.to), code)
+  return edited(code, edits)
 }

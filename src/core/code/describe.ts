@@ -4,7 +4,7 @@ import { coordinatesOfPlace } from '../board/coordinates'
 import { numberText } from '../math/ticks'
 import type { Vec } from '../math/vec'
 import { axisNames, coordinateText, type FrameAxes } from './axes'
-import { findCall, isName, lineOf, readCall, type Call } from './call'
+import { findCall, isName, lineOf, readCall, splitName, type Call } from './call'
 import { fromPython } from './fromPython'
 
 /** What a frame shows, in words. For the object list, and for people who cannot see the board. */
@@ -89,6 +89,9 @@ export function describeObject(object: DrawnObject, call: Call | null = null, ax
   }
 }
 
+/** The line to which an object belongs, also after an animation has turned it into another one. */
+export const firstLineOf = ({ line, firstLine }: DrawnObject): number | undefined => firstLine ?? line
+
 /** What many objects of one line are called together. */
 function manyOf(object: DrawnObject): string {
   switch (object.type) {
@@ -112,7 +115,7 @@ const functionOf = (object: DrawnObject): string => ('source' in object ? object
 export interface ListedObject extends Description {
   /** The first one, when there are many from the same line. */
   object: DrawnObject
-  /** The line that drew it, as long as the code is still the same. */
+  /** The line that drew it, as long as the code is still the same. An animation can have turned it into something else since then. */
   line: number | null
   /** The line draws only this, so it can be changed and deleted. */
   isAlone: boolean
@@ -125,31 +128,32 @@ export interface ListedObject extends Description {
  */
 export function listObjects(all: Scene, code: string | null, axes?: FrameAxes): ListedObject[] {
   const scene = drawnOf(all)
-  const keyOf = (object: DrawnObject) => `${object.line} ${object.about ?? manyOf(object)}`
+  const keyOf = (object: DrawnObject) => `${firstLineOf(object)} ${object.about ?? manyOf(object)}`
   const counts = new Map<string, number>()
   const onLine = new Map<number | undefined, number>()
   for (const object of scene) {
     counts.set(keyOf(object), (counts.get(keyOf(object)) ?? 0) + 1)
     // One item, however many objects it has
     if (object.about !== undefined && counts.get(keyOf(object))! > 1) continue
-    onLine.set(object.line, (onLine.get(object.line) ?? 0) + 1)
+    onLine.set(firstLineOf(object), (onLine.get(firstLineOf(object)) ?? 0) + 1)
   }
   const isListed = new Set<string>()
   return scene.flatMap((object): ListedObject[] => {
-    const line = code !== null && object.line ? object.line : null
+    const line = (code !== null && firstLineOf(object)) || null
     const count = object.line || object.about !== undefined ? counts.get(keyOf(object))! : 1
     if (count > 1) {
       if (isListed.has(keyOf(object))) return []
       isListed.add(keyOf(object))
       if (object.about === undefined) return [{ object, title: `${count} ${manyOf(object)}`, detail: '', line, isAlone: false }]
     }
-    const text = line !== null && onLine.get(object.line) === 1 ? lineOf(code!, line) : undefined
+    const textOf = (at: number | null | undefined) => (at && onLine.get(line!) === 1 ? lineOf(code!, at) : undefined)
+    const text = textOf(line)
     // A line in a loop or an `if` can be alone and still belong to more
-    const whole = text !== undefined && !/^\s/.test(text) ? readCall(text) : null
+    const whole = text !== undefined && !/^\s/.test(text) ? readCall(splitName(text)[1]) : null
     // Without its line the animation would be gone, and not this
     const call = whole?.name === 'play' ? null : whole
-    // A drawing with a name, or one that another one turns into
-    const known = (text !== undefined && findCall(text, functionOf(object))) || call
+    // The numbers of what it is now stand where it was turned into that
+    const known = findCall(textOf(line && object.line) ?? '', functionOf(object)) ?? (object.line === line ? call : null)
     return [{ object, ...describeObject(object, known, axes), line, isAlone: call !== null }]
   })
 }

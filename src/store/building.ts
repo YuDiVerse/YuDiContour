@@ -9,7 +9,7 @@ import { problemWithSlider } from '../core/board/sliderProblem'
 import { cameraFor, rootOf, spaceOf } from '../core/board/space'
 import { USUAL_SIZE } from '../core/board/text'
 import { clicksOf, modesFor, readForm, startForm, wayOf, writeForm, type BuilderName, type Form, type Written } from '../core/code/builders'
-import { appendLine, lineOf, replaceLine } from '../core/code/call'
+import { appendLine, lineOf, replaceLine, splitName } from '../core/code/call'
 import type { Size } from '../core/math/camera'
 import type { Vec3 } from '../core/math/vec'
 import { areaSize, freeSize, toFree } from './area'
@@ -82,7 +82,7 @@ function contentOf(building: Building, frame: Frame): { code: string; parameters
   const { line } = writtenBy(building, frame)
   if (line === null) return null
   return {
-    code: building.line === null ? appendLine(frame.code, line) : replaceLine(frame.code, building.line, line),
+    code: building.line === null ? appendLine(frame.code, line) : replaceLine(frame.code, building.line, splitName(lineOf(frame.code, building.line) ?? '')[0] + line),
     parameters: [...slidersIn(frame, building)],
   }
 }
@@ -182,7 +182,7 @@ function open(building: Building) {
 
 /** Opens the form for a line of code, or asks for a board that can be changed. False when a form cannot change this line. */
 export function editLine(frame: Frame, line: number): boolean {
-  const form = readForm(lineOf(frame.code, line) ?? '', frame)
+  const form = readForm(splitName(lineOf(frame.code, line) ?? '')[1], frame)
   if (!form || !modesFor(form).includes(frame.mode)) return false
   if (!mayChange()) return true
   cancelBuilding()
@@ -267,7 +267,14 @@ export function cancelBuilding(): void {
   if (building.isNewFrame && left) goBack(left)
 }
 
-setForm({ isOpen: () => now() !== null, close: cancelBuilding })
+const isAnimating = () => useUi.getState().form === 'animate'
+setForm({
+  isOpen: () => now() !== null || isAnimating(),
+  close() {
+    cancelBuilding()
+    if (isAnimating()) useUi.setState({ form: null })
+  },
+})
 
 /** Adds what the form shows. False while something in it is wrong. Then it stays open, and the user is told why. */
 export function finishBuilding(): boolean {

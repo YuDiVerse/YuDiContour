@@ -72,3 +72,13 @@ export function boundsOf(space: readonly SpaceFrame[], scenes: Scenes): Box<Vec3
   }
   return min[0] <= max[0] ? { min, max } : null
 }
+
+/** The numbers of one arrow, which count from its start, of one point or of a text at a point. Null for everything else. */
+export function numbersOf(object: SceneObject): readonly number[] | null {
+  switch (object.type) {
+    case 'vector': return object.end.map((value, axis) => value - (object.start[axis] ?? 0))
+    case 'points': return object.points.length === object.dimension ? [...object.points] : null
+    case 'text': case 'formula': return object.position ?? null
+    default: return null
+  }
+}

@@ -14,7 +14,9 @@ interface Ui {
   tab: PanelTab
   dialog: DialogName | null
   /** The form in the panel that is no builder, see `building.ts` for the others. */
-  form: 'frame' | 'parameter' | null
+  form: 'frame' | 'parameter' | 'animate' | null
+  /** On a small screen: the form waits as one line of text while the user moves something in the picture. */
+  isAsking: boolean
   /** The user is drawing a frame on the board. */
   isDrawing: boolean
   /** Where the code editor shall go. A new object each time, so that the same line works twice. */
@@ -35,7 +37,7 @@ interface Ui {
 /** On a phone the panel would take half of the board, so it waits there until it is needed. */
 const isWide = () => fits(WIDE, true)
 
-export const useUi = create<Ui>(() => ({ isPanelOpen: isWide(), isLarge: false, tab: 'objects', dialog: null, form: null, isDrawing: false, goTo: null, fitsNext: false, isViewer: false, hasPanel: true, opensTool: null }))
+export const useUi = create<Ui>(() => ({ isPanelOpen: isWide(), isLarge: false, tab: 'objects', dialog: null, form: null, isAsking: false, isDrawing: false, goTo: null, fitsNext: false, isViewer: false, hasPanel: true, opensTool: null }))
 
 export const openPanel = (tab: PanelTab) => useUi.setState({ isPanelOpen: true, tab })
 /** The panel shows the list next time. A form opens above a closed panel, and on a phone the picture has more room after it. */

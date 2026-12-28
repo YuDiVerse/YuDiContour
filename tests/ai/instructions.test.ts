@@ -14,6 +14,6 @@ it('has every drawing function with its arguments', () => {
 
 it('stays short, because the user pays for it with every question', () => {
   // The coordinates of frames took about 2,300 of them, which are 600 tokens and mostly read from the cache of the provider.
-  // Animations took about 2,000
-  expect(INSTRUCTIONS.length + JSON.stringify(TOOLS).length).toBeLessThan(41_500)
+  // Animations took about 2,000, and moving spaces, views and formulas another 1,900
+  expect(INSTRUCTIONS.length + JSON.stringify(TOOLS).length).toBeLessThan(43_400)
 })

@@ -20,7 +20,7 @@ import { canPlaceIn, placeAt, putDown } from '../store/placing'
 import { dragOf, explain, pick, type Drag } from '../store/dragging'
 import { indexOf, sceneNow, shownScenes, useMoving } from '../store/moving'
 import { usePlaying } from '../store/clock'
-import { isElsewhere, scenesAt } from '../store/playing'
+import { isElsewhere as isPlaying, scenesAt } from '../store/playing'
 import { angleUnit, usePreferences } from '../store/preferences'
 import { atMoment } from '../store/shown'
 import { useApp } from '../store/state'
@@ -98,6 +98,9 @@ function pointsOf({ frame: { id, coordinates }, isInSpace }: Site, without: numb
   }
   return points
 }
+
+/** In the form for animations one takes hold of a thing where the last step has brought it, also while that is still played. */
+const isElsewhere = (id: string) => useUi.getState().form !== 'animate' && isPlaying(id)
 
 export function createObjectInput(host: ObjectHost) {
   const orderFor = (site: Site, without: number): Omit<SnapOrder, 'ground' | 'from' | 'isFree'> => ({

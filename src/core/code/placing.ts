@@ -14,10 +14,13 @@ type Places = readonly (readonly number[])[]
 
 const LETTERS = ['x', 'y', 'z'] as const
 
+/** A coordinate as people write it into a form. */
+export const coordinateText = (value: number, isAngle: boolean): string => textForForm(numberCode(value, isAngle)) ?? String(value)
+
 /** The form with the numbers of these places. The last one can be the place of the pointer. */
 export function withPlaces(form: Form, places: Places, { mode, coordinates }: FrameAxes): Form {
   const angles = coordinates ? anglesOf(coordinates) : []
-  const text = (value: number, axis: number) => textForForm(numberCode(value, angles.includes(axis))) ?? String(value)
+  const text = (value: number, axis: number) => coordinateText(value, angles.includes(axis))
   const [first, tip] = places
   if (!first) return form
   if (form.builder === 'matrix' && !wayOf(form).isText) {

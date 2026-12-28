@@ -118,8 +118,21 @@ describe('withoutCall', () => {
   })
 
   it('leaves what does more, or belongs to more', () => {
-    for (const code of ['draw([1, 2]); draw([2, 1])', 'for i in range(3): draw([i, 1])', 'size = fill_determinant([[1, 0], [0, 1]])', 'draw([1, 2]) if a else None']) expect(withoutCall(code, 1), code).toBeNull()
+    for (const code of ['draw([1, 2]); draw([2, 1])', 'for i in range(3): draw([i, 1])', 'draw([1, 2]) if a else None']) expect(withoutCall(code, 1), code).toBeNull()
     expect(withoutCall('if a > 1:\n    draw([1, 2])', 2)).toBeNull()
     expect(withoutCall('draw([1, 2])', 5)).toBeNull()
+  })
+
+  it('takes along what an animation does with it, and leaves what others need', () => {
+    expect(withoutCall('v = draw([1, 2])\nw = draw([0, 1])\nplay(v.to([2, 2]), w.move([1, 0]), v.color("red"), time=2)\nplay(v.scale(2))', 1))
+      .toBe('w = draw([0, 1])\nplay(w.move([1, 0]), time=2)')
+    expect(withoutCall('v = draw([1, 2])\nplay(v.to([2, 2]))', 1)).toBe('')
+    expect(withoutCall('v = draw([1, 2])\ndraw([0, 1])\n', 1)).toBe('draw([0, 1])\n')
+    expect(withoutCall('draw([0, 1])\nwith drawing() as a:\n    size = fill_determinant([[1, 0], [0, 1]])\nplay(a.move([1, 0]))', 3)).toBe('draw([0, 1])')
+    // The same letters, and not the same thing
+    expect(withoutCall('v = draw([1, 2])\nw = draw([0, 1])\nplay(w.to(np.v))', 1)).toBe('w = draw([0, 1])\nplay(w.to(np.v))')
+    expect(withoutCall('size = fill_determinant([[1, 0], [0, 1]])\nshow_text(f"{size}", [0, 0])', 1)).toBeNull()
+    expect(withoutCall('v = draw([1, 2])\nfor i in range(3):\n    play(v.move([1, 0]))', 1)).toBeNull()
+    expect(withoutCall('with drawing() as a:\n    draw([1, 2])\n    draw([2, 1])', 2)).toBeNull()
   })
 })

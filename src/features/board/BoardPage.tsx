@@ -34,7 +34,8 @@ export default function BoardPage() {
   const isOpen = useApp(state => state.isOpen)
   const isPanelOpen = useUi(state => state.isPanelOpen)
   const hasForm = useOpenTool() !== null
-  const isPlacing = useBuilding(({ building }) => Boolean(building?.placing))
+  const isAsking = useUi(state => state.isAsking)
+  const isPlacing = useBuilding(({ building }) => Boolean(building?.placing)) || isAsking
   const isSignedIn = useSignedIn(state => state.accountId !== null)
   const hasSliders = useHasSliders()
   const hasLesson = useApp(state => state.history.board.lesson !== undefined)

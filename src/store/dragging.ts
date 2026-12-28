@@ -6,6 +6,7 @@ import { dropLines } from '../core/board/drop'
 import { startMove, type Step } from '../core/board/moves'
 import type { Scene } from '../core/board/scene'
 import type { Frame, Parameter } from '../core/board/schema'
+import { firstLineOf } from '../core/code/describe'
 import { movableAt, withoutCall } from '../core/code/movable'
 import { handlesIn } from '../core/board/grab'
 import { dispatch, runByUser, select } from './actions'
@@ -51,13 +52,20 @@ export function deletePicked(): void {
   const state = useApp.getState()
   const frame = picked && findFrame(state, picked.frameId)
   if (!frame) return
-  const isCurrent = state.drawnBy[frame.id] === frame.code
-  const code = isCurrent && picked.line !== undefined ? withoutCall(frame.code, picked.line) : null
+  const scene = state.scenes[frame.id] ?? []
+  const object = scene[indexOf(scene, picked)] as Scene[number] | undefined
+  deleteLine(frame, object && object.type !== 'grid' ? firstLineOf(object) : picked.line, picked)
+}
+
+/** The same for a line, with everything that an animation does with it. */
+export function deleteLine(frame: Frame, line: number | undefined, picked: Picked = { frameId: frame.id, line, type: 'points', which: 0, handle: null }): void {
+  const isCurrent = useApp.getState().drawnBy[frame.id] === frame.code
+  const code = isCurrent && line !== undefined ? withoutCall(frame.code, line) : null
   if (code !== null) {
     if (dispatch({ type: 'setCode', id: frame.id, code })) runByUser(frame.id)
     return
   }
-  explain(isCurrent ? picked.line === undefined ? 'Only the code can delete this.' : `Line ${picked.line} does more than draw this, so only the code can delete it.` : 'The code has changed since this picture. Run it first, and then delete this.', picked)
+  explain(isCurrent ? line === undefined ? 'Only the code can delete this.' : `Line ${line} does more than draw this, or something else needs it, so only the code can delete it.` : 'The code has changed since this picture. Run it first, and then delete this.', picked)
 }
 
 export interface Drag {
@@ -69,8 +77,14 @@ export interface Drag {
   cancel(): void
 }
 
+type Mover = (picked: Picked, scene: Scene) => Drag | { why: string }
+/** The form for animations: while it is open, the pointer says where something goes, and its line stays as it is. */
+let other: Mover | null = null
+export const takeOver = (mover: Mover | null): void => { other = mover }
+
 /** What of the picked object the code can move, or why it cannot. */
 export function dragOf(picked: Picked, scene: Scene): Drag | { why: string } {
+  if (other) return other(picked, scene)
   const { frameId, line, type, handle } = picked
   const frame = findFrame(useApp.getState(), frameId)
   const object = scene[indexOf(scene, picked)]
@@ -80,7 +94,7 @@ export function dragOf(picked: Picked, scene: Scene): Drag | { why: string } {
   const { held } = getState()
   const isOnTheWay = held?.waits?.code === frame.code && held.object === object
   if (useApp.getState().drawnBy[frameId] !== frame.code && !isOnTheWay) return { why: 'The code has changed since this picture. Run it first, and then move this.' }
-  if ('isPlayed' in object && object.isPlayed) return { why: 'The animation brings this here, so only the code can move it.' }
+  if ('isPlayed' in object && object.isPlayed) return { why: 'The animation brings this here. Change where it starts in the list of objects, or let it go on with “Animate”.' }
   const others = scene.filter(one => one.line === line && one !== object)
   if (others.some(one => one.type === type)) return { why: `Line ${line} draws more than this, so only the code can move it.` }
   const movable = movableAt(frame.code, line, type, frame.parameters.map(({ name }) => name))

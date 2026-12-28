@@ -93,7 +93,8 @@ describe('straight axes', () => {
     expect(now()).toEqual({ ...coordinates, straight: { shift: expect.any(Array), scale: expect.any(Array) } })
     const { shift, scale } = now()!.straight!
     expect([...shift, ...scale].every(Number.isFinite)).toBe(true)
-    expect(scale.every(value => value > 0)).toBe(true)
+    // The angle from the axis z grows downwards
+    expect(scale.map(Math.sign)).toEqual(system === 'spherical' ? [1, 1, -1] : scale.map(() => 1))
     toggleStraight('a')
     expect(now()).toEqual(coordinates)
   })

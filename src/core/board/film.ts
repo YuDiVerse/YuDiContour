@@ -178,7 +178,7 @@ function restingAt(film: FilmData, track: readonly State[], index: number): read
   if (!found) {
     found = state.opacity !== undefined && state.opacity <= NOTHING ? [] : [stateOf(film, state)]
     // Its place is not the one that the code says
-    if (state.place || track.slice(0, index).some(({ object }) => object !== state.object)) found = found.map(one => ({ ...one, isPlayed: true as const }))
+    if (state.place || track.slice(0, index).some(({ object }) => object !== state.object)) found = found.map(one => ({ ...one, isPlayed: true as const, firstLine: film.scene[track[0].object].line }))
     resting.set(state, found)
   }
   return found

@@ -84,6 +84,12 @@ export function readCall(line: string): Call | null {
   return { name: match[1], positional, named }
 }
 
+/** `v = draw([2, 1])` is a drawing with a name. The first part is empty when it has none. */
+export function splitName(line: string): [name: string, call: string] {
+  const [, name, call] = /^([A-Za-z_][A-Za-z0-9_]*\s*=(?!=)\s*)(.*)$/s.exec(line) ?? []
+  return name === undefined ? ['', line] : [name, call]
+}
+
 /** The call of a function that stands somewhere in a line, such as in `play(p.to(plot('sin(x)', -5, 5)))`. Null when there is none, or more than one. */
 export function findCall(line: string, name: string): Call | null {
   const places = [...line.matchAll(new RegExp(`(?<![\\w.])${name}\\(`, 'g'))]
