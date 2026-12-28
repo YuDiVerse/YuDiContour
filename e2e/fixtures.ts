@@ -150,7 +150,8 @@ export class Board {
   }
 
   async saved() {
-    await expect(this.page.getByText(/^Saved in (this browser|your account)$/)).toBeVisible()
+    // Two saves in the account are up to 20 seconds apart, see `src/store/pace.ts`
+    await expect(this.page.getByText(/^Saved in (this browser|your account)$/)).toBeVisible({ timeout: 25_000 })
   }
 
   /** Every text, number, name and legend on the board with its place, or null while something still moves. */
