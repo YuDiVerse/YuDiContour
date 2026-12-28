@@ -1,7 +1,9 @@
 import { amountOf, isWithinBoard } from './amount'
 import { pack, unpack } from './gzip'
 import { LIMITS } from './limits'
+import type { FilmData } from './film'
 import { isScene, type Scene, type SceneObject } from './scene'
+import { isTimeline } from './timeline'
 
 /**
  * What the frames of a shared board draw, so that a visitor sees it without Python. The browser of the owner makes
@@ -10,7 +12,12 @@ import { isScene, type Scene, type SceneObject } from './scene'
  * After gzip: the length of the JSON in four bytes, the JSON with the objects, and then their arrays in the same order.
  */
 
-export type Scenes = Readonly<Record<string, Scene>>
+/** An animation, and the moment that a visitor sees first. Without one that is its end. */
+export type SharedFilm = FilmData & { moment?: number }
+export type Scenes = Readonly<Record<string, Scene | SharedFilm>>
+
+export const isFilm = (drawn: Scene | SharedFilm): drawn is SharedFilm => 'timeline' in drawn
+const objectsOf = (drawn: Scene | SharedFilm): Scene => (isFilm(drawn) ? drawn.scene : drawn)
 
 /** For what every board can draw, see `amount.ts`. A million points with a colour for each in 3D take 14.4 MB. */
 export const SHARED = {
@@ -124,9 +131,9 @@ const READ: Record<Kind, (bytes: Uint8Array<ArrayBuffer>, length: number, from: 
 
 /** Null when that is too much for one shared board. */
 export async function packScenes(scenes: Scenes): Promise<Uint8Array<ArrayBuffer> | null> {
-  if (!isWithinBoard(amountOf(Object.values(scenes)))) return null
+  if (!isWithinBoard(amountOf(Object.values(scenes).map(objectsOf)))) return null
   const arrays: Uint8Array[] = []
-  const packed = Object.fromEntries(Object.entries(scenes).map(([id, scene]) => [id, scene.map((object): Packed => {
+  const packObjects = (scene: Scene) => scene.map((object): Packed => {
     const next: Packed = { ...object }
     const abouts = ARRAYS[object.type]?.map(([name, kind]) => {
       const values = next[name]
@@ -137,7 +144,8 @@ export async function packScenes(scenes: Scenes): Promise<Uint8Array<ArrayBuffer
       return about
     })
     return abouts ? { ...next, arrays: abouts } : next
-  })]))
+  })
+  const packed = Object.fromEntries(Object.entries(scenes).map(([id, drawn]) => [id, isFilm(drawn) ? { ...drawn, scene: packObjects(drawn.scene) } : packObjects(drawn)]))
   const json = new TextEncoder().encode(JSON.stringify(packed))
   if (json.length > SHARED.jsonBytes) return null
   const head = new Uint8Array(4)
@@ -188,13 +196,17 @@ export async function unpackScenes(bytes: Uint8Array<ArrayBuffer>): Promise<Scen
     })
   }
 
-  const scenes: Record<string, Scene> = {}
+  const scenes: Record<string, Scene | SharedFilm> = {}
   let left: number = LIMITS.objectsPerBoard
-  for (const [id, scene] of Object.entries(data)) {
+  for (const [id, drawn] of Object.entries(data)) {
+    const isMoving = typeof drawn === 'object' && drawn !== null && !Array.isArray(drawn)
+    const { scene, timeline, moment } = (isMoving ? drawn : { scene: drawn }) as Record<string, unknown>
     if (id in scenes || !Array.isArray(scene) || (left -= scene.length) < 0) return null
     for (const object of scene) if (typeof object !== 'object' || object === null || !fill(object as Packed)) return null
     if (!isScene(scene)) return null
-    scenes[id] = scene
+    if (!isMoving) scenes[id] = scene
+    else if (isTimeline(timeline, scene) && (moment === undefined || (Number.isFinite(moment) && (moment as number) >= 0))) scenes[id] = { scene, timeline, ...(moment !== undefined && { moment: moment as number }) }
+    else return null
   }
-  return at === all.length && isWithinBoard(amountOf(Object.values(scenes))) ? scenes : null
+  return at === all.length && isWithinBoard(amountOf(Object.values(scenes).map(objectsOf))) ? scenes : null
 }

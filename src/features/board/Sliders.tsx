@@ -8,10 +8,11 @@ import { nameOfFrame } from '../../core/code/describe'
 import { dispatch, select } from '../../store/actions'
 import { useMoving } from '../../store/moving'
 import { wantsStillness } from '../../store/preferences'
-import { currentBoard, findFrame, useApp, type AppState } from '../../store/state'
+import { currentBoard, findFrame, useApp } from '../../store/state'
 import { openPanel, useUi } from '../../store/ui'
 import Icon from '../../ui/Icon'
 import Slider from '../../ui/Slider'
+import { withSliders } from './hasSliders'
 import { sweep } from './sweep'
 
 /** Changes soon after each other are one step of undo. */
@@ -112,14 +113,6 @@ function SliderRow({ frame, slider }: { frame: Frame; slider: Parameter }) {
     </div>
   )
 }
-
-/** The frames whose sliders are shown. One that fills the board has the board for itself. */
-const withSliders = ({ history: { board: { frames, lesson } }, maximized }: AppState) => {
-  const seen = maximized ? frames.filter(({ id }) => id === maximized.id) : frames
-  return seen.filter(frame => freeSliders(lesson, seen, frame).length > 0)
-}
-
-export const useHasSliders = () => useApp(state => withSliders(state).length > 0)
 
 /** The sliders of all frames, beside the board, so that they never cover a picture. */
 export default function Sliders() {

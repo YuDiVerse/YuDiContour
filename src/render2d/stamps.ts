@@ -7,6 +7,8 @@ import type { Block } from '../text/blocks'
  * A formula gets its place on the sheet when two pictures after each other had it in the same size and colour. In a zoom
  * the size is another one each time. Then the nearest size on the sheet is stretched, and as soon as the board is still,
  * every formula is drawn sharp again.
+ *
+ * In an animation the colour can be another one each time too. Then the sheet has it in steps that nobody can see.
  */
 
 /** Pixels of the screen. */
@@ -18,6 +20,12 @@ const MARGIN = 0.25
 const [LEAST_STRETCH, MOST_STRETCH] = [0.4, 1.3]
 /** While something moves, new places may take this long in one picture. The rest follows in the next ones. */
 const TIME_MS = 3
+/** A colour that changes is on the sheet in steps of this size, for red, green and blue from 0 to 255. */
+const COLOUR_STEP = 8
+
+/** `#rrggbb` and `#rrggbbaa` with the nearest step of each colour. */
+const nearColour = (colour: string) =>
+  colour.replace(/[\da-f]{2}/gi, two => Math.min(255, COLOUR_STEP * Math.round(parseInt(two, 16) / COLOUR_STEP)).toString(16).padStart(2, '0'))
 
 interface Wish { block: Block; look: string; size: number; colour: string; pixel: number; /** It does not wait for a second picture. */ isUrgent?: true }
 interface Cell { size: number; left: number; top: number; width: number; height: number; /** From the left end of the base line to the corner of the cell. */ toCorner: readonly [number, number] }
@@ -32,6 +40,9 @@ export class Stamps {
   private isStill = true
   private wishes = new Map<string, Wish>()
   private wishesBefore: ReadonlyMap<string, Wish> = new Map()
+  /** The formulas with their colours in this picture and in the one before. */
+  private looks = new Set<string>()
+  private looksBefore: ReadonlySet<string> = new Set()
   /** How many different cells the last picture had. */
   private readonly used = new Set<string>()
   /** The next free place: in rows from the top. */
@@ -60,6 +71,8 @@ export class Stamps {
     }
     this.wishesBefore = this.wishes
     this.wishes = new Map()
+    this.looksBefore = this.looks
+    this.looks = new Set()
     this.used.clear()
   }
 
@@ -93,10 +106,16 @@ export class Stamps {
     return hasRoom
   }
 
-  /** Copies the formula to the origin of `ctx`, which has to lie on a whole pixel. False when it is not on the sheet, and then it has to be drawn. */
-  draw(ctx: CanvasRenderingContext2D, block: Block, size: number, colour: string, pixel: number): boolean {
+  /**
+   * Copies the formula to the origin of `ctx`, which has to lie on a whole pixel, or is turned. False when it is not on the
+   * sheet, and then it has to be drawn. A turned copy is not quite sharp, so there is none when the board is still.
+   */
+  draw(ctx: CanvasRenderingContext2D, block: Block, size: number, exact: string, pixel: number, isTurned = false): boolean {
+    if (isTurned && this.isStill) return false
     let id = this.ids.get(block)
     if (!id) this.ids.set(block, id = ++this.lastId)
+    this.looks.add(`${id} ${pixel} ${exact}`)
+    const colour = this.isStill || this.looksBefore.has(`${id} ${pixel} ${exact}`) ? exact : nearColour(exact)
     const look = `${id} ${pixel} ${colour}`
     const wish = (painted: number, isUrgent?: true) => {
       const key = `${look} ${painted}`

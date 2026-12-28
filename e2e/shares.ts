@@ -5,7 +5,7 @@ import { markOf, packContent } from '../src/core/board/content'
 import type { Scene } from '../src/core/board/scene'
 import type { Board, Coordinates } from '../src/core/board/schema'
 import { joinShare, type ShareFile } from '../src/core/board/shareFile'
-import { packScenes, type Scenes } from '../src/core/board/snapshot'
+import { packScenes, type Scenes, type SharedFilm } from '../src/core/board/snapshot'
 import type { ShareRow } from '../worker/platform/shares'
 import { jpeg } from '../tests/core/board/images'
 
@@ -16,7 +16,7 @@ import { jpeg } from '../tests/core/board/images'
 
 const picture = (theme: 'light' | 'dark') => new Uint8Array(readFileSync(new URL(`../public/pictures/examples/ripple-${theme}.webp`, import.meta.url)))
 
-export interface SharedFrame { id?: string; name?: string; mode?: '2d' | '3d'; code?: string; parameters?: object[]; scene?: Scene; x?: number; coordinates?: Coordinates }
+export interface SharedFrame { id?: string; name?: string; mode?: '2d' | '3d'; code?: string; parameters?: object[]; scene?: Scene | SharedFilm; x?: number; coordinates?: Coordinates }
 
 export const sharedBoard = (name: string, frames: SharedFrame[], extra: object = {}): { board: Board; scenes: Scenes } => ({
   board: {

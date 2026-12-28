@@ -3,7 +3,8 @@
 import numpy as np
 
 from . import _check, _host
-from ._shapes import latex_number, one_of, place_of, positive
+from ._check import one_of, positive
+from ._shapes import latex_number, place_of
 
 #: Longer formulas and texts are not accepted by the app. See `LIMITS.formulaLength`
 LONGEST = 5_000
@@ -52,7 +53,7 @@ def show_text(
         thing["italic"] = True
     if one_of(font, FONTS, "show_text() font") != "sans":
         thing["font"] = font
-    _show(thing, text, location, color, size, bold, side, distance, turn, background, border, opacity, fixed, plane, "show_text")
+    return _show(thing, text, location, color, size, bold, side, distance, turn, background, border, opacity, fixed, plane, "show_text")
 
 
 def show_formula(
@@ -80,7 +81,7 @@ def show_formula(
     if not isinstance(formula, str):
         raise TypeError(f"show_formula() formula must be a text, not {type(formula).__name__}")
     thing = {"type": "formula", "formula": formula}
-    _show(thing, formula, location, color, size, bold, side, distance, turn, background, border, opacity, fixed, plane, "show_formula")
+    return _show(thing, formula, location, color, size, bold, side, distance, turn, background, border, opacity, fixed, plane, "show_formula")
 
 
 def draw_matrix(
@@ -108,7 +109,7 @@ def draw_matrix(
     rows = [" & ".join(map(latex_number, row)) for row in _check.matrix(matrix, "draw_matrix").tolist()]
     formula = r"\begin{bmatrix} " + r" \\ ".join(rows) + r" \end{bmatrix}"
     thing = {"type": "formula", "formula": formula}
-    _show(thing, formula, location, color, size, bold, side, distance, turn, background, border, opacity, fixed, plane, "draw_matrix")
+    return _show(thing, formula, location, color, size, bold, side, distance, turn, background, border, opacity, fixed, plane, "draw_matrix")
 
 
 def _show(thing, text, location, color, size, bold, side, distance, turn, background, border, opacity, fixed, plane, function):
@@ -153,7 +154,7 @@ def _show(thing, text, location, color, size, bold, side, distance, turn, backgr
         thing["plane"] = _plane(plane, function)
         if "corner" in thing:
             raise ValueError(f"{function}() can have a plane or stay in a corner, but not both")
-    _host.add(thing)
+    return _host.add(thing)
 
 
 def _part(value, name):

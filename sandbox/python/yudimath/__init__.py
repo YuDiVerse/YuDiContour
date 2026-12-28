@@ -13,6 +13,7 @@ from ._algebra import (
     draw_svd,
     partway,
 )
+from ._animate import change, drawing, fade_in, fade_out, play, wait
 from ._calculus import (
     fill_between,
     plot_columns,
@@ -80,6 +81,7 @@ from ._text import draw_matrix, show_formula, show_text
 __all__ = [
     "bar_chart",
     "box_plot",
+    "change",
     "confusion_matrix",
     "correlation",
     "dataset",
@@ -114,7 +116,10 @@ __all__ = [
     "draw_segment",
     "draw_span",
     "draw_svd",
+    "drawing",
     "error_bars",
+    "fade_in",
+    "fade_out",
     "fill_between",
     "fill_determinant",
     "fit_polynomial",
@@ -123,6 +128,7 @@ __all__ = [
     "name_axes",
     "partway",
     "pca",
+    "play",
     "plot",
     "plot_columns",
     "plot_conic",
@@ -150,4 +156,5 @@ __all__ = [
     "summary",
     "t_test",
     "train_network",
+    "wait",
 ]

@@ -1,6 +1,7 @@
 import type { ShownCoordinates } from '../core/board/coordinates'
 import { areAll, isScene, type Scene, type SceneObject } from '../core/board/scene'
 import type { Mode } from '../core/board/schema'
+import { isTimeline, type Timeline } from '../core/board/timeline'
 import type { ColumnAbout } from '../core/data/table'
 import type { Seen } from '../core/math/bend'
 import { CODE_NAMES } from '../core/math/coordinates'
@@ -97,8 +98,8 @@ export type Reply =
   /** The packages are there and the code starts. The time limit counts from here. */
   | { type: 'running'; id: number }
   | { type: 'loading'; id: number; text: string }
-  /** `names`: what the run left in its variables. */
-  | { type: 'result'; id: number; scene: Scene; warnings: string[]; output: string; error: CodeError | null; rounds: number; names?: KnownName[] }
+  /** `names`: what the run left in its variables. `timeline`: what changes in the scene, and when. */
+  | { type: 'result'; id: number; scene: Scene; timeline?: Timeline; warnings: string[]; output: string; error: CodeError | null; rounds: number; names?: KnownName[] }
   /** What of the frame needs other points for the new view, by its place in the scene: curves, and in bent coordinates more. */
   | { type: 'sampled'; id: number; objects: { index: number; object: SceneObject }[]; warnings: string[] }
   /** The functions are gone or give other values now, so the code must run again. */
@@ -147,7 +148,7 @@ function isReply(reply: Fields): boolean {
     case 'loading': return isWhole(reply.id) && isText(reply.text)
     case 'result':
       return isWhole(reply.id) && isWarnings(reply.warnings) && isText(reply.output) && isWhole(reply.rounds) &&
-        (reply.error === null || isCodeError(reply.error)) && (reply.names === undefined || isNames(reply.names)) && isScene(reply.scene)
+        (reply.error === null || isCodeError(reply.error)) && (reply.names === undefined || isNames(reply.names)) && isScene(reply.scene) && (reply.timeline === undefined || isTimeline(reply.timeline, reply.scene))
     case 'sampled': {
       const { id, objects, warnings } = reply
       return isWhole(id) && isWarnings(warnings) && Array.isArray(objects) &&

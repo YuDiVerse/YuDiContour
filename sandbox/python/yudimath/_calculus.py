@@ -9,10 +9,11 @@ from typing import NamedTuple
 import numpy as np
 
 from . import _bent, _check, _host, _series
+from ._check import positive, whole
 from ._evaluate import Values, function_of, values_at
 from ._numbers import between, integral, slope_at, slopes, solve
 from ._plot import IMPLICIT_CELLS, IMPLICIT_MOST
-from ._shapes import AMBER, BLUE, GREEN, GREY, RED, TINY, Drawing, faint, needs, positive, shape, sums_numbers, text, tuple_text, whole
+from ._shapes import AMBER, BLUE, GREEN, GREY, RED, TINY, Drawing, faint, needs, shape, sums_numbers, text, tuple_text
 
 KINDS = ("left", "right", "midpoint", "trapezoid")
 #: Points of the border of an area
@@ -73,6 +74,7 @@ def plot_derivative(formula, x_min=None, x_max=None, color=None):
     drawing = Drawing(f"Derivative of {_name_of(formula)}", name)
     derivative = Values(_keeping_numbers(values), 1, 1, name)
     drawing.plot({"type": "graph", "x": span, "color": _check.colour(color, AMBER)}, derivative, name)
+    return drawing.drawn()
 
 
 def plot_riemann(formula, x_min=None, x_max=None, count=8, kind="left", color=None, location=None):
@@ -410,7 +412,9 @@ def plot_slopes(formula, x_min=None, x_max=None, y_min=None, y_max=None, count=2
     half = 0.38 * direction / np.hypot(*(direction / cell).T)[:, None]
     if len(places) == 0:
         _host.note(name, "drew nothing, because the function has no value in this range")
-    Drawing(f"Slopes of y′ = {_name_of(formula)}", name).segments(places - half, places + half, _check.colour(color, GREY))
+    drawing = Drawing(f"Slopes of y′ = {_name_of(formula)}", name)
+    drawing.segments(places - half, places + half, _check.colour(color, GREY))
+    return drawing.drawn()
 
 
 def plot_solution(formula, start, x_min=None, x_max=None, color=None):

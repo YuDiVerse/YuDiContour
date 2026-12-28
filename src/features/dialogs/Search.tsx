@@ -1,5 +1,5 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
-import { DRAWING_FUNCTIONS } from '../../core/code/drawing'
+import { DOCUMENTED } from '../../core/code/drawing'
 import { EXAMPLES } from '../../examples/examples'
 import { LESSONS } from '../../examples/lessons'
 import type { Route } from '../../store/route'
@@ -39,7 +39,7 @@ export default function Search() {
     },
     {
       name: 'Reference', icon: 'book' as const,
-      found: DRAWING_FUNCTIONS.filter(one => fits(words, one.name, one.name.replaceAll('_', ' '), one.summary)).map(({ name, summary }) => ({ key: name, title: name, detail: summary, to: { page: 'docs' as const }, hash: `#${name}` })),
+      found: DOCUMENTED.filter(one => fits(words, one.name, one.name.replaceAll('_', ' '), one.summary)).map(({ name, summary }) => ({ key: name, title: name, detail: summary, to: { page: 'docs' as const }, hash: `#${name}` })),
     },
   ].map(group => ({ ...group, found: group.found.slice(0, MOST) })).filter(({ found }) => found.length > 0)
 

@@ -3,6 +3,7 @@ import { dispatch, redoChange, select, undoChange } from '../../store/actions'
 import { useBuilding } from '../../store/building'
 import { fitAll, lookBy, maximize, minimize, showFrame, zoomInHand } from '../../store/looking'
 import { forget, useMoving } from '../../store/moving'
+import { goToMark, hasPlayer, togglePlay } from '../../store/playing'
 import { usePreferences } from '../../store/preferences'
 import { findFrame, useApp } from '../../store/state'
 import { openDialog, toggleLarge, togglePanel, useUi } from '../../store/ui'
@@ -116,6 +117,9 @@ function pressForObject({ key, target, shiftKey }: KeyboardEvent): boolean {
 function moveByArrow([x, y]: readonly [number, number], isResize: boolean, canEdit: boolean) {
   const state = useApp.getState()
   const frame = findFrame(state, state.selectedId)
+  const isLooking = !frame || state.maximized || !canEdit || useUi.getState().isViewer
+  // W, A, S and D move the view too
+  if (isLooking && x !== 0 && !isResize && hasPlayer(state)) return void goToMark(x > 0 ? 1 : -1)
   if (!frame || state.maximized || !canEdit || useUi.getState().isViewer) return lookBy(60 * x, 60 * y, true)
   const step = (findFrame(state, frame.parentId) ?? state.history.board.settings).gridStep
   if (!isResize) return void dispatch({ type: 'moveFrame', id: frame.id, by: [x * step, y * step, 0] })
@@ -166,6 +170,7 @@ function press(event: KeyboardEvent, mover: ReturnType<typeof createMover>, { ru
     })
     return true
   }
+  if (key === ' ' && isOnBoard(target) && hasPlayer(useApp.getState())) { togglePlay(); return true }
   if (key in ARROWS && isOnBoard(target)) { moveByArrow(ARROWS[key], shiftKey, canEdit); return true }
 
   if (!usePreferences.getState().usesSingleKeys) return false

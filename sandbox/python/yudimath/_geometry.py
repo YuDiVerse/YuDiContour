@@ -10,11 +10,12 @@ from typing import NamedTuple
 import numpy as np
 
 from . import _bent, _check, _host
+from ._check import positive
 from ._evaluate import Values, function_of, values_at
 from ._plot import IMPLICIT_3D_CELLS, IMPLICIT_3D_MOST
 from ._shapes import (
-    AMBER, BLUE, FARTHEST, GREEN, GREY, PINK, TINY, VIOLET, Drawing, across, faint, far, marked, needs, positive, shape, text, tuple_text,
-    unit, vector,
+    AMBER, BLUE, FARTHEST, GREEN, GREY, PINK, TINY, VIOLET, Drawing, across, faint, far, marked, needs, shape, text, tuple_text, unit,
+    vector,
 )  # fmt: skip
 
 #: What rounding leaves of numbers that take each other away

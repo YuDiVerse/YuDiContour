@@ -358,7 +358,7 @@ export function paint(ctx: Context, { layout, scenes, coordinatesOf, spaces, pic
       drawNumbers(placed, colourOfAxis, ground)
       if (frame.showsBasis) {
         ctx.globalAlpha = 0.3
-        drawParallelogram(ctx, [[1, 0], [0, 1]], colours.primary, { toScreen, visible, pixel })
+        drawParallelogram(ctx, [[0, 0], [1, 0], [1, 1], [0, 1]], colours.primary, { toScreen, visible, pixel })
         ctx.globalAlpha = 1
       }
       const texts = writerFor(placed, scene, ground)

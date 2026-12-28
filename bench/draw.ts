@@ -4,7 +4,7 @@ import type { Coordinates } from '../src/core/board/schema.ts'
 import { countResults, resultsOf } from './count.ts'
 
 /**
- * Moves the board or a vector, or turns 3D frames in the real app, and measures the time between two pictures. The browser runs without
+ * Moves the board or a vector, turns 3D frames or plays an animation in the real app, and measures the time between two pictures. The browser runs without
  * its limit of 60 pictures a second, so the time contains the work of the page and of the graphics card.
  */
 
@@ -13,8 +13,8 @@ export interface DrawCase {
   /** Milliseconds for one picture. */
   target: number
   frames: BenchFrame[]
-  /** `turn` turns every frame for each picture. `drag` moves the tip of a vector, which is in the middle of the first frame. */
-  move: 'pan' | 'zoom' | 'turn' | 'drag'
+  /** `turn` turns every frame for each picture. `drag` moves the tip of a vector, which is in the middle of the first frame. `play` plays the animation. */
+  move: 'pan' | 'zoom' | 'turn' | 'drag' | 'play'
   /** At least so many points must be in the picture. */
   points: number
 }
@@ -117,6 +117,30 @@ export const DRAW_CASES: DrawCase[] = [
     name: 'drag a vector beside 100,000 triangles', target: 16, move: 'drag', points: 225 ** 2,
     frames: [{ x: -8, y: -8, size: 16, mode: '3d', code: "draw([-2, 0, 0], start=[2, 0, 0])\nplot_surface('sin(x)*cos(y) - 2', -5, 5, -5, 5, resolution=224)" }],
   },
+  // Longer than the measurement, so that everything moves in each picture
+  {
+    name: 'play 100 moving objects', target: 16, move: 'play', points: 100,
+    frames: [{ x: -8, y: -8, size: 16, code: `things = []
+for k in range(100):
+    x, y = 1.4*(k % 10) - 6.5, 1.4*(k // 10) - 6.5
+    kinds = [lambda: draw([x + 1, y + 0.5], start=[x, y]), lambda: draw_circle([x, y], 0.5), lambda: draw_points([[x, y], [x + 1, y], [x, y + 1]]), lambda: show_formula(rf'x_{{{k}}}^2', [x, y])]
+    with drawing() as one:
+        kinds[k % 4]()
+    things.append(one)
+play(*[one.rotate(6) if k % 2 else one.move([1, 1]) for k, one in enumerate(things)], *[one.color('#ef4444') for one in things], time=10)` }],
+  },
+  {
+    name: 'play a surface with 20,000 triangles', target: 16, move: 'play', points: 101 ** 2,
+    frames: [{ x: -8, y: -8, size: 16, mode: '3d', code: `s = ${surface(100)}\nplay(s.to(plot_surface('x*y/6', -5, 5, -5, 5, resolution=100)), time=10)` }],
+  },
+  {
+    name: 'play 100 changing curves', target: 16, move: 'play', points: 20_000,
+    frames: [{ x: -8, y: -8, size: 16, code: `ways = []
+for k in range(100):
+    p = plot(lambda x: np.sin(x + k/16) + k/16 - 3, -8, 8)
+    ways.append(p.to(plot(lambda x: np.cos(2*x + k/16) + k/16 - 3, -8, 8)))
+play(*ways, time=10)` }],
+  },
 ]
 
 async function openBench(page: Page, frames: BenchFrame[]): Promise<number> {
@@ -148,6 +172,7 @@ export async function measureDrawing(browser: Browser, url: string, { name, fram
     await page.mouse.move(start.x, start.y)
     const isHeld = move === 'pan' || move === 'drag'
     if (isHeld) await page.mouse.down()
+    if (move === 'play') await page.getByRole('region', { name: 'Animation' }).getByRole('button', { name: 'Play', exact: true }).click()
     const times = await locator.evaluate(async (canvas: HTMLCanvasElement, { move, start, centers, seconds }) => {
       // A picture is there when the app has drawn a line on its canvas
       let drawings = 0
@@ -184,7 +209,7 @@ export async function measureDrawing(browser: Browser, url: string, { name, fram
             point('pointermove', x + 4, y + 3 * Math.sin(angle))
             point('pointerup', x + 4, y + 3 * Math.sin(angle))
           }
-        } else {
+        } else if (move === 'zoom') {
           canvas.dispatchEvent(new WheelEvent('wheel', { clientX: start.x, clientY: start.y, deltaY: 40 * Math.cos(angle), bubbles: true, cancelable: true }))
         }
         do await new Promise(requestAnimationFrame)

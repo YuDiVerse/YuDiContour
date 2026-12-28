@@ -82,8 +82,38 @@ describe('paths of curves', () => {
 
   it('leaves out points nearer than the detail, but never the last one', () => {
     const near: Vec2[] = Array.from({ length: 101 }, (_, index) => [index / 100, 0])
-    expect(trace([near], SAME, 0.5).path).toBe('M0,0 L0.5,0 L1,0')
+    const corner: Vec2[] = [...near, ...near.map(([x]): Vec2 => [1, x])]
+    expect(trace([corner], SAME, 0.5).path).toBe('M0,0 L1,0 L1,1')
     expect(trace([near.slice(0, 31)], SAME, 0.5).path).toBe('M0,0 L0.3,0')
+  })
+
+  it('leaves out the middle of what is straight, and no point lies beside the path', () => {
+    const detail = 0.05
+    const through = (points: Vec2[]) => {
+      const kept: Vec2[] = []
+      const take = (x: number, y: number) => { kept.push([x, y]) }
+      traceLines(linesOf([points], 2), SAME, box, detail, { moveTo: take, lineTo: take }, () => {})
+      return kept
+    }
+    const farthest = (points: Vec2[], kept: Vec2[]) => Math.max(...points.filter(([, y]) => y >= 0).map(([x, y]) => Math.min(...kept.slice(1).map(([toX, toY], index) => {
+      const [fromX, fromY] = kept[index]
+      const [wayX, wayY] = [toX - fromX, toY - fromY]
+      const part = Math.min(1, Math.max(0, ((x - fromX) * wayX + (y - fromY) * wayY) / (wayX ** 2 + wayY ** 2 || 1)))
+      return Math.hypot(x - fromX - part * wayX, y - fromY - part * wayY)
+    }))))
+    const all = (count: number, at: (part: number) => Vec2) => Array.from({ length: count + 1 }, (_, index) => at(index / count))
+    for (const [points, most] of [
+      [all(1000, part => [10 * part, 5 + 4 * Math.sin(9 * part)]), 60],
+      [all(2000, part => [5 + 3 * Math.cos(2 * Math.PI * part), 5 + 3 * Math.sin(2 * Math.PI * part)]), 45],
+      // Back on the same line
+      [all(1000, part => [5 + 4 * Math.sin(20 * part), 5]), 10],
+      // The top of a narrow peak
+      [all(1000, part => [10 * part, 9 - 80 * Math.abs(part - 0.5)]), 6],
+    ] as const) {
+      const kept = through([...points])
+      expect(kept.length).toBeLessThan(most)
+      expect(farthest([...points], kept)).toBeLessThan(1.01 * detail)
+    }
   })
 
   it('gives single points on their own', () => {

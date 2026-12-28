@@ -1,4 +1,4 @@
-import { ApiProblem } from '../cloud/api'
+import { isApiProblem } from '../cloud/problem'
 import { storeAgain } from './cloud'
 import type { Board, TableAbout } from '../core/board/schema'
 import { packTable, unpackTable, type Bytes, type Tables } from '../core/data/packed'
@@ -69,8 +69,8 @@ export async function textOf(hash: string): Promise<{ text: string } | { why: st
     const text = bytes && await unpackTable(bytes, hash)
     if (text) return { text }
   } catch (error) {
-    if (!(error instanceof ApiProblem)) console.error('[tables]', error)
-    return { why: error instanceof ApiProblem ? error.message : 'This browser could not read it.' }
+    if (!isApiProblem(error)) console.error('[tables]', error)
+    return { why: isApiProblem(error) ? error.message : 'This browser could not read it.' }
   }
   return { why: isOwnBoard ? 'It is neither in this browser nor in your account. Add it again under the same name.' : 'It could not be loaded.' }
 }
@@ -103,7 +103,7 @@ export async function tablesOf({ data = [] }: Board, isSure = false): Promise<Ma
   const found = new Map<string, Bytes>()
   for (const { hash } of data) {
     const bytes = await bytesOf(hash).catch((error: unknown) => {
-      if (isSure && error instanceof ApiProblem) throw error
+      if (isSure && isApiProblem(error)) throw error
       return null
     })
     if (bytes) found.set(hash, bytes)

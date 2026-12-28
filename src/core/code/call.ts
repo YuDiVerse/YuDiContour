@@ -84,6 +84,18 @@ export function readCall(line: string): Call | null {
   return { name: match[1], positional, named }
 }
 
+/** The call of a function that stands somewhere in a line, such as in `play(p.to(plot('sin(x)', -5, 5)))`. Null when there is none, or more than one. */
+export function findCall(line: string, name: string): Call | null {
+  const places = [...line.matchAll(new RegExp(`(?<![\\w.])${name}\\(`, 'g'))]
+  if (places.length !== 1) return null
+  const [{ index }] = places
+  for (let end = line.indexOf(')', index); end !== -1; end = line.indexOf(')', end + 1)) {
+    const call = readCall(line.slice(index, end + 1))
+    if (call) return call
+  }
+  return null
+}
+
 /** A text of Python. Backslashes are doubled, so every formula stays as it is. */
 export const pythonText = (text: string) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n')}'`
 

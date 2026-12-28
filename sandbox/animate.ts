@@ -1,0 +1,441 @@
+import { outlineOf } from '../src/core/board/bounds'
+import { eased, lookBetween, placed } from '../src/core/board/film'
+import { LIMITS } from '../src/core/board/limits'
+import type { SceneObject } from '../src/core/board/scene'
+import type { Ease, State, Step, Timeline } from '../src/core/board/timeline'
+import { compose } from '../src/core/math/affine'
+import { enlargedBy, isInPlane, movedBy, STAYS, turned, type Place, type Turn } from '../src/core/math/place'
+import { add, type Vec, type Vec2, type Vec3 } from '../src/core/math/vec'
+
+/**
+ * Makes the timeline of a frame from what `play` and `wait` say. The other side is `sandbox/python/yudimath/_animate.py`.
+ * Each thing that changes has a track, which has the number of the first object that it shows.
+ */
+
+/** What a change is about: the objects from one place in the scene to another, or those that a `change` drew. */
+type What = { objects: [from: number, to: number] } | { change: number }
+
+type Order =
+  | { do: 'wait'; time: number }
+  | { do: 'begin'; time: number; ease: Ease; line: number | null }
+  | { do: 'end' }
+  /** `sets`: from where to where in the scene the objects of each picture are. `change`: the number that it got when it was played before. */
+  | { do: 'states'; sets: [number, number][]; change: number | null }
+  | { what: What } & (
+    | { do: 'to'; into: What }
+    | { do: 'place'; at: Vec }
+    | { do: 'move'; by: Vec3 }
+    | { do: 'turn'; angle: number; axis: Vec3; around?: Vec3 }
+    | { do: 'scale'; factor: number; around?: Vec3 }
+    | { do: 'color'; color: string }
+    | { do: 'opacity'; opacity: number }
+    | { do: 'show' | 'hide' }
+  )
+
+/** What the scene does for it. */
+interface Host {
+  scene: readonly SceneObject[]
+  /** Adds an object, or says why not. */
+  add(object: SceneObject): string | undefined
+  /** The middle of the graph of a function. What is drawn of it depends on the view, and its middle must not. */
+  middleOf(index: number): Vec2 | null
+  /** In bent coordinates: the object as the code gave it, and an object at its place. */
+  bent: { original(index: number): SceneObject | undefined; bend(object: SceneObject): SceneObject | null } | null
+}
+
+export interface Animator {
+  /** Gives the number of a `change`, or a text when something is not possible. */
+  animate(order: Order): number | string | undefined
+  /** Nothing when no time passes. */
+  timeline(): Timeline | null
+}
+
+/** Stops the change that is not possible. The code gets the message. */
+class Impossible extends Error {}
+
+interface Draft { state: Omit<State, 'at' | 'way'>; done: Set<string>; angle: number; turn: Omit<Turn, 'angle' | 'by'> | null; by: Vec3; growth: Place | null; bentWay: BentWay | null }
+
+/** The numbers of a thing go straight to others, so it goes along the bent axes. `start` is the thing as the code gave it. */
+interface BentWay { start: SceneObject; from: readonly number[]; at: Vec }
+
+const ALONE = 'A change() cannot go on while something else changes it. Write a play() for each of them'
+
+/** Pictures in a second for a way that is bent, and how many at least. */
+const EACH_SECOND = 12
+
+/** The numbers that the code gave for an arrow, a single point or a text. */
+function numbersOf(object: SceneObject): readonly number[] | null {
+  if (object.type === 'vector') return object.end.map((value, axis) => value - object.start[axis]!)
+  if (object.type === 'points' && object.points.length === object.dimension) return [...object.points]
+  return object.type === 'text' || object.type === 'formula' ? object.position ?? null : null
+}
+
+/** The same thing with other numbers. */
+function withNumbers(object: SceneObject, numbers: Vec): SceneObject {
+  switch (object.type) {
+    case 'vector': {
+      const start = numbers.length === 3 && object.start.length === 2 ? [...object.start, 0] as Vec3 : object.start
+      return { ...object, start, end: start.map((value, axis) => value + (numbers[axis] ?? 0)) as unknown as Vec }
+    }
+    case 'points': return { ...object, dimension: numbers.length, points: Float64Array.from(numbers) }
+    case 'text': case 'formula': return { ...object, position: numbers }
+    default: return object
+  }
+}
+
+const isMovable = (object: SceneObject) => object.type !== 'legend' && object.type !== 'grid' && !((object.type === 'text' || object.type === 'formula') && !object.position)
+
+export function createAnimator(host: Host): Animator {
+  const { scene } = host
+  let now = 0
+  let count = 0
+  const steps: Step[] = []
+  const tracks = new Map<number, State[]>()
+  /** Since when an object is there. */
+  const born = new Map<number, number>()
+  /** How much of the scene has a time already. */
+  let seen = 0
+  /** Objects that are only there as a later state of a track. */
+  const used = new Set<number>()
+  /** What a track became: more tracks, or none any more. */
+  const became = new Map<number, number[]>()
+  const changes: number[][] = []
+  /** The `play` in progress. */
+  let play: { time: number; ease: Ease; line: number | null; drafts: Map<number, Draft>; states: Map<number, State[]> } | null = null
+
+  function meetNew() {
+    for (; seen < scene.length; seen++) born.set(seen, now)
+  }
+
+  const flat = (key: number): number[] => became.get(key)?.flatMap(one => (one === key ? [one] : flat(one))) ?? [key]
+
+  /** The tracks that a name means now. */
+  function membersOf(what: What): number[] {
+    if ('change' in what) return changes[what.change].flatMap(flat)
+    const [from, to] = what.objects
+    const own = Array.from({ length: to - from }, (_, index) => from + index).filter(index => !used.has(index))
+    if (to > from && own.length === 0) throw new Impossible('This is a part of another thing now, because to() or change() has used it. Use the name of the other one')
+    return own.flatMap(flat)
+  }
+
+  function trackOf(key: number): State[] {
+    let track = tracks.get(key)
+    if (!track) tracks.set(key, track = [{ at: born.get(key) ?? now, object: key }])
+    return track
+  }
+  const stateOf = (key: number): State => trackOf(key).at(-1)!
+  const objectOf = ({ object, place }: Pick<State, 'object' | 'place'>) => (place ? placed(scene[object], place) : scene[object])
+
+  /** The next state of a track, which starts as the last one. */
+  function draftOf(key: number): Draft {
+    let draft = play!.drafts.get(key)
+    if (!draft) {
+      if (play!.states.has(key)) throw new Impossible(ALONE)
+      const { object, place, color, opacity } = stateOf(key)
+      draft = { state: { object, place, color, opacity }, done: new Set(), angle: 0, turn: null, by: [0, 0, 0], growth: null, bentWay: null }
+      play!.drafts.set(key, draft)
+    }
+    return draft
+  }
+
+  function note(draft: Draft, name: string) {
+    const isNew = name === 'to'
+    if ((isNew && ['to', 'move', 'rotate', 'scale'].some(one => draft.done.has(one))) || (!isNew && draft.done.has('to'))) {
+      throw new Impossible('to() cannot change something together with another to(), move(), rotate() or scale(). Write a play() for each of them')
+    }
+    draft.done.add(name)
+  }
+
+  function animate(order: Order): number | string | undefined {
+    try {
+      return follow(order)
+    } catch (problem) {
+      if (problem instanceof Impossible) return problem.message
+      throw problem
+    }
+  }
+
+  function follow(order: Order): number | undefined {
+    switch (order.do) {
+      case 'wait':
+        meetNew()
+        pass(order.time)
+        return
+      case 'begin':
+        meetNew()
+        play = { time: order.time, ease: order.ease, line: order.line, drafts: new Map(), states: new Map() }
+        return
+      case 'end': return end()
+      case 'states': return playStates(order.sets, order.change)
+      case 'to':
+        turnInto(membersOf(order.what), order.into)
+        return
+      case 'place':
+        placeAt(membersOf(order.what), order.at)
+        return
+    }
+    const members = membersOf(order.what)
+    switch (order.do) {
+      case 'move': case 'turn': case 'scale': {
+        const movable = members.filter(key => isMovable(objectOf(stateOf(key))))
+        if (members.length > 0 && movable.length === 0) throw new Impossible('This has no place of its own. A legend and a text in a corner stay where they are')
+        const center = order.do === 'move' ? null : order.around ?? middleOf(movable)
+        for (const key of movable) {
+          const draft = draftOf(key)
+          if (order.do === 'move') {
+            note(draft, 'move')
+            draft.by = add(draft.by, order.by)
+          } else if (order.do === 'turn') {
+            if (draft.done.has('rotate')) throw new Impossible('One play() can turn a thing once. Write a play() for each turn')
+            note(draft, 'rotate')
+            draft.angle = order.angle
+            draft.turn = { axis: order.axis, center: center! }
+          } else {
+            note(draft, 'scale')
+            draft.growth = compose(enlargedBy(order.factor, center!), draft.growth ?? STAYS)
+          }
+        }
+        return
+      }
+      case 'color':
+        if (members.length > 0 && members.every(key => ['cells', 'legend'].includes(scene[stateOf(key).object].type))) throw new Impossible('This has many colors, and color() gives only one')
+        for (const key of members) {
+          const { state, done } = draftOf(key)
+          done.add('color')
+          const object = scene[state.object]
+          const own = 'color' in object && object.color !== undefined ? object.color.slice(7) : ''
+          state.color = order.color.length === 7 ? order.color + own : order.color
+        }
+        return
+      case 'opacity':
+      case 'hide':
+        for (const key of members) {
+          const { state, done } = draftOf(key)
+          done.add('opacity')
+          state.opacity = 'opacity' in order ? order.opacity : 0
+        }
+        return
+      case 'show':
+        for (const key of members) {
+          const track = trackOf(key)
+          // Nothing has happened to it, so it waits until now
+          if (track.length === 1 && track[0].opacity === undefined && track[0].object === key) track[0] = { at: now, object: key, opacity: 0 }
+          else if (stateOf(key).opacity !== 0) throw new Impossible('fade_in() is for something that is not there, and this is there already')
+          const draft = draftOf(key)
+          draft.state.opacity = undefined
+        }
+    }
+  }
+
+  /** The middle of several things. A single arrow turns around its start. */
+  function middleOf(members: readonly number[]): Vec3 {
+    if (members.length === 1) {
+      const state = stateOf(members[0])
+      const object = objectOf(state)
+      if (object.type === 'vector') return [object.start[0], object.start[1], object.start[2] ?? 0]
+    }
+    const points = members.flatMap((key): Vec3[] => {
+      const state = stateOf(key)
+      const middle = host.middleOf(state.object)
+      if (middle) {
+        const { origin, basis: [i, j] } = state.place ?? STAYS
+        return [[0, 1, 2].map(axis => origin[axis] + middle[0] * i[axis] + middle[1] * j[axis]) as Vec3]
+      }
+      const { endless, ...object } = objectOf(state) as SceneObject & { endless?: true }
+      void endless
+      return outlineOf(object as SceneObject)
+    })
+    if (points.length === 0) return [0, 0, 0]
+    return [0, 1, 2].map(axis => (Math.min(...points.map(point => point[axis])) + Math.max(...points.map(point => point[axis]))) / 2) as Vec3
+  }
+
+  // Into something else
+
+  function addOne(object: SceneObject): number {
+    const problem = host.add(object)
+    if (problem !== undefined) throw new Impossible(problem)
+    used.add(scene.length - 1)
+    return scene.length - 1
+  }
+
+  function placeAt(members: readonly number[], at: Vec) {
+    if (members.length === 0) return
+    const [key] = members
+    const { object: index } = stateOf(key)
+    const start = host.bent?.original(index) ?? objectOf(stateOf(key))
+    const from = members.length === 1 ? numbersOf(start) : null
+    if (!from) throw new Impossible('to() with numbers is for one vector, one point or one text. Turn everything else into another drawing, such as p.to(plot(…))')
+    const draft = draftOf(key)
+    note(draft, 'to')
+    if (!host.bent) {
+      Object.assign(draft.state, { object: addOne(withNumbers(start, at)), place: undefined })
+      return
+    }
+    draft.bentWay = { start, from, at }
+  }
+
+  /** The states along a bent way. Whatever else changes at the same time is in `look`, which is how the thing looks at the end. */
+  function statesAlong(key: number, { start, from, at }: BentWay, look: Pick<State, 'color' | 'opacity'>): State[] {
+    const { time, ease } = play!
+    const before = stateOf(key)
+    const own = 'color' in start ? start.color : undefined
+    const many = Math.max(EACH_SECOND, Math.min(5 * EACH_SECOND, Math.ceil(EACH_SECOND * time)))
+    const states: State[] = []
+    for (let step = 1; step <= many; step++) {
+      const part = step / many
+      const done = eased(part, ease)
+      const bent = host.bent!.bend(withNumbers(start, from.map((value, axis) => value + done * ((at[axis] ?? 0) - value)) as Vec))
+      if (!bent) throw new Impossible('A part of the way has no place in these coordinates. On a logarithmic axis only positive numbers have one')
+      states.push({ at: now + part * time, object: addOne(bent), ...lookBetween(before, look, own, done), way: { from: now + (step - 1) / many * time, ease: 'linear' } })
+    }
+    return states
+  }
+
+  function turnInto(members: readonly number[], into: What) {
+    const targets = membersOf(into)
+    if (targets.some(key => members.includes(key))) throw new Impossible('to() needs another drawing')
+    if (targets.some(key => (tracks.get(key)?.length ?? 1) > 1 || play!.drafts.has(key))) throw new Impossible('to() needs a drawing that has not changed yet')
+    if (members.length === 0 || targets.length === 0) {
+      for (const key of targets) animate({ do: 'show', what: { objects: [key, key + 1] } })
+      for (const key of members) draftOf(key).state.opacity = 0
+      return
+    }
+    const { pairs, rest, more } = paired(members, targets, key => scene[stateOf(key).object])
+    for (const [key, target] of pairs) {
+      const draft = draftOf(key)
+      note(draft, 'to')
+      tracks.delete(target)
+      used.add(target)
+      // It looks like the other drawing then, unless the same play() says something else
+      const { color, opacity } = draft.state
+      draft.state = { object: target, color: draft.done.has('color') ? color : undefined, opacity: draft.done.has('opacity') ? opacity : undefined }
+    }
+    for (const key of rest) {
+      draftOf(key).state.opacity = 0
+      // What came to it before is still there
+      became.set(key, (became.get(key) ?? []).filter(one => one !== key))
+    }
+    for (const key of more) {
+      tracks.set(key, [{ at: now, object: key, opacity: 0 }])
+      draftOf(key).state.opacity = undefined
+      used.add(key)
+    }
+    const last = pairs[pairs.length - 1][0]
+    if (more.length > 0) became.set(last, [...became.get(last) ?? [last], ...more])
+  }
+
+  /** Which of the objects belong together: first those of the same type, in their order. */
+  function paired(members: readonly number[], targets: readonly number[], shownBy: (key: number) => SceneObject) {
+    const [rest, left] = [[...members], [...targets]]
+    const pairs: [number, number][] = []
+    const take = (isFit: (a: SceneObject, b: SceneObject) => boolean) => {
+      for (const target of [...left]) {
+        const at = rest.findIndex(key => isFit(shownBy(key), scene[target]))
+        if (at < 0) continue
+        pairs.push([rest.splice(at, 1)[0], target])
+        left.splice(left.indexOf(target), 1)
+      }
+    }
+    take((a, b) => a.type === b.type && !('source' in a && 'source' in b && a.source !== b.source))
+    take((a, b) => a.type === b.type)
+    take(() => true)
+    return { pairs, rest, more: left }
+  }
+
+  /** The pictures of a `change`, evenly over the time of the `play`. */
+  function playStates(sets: readonly [number, number][], change: number | null): number {
+    const { time, states } = play!
+    // They are no things of their own
+    for (const [from, to] of sets) for (let index = from; index < to; index++) used.add(index)
+    seen = scene.length
+    const isFirst = change === null
+    const number = change ?? changes.push([]) - 1
+    let members = changes[number].flatMap(flat)
+    if (members.some(key => states.has(key) || play!.drafts.has(key))) throw new Impossible(ALONE)
+    const last = sets.length - Number(isFirst)
+    sets.forEach(([from, to], place) => {
+      const step = place + Number(!isFirst)
+      const [before, at] = [now + (step - 1) / last * time, step === last ? now + time : now + step / last * time]
+      const targets = Array.from({ length: to - from }, (_, index) => from + index)
+      if (isFirst && place === 0) {
+        for (const key of targets) states.set(key, [{ at: now, object: key }])
+        members = targets
+        return
+      }
+      const listOf = (key: number) => {
+        let list = states.get(key)
+        if (!list) states.set(key, list = [])
+        return list
+      }
+      const lastOf = (key: number) => states.get(key)?.at(-1) ?? stateOf(key)
+      const { pairs, rest, more } = paired(members, targets, key => scene[lastOf(key).object])
+      // What was moved or coloured before it goes on stays so, also what comes new
+      const changed = ({ place, color, opacity }: Partial<State>) => ({ ...(place && { place }), ...(color !== undefined && { color }), ...(opacity !== undefined && { opacity }) })
+      const shared = changed(members.length > 0 ? lastOf(members[0]) : {})
+      for (const [key, target] of pairs) listOf(key).push({ at, object: target, ...changed(lastOf(key)), way: { from: before, ease: 'linear', isCut: true } })
+      for (const key of rest) listOf(key).push({ at, object: lastOf(key).object, ...changed(lastOf(key)), opacity: 0 })
+      for (const key of more) states.set(key, [{ at, object: key, ...shared }])
+      members = [...pairs.map(([key]) => key), ...more]
+    })
+    changes[number] = members
+    return number
+  }
+
+  // The end of a play
+
+  function end(): undefined {
+    const { time, ease, line, drafts, states } = play!
+    const to = now + time
+    const next = new Map<number, State[]>(states)
+    for (const [key, { state, angle, turn, by, growth, bentWay }] of drafts) {
+      if (bentWay) {
+        next.set(key, statesAlong(key, bentWay, state))
+        continue
+      }
+      let { place } = state
+      if (turn || growth || by.some(value => value !== 0)) {
+        place = movedBy(by, compose(turn ? turned(angle, turn.axis, turn.center) : STAYS, compose(growth ?? STAYS, place ?? STAYS)))
+        const shown = scene[state.object]
+        const { type } = shown
+        const isFlat = type === 'area' || type === 'cells' || (type === 'determinant' && shown.dimension === 2)
+        if (isFlat && !isInPlane(place)) throw new Impossible('An area stays in the plane of the first two axes')
+        if (type === 'cells' && turn) throw new Impossible('Colored cells cannot turn')
+      }
+      const { object, color, opacity } = state
+      next.set(key, [{
+        at: to, object, ...(place && { place }), ...(color !== undefined && { color }), ...(opacity !== undefined && { opacity }),
+        way: { from: now, ease, ...(turn && { turn: { ...turn, angle, by } }) },
+      }])
+    }
+    if (steps.length >= LIMITS.animationSteps) throw new Impossible(`An animation can have up to ${LIMITS.animationSteps} play()`)
+    for (const [key, list] of next) {
+      count += list.length
+      const track = tracks.get(key)
+      if (track) track.push(...list)
+      else if (list[0].way) trackOf(key).push(...list)
+      else tracks.set(key, list)
+    }
+    if (count > LIMITS.animationStates) throw new Impossible(`The things of an animation can change up to ${LIMITS.animationStates.toLocaleString('en')} times together`)
+    const from = now
+    pass(time)
+    steps.push({ from, to: now, ...(line !== null && { line }) })
+    play = null
+  }
+
+  function pass(time: number) {
+    if (now + time > LIMITS.animationSeconds) throw new Impossible(`An animation can take up to ${LIMITS.animationSeconds / 60} minutes`)
+    now += time
+  }
+
+  return {
+    animate,
+    timeline() {
+      meetNew()
+      if (now === 0) return null
+      for (const [index, at] of born) if (at > 0 && !used.has(index) && !tracks.has(index)) tracks.set(index, [{ at, object: index }])
+      // A track that never changes is an object like every other one
+      const all = [...tracks].filter(([, track]) => track.length > 1 || track[0].at > 0 || track[0].opacity !== undefined)
+      return { length: now, steps, tracks: all.sort(([a], [b]) => a - b).map(([, track]) => track) }
+    },
+  }
+}

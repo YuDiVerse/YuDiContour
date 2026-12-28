@@ -5,7 +5,8 @@ import math
 import numpy as np
 
 from . import _check
-from ._shapes import positive, text, whole
+from ._check import positive, whole
+from ._shapes import text
 from ._special import beta_parts, beta_parts_of, gamma_parts, log_gamma, normal_above, solve
 
 #: The largest count of tries, and the largest mean of a count

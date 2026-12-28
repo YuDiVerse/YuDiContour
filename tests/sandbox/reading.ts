@@ -16,6 +16,8 @@ export function runAndRead(session: Session, code: string, mode: '2d' | '3d' = '
 import json
 def plain(value):
     if value is None or isinstance(value, (str, bool)): return value
+    # Something that was drawn, which play() can change
+    if type(value).__name__ == 'Drawn': return None
     if isinstance(value, dict): return {key: plain(one) for key, one in value.items()}
     if hasattr(value, 'tolist'): value = value.tolist()
     if isinstance(value, (list, tuple)): return [plain(one) for one in value]

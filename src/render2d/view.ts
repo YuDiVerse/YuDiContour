@@ -17,6 +17,7 @@ import { layoutIn, type Shown } from '../store/layout'
 import { fitBoard, keepWhole, maximize, outermost, setBoardView } from '../store/looking'
 import { coordinatesShown, currentBoard, findFrame, useApp, type AppState } from '../store/state'
 import { useUi } from '../store/ui'
+import { scenesAt, usePlaying } from '../store/playing'
 import { angleUnit, upAxis, usePreferences } from '../store/preferences'
 import { readColours, type Colours } from './colours'
 import { listenToPointers, type Preview } from './input'
@@ -50,7 +51,7 @@ export interface ViewElements {
 
 const sameParts = (a: AppState, b: AppState) =>
   a.history.board.frames === b.history.board.frames && a.history.board.view === b.history.board.view &&
-  a.history.board.settings === b.history.board.settings && a.scenes === b.scenes && a.drawnIn === b.drawnIn && a.selectedId === b.selectedId && a.maximized === b.maximized
+  a.history.board.settings === b.history.board.settings && a.scenes === b.scenes && a.films === b.films && a.drawnIn === b.drawnIn && a.selectedId === b.selectedId && a.maximized === b.maximized
 
 /** The canvas says what it shows, for tests, and only when nothing moves. */
 export type BoardCanvasElement = HTMLCanvasElement & { drawnTexts?: readonly DrawnText[] }
@@ -112,14 +113,15 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
   /** Where the texts of the last picture are, by the id of the frame. */
   let lastTexts = new Map<string, readonly PlacedText[]>()
 
-  /** The scenes with what the pointer moves. The same as long as nothing of it changes, because what is made for 3D is kept by them. */
+  /** The scenes at the moment that is shown, with what the pointer moves. The same as long as nothing of it changes, because what is made for 3D is kept by them. */
   let shown: { parts: readonly unknown[]; scenes: AppState['scenes'] } | null = null
   function scenesNow() {
-    const { scenes } = useApp.getState()
+    const state = useApp.getState()
+    const { time } = usePlaying.getState()
     const { held } = useMoving.getState()
     const { building } = useBuilding.getState()
-    const parts = [scenes, held, building, hand]
-    if (!shown || shown.parts.some((part, index) => part !== parts[index])) shown = { parts, scenes: shownScenes(scenes, { held }, building && hand ? hand.paleOf(building) : null) }
+    const parts = [state.scenes, state.films, time, colours, held, building, hand]
+    if (!shown || shown.parts.some((part, index) => part !== parts[index])) shown = { parts, scenes: shownScenes(scenesAt(state, time, colours.text), { held }, building && hand ? hand.paleOf(building) : null) }
     return shown.scenes
   }
 
@@ -299,6 +301,7 @@ export function startView({ canvas, texts, readout, tools }: ViewElements): () =
       redraw()
     }),
     useDraft.subscribe(redraw),
+    usePlaying.subscribe(({ time }, before) => { if (time !== before.time) redraw() }),
     useMoving.subscribe(redraw),
     useBuilding.subscribe(redraw),
     useUi.subscribe(startWhenNew),

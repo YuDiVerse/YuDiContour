@@ -32,6 +32,23 @@ test('makes a function and a vector with fingers only', async ({ board, page }) 
   expect(canvas!.y + canvas!.height).toBeLessThanOrEqual(sheet!.y + 1)
 })
 
+test('plays an animation with fingers, also beside the code, and nothing is wider than the screen', async ({ board, page }) => {
+  await board.show(boardFile([{ code: 'v = draw([2, 1])\nplay(v.to([1, 3]))\nplay(v.rotate(1))', x: -3, y: -3, width: 6, height: 6 }]))
+  const player = page.getByRole('region', { name: 'Animation' })
+  await expect(player).toBeVisible(SLOW)
+  const [canvas, below] = await Promise.all([board.canvas.boundingBox(), player.boundingBox()])
+  expect(canvas!.y + canvas!.height).toBeLessThanOrEqual(below!.y + 1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  const time = player.getByRole('slider', { name: 'Time' })
+  await player.getByRole('button', { name: 'Step back' }).tap()
+  await expect(time).toHaveValue('1')
+  await expectNoProblems(page, 'player on a phone')
+  await page.getByRole('button', { name: 'Panel', exact: true }).tap()
+  await expect(time).toBeHidden()
+  await player.getByRole('button', { name: 'Step back' }).tap()
+  await expect(page.getByTestId('step-news')).toHaveText('The start')
+})
+
 test('puts a vector down with two taps, and moves its tip with a finger', async ({ board, page }) => {
   await board.show(boardFile([{ name: 'Plane', code: '# mine', x: -3, y: -3, width: 6, height: 6 }]))
   await page.touchscreen.tap(...await board.at(2, 2))

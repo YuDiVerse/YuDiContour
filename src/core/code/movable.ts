@@ -91,7 +91,7 @@ function lineAt(code: string, offset: number): number {
   return count
 }
 
-/** The code without the call that begins in this line, or null when the line has more than that, or belongs to a loop or a function. */
+/** The code without the call that begins in this line, or null when the line has more than that, or belongs to a loop, a function or an animation. */
 export function withoutCall(code: string, line: number): string | null {
   const { tokens, closing } = tokensOf(code)
   const statements = statementsOf(code, tokens)
@@ -100,7 +100,7 @@ export function withoutCall(code: string, line: number): string | null {
   if (at < 0) return null
   const [first, last] = spans[at]
   const { from, to, indent } = statements[at]
-  if (indent > 0 || tokens[from].kind !== 'name' || tokens[from + 1]?.text !== '(' || closing.get(from + 1) !== to - 1) return null
+  if (indent > 0 || tokens[from].kind !== 'name' || tokens[from].text === 'play' || tokens[from + 1]?.text !== '(' || closing.get(from + 1) !== to - 1) return null
   if (spans.some(([begin, end], index) => index !== at && begin <= last && end >= first)) return null
   const lines = code.split('\n')
   lines.splice(first - 1, last - first + 1)

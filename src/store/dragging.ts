@@ -80,6 +80,7 @@ export function dragOf(picked: Picked, scene: Scene): Drag | { why: string } {
   const { held } = getState()
   const isOnTheWay = held?.waits?.code === frame.code && held.object === object
   if (useApp.getState().drawnBy[frameId] !== frame.code && !isOnTheWay) return { why: 'The code has changed since this picture. Run it first, and then move this.' }
+  if ('isPlayed' in object && object.isPlayed) return { why: 'The animation brings this here, so only the code can move it.' }
   const others = scene.filter(one => one.line === line && one !== object)
   if (others.some(one => one.type === type)) return { why: `Line ${line} draws more than this, so only the code can move it.` }
   const movable = movableAt(frame.code, line, type, frame.parameters.map(({ name }) => name))

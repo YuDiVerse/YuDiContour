@@ -8,9 +8,10 @@ import { hasSameInputs, hasWork } from '../core/board/inputs'
 import { splitParts } from '../core/board/parts'
 import { LINK, type Board, type Frame } from '../core/board/schema'
 import { splitShown } from '../core/board/shareFile'
-import { unpackScenes, type Scenes } from '../core/board/snapshot'
+import { isFilm, unpackScenes, type Scenes } from '../core/board/snapshot'
 import { loadPython, onPythonStatus } from '../runtime/python'
 import { runByUser } from './actions'
+import { goTo, playAlone } from './playing'
 import { hasFinished, hasFinishedOnce, requestRun, resumeRuns, stopRun, watchViews } from './runner'
 import type { Room } from './room'
 import { currentBoard, useApp, type AppState } from './state'
@@ -64,11 +65,20 @@ export async function openShared(isMissing: boolean): Promise<void> {
   if (typeof found === 'string') return useViewer.setState({ step: found })
   const { board, scenes } = found
   const drawn = board.frames.filter(({ id }) => Object.hasOwn(scenes, id))
+  const films = drawn.flatMap(({ id }) => {
+    const film = scenes[id]
+    return isFilm(film) ? [[id, film] as const] : []
+  })
+  const opened = films.length === 0 ? {} : await import('../core/board/film').then(({ createFilm }) => Object.fromEntries(films.map(([id, film]) => [id, createFilm(film)])))
   readTablesFrom(dataOf(board))
   useUi.setState({ isPanelOpen: false, isViewer: true, hasPanel: false, fitsNext: true })
   useApp.setState({
     isOpen: true, history: startHistory(board), foreignIds: new Set(board.frames.map(({ id }) => id)),
-    scenes: Object.fromEntries(drawn.map(({ id }) => [id, scenes[id]])),
+    scenes: Object.fromEntries(drawn.map(({ id }) => {
+      const one = scenes[id]
+      return [id, isFilm(one) ? opened[id].at(one.timeline.length) : one]
+    })),
+    films: opened,
     // So that a point can be found in its line, whose slider the visitor can drag
     drawnBy: Object.fromEntries(drawn.map(({ id, code }) => [id, code])),
     drawnIn: Object.fromEntries(drawn.map(({ id, coordinates }) => [id, coordinates ?? null])),
@@ -76,6 +86,11 @@ export async function openShared(isMissing: boolean): Promise<void> {
   onPythonStatus(resumeRuns)
   watchViews()
   useApp.subscribe(runForVisitor)
+  if (films.length > 0) {
+    const [[, { moment }]] = films
+    if (moment !== undefined) goTo(moment)
+    playAlone('shared')
+  }
   useViewer.setState({ step: 'ready' })
 }
 

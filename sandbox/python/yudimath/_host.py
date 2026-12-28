@@ -6,6 +6,7 @@ import _yudimath_host
 import numpy as np
 
 from . import _bent, _check
+from ._animate import Drawn
 
 
 class LimitError(Exception):
@@ -41,10 +42,15 @@ def parameters():
 
 
 def add(thing, function=None, **arrays):
-    """Adds an object to the scene. Large lists of numbers are arrays with one dimension. `function` drew it, when that matters for its order."""
+    """Adds an object to the scene. Large lists of numbers are arrays with one dimension. `function` drew it, when that matters for its order.
+
+    Gives what was drawn, so that the code can change it later. It is nothing when the object has no place in the frame.
+    """
+    first = _yudimath_host.count()
     turned = {"isTurned": True} if _bent.is_turned(function) else {}
     text = json.dumps({**thing, **turned, "line": _check.user_line()})
     _raise(_yudimath_host.add(text, {name: np.ascontiguousarray(array) for name, array in arrays.items()}))
+    return Drawn(first, _yudimath_host.count())
 
 
 def mapping(values):
@@ -60,11 +66,13 @@ def note(function, text):
 
 
 def plot(thing, values):
-    """Samples a function and adds the curve or the surface to the scene."""
+    """Samples a function, adds the curve or the surface to the scene and gives it."""
+    first = _yudimath_host.count()
     problem = _yudimath_host.plot(json.dumps({**thing, "line": _check.user_line()}), values)
     if values.error is not None:
         raise values.error
     _raise(problem)
+    return Drawn(first, _yudimath_host.count())
 
 
 def _raise(problem):

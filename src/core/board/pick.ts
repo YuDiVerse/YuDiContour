@@ -113,7 +113,7 @@ export function pickInSpace(space: readonly SpaceFrame[], scenes: Scenes, camera
         case 'mesh': if (local) hit(rayMesh(local, object), index); break
         case 'determinant': {
           const [a, b, c] = object.vectors.map(inSpace)
-          const shape = compose(toWorld, { origin: [0, 0, 0], basis: [a, b, c ?? cross(a, b)] })
+          const shape = compose(toWorld, { origin: object.origin ? inSpace(object.origin) : [0, 0, 0], basis: [a, b, c ?? cross(a, b)] })
           if (c) hit(rayParallelepiped(ray, shape)?.t, index)
           else {
             const area = rayPlane(ray, shape.origin, shape.basis[0], shape.basis[1])

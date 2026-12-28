@@ -3,7 +3,7 @@ import type { Box } from '../math/curve'
 import { boxAround } from '../math/clip'
 import { usualRange } from '../math/usualRange'
 import type { Vec, Vec2, Vec3 } from '../math/vec'
-import type { Scene, SceneObject } from './scene'
+import type { DeterminantObject, Scene, SceneObject } from './scene'
 import { floorSize, type SpaceFrame } from './space'
 
 /** How far what a frame shows reaches, for a view that shows all of it. */
@@ -19,7 +19,7 @@ export function floorCorners({ frame }: SpaceFrame): [Vec3, Vec3, Vec3, Vec3] {
 export const inSpace = (point: Vec): Vec3 => [point[0], point[1], point[2] ?? 0]
 
 /** Points around an object, in the coordinates of its frame. What goes to a pole counts as far as it is usual, and what has no end does not count. */
-function outlineOf(object: SceneObject): Vec3[] {
+export function outlineOf(object: SceneObject): Vec3[] {
   const around = (values: Float64Array, size: 2 | 3): Vec3[] => {
     const ranges = [0, 1, 2].map(axis => (axis < size ? usualRange(values, axis, size) : [0, 0] as const))
     const [x, y, z] = ranges
@@ -38,8 +38,14 @@ function outlineOf(object: SceneObject): Vec3[] {
     case 'legend': case 'grid': return []
     case 'mesh': return around(object.positions, 3)
     case 'determinant': return object.vectors.map(inSpace).reduce<Vec3[]>(
-      (corners, [x, y, z]) => corners.flatMap((corner): Vec3[] => [corner, [corner[0] + x, corner[1] + y, corner[2] + z]]), [[0, 0, 0]])
+      (corners, [x, y, z]) => corners.flatMap((corner): Vec3[] => [corner, [corner[0] + x, corner[1] + y, corner[2] + z]]), [object.origin ? inSpace(object.origin) : [0, 0, 0]])
   }
+}
+
+/** The corners of an area between two vectors, in order. */
+export function cornersOfArea({ origin, vectors: [a, b] }: DeterminantObject): Vec2[] {
+  const [x, y] = origin ?? [0, 0]
+  return [[x, y], [x + a[0], y + a[1]], [x + a[0] + b[0], y + a[1] + b[1]], [x + b[0], y + b[1]]]
 }
 
 /** Curves of functions go as far as one sees, so they do not say where something is. */

@@ -6,7 +6,7 @@ import type { Board } from '../core/board/schema'
 import type { Tables } from '../core/data/packed'
 import type { BuilderName } from '../core/code/builders'
 import { onPythonStatus } from '../runtime/python'
-import { ApiProblem } from '../cloud/api'
+import { isApiProblem } from '../cloud/problem'
 import { cleanTables, loadAllStored, loadPicture, loadStored, removeStored, storePicture, type StoredBoard } from '../storage/boards'
 import { askToKeep } from '../storage/keep'
 import { dismiss, dispatch, markForeign, notify, replaceBoard } from './actions'
@@ -305,7 +305,7 @@ async function findStored(id: string): Promise<Stored | null> {
     setState(({ boards }) => ({ boards: boards.filter(board => board.id !== id) }))
     return refuse('This board does not exist any more.')
   } catch (error) {
-    if (error instanceof ApiProblem) {
+    if (isApiProblem(error)) {
       return refuse(error.code === 'not-found' ? 'This board does not exist any more.' : `This board is in your account and not in this browser yet. ${error.message}`)
     }
     return refuse(`This board cannot be opened. ${error instanceof Error ? error.message : ''}`)
@@ -571,7 +571,7 @@ async function catchUp(): Promise<void> {
       notify({ key: 'cloud', kind: 'info', text: 'This board was changed on another device. You see the newest version.' })
     })
   } catch (error) {
-    if (!(error instanceof ApiProblem)) console.error('[session]', error)
+    if (!isApiProblem(error)) console.error('[session]', error)
   }
 }
 

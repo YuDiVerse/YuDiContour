@@ -21,7 +21,7 @@ def draw(vector, color=None, start=None):
     if len(begin) != len(values):
         raise ValueError(f"draw() start must have {len(values)} numbers like the vector, not {len(begin)}")
     end = [first + second for first, second in zip(begin, values)]
-    _host.add({"type": "vector", "start": begin, "end": end, "color": _check.colour(color)})
+    return _host.add({"type": "vector", "start": begin, "end": end, "color": _check.colour(color)})
 
 
 def draw_points(points, color=None, size=None):
@@ -40,7 +40,7 @@ def draw_points(points, color=None, size=None):
     if not 0 < diameter <= 200:
         raise ValueError(f"draw_points() size must be more than 0 and at most 200, not {size}")
     thing = {"type": "points", "dimension": values.shape[1], "size": diameter, "color": _check.colour(color)}
-    _host.add(thing, points=values.ravel())
+    return _host.add(thing, points=values.ravel())
 
 
 def fill_determinant(matrix, color=None, sign=False):

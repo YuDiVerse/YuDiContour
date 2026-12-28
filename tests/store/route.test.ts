@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { DOCUMENTED } from '../../src/core/code/drawing'
+import { tryoutBoard, tryoutName } from '../../src/examples/tryouts'
 import { navigate, pathOf, readPath, replaceRoute, routeNow, startRoutes, type Route } from '../../src/store/route'
 
 describe('an address', () => {
@@ -23,6 +25,14 @@ describe('an address', () => {
   ])('%s names a page, and the page gives the address', (path, route) => {
     expect(readPath(path)).toEqual(route)
     expect(readPath(pathOf(route))).toEqual(route)
+  })
+
+  it('of every tryout of the reference leads back to it, also for a method', () => {
+    for (const { name } of DOCUMENTED) {
+      const route = { page: 'example' as const, name: tryoutName(name) }
+      expect(readPath(pathOf(route))).toEqual(route)
+      expect(tryoutBoard(route.name)?.settings.name).toBe(`Trying ${name}`)
+    }
   })
 
   it.each(['/board', '/board/a/b', '/board/%3Cscript%3E', '/docs/plot', '/other', `/board/${'a'.repeat(65)}`])('%s is no page', path => {

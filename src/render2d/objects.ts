@@ -1,3 +1,4 @@
+import { cornersOfArea } from '../core/board/bounds'
 import { isText, type CellsObject, type Scene, type SceneObject, type SceneObjectOf, type TextObject } from '../core/board/scene'
 import { outlineOfSign, SIGN_REACH, type Sign } from '../core/board/sign'
 import { apply, reverse, type Affine } from '../core/math/affine'
@@ -120,9 +121,7 @@ function drawArrows(ctx: Context, object: SceneObjectOf<'arrows'>, place: Place)
   ctx.fill()
 }
 
-/** The parallelogram of two vectors from `[0, 0]`. */
-export function drawParallelogram(ctx: Context, [a, b]: readonly Vec[], colour: string, { toScreen, visible }: Place): void {
-  const corners: Vec2[] = [[0, 0], [a[0], a[1]], [a[0] + b[0], a[1] + b[1]], [b[0], b[1]]]
+export function drawParallelogram(ctx: Context, corners: readonly Vec2[], colour: string, { toScreen, visible }: Place): void {
   const shown = clipPolygon(corners.map(corner => apply(toScreen, corner)), enlarged(visible, 4))
   if (shown.length < 2) return
   ctx.beginPath()
@@ -242,8 +241,11 @@ const RENDERERS: { [T in SceneObject['type']]: Renderer<T> | null } = {
   },
   determinant: {
     stage: 'areas',
-    draw(ctx, { dimension, vectors, color }, place) {
-      if (dimension === 2) drawParallelogram(ctx, vectors, color, place)
+    draw(ctx, area, place) {
+      if (area.dimension !== 2) return
+      ctx.globalAlpha = area.opacity ?? 1
+      drawParallelogram(ctx, cornersOfArea(area), area.color, place)
+      ctx.globalAlpha = 1
     },
   },
   area: {
@@ -292,7 +294,7 @@ const rendererOf = <T extends SceneObject['type']>({ type }: { type: T }) => REN
 /** What an area covers, as polygons on the screen. */
 function polygonsOf(object: SceneObject, toScreen: Affine<Vec2>): Vec2[][] {
   const spanned = ([x, y]: Vec, [a, b]: Vec, [c, d]: Vec) => [[x, y], [x + a, y + b], [x + a + c, y + b + d], [x + c, y + d]].map(([u, v]) => apply(toScreen, [u, v]))
-  if (object.type === 'determinant') return object.dimension === 2 ? [spanned([0, 0], object.vectors[0], object.vectors[1])] : []
+  if (object.type === 'determinant') return object.dimension === 2 ? [cornersOfArea(object).map(corner => apply(toScreen, corner))] : []
   if (object.type === 'cells') return [spanned([object.corner[0], object.corner[1]], [object.size[0], 0], [0, object.size[1]])]
   if (object.type !== 'area') return []
   const { points, ends } = object

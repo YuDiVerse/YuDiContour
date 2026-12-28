@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import type { FilmData } from '../../../src/core/board/film'
 import { pack, unpack } from '../../../src/core/board/gzip'
 import { joinParts, splitParts } from '../../../src/core/board/parts'
 import type { Scene, SceneObject } from '../../../src/core/board/scene'
 import { packScenes, SHARED, unpackScenes } from '../../../src/core/board/snapshot'
+import type { Way } from '../../../src/core/board/timeline'
 
 /** What visitors of a shared board see. The reader must survive everything that a stranger can send. */
 
@@ -10,7 +12,7 @@ const curve = (points: number[], ends = [points.length / 2]): SceneObject =>
   ({ type: 'curve', source: 'plot', color: '#ff0000', line: 3, dimension: 2, points: Float64Array.from(points), ends: Uint32Array.from(ends) })
 const there = async (scene: Scene) => {
   const bytes = await packScenes({ one: scene })
-  return (await unpackScenes(bytes!))?.one
+  return (await unpackScenes(bytes!))?.one as Scene | undefined
 }
 
 describe('a scene that is shared', () => {
@@ -76,6 +78,31 @@ describe('a scene that is shared', () => {
     expect(bytes!.length).toBeLessThan(SHARED.bytes)
     expect((await unpackScenes(bytes!))!.b).toHaveLength(1)
   }, 30_000)
+})
+
+describe('an animation that is shared', () => {
+  const way: Way = { from: 0, ease: 'smooth', turn: { angle: 1, axis: [0, 0, 1], center: [0, 0, 0], by: [0, 0, 0] } }
+  const film: FilmData = {
+    scene: [curve([0, 0, 1, 1]), curve([0, 0, 1, 2])],
+    timeline: { length: 2, steps: [{ from: 0, to: 2, line: 4 }], tracks: [[{ at: 0, object: 0 }, { at: 2, object: 1, color: '#00ff00', opacity: 0.5, way }]] },
+  }
+
+  it('comes back with its timeline and the moment that was chosen', async () => {
+    expect(await unpackScenes((await packScenes({ one: film, two: { ...film, moment: 1.5 } }))!)).toEqual({ one: film, two: { ...film, moment: 1.5 } })
+  })
+
+  it('counts everything that is there at any moment', async () => {
+    const half = new Float64Array(3 * 600_000)
+    const surface: Scene[number] = { type: 'mesh', source: 'drawn', grid: false, positions: half, normals: half, triangles: Uint32Array.of(0, 1, 2) }
+    expect(await packScenes({ one: { ...film, scene: [surface, surface] } })).toBeNull()
+  })
+
+  it.each([
+    ['a timeline that is none', { timeline: { length: 2, steps: [], tracks: [[{ at: 0, object: 7 }]] } }], ['no timeline', { timeline: undefined }],
+    ['a moment that is no number', { moment: '1' }], ['a moment before the start', { moment: -1 }],
+  ])('is refused with %s', async (_, change) => {
+    expect(await unpackScenes((await packScenes({ one: { ...film, ...change } as unknown as Scene }))!)).toBeNull()
+  })
 })
 
 describe('a file of an attacker', () => {

@@ -92,9 +92,13 @@ export function isInPolygon([x, y]: Vec2, polygon: readonly Vec2[]): boolean {
   return isInside
 }
 
+/** A point that lies this part of the detail beside a straight line belongs to the line. */
+const STRAIGHT = 0.2
+
 /**
  * Writes the visible part of lines as a path in pixels. Points nearer than `detail` to the one before
- * are left out, so a curve costs as much as the screen can show and not as much as it has points.
+ * are left out, and those in the middle of a straight piece too. So a curve costs as much as the screen can show
+ * and not as much as it has points.
  * `onPoint` gets the lines that are a single point.
  */
 export function traceLines(
@@ -104,6 +108,7 @@ export function traceLines(
   const [ox, oy, ix, iy, jx, jy] = [...origin, ...i, ...j]
   const [[left, top], [right, bottom]] = [box.min, box.max]
   const sides = (x: number, y: number) => (x < left ? 1 : x > right ? 2 : 0) | (y < top ? 4 : y > bottom ? 8 : 0)
+  const away = STRAIGHT * detail
 
   let from = 0
   for (const end of ends) {
@@ -118,6 +123,11 @@ export function traceLines(
     // Where the path is now. Without a pen the next visible line starts a new piece
     let [penX, penY, hasPen] = [x, y, side === 0]
     if (hasPen) path.moveTo(x, y)
+    // `last` is the end of the straight piece that begins at the pen. A next point makes it longer when it lies farther away and between
+    // two directions. These are so narrow that no point that was left out lies beside the piece
+    // The inner loop has no arrays, because making them takes longer than everything else in it
+    let isWaiting = false
+    let lastX = x, lastY = y, farthest = 0, lowX = 0, lowY = 0, highX = 0, highY = 0
     for (let index = from + 1; index < end; index++) {
       const u = points[index * dimension]
       const v = points[index * dimension + 1]
@@ -125,12 +135,46 @@ export function traceLines(
       const nextY = oy + u * iy + v * jy
       const nextSide = sides(nextX, nextY)
       if ((side | nextSide) === 0) {
-        if (index === end - 1 || Math.abs(nextX - penX) >= detail || Math.abs(nextY - penY) >= detail) {
-          path.lineTo(nextX, nextY)
-          penX = nextX
-          penY = nextY
+        const isLast = index === end - 1
+        if (isLast || Math.abs(nextX - lastX) >= detail || Math.abs(nextY - lastY) >= detail) {
+          let wayX = nextX - penX
+          let wayY = nextY - penY
+          let far = wayX * wayX + wayY * wayY
+          if (isWaiting && !(lowX * wayY >= lowY * wayX && wayX * highY >= wayY * highX && far >= farthest)) {
+            path.lineTo(lastX, lastY)
+            penX = lastX
+            penY = lastY
+            isWaiting = false
+            wayX = nextX - penX
+            wayY = nextY - penY
+            far = wayX * wayX + wayY * wayY
+          }
+          if (isLast) path.lineTo(nextX, nextY)
+          else if (far > 0) {
+            const part = away / Math.sqrt(far)
+            const besideX = -part * wayY
+            const besideY = part * wayX
+            if (!isWaiting || lowX * (wayY - besideY) > lowY * (wayX - besideX)) {
+              lowX = wayX - besideX
+              lowY = wayY - besideY
+            }
+            if (!isWaiting || (wayX + besideX) * highY > (wayY + besideY) * highX) {
+              highX = wayX + besideX
+              highY = wayY + besideY
+            }
+            isWaiting = true
+            farthest = far
+            lastX = nextX
+            lastY = nextY
+          }
         }
       } else if ((side & nextSide) === 0) {
+        if (isWaiting) {
+          path.lineTo(lastX, lastY)
+          penX = lastX
+          penY = lastY
+          isWaiting = false
+        }
         const part = clipSegment([x, y], [nextX, nextY], box)
         if (part) {
           const [[startX, startY], [endX, endY]] = part
@@ -138,8 +182,8 @@ export function traceLines(
           if (!hasPen) path.moveTo(startX, startY)
           else if (startX !== penX || startY !== penY) path.lineTo(startX, startY)
           path.lineTo(endX, endY)
-          penX = endX
-          penY = endY
+          penX = lastX = endX
+          penY = lastY = endY
         }
         hasPen = nextSide === 0
       }

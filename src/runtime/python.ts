@@ -1,3 +1,4 @@
+import type { Film } from '../core/board/film'
 import { LIMITS } from '../core/board/limits'
 import type { DataRequest, LocateRequest, PageRequest, Reply, Request, RunRequest, SampleRequest } from './protocol'
 import { readReply } from './protocol'
@@ -14,7 +15,8 @@ export type PythonStatus =
   | { state: 'failed'; message: string }
 
 export type RunResult =
-  | Extract<Reply, { type: 'result' }>
+  /** The scene is the picture at the end of the film, when the code has one. */
+  | (Omit<Extract<Reply, { type: 'result' }>, 'timeline'> & { film?: Film })
   /** The worker had to end. `user`: the Stop button. */
   | { type: 'stopped'; reason: 'user' | 'time' | 'broken'; message: string }
 
@@ -276,7 +278,13 @@ export function loadPython(): void {
 /** Runs the code of a frame. Only one request at a time, and only when Python is ready. */
 export async function runPython(request: Omit<RunRequest, 'type'>, onProgress?: Pending['onProgress']): Promise<RunResult> {
   const reply = await ask({ ...request, type: 'run' }, onProgress)
-  return reply.type === 'result' || reply.type === 'stopped' ? reply : { type: 'stopped', reason: 'broken', message: 'Python gave another answer' }
+  if (reply.type === 'stopped') return reply
+  if (reply.type !== 'result') return { type: 'stopped', reason: 'broken', message: 'Python gave another answer' }
+  const { timeline, ...result } = reply
+  if (!timeline) return result
+  const { createFilm } = await import('../core/board/film')
+  const film = createFilm({ scene: result.scene, timeline })
+  return { ...result, film, scene: film.at(timeline.length) }
 }
 
 /** Whether the Python that runs next has this table already. */

@@ -46,7 +46,7 @@ function Topic({ id, title, children }: { id: string; title: string; children: R
 
 const idOf = (title: string) => title.toLowerCase().replaceAll(' ', '-')
 
-const TOPICS = [['start', 'How it works'], ['functions', 'Drawing functions'], ['space', 'In 3D'], ['coordinates', 'Other coordinates'], ['formulas', 'Functions and formulas'], ['detail', 'More detail'], ['breaks', 'Breaks'], ['runs', 'Runs']] as const
+const TOPICS = [['start', 'How it works'], ['functions', 'Drawing functions'], ['animations', 'Animations'], ['space', 'In 3D'], ['coordinates', 'Other coordinates'], ['formulas', 'Functions and formulas'], ['detail', 'More detail'], ['breaks', 'Breaks'], ['runs', 'Runs']] as const
 
 export default function DocsPage() {
   // The browser goes to such a place only when it loads the page itself. Every visit is a new route
@@ -98,6 +98,16 @@ export default function DocsPage() {
                 <div className="space-y-8 pt-4">{functions.map(one => <FunctionPart key={one.name} one={one} />)}</div>
               </section>
             ))}
+          </Topic>
+          <Topic id="animations" title="Animations">
+            <p>The code runs once and says what changes, one <code>play</code> after the other. After that you play it below the board as often as you like, also backwards, and you can go to every moment. Python has nothing to do then.</p>
+            <Code>{"v = draw([2, 1])\nplay(v.to([1, 3]), v.color('#ef4444'), time=2)\nwait(0.5)\nplay(v.rotate(np.pi/2))\n\np = plot('x**2', -2, 2)\nplay(p.to(plot('sin(x)', -2, 2)))"}</Code>
+            <p>What is drawn before the first <code>play</code> is there from the start, and what is drawn later appears when the <code>play</code> above it ends. With <code>fade_in</code> it appears slowly. The changes in one <code>play</code> happen at the same time.</p>
+            <p>Some functions give numbers and not a drawing, such as <code>fill_determinant</code>. Then a name for the drawing comes from <code>with drawing() as area:</code>, and everything below it belongs to that name.</p>
+            <Code>{"with drawing() as area:\n    size = fill_determinant([[2, 1], [0, 1]])\nplay(area.opacity(0.3))"}</Code>
+            <p>For everything else there is <code>change</code>. It calls your function with a number that goes from one value to another.</p>
+            <Code>{"play(change(lambda t: draw([np.cos(t), np.sin(t)]), 0, 2*np.pi), time=3)"}</Code>
+            <p>All frames of a board share one time. An animation can take {LIMITS.animationSeconds / 60} minutes and have {LIMITS.animationSteps} steps. In the settings you choose when it plays by itself.</p>
           </Topic>
           <Topic id="space" title="In 3D">
             <p>A frame is flat or in 3D, and you can change that in its properties. In 3D the axis z points up.</p>

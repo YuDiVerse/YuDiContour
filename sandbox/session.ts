@@ -4,6 +4,7 @@ import { gridOf } from '../src/core/board/bentGrid'
 import { bendingOf, usualRanges, type ShownCoordinates } from '../src/core/board/coordinates'
 import { LIMITS } from '../src/core/board/limits'
 import { pointCount, textLength, type SceneObject } from '../src/core/board/scene'
+import type { Timeline } from '../src/core/board/timeline'
 import { DATASETS } from '../src/core/data/datasets'
 import { readKept, type ColumnAbout, type Table } from '../src/core/data/table'
 import { reverse } from '../src/core/math/affine'
@@ -12,9 +13,13 @@ import { cornersOf } from '../src/core/math/clip'
 import { ANGLES } from '../src/core/math/coordinates'
 import { gridLines } from '../src/core/math/evaluate'
 import { coordinatesFor } from '../src/core/math/locate'
+import { usualRange } from '../src/core/math/usualRange'
+import type { Vec2 } from '../src/core/math/vec'
 import { MOST_ANSWERS, type CodeError, type KnownName, type LocateRequest, type Reply, type RunRequest, type SampleRequest, type SeenIn } from '../src/runtime/protocol'
+import { createAnimator, type Animator } from './animate'
 import { bendObject } from './bend'
 import { calculate, isEmpty, nameOf, tracedRanges, type Evaluate, type PlotOrder, type Plotted } from './plots'
+import { CHANGES, widened, widerOf, type Wider } from './wider'
 
 /**
  * Python and the maths in one place. The code calls a drawing function, which comes here, samples the
@@ -47,6 +52,8 @@ interface Kept {
   known: { inputs: readonly Float64Array[]; outputs: Float64Array[] }
   /** The part that an implicit curve was traced on. The same part gives the same curve. */
   part: string
+  /** An animation moves it or turns it into something else, so more of it can be seen than now. */
+  wider?: Wider
 }
 
 /** Something in bent coordinates as Python drew it, kept to bend it again for another view. */
@@ -83,12 +90,30 @@ interface FrameState {
   seen: Map<number, number | null>
 }
 
+interface Current {
+  view: SeenIn
+  bending?: Bending
+  draft: boolean
+  data: NonNullable<RunRequest['data']>
+  scene: SceneObject[]
+  points: number
+  characters: number
+  state: FrameState
+  animator: Animator
+  /** The code draws the pictures of a `change`. */
+  isChanging: boolean
+  /** What was drawn in bent coordinates, as the code gave it. */
+  originals: Map<number, SceneObject>
+}
+
 /** Thrown through the maths when the user's function has an error. Python knows the error already. */
 class CodeFailed extends Error {}
 /** The formulas of an own mapping have an error. No function of the user is running, so Python cannot raise it. */
 class MappingFailed extends CodeFailed {}
 
 const KNOWN_INPUTS = 8
+/** Cells between the values of a graph that tell where its middle is. */
+const MIDDLE_INPUTS = 400
 
 const TOO_MANY_POINTS = `One run can draw up to ${LIMITS.pointsPerRun.toLocaleString('en')} points. Use a lower resolution`
 
@@ -111,7 +136,7 @@ export interface Session {
 
 /** Python must be loaded with NumPy. `files` are the sources of the package `yudimath`, and `datasets` the tables that everybody has, as CSV. */
 export function createSession(python: PyodideAPI, files: Record<string, string>, datasets: Readonly<Record<string, string>>): Session {
-  python.registerJsModule('_yudimath_host', { add, plot, note, data, mapping })
+  python.registerJsModule('_yudimath_host', { add, plot, note, data, mapping, count: () => current?.scene.length ?? 0, animate, states })
   install(python, files)
   const runModule = python.pyimport('yudimath._run')
   const evaluateModule = python.pyimport('yudimath._evaluate')
@@ -120,7 +145,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
   const frames = new Map<string, FrameState>()
   let rounds = 0
   /** The run in progress. A task that the code left behind can call us later and finds nothing. */
-  let current: { view: SeenIn; bending?: Bending; draft: boolean; data: NonNullable<RunRequest['data']>; scene: SceneObject[]; points: number; characters: number; state: FrameState } | null = null
+  let current: Current | null = null
 
   /** By hash, and those that everybody has by their name. */
   const tables = new Map<string, Table | null>()
@@ -222,7 +247,52 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     }
     if (!bent) return
     if (followsView) state.keptObjects.push({ object: whole, isTurned, index: scene.length })
+    current.originals.set(scene.length, whole)
     return addToScene(bent)
+  }
+
+  /** One step of `play`. Gives a number, or the text of a problem. */
+  function animate(json: string): number | string | undefined {
+    return current ? current.animator.animate(JSON.parse(json) as Parameters<Animator['animate']>[0]) : 'The run has ended, so nothing can change'
+  }
+
+  /** Whether the code draws the pictures of a `change` now. */
+  function states(isChanging: boolean): void {
+    if (current) current.isChanging = isChanging
+  }
+
+  /** The middle of the graph of a function over its whole range, whatever the user sees of it. */
+  function middleOfGraph(state: FrameState, index: number): Vec2 | null {
+    const kept = state.kept.find(one => one.index === index)
+    if (kept?.order.type !== 'graph') return null
+    const { evaluate, end } = evaluatorOf(kept.values)
+    try {
+      const range = usualRange(evaluate([gridLines(kept.order.x, MIDDLE_INPUTS)])[0].filter(Number.isFinite))
+      return range && [(kept.order.x[0] + kept.order.x[1]) / 2, (range[0] + range[1]) / 2]
+    } catch (error) {
+      // It gives no value any more, so what was drawn has to do
+      if (error instanceof CodeFailed) return null
+      throw error
+    } finally {
+      end()
+    }
+  }
+
+  function animatorFor(scene: SceneObject[], state: FrameState): Animator {
+    return createAnimator({
+      scene,
+      add: addToScene,
+      middleOf: index => (state.shape ? null : middleOfGraph(state, index)),
+      bent: state.shape && {
+        original: index => current!.originals.get(index),
+        bend(object) {
+          const { bending, view, draft, originals } = current!
+          const { object: bent } = bendObject(object, false, bending!, view, draft)
+          if (bent) originals.set(scene.length, object)
+          return bent
+        },
+      },
+    })
   }
 
   /** Something that the user should know about what a function drew. */
@@ -242,7 +312,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     current!.characters += textLength(object)
     if (scene.length >= LIMITS.objectsPerRun) return `One run can draw up to ${LIMITS.objectsPerRun.toLocaleString('en')} objects`
     if (current!.points > LIMITS.pointsPerRun) {
-      return TOO_MANY_POINTS
+      return current!.isChanging ? `${TOO_MANY_POINTS}, or fewer states in change()` : TOO_MANY_POINTS
     }
     if (current!.characters > LIMITS.textCharacters) {
       return `The texts and formulas of one run can have up to ${LIMITS.textCharacters.toLocaleString('en')} characters`
@@ -272,7 +342,8 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     if (warning) state.warnings.push({ index, text: warning.text, ...(warning.isOutside && { line }) })
   }
 
-  function plotWith(order: PlotOrder, values: PythonValues, view: SeenIn, draft: boolean, bending?: Bending) {
+  function plotWith(given: PlotOrder, values: PythonValues, seen: SeenIn, draft: boolean, bending?: Bending, wider?: Wider) {
+    const { order, view } = wider ? widened(given, seen, wider, bending !== undefined) : { order: given, view: seen }
     const { evaluate, end } = evaluatorOf(values)
     let known: Kept['known'] | null = null
     let hasValues = false
@@ -302,11 +373,12 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
 
   function plot(json: string, values: PythonValues): string | undefined {
     if (!current) return 'The run has ended, so nothing can be drawn'
-    const { view, draft, state, scene, bending } = current
+    const { view, draft, state, scene, bending, isChanging } = current
+    const wider = isChanging ? CHANGES : undefined
     const order = JSON.parse(json) as PlotOrder
     let result: ReturnType<typeof plotWith>
     try {
-      result = plotWith(order, values, view, draft, bending)
+      result = plotWith(order, values, view, draft, bending, wider)
     } catch (error) {
       if (error instanceof MappingFailed) return error.message
       if (error instanceof CodeFailed) return
@@ -324,7 +396,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
       noteWarning(state, index + at, order, one)
     }
     if ((order.type === 'graph' || order.type === 'parametric' || order.type === 'implicit') && result.known) {
-      state.kept.push({ order, values: values.copy(), index, known: result.known, part: draft ? 'draft' : partOf(order, view, bending) })
+      state.kept.push({ order, values: values.copy(), index, known: result.known, part: draft ? 'draft' : partOf(order, view, bending), ...(wider && { wider }) })
     }
   }
 
@@ -353,11 +425,15 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
       rounds = 0
       const state: FrameState = { kept: [], keptObjects: [], shape: coordinates ? { coordinates } : null, grid: null, warnings: [], seen: new Map() }
       const isOwn = coordinates?.type === 'own'
-      current = { view, draft, data, scene: [], points: 0, characters: 0, state, ...(state.shape && !isOwn && { bending: bendingFor(state.shape, view) }) }
+      const drawn: SceneObject[] = []
+      current = { view, draft, data, scene: drawn, points: 0, characters: 0, state, animator: animatorFor(drawn, state), isChanging: false, originals: new Map(), ...(state.shape && !isOwn && { bending: bendingFor(state.shape, view) }) }
       frames.set(frame, state)
       try {
         const { output, error, values } = JSON.parse(runModule.run(code, JSON.stringify({ sliders, ...axes, seen: farthestSeen(view, coordinates), isDraft: draft, coordinates: coordinates ? aboutOf(coordinates, view) : null }))) as { output: string; error: CodeError | null; values: Values | null }
-        const { scene, points, characters } = current
+        const { scene, characters, animator } = current
+        const timeline = error ? null : animator.timeline()
+        if (timeline) sampleWider(state, scene, timeline, current)
+        const { points } = current
         // The code can catch the error of a limit, but the run still drew too much
         const isTooMuch = scene.length > LIMITS.objectsPerRun || points > LIMITS.pointsPerRun || characters > LIMITS.textCharacters
         let tooMuch = isTooMuch && !error ? { message: 'The run drew more than is allowed', line: null, details: '' } : error
@@ -375,7 +451,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
         }
         if (tooMuch) forget(frame)
         return {
-          type: 'result', id, scene: !tooMuch ? scene : grid ? [grid] : [], warnings: tooMuch ? [] : textsOf(state), output, error: tooMuch, rounds,
+          type: 'result', id, scene: !tooMuch ? scene : grid ? [grid] : [], ...(timeline && !tooMuch && { timeline }), warnings: tooMuch ? [] : textsOf(state), output, error: tooMuch, rounds,
           ...(values && !tooMuch && { names: values.names.map(({ members, own = [], ...one }) => ({ ...one, ...(members !== undefined && { ...(members.length <= 200 && { type: members }), members: [...own, ...values.members[members]] }) })) }),
         }
       } finally {
@@ -392,10 +468,10 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
         const bending = state.shape ? bendingFor(state.shape, view) : undefined
         for (const kept of state.kept) {
           const { order, values, index, known } = kept
-          const part = partOf(order, view, bending)
+          const part = kept.wider ? '' : partOf(order, view, bending)
           if (part !== '' && part === kept.part) continue
           if (!isStillTheSame(values, known)) return { type: 'changed', id }
-          const result = plotWith(order, values, view, false, bending)
+          const result = plotWith(order, values, view, false, bending, kept.wider)
           if (!result) return { type: 'changed', id }
           for (const [at, one] of result.results.entries()) {
             if (one.plotted.object.type !== 'curve') return { type: 'changed', id }
@@ -433,6 +509,28 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
         end()
       }
     },
+  }
+
+  /** Samples more of the plots that an animation moves or turns into something else. */
+  function sampleWider(state: FrameState, scene: SceneObject[], timeline: Timeline, run: Current) {
+    const all = widerOf(timeline)
+    for (const kept of state.kept) {
+      const { order, index } = kept
+      const wider = [...Array(order.type === 'implicit' ? order.levels.length : 1).keys()].map(level => all.get(index + level)).find(one => one)
+      if (!wider) continue
+      const isDone = kept.wider !== undefined && wider.places.length === 0
+      kept.wider = wider
+      if (isDone || !isStillTheSame(kept.values, kept.known)) continue
+      try {
+        plotWith(kept.order, kept.values, run.view, run.draft, run.bending, wider)?.results.forEach(({ plotted }, at) => {
+          run.points += pointCount(plotted.object) - pointCount(scene[kept.index + at])
+          scene[kept.index + at] = plotted.object
+        })
+      } catch (error) {
+        // It gives no value any more. What was drawn stays
+        if (!(error instanceof CodeFailed)) throw error
+      }
+    }
   }
 
   /**

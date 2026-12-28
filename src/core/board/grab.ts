@@ -4,7 +4,7 @@ import { isInPolygon } from '../math/clip'
 import type { Camera } from '../math/camera'
 import type { Box } from '../math/curve'
 import { distance, dot, subtract, type Vec, type Vec2 } from '../math/vec'
-import { inSpace } from './bounds'
+import { cornersOfArea, inSpace } from './bounds'
 import { pickInSpace } from './pick'
 import type { SpaceFrame } from './space'
 import type { Scene, SceneObject, TextObject } from './scene'
@@ -26,7 +26,7 @@ export function handlesIn(object: SceneObject): { handle: Handle; at: Vec }[] {
     case 'vector': return [{ handle: { part: 'tip', index: 0 }, at: object.end }, { handle: { part: 'start', index: 0 }, at: object.start }]
     case 'points': return Array.from({ length: object.points.length / object.dimension }, (_, index) =>
       ({ handle: { part: 'point', index }, at: [...object.points.subarray(index * object.dimension, (index + 1) * object.dimension)] as Vec }))
-    case 'determinant': return object.vectors.map((at, index) => ({ handle: { part: 'column', index }, at }))
+    case 'determinant': return object.vectors.map((vector, index) => ({ handle: { part: 'column', index }, at: vector.map((value, axis) => value + (object.origin?.[axis] ?? 0)) as unknown as Vec }))
     case 'formula': case 'text': return object.position ? [{ handle: { part: 'place', index: 0 }, at: object.position }] : []
     default: return []
   }
@@ -99,8 +99,7 @@ export function objectAt(scene: Scene, toScreen: Affine<Vec2>, point: Vec2, near
       }
       case 'determinant': {
         handlesIn(object).forEach(({ handle, at }) => take(index, handle, 0, distance(onScreen(at), point)))
-        const [a, b] = object.vectors
-        if (object.dimension === 2 && isInPolygon(point, [[0, 0], a, [a[0] + b[0], a[1] + b[1]], b].map(onScreen))) take(index, null, 2, 0)
+        if (object.dimension === 2 && isInPolygon(point, cornersOfArea(object).map(onScreen))) take(index, null, 2, 0)
         break
       }
       case 'formula': case 'text': {

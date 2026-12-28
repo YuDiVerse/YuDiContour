@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { EDITOR_SIZES, PALETTES, prefer, usePreferences, type Preferences } from '../../store/preferences'
+import { EDITOR_SIZES, PALETTES, prefer, usePreferences, wantsStillness, type Preferences } from '../../store/preferences'
 import { fits, TOUCH } from '../../store/screen'
 import { openDialog } from '../../store/ui'
 import Dialog from '../../ui/Dialog'
@@ -43,6 +43,10 @@ export default function Settings() {
         <Checkbox label="Show the numbers on the axes" isOn={now.showsNumbers} onChange={showsNumbers => prefer({ showsNumbers })} />
         <Choice label="Size of numbers, axis names and legends" value={now.growsLabels ? 'frame' : 'screen'} onChange={size => prefer({ growsLabels: size === 'frame' })} options={[{ value: 'screen', text: 'Always the same' }, { value: 'frame', text: 'Grows with the frame' }]} />
         <Choice label="Axis that points up in 3D" value={now.upAxis} onChange={upAxis => prefer({ upAxis })} options={[{ value: 'z', text: 'z, as in maths' }, { value: 'y', text: 'y, as in games' }]} />
+      </Part>
+      <Part title="Animations">
+        <Choice label="Play without a press on play" value={now.playsAlone} onChange={playsAlone => prefer({ playsAlone })} options={[{ value: 'run', text: 'Once after Run' }, { value: 'shared', text: 'Also in shared boards' }, { value: 'never', text: 'Never' }]} />
+        {wantsStillness() && <p className="text-xs text-text-secondary">Your system asks for less movement, so nothing plays by itself, and play goes from step to step.</p>}
       </Part>
       <Part title="Code and keys">
         <label className="block text-sm font-medium">

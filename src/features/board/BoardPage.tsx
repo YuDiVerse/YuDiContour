@@ -14,14 +14,16 @@ import { useKeys } from './keys'
 import { Announcer, BoardText, CloudNews, EmptyBoard, HandNews, MaximizedHeader, PythonState, RunNews } from './Overlays'
 import PanelGrip from './panel/PanelGrip'
 import SidePanel from './panel/SidePanel'
+import PlayerPlace from './PlayerPlace'
 import { runShown } from './running'
-import Sliders, { useHasSliders } from './Sliders'
+import { useHasSliders } from './hasSliders'
 import TopBar from './TopBar'
 import { useOpenTool } from './tools'
 import { useMedia } from './useMedia'
 import { useSeenHeight } from './useSeenHeight'
 
 const LessonCard = lazyPart('lesson', () => import('./LessonCard'))
+const Sliders = lazyPart('sliders', () => import('./Sliders'))
 
 /** The first pictures of the board come before the code of the forms. */
 const CALM_MS = 1000
@@ -86,11 +88,12 @@ export default function BoardPage() {
         <ZoomButtons />
         <Dock />
       </main>
+      <PlayerPlace />
       {(hasLesson || hasSliders || hasPanel) && (
         <div className="board-side" data-both={(hasSliders && isPanelOpen && !hasForm) || undefined}>
           {hasPanel && !isCovered && <PanelGrip />}
           {hasLesson && <Suspense fallback={null}><LessonCard /></Suspense>}
-          <Sliders />
+          {hasSliders && <Suspense fallback={null}><Sliders /></Suspense>}
           {hasPanel && <aside id="panel" aria-label="Panel" className="board-panel"><SidePanel /></aside>}
         </div>
       )}

@@ -5,10 +5,11 @@ import math
 import numpy as np
 
 from . import _bent, _check
+from ._check import whole
 from ._columns import complete, is_constant, numbers, show_legend
 from ._distributions import INFINITY, Distribution, make
 from ._evaluate import Values
-from ._shapes import AMBER, BLUE, GREEN, GREY, RED, VIOLET, Drawing, faint, text, whole
+from ._shapes import AMBER, BLUE, GREEN, GREY, RED, VIOLET, Drawing, faint, text
 
 #: The most random numbers of one call, and the most samples
 MOST_NUMBERS, MOST_SAMPLES = 5_000_000, 20_000

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { newBoard, newId } from '../core/board/create'
 import type { ShownCoordinates } from '../core/board/coordinates'
 import { startHistory, type History } from '../core/board/history'
+import type { Film } from '../core/board/film'
 import type { Scene } from '../core/board/scene'
 import type { Frame, View } from '../core/board/schema'
 import type { CodeError } from '../runtime/protocol'
@@ -27,8 +28,10 @@ export interface Notice {
  */
 export interface AppState {
   history: History
-  /** By the id of the frame */
+  /** By the id of the frame. Of an animation it is the last picture */
   scenes: Readonly<Record<string, Scene>>
+  /** The animations of the frames that have one. `playing.ts` knows which moment is shown */
+  films: Readonly<Record<string, Film>>
   runs: Readonly<Record<string, Run>>
   /** The code that drew the scene of a frame. Its lines fit to the objects only while the frame has this code */
   drawnBy: Readonly<Record<string, string>>
@@ -57,6 +60,7 @@ export interface AppState {
 export const emptyState = (): AppState => ({
   history: startHistory(newBoard(newId())),
   scenes: {},
+  films: {},
   runs: {},
   drawnBy: {},
   drawnIn: {},
@@ -79,6 +83,9 @@ export const currentBoard = () => useApp.getState().history.board
 
 export const findFrame = (state: AppState, id: string | null): Frame | undefined =>
   id === null ? undefined : state.history.board.frames.find(frame => frame.id === id)
+
+/** All that the code of a frame has drawn, also what is gone at the end of its animation. */
+export const wholeScene = ({ scenes, films }: Pick<AppState, 'scenes' | 'films'>, id: string): Scene => films[id]?.scene ?? scenes[id] ?? []
 
 /** What the picture of a frame shows now. While a new one is calculated, its grid has to fit to the old one. */
 export const coordinatesShown = ({ drawnIn }: Pick<AppState, 'drawnIn'>, { id, coordinates }: Frame): ShownCoordinates | null =>

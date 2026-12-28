@@ -5,8 +5,9 @@ import math
 import numpy as np
 
 from . import _bent, _check, _host
+from ._check import positive, whole
 from ._columns import SIGNS, bytes_of, complete, groups_of, is_constant, left_out, names, numbers, palette, short, show_legend
-from ._shapes import AMBER, BLUE, GREY, Drawing, faint, needs, positive, text, whole
+from ._shapes import AMBER, BLUE, GREY, Drawing, faint, needs, text
 
 #: From low to high. They get brighter all the way, so they are right without colours too. From viridis, which is CC0
 SCALE = ("#440154", "#3b528b", "#21918c", "#5ec962", "#fde725")
@@ -78,6 +79,7 @@ def scatter(x, y, z=None, group=None, value=None, color=None, size=None, title="
         show_legend(drawing, short(title), scale=(SCALE, _ends(low, high)))
     else:
         drawing.add({**thing, "color": faint(_check.colour(color), strength)}, points=points.ravel())
+    return drawing.drawn()
 
 
 def _ends(low, high):
@@ -323,6 +325,7 @@ def bar_chart(heights, labels=None, errors=None, meaning=None, color=None):
                 drawing.words(short(name), [x, top], size=18, side="above", distance=8, yields=True)
         else:
             _write_below(drawing, labels, min(0.0, float(np.nanmin(values))))
+    return drawing.drawn()
 
 
 def error_bars(x, y, errors, meaning=None, color=None):
@@ -347,6 +350,7 @@ def error_bars(x, y, errors, meaning=None, color=None):
     drawing.dots(np.column_stack([across, up])[is_there], colour, 8.0)
     size = np.ptp(across[is_there]) if is_there.any() else 0
     _errors(drawing, "error_bars", across, up, errors, meaning, 0.015 * size if size > 0 else 0.1, colour)
+    return drawing.drawn()
 
 
 def _errors(drawing, function, x, y, errors, meaning, cap, colour=GREY):
@@ -417,6 +421,7 @@ def heat_map(values, x=None, y=None, middle=None, title="", write=False):
             at = [left + (column + 0.5) * (right - left) / columns, low + (row + 0.5) * (high - low) / rows]
             drawing.words(_in_cell(cells[row, column], largest), at, "#000000" if light[row, column] > 130 else "#ffffff", size=18, side="center", yields=True)
     show_legend(drawing, short(title), scale=(scale, _ends(least, most)))
+    return drawing.drawn()
 
 
 def _in_cell(value, largest):
@@ -448,3 +453,4 @@ def name_axes(x, y, z=None):
     given = [short(one) for one in (x, y, z) if one is not None]
     drawing = Drawing("Names of the axes")
     drawing.add({"type": "legend", "title": "", "entries": [], "axes": given})
+    return drawing.drawn()

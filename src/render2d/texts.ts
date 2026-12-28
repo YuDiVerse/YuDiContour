@@ -1,3 +1,4 @@
+import { cornersOfArea } from '../core/board/bounds'
 import type { Layout, PlacedFrame } from '../core/board/layout'
 import { isText, latexOf, type LegendObject, type Scene, type TextObject } from '../core/board/scene'
 import { FREE_DISTANCE, linesOn, USUAL_BACKGROUND, USUAL_SIZE, wayTo, type Side } from '../core/board/text'
@@ -141,12 +142,11 @@ function drawnBy(scene: Scene, at: ToScreen): Pick<Around, 'lines' | 'points'> {
         from = end
       }
     } else if (object.type === 'determinant' && object.dimension === 2) {
-      const [a, b] = object.vectors
-      const far: Vec2 = [a[0] + b[0], a[1] + b[1]]
-      line([0, 0], [a[0], a[1]])
-      line([0, 0], [b[0], b[1]])
-      line([a[0], a[1]], far)
-      line([b[0], b[1]], far)
+      const [from, right, far, left] = cornersOfArea(object)
+      line(from, right)
+      line(from, left)
+      line(right, far)
+      line(left, far)
     }
   }
   return { lines, points }
@@ -448,6 +448,6 @@ export function drawText(ctx: CanvasRenderingContext2D, { object, block, size, w
   const baseline = whole(y - height / 2 + padding[1] + block.ascent * size) - y
   ctx.translate(whole(x - width / 2 + padding[0]) - x, baseline)
   const colour = color ?? colours.text
-  if (turn !== 0 || !block.isOutline || !stamps?.draw(ctx, block, size, colour, pixel)) block.draw(ctx, size, colour)
+  if (!block.isOutline || !stamps?.draw(ctx, block, size, colour, pixel, turn !== 0)) block.draw(ctx, size, colour)
   ctx.restore()
 }

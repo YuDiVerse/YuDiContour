@@ -29,7 +29,7 @@ def plot(formula, x_min=None, x_max=None, color=None):
     >>> plot(lambda x: np.exp(-x**2), -5, 5, color='#d6457f')
     """
     thing = {"type": "graph", "x": _check.span(x_min, x_max, "x", "plot"), "color": _check.colour(color)}
-    _host.plot(thing, Values(function_of(formula, "x", "plot"), 1, 1, "plot"))
+    return _host.plot(thing, Values(function_of(formula, "x", "plot"), 1, 1, "plot"))
 
 
 def plot_parametric(x_func, y_func=None, z_func=None, t_min=None, t_max=None, color=None):
@@ -64,10 +64,10 @@ def plot_parametric(x_func, y_func=None, z_func=None, t_min=None, t_max=None, co
     parts = [function_of(function, "t", name) for function in functions]
     if len(parts) == 1:
         size = _coordinates(parts[0], thing["t"], name)
-        _host.plot({**thing, "dimension": size}, Values(parts[0], 1, size, name))
+        return _host.plot({**thing, "dimension": size}, Values(parts[0], 1, size, name))
     else:
         together = Values(lambda t: [part(t) for part in parts], 1, len(parts), name)
-        _host.plot({**thing, "dimension": len(parts)}, together)
+        return _host.plot({**thing, "dimension": len(parts)}, together)
 
 
 def plot_implicit(equation, x_min=None, x_max=None, y_min=None, y_max=None, color=None, resolution=None):
@@ -94,7 +94,7 @@ def plot_implicit(equation, x_min=None, x_max=None, y_min=None, y_max=None, colo
         "cells": _check.resolution(resolution, IMPLICIT_CELLS, IMPLICIT_MOST, name),
         "levels": [{"value": 0, "color": _check.colour(color)}],
     }
-    _host.plot(thing, Values(function_of(equation, "xy", name), 2, 1, name))
+    return _host.plot(thing, Values(function_of(equation, "xy", name), 2, 1, name))
 
 
 def plot_surface(formula, x_min=None, x_max=None, y_min=None, y_max=None, color=None, resolution=None, grid=True):
@@ -120,7 +120,7 @@ def plot_surface(formula, x_min=None, x_max=None, y_min=None, y_max=None, color=
         "color": _check.colour(color, None),
         "grid": bool(grid),
     }
-    _host.plot(thing, Values(function_of(formula, "xy", name), 2, 1, name))
+    return _host.plot(thing, Values(function_of(formula, "xy", name), 2, 1, name))
 
 
 def plot_implicit_3d(
@@ -151,7 +151,7 @@ def plot_implicit_3d(
         "color": _check.colour(color, None),
         "grid": bool(grid),
     }
-    _host.plot(thing, Values(function_of(formula, "xyz", name), 3, 1, name))
+    return _host.plot(thing, Values(function_of(formula, "xyz", name), 3, 1, name))
 
 
 def _coordinates(function, span, name):

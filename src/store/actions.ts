@@ -34,9 +34,10 @@ function show(history: History, mayRun: (frame: Frame, before: Frame | undefined
   const ids = new Set(frames.map(({ id }) => id))
   const keep = <T>(record: Readonly<Record<string, T>>) =>
     Object.keys(record).every(id => ids.has(id)) ? record : Object.fromEntries(Object.entries(record).filter(([id]) => ids.has(id)))
-  setState(({ scenes, runs, drawnBy, drawnIn, selectedId, maximized }) => ({
+  setState(({ scenes, films, runs, drawnBy, drawnIn, selectedId, maximized }) => ({
     history,
     scenes: keep(scenes),
+    films: keep(films),
     runs: keep(runs),
     drawnBy: keep(drawnBy),
     drawnIn: keep(drawnIn),

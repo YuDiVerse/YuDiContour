@@ -35,6 +35,10 @@ export const LIMITS = {
   logarithmBase: [1.01, 1000],
   objectsPerRun: 2000,
   pointsPerRun: 500_000,
+  /** Of the animation of a frame: how long it is, how many times it plays something, and how many states all of its things have */
+  animationSeconds: 600,
+  animationSteps: 500,
+  animationStates: 20_000,
   /** Of all frames together, see `amount.ts` */
   objectsPerBoard: 4000,
   pointsPerBoard: 1_000_000,

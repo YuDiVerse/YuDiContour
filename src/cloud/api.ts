@@ -43,6 +43,8 @@ const TEXTS: Partial<Record<ApiProblemCode, string>> = {
 }
 
 export class ApiProblem extends Error {
+  // See `isApiProblem`
+  override readonly name = 'ApiProblem'
   readonly code: ApiProblemCode
   /** After a conflict: what the server has. */
   readonly present?: { version: number; session: string }

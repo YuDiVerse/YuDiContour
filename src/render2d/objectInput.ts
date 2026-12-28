@@ -18,6 +18,7 @@ import { useBuilding } from '../store/building'
 import { canPlaceIn, placeAt, putDown } from '../store/placing'
 import { dragOf, explain, pick, type Drag } from '../store/dragging'
 import { indexOf, sceneNow, shownScenes, useMoving } from '../store/moving'
+import { isElsewhere, scenesAt, usePlaying } from '../store/playing'
 import { angleUnit, usePreferences } from '../store/preferences'
 import { useApp } from '../store/state'
 import { useUi } from '../store/ui'
@@ -117,6 +118,7 @@ export function createObjectInput(host: ObjectHost) {
     const { id, mode } = placed.frame
     if (mode === '3d') {
       const space = host.space(placed)
+      if (space.frames.some(({ frame }) => isElsewhere(frame.id))) return null
       const boxOf = (object: TextObject) => {
         const box = host.boxOf(id, object)
         return box && { min: inPicture(space, box.min), max: inPicture(space, box.max) }
@@ -125,6 +127,7 @@ export function createObjectInput(host: ObjectHost) {
       const found = objectInSpace(space.frames, shownScenes(useApp.getState().scenes, { held: held?.instead ? held : null }, null), space.camera, inPicture(space, point), near, boxOf, onlyHandles)
       return found && { site: siteInSpace(found.frame, space), grabbed: found.grabbed }
     }
+    if (isElsewhere(id)) return null
     const grabbed = objectAt(sceneNow(id), placed.toScreen, point, near, object => host.boxOf(id, object), onlyHandles)
     return grabbed && { site: flatSite(placed), grabbed }
   }
@@ -311,9 +314,10 @@ export function createObjectInput(host: ObjectHost) {
 
   /** A click on a 3D frame, where nothing was in the way that can be moved. */
   function selectInSpace(space: ScreenSpace, at: Vec2) {
-    const { scenes } = useApp.getState()
+    const state = useApp.getState()
+    const scenes = scenesAt(state, usePlaying.getState().time, '#808080')
     const { frame, object } = pickInSpace(space.frames, scenes, space.camera, inPicture(space, at))
-    if (object === null) select(frame)
+    if (object === null || isElsewhere(frame)) select(frame)
     else pick(frame, scenes[frame], { index: object, handle: null })
   }
 

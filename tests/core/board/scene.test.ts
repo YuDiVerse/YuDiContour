@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import { LIMITS } from '../../../src/core/board/limits'
-import { buffersOf, isScene, pointCount, type SceneObject } from '../../../src/core/board/scene'
+import { buffersOf, isScene, pointCount, type Scene, type SceneObject } from '../../../src/core/board/scene'
 import { packScenes, unpackScenes } from '../../../src/core/board/snapshot'
 
 const points: SceneObject = {
@@ -66,8 +66,8 @@ it('has no holes in its arrays, which would end the page', () => {
 it('keeps colours, cells and legends in a shared copy', async () => {
   const scenes = { one: [points, { ...points, colors: undefined }, cells, legend] }
   const bytes = await packScenes(scenes)
-  const back = await unpackScenes(bytes!)
-  expect(back!.one[0]).toEqual(points)
-  expect('colors' in back!.one[1] && back!.one[1].colors).toBeFalsy()
-  expect(back!.one.slice(2)).toEqual([cells, legend])
+  const one = (await unpackScenes(bytes!))!.one as Scene
+  expect(one[0]).toEqual(points)
+  expect('colors' in one[1] && one[1].colors).toBeFalsy()
+  expect(one.slice(2)).toEqual([cells, legend])
 })

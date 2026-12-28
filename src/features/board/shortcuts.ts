@@ -33,6 +33,12 @@ export const SHORTCUTS: readonly { title: string; keys: readonly { keys: readonl
     ],
   },
   {
+    title: 'Animation', keys: [
+      { keys: ['Space'], text: 'Play or pause, when the board has the focus' },
+      { keys: ['←', '→'], text: 'One step back or on, when no frame is selected or it fills the board' },
+    ],
+  },
+  {
     title: 'Objects', keys: [
       { keys: ['←', '↑', '→', '↓'], text: 'Move the selected object, or the new one' },
       { keys: ['Shift', '↑', '↓'], text: 'Move it up and down in 3D' },

@@ -5,11 +5,12 @@ import math
 import numpy as np
 
 from . import _check, _host
+from ._check import positive, whole
 from ._columns import PALETTE, SIGNS, bytes_of, complete, groups_of, is_constant, left_out, names, palette, short, show_legend, table
 from ._distributions import generator
 from ._evaluate import Values, function_of, values_at
 from ._numbers import slopes
-from ._shapes import AMBER, BLUE, GREY, RED, Drawing, faint, needs, positive, shape, text, whole
+from ._shapes import AMBER, BLUE, GREY, RED, Drawing, faint, needs, shape, text
 
 #: A model must learn within the seconds of a run
 MOST_WORK = 400_000_000
@@ -327,6 +328,7 @@ def draw_regions(predict, x_min=None, x_max=None, y_min=None, y_max=None, groups
     painted = np.array([[*bytes_of(colour)[:3], 70] for colour in colours[: len(found)]], dtype=np.uint8)[codes]
     drawing = Drawing(f"Regions of {len(found)} groups")
     drawing.add({"type": "cells", "corner": [left, low], "size": [right - left, high - low], "columns": cells, "rows": cells}, colors=painted.ravel())
+    return drawing.drawn()
 
 
 class Polynomial:

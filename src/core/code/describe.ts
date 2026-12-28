@@ -4,7 +4,7 @@ import { coordinatesOfPlace } from '../board/coordinates'
 import { numberText } from '../math/ticks'
 import type { Vec } from '../math/vec'
 import { axisNames, coordinateText, type FrameAxes } from './axes'
-import { isName, lineOf, readCall, type Call } from './call'
+import { findCall, isName, lineOf, readCall, type Call } from './call'
 import { fromPython } from './fromPython'
 
 /** What a frame shows, in words. For the object list, and for people who cannot see the board. */
@@ -106,6 +106,9 @@ function manyOf(object: DrawnObject): string {
   }
 }
 
+/** The function that draws something like this, when its description says what stands in the code. */
+const functionOf = (object: DrawnObject): string => ('source' in object ? object.source : 'draw_matrix')
+
 export interface ListedObject extends Description {
   /** The first one, when there are many from the same line. */
   object: DrawnObject
@@ -142,8 +145,12 @@ export function listObjects(all: Scene, code: string | null, axes?: FrameAxes): 
     }
     const text = line !== null && onLine.get(object.line) === 1 ? lineOf(code!, line) : undefined
     // A line in a loop or an `if` can be alone and still belong to more
-    const call = text !== undefined && !/^\s/.test(text) ? readCall(text) : null
-    return [{ object, ...describeObject(object, call, axes), line, isAlone: call !== null }]
+    const whole = text !== undefined && !/^\s/.test(text) ? readCall(text) : null
+    // Without its line the animation would be gone, and not this
+    const call = whole?.name === 'play' ? null : whole
+    // A drawing with a name, or one that another one turns into
+    const known = (text !== undefined && findCall(text, functionOf(object))) || call
+    return [{ object, ...describeObject(object, known, axes), line, isAlone: call !== null }]
   })
 }
 

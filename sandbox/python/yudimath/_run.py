@@ -19,7 +19,7 @@ import numpy as np
 
 import yudimath
 
-from . import _bent, _check, _evaluate, _host, _values
+from . import _animate, _bent, _check, _evaluate, _host, _values
 
 #: Printed text beyond this many characters is dropped
 MOST_OUTPUT = 20_000
@@ -124,6 +124,7 @@ def run(code, frame):
     variables = {"__name__": "__main__", "np": np, "math": math, **names, **_axes(frame["origin"], frame["basis"]), **sliders}
     _host.start(tuple(sliders), variables, len(frame["basis"]), frame["seen"])
     _bent.start(frame["coordinates"])
+    _animate.start(len(frame["basis"]))
     given = dict(variables)
     _seed_all()
     before = sys.stdout, sys.stderr, np.geterr(), sys.getrecursionlimit()
@@ -188,7 +189,7 @@ def _describe(problem, code, variables):
     if isinstance(problem, ModuleNotFoundError):
         text = f"There is no module {problem.name!r} here. Code can import NumPy, SciPy, SymPy, pandas and scikit-learn"
         return {"message": text, "line": line, "details": ""}
-    hint = _hint(problem.name, variables) if type(problem) is NameError and problem.name else None
+    hint = _hint(problem.name, variables) if type(problem) is NameError and problem.name else _animate.hint(problem)
     if hint:
         text = f"{text}. {hint}"
     # The messages of our own functions say it all. For others the kind is part of the message

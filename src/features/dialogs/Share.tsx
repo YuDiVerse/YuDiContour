@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { nameOfFrame } from '../../core/code/describe'
 import { makePicture, type PictureOrder } from '../../export/picture'
 import { download, fileName } from '../../storage/files'
+import { chosenMoment, goTo, usePlaying } from '../../store/playing'
 import { isBoardPage, useRoute } from '../../store/route'
 import { saveAsFile } from '../../store/session'
 import { currentBoard, useApp } from '../../store/state'
@@ -16,6 +17,7 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 /** What will be saved, as it will look. Undefined while it is being drawn. */
 function usePreview(frameId: string | null, isEmpty: boolean): string | undefined {
+  const moment = usePlaying(chosenMoment)
   const [url, setUrl] = useState<string>()
   useEffect(() => {
     if (isEmpty) return
@@ -30,7 +32,7 @@ function usePreview(frameId: string | null, isEmpty: boolean): string | undefine
       isOver = true
       if (made) URL.revokeObjectURL(made)
     }
-  }, [frameId, isEmpty])
+  }, [frameId, isEmpty, moment])
   return url
 }
 
@@ -97,6 +99,18 @@ function Picture() {
   )
 }
 
+/** An animation can be anywhere, and the user has to know what others get. */
+function Moment() {
+  const moment = usePlaying(chosenMoment)
+  if (moment === null) return null
+  return (
+    <div className="message flex flex-wrap items-center gap-3 mb-5">
+      <p className="flex-1 min-w-48">Pictures show the animation after {moment.toFixed(1)} seconds, where you stopped it, and visitors see that first.</p>
+      <button className="key" onClick={() => goTo(null)}>Show its end</button>
+    </div>
+  )
+}
+
 /** Only a board of one's own has a link. */
 const NotMine = () => (
   <section>
@@ -117,6 +131,7 @@ export default function Share() {
   if (!isOpen) return <Dialog title="Share" onClose={() => openDialog(null)}><p role="status" className="text-text-secondary">Loading…</p></Dialog>
   return (
     <Dialog title="Share" onClose={() => openDialog(null)}>
+      <Moment />
       {isViewer ? <NotMine /> : <ShareLink key={id} />}
       <section className="mt-7">
         <h3 className="mb-3 text-base">As a picture</h3>

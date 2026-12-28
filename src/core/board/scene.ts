@@ -16,6 +16,8 @@ interface FromCode {
   line?: number
   /** What it shows, when one call draws several objects that belong together. All of them have the same text. */
   about?: string
+  /** An animation brought it to its place. So its line of the code has other numbers, and one cannot move it by hand. */
+  isPlayed?: true
 }
 
 interface Drawn extends FromCode {
@@ -33,8 +35,12 @@ export interface VectorObject extends Drawn {
 export interface DeterminantObject extends Drawn {
   type: 'determinant'
   dimension: 2 | 3
+  /** The corner where the vectors start, when that is not the origin. */
+  origin?: Vec
   vectors: Vec[]
   determinant: number
+  /** For all of it, also its edges. */
+  opacity?: number
 }
 
 export interface FormulaObject extends FromCode, TextLook {
@@ -127,6 +133,8 @@ export interface MeshObject extends Mesh, FromCode {
   source: 'plot_surface' | 'plot_implicit_3d' | 'drawn'
   /** Without a colour it is coloured by height. */
   color?: string
+  /** From 0 to 1, for one that is coloured by height. */
+  opacity?: number
   /** Lines at round coordinates. */
   grid: boolean
 }
@@ -181,14 +189,14 @@ export function buffersOf(scene: Scene): ArrayBuffer[] {
   }) as ArrayBuffer[]
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
-const isAmount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
+export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+export const isAmount = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value)
 /** `every` steps over the holes of an array, and a message can have some. Whatever comes after this check does not. */
 export function areAll(values: readonly unknown[], isOne: (one: unknown) => boolean): boolean {
   for (let index = 0; index < values.length; index++) if (!isOne(values[index])) return false
   return true
 }
-const isPoint = (value: unknown, sizes = [2, 3]): value is number[] =>
+export const isPoint = (value: unknown, sizes = [2, 3]): value is number[] =>
   Array.isArray(value) && sizes.includes(value.length) && areAll(value, isAmount)
 
 /** A loop, because `every` is ten times slower on a million numbers. */
@@ -241,15 +249,18 @@ const isCells = ({ corner, size, columns, rows, colors, isPicture }: Record<stri
 /** Python counts characters. Some, such as an emoji, are two units of a text here. */
 const isShortText = (value: unknown) => typeof value === 'string' && value.length <= 2 * LIMITS.legendText && [...value].length <= LIMITS.legendText
 const areOf = (value: unknown, most: number, isOne: (one: unknown) => boolean) => Array.isArray(value) && value.length <= most && areAll(value, isOne)
-const isColour = (value: unknown) => typeof value === 'string' && parseColour(value) === value
+export const isColour = (value: unknown) => typeof value === 'string' && parseColour(value) === value
 
 const isLegend = ({ title, entries, scale, axes }: Record<string, unknown>) =>
   (axes === undefined || areOf(axes, 3, isShortText)) &&
   isShortText(title) && areOf(entries, LIMITS.legendEntries, one => isObject(one) && isShortText(one.text) && isColour(one.color) && isSign(one.sign)) &&
   (scale === undefined || (isObject(scale) && areOf(scale.colors, LIMITS.legendColours, isColour) && areOf(scale.texts, LIMITS.legendEntries, isShortText)))
 
-function isMesh({ source, positions, normals, triangles, grid }: Record<string, unknown>): boolean {
-  if (typeof grid !== 'boolean') return false
+/** Nothing, or a number from 0 to 1. */
+export const isPart = (value: unknown) => value === undefined || (isAmount(value) && value >= 0 && value <= 1)
+
+function isMesh({ source, positions, normals, triangles, grid, opacity }: Record<string, unknown>): boolean {
+  if (typeof grid !== 'boolean' || !isPart(opacity)) return false
   if (!MESH_SOURCES.includes(source)) return false
   if (!(positions instanceof Float64Array && normals instanceof Float64Array && triangles instanceof Uint32Array)) return false
   if (positions.length % 3 !== 0 || normals.length !== positions.length || triangles.length % 3 !== 0) return false
@@ -264,14 +275,15 @@ function isSceneObject(value: unknown): value is SceneObject {
   if (!isObject(value)) return false
   if (value.line !== undefined && !(Number.isSafeInteger(value.line) && (value.line as number) > 0)) return false
   if (value.about !== undefined && !(typeof value.about === 'string' && value.about.length <= LIMITS.aboutLength)) return false
+  if (!isMark(value.isPlayed)) return false
   const needsNoColour = value.type === 'formula' || value.type === 'text' || value.type === 'mesh' || value.type === 'cells' || value.type === 'legend' || value.type === 'grid'
   if (!(needsNoColour && value.color === undefined) && !isColour(value.color)) return false
   switch (value.type) {
     case 'vector':
       return isPoint(value.start) && isPoint(value.end, [value.start.length])
     case 'determinant': {
-      const { dimension, vectors, determinant } = value
-      return (dimension === 2 || dimension === 3) && isAmount(determinant) &&
+      const { dimension, origin, vectors, determinant, opacity } = value
+      return (dimension === 2 || dimension === 3) && isAmount(determinant) && isPart(opacity) && (origin === undefined || isPoint(origin, [dimension])) &&
         Array.isArray(vectors) && vectors.length === dimension && areAll(vectors, vector => isPoint(vector, [dimension]))
     }
     case 'formula':

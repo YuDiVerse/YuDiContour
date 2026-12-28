@@ -5,6 +5,8 @@ import { gzipSync } from 'node:zlib'
 import { expectNoProblems } from './access'
 import { Board, SLOW } from './fixtures'
 import { Owner, sharedBoard, type SharedFrame } from './shares'
+import type { SceneObject } from '../src/core/board/scene'
+import type { BoardCanvasElement } from '../src/render2d/view'
 
 /** The pages of shared boards, as the Worker and Cloudflare serve them. Every board here can be made by an attacker. */
 
@@ -327,6 +329,48 @@ test('damaged and huge pictures of a stranger do no harm', async ({ page }) => {
   await page.getByRole('button', { name: 'Zoom in' }).click()
   await page.getByRole('button', { name: 'Report this board' }).click()
   await expect(page.getByRole('dialog', { name: 'Report this board' })).toBeVisible(SLOW)
+})
+
+const word = (x: number): SceneObject => ({ type: 'text', text: 'Here', position: [x, 0], color: '#ff0000' })
+/** A word that goes from −3 to 3 in two seconds, and after a second it changes its way. */
+const moving: SharedFrame = {
+  name: 'Moving', code: 'while True: pass',
+  scene: {
+    scene: [word(-3), word(0), word(3)], moment: 1,
+    timeline: { length: 2, steps: [{ from: 0, to: 1 }, { from: 1, to: 2 }], tracks: [[{ at: 0, object: 0 }, { at: 1, object: 1, way: { from: 0, ease: 'smooth' } }, { at: 2, object: 2, way: { from: 1, ease: 'linear' } }]] },
+  },
+}
+
+test('an animation plays in the page of somebody else, and nobody loads Python for it', async ({ page, elsewhere, baseURL }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  const owner = await Owner.signIn('films@example.com')
+  const { link } = await owner.share(sharedBoard('Moving', [moving]))
+  const asked = askedForPython(page)
+  await page.goto(elsewhere.page(`<iframe name="film" src="${baseURL}/embed/${link}" style="width:700px;height:460px"></iframe>`))
+  const film = page.frameLocator('iframe[name="film"]')
+  await expect(film.locator('.board-canvas[data-drawn]')).toBeVisible()
+  const time = film.getByRole('slider', { name: 'Time' })
+  /** From the left edge of the board to the word. */
+  const place = async () => {
+    let x: number | undefined
+    await expect.poll(async () => (x = await film.locator('.board-canvas').evaluate(canvas => (canvas as BoardCanvasElement).drawnTexts?.find(({ text }) => text === 'Here')?.box.min[0]))).toBeDefined()
+    return x!
+  }
+  // The moment that the owner has chosen, and nothing plays before the visitor wants it
+  await expect(time).toHaveValue('1')
+  const middle = await place()
+  await film.getByRole('button', { name: 'Next step' }).click()
+  await expect(time).toHaveValue('2')
+  const end = await place()
+  expect(end).toBeGreaterThan(middle + 50)
+  await film.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect.poll(async () => Number(await time.inputValue())).toBeLessThan(1.9)
+  await expect(time).toHaveValue('2', { timeout: 6000 })
+  expect(await place()).toBeCloseTo(end, 1)
+  await film.getByRole('button', { name: 'Play backwards' }).click()
+  await expect(time).toHaveValue('0', { timeout: 6000 })
+  expect(end - middle).toBeCloseTo(middle - await place(), 0)
+  expect(asked).toEqual([])
 })
 
 test('an embedded board works in the page of somebody else, and no other page does', async ({ page, elsewhere, baseURL }) => {

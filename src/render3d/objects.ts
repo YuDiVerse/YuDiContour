@@ -242,7 +242,7 @@ interface Area {
   levels: Float32Array
 }
 
-const isSeeThrough = ({ color }: { color?: string }) => color !== undefined && splitColour(color).alpha < 1
+const isSeeThrough = ({ color, opacity = 1 }: { color?: string; opacity?: number }) => opacity < 1 || (color !== undefined && splitColour(color).alpha < 1)
 const areSeeThrough = ({ colour, colors }: { colour: string; colors?: Uint8Array }) =>
   (colors ? colors.some((value, index) => index % 4 === 3 && value < 255) : isSeeThrough({ color: colour }))
 
@@ -255,6 +255,12 @@ function inTwo<T>(all: readonly T[], isClear: (one: T) => boolean, make: (some: 
 function evenColours(colour: string, count: number): Uint8Array {
   const colours = new Uint8Array(4 * count)
   new Uint32Array(colours.buffer).fill(new Uint32Array(Uint8Array.from(bytesOf(colour)).buffer)[0])
+  return colours
+}
+
+/** The bytes of colours for something of which only a part is there. */
+function fainter(colours: Uint8Array, opacity = 1): Uint8Array {
+  if (opacity < 1) for (let at = 3; at < colours.length; at += 4) colours[at] = Math.round(colours[at] * opacity)
   return colours
 }
 
@@ -272,7 +278,7 @@ function levelsOf({ positions, grid }: MeshObject): Float32Array {
 
 const surfaceArea = (object: MeshObject, toWorld: Affine<Vec3>, heights: readonly string[]): Area => ({
   toWorld, positions: object.positions, normals: object.normals, triangles: object.triangles,
-  colours: object.color === undefined ? coloursByHeight(object.positions, heights) : evenColours(object.color, object.positions.length / 3),
+  colours: fainter(object.color === undefined ? coloursByHeight(object.positions, heights) : evenColours(object.color, object.positions.length / 3), object.opacity),
   levels: levelsOf(object),
 })
 
@@ -280,7 +286,7 @@ const surfaceArea = (object: MeshObject, toWorld: Affine<Vec3>, heights: readonl
 const SIDE_CELLS = 12
 
 /** The parallelogram or the six sides of a parallelepiped. */
-function determinantArea({ vectors, color }: SceneObjectOf<'determinant'>, toWorld: Affine<Vec3>): Area {
+function determinantArea({ origin: start, vectors, color, opacity }: SceneObjectOf<'determinant'>, toWorld: Affine<Vec3>): Area {
   const [a, b, c] = vectors.map(inSpace)
   const sides: [origin: Vec3, u: Vec3, v: Vec3][] = [[[0, 0, 0], a, b]]
   if (c) sides.push([[0, 0, 0], b, c], [[0, 0, 0], c, a], [c, a, b], [a, b, c], [b, c, a])
@@ -293,7 +299,7 @@ function determinantArea({ vectors, color }: SceneObjectOf<'determinant'>, toWor
     const first = positions.length / 3
     for (let row = 0; row <= SIDE_CELLS; row++) {
       for (let column = 0; column <= SIDE_CELLS; column++) {
-        for (let axis = 0; axis < 3; axis++) positions.push(origin[axis] + (column * u[axis] + row * v[axis]) / SIDE_CELLS)
+        for (let axis = 0; axis < 3; axis++) positions.push((start?.[axis] ?? 0) + origin[axis] + (column * u[axis] + row * v[axis]) / SIDE_CELLS)
         normals.push(...normal.map(value => value / size))
         const corner = first + row * (SIDE_CELLS + 1) + column
         if (row < SIDE_CELLS && column < SIDE_CELLS) {
@@ -305,18 +311,19 @@ function determinantArea({ vectors, color }: SceneObjectOf<'determinant'>, toWor
   const count = positions.length / 3
   return {
     toWorld, positions: Float64Array.from(positions), normals: Float64Array.from(normals), triangles: Uint32Array.from(triangles),
-    colours: evenColours(color, count), levels: new Float32Array(count).fill(0.5),
+    colours: fainter(evenColours(color, count), opacity), levels: new Float32Array(count).fill(0.5),
   }
 }
 
 /** The edges of the same shape, in the colour of the area but not transparent. */
-function determinantEdges({ vectors, color }: SceneObjectOf<'determinant'>) {
+function determinantEdges({ origin = [0, 0, 0], vectors, color, opacity = 1 }: SceneObjectOf<'determinant'>) {
+  const colour = `${splitColour(color).rgb}${opacity < 1 ? Math.round(255 * opacity).toString(16).padStart(2, '0') : ''}`
   const all = vectors.map(inSpace)
   const lines: { from: Vec3; to: Vec3; colour: string }[] = []
   for (let corner = 0; corner < 2 ** all.length; corner++) {
-    const from = all.reduce<Vec3>((sum, vector, index) => (corner & (1 << index) ? [sum[0] + vector[0], sum[1] + vector[1], sum[2] + vector[2]] : sum), [0, 0, 0])
+    const from = all.reduce<Vec3>((sum, vector, index) => (corner & (1 << index) ? [sum[0] + vector[0], sum[1] + vector[1], sum[2] + vector[2]] : sum), inSpace(origin))
     all.forEach((vector, index) => {
-      if (!(corner & (1 << index))) lines.push({ from, to: [from[0] + vector[0], from[1] + vector[1], from[2] + vector[2]], colour: splitColour(color).rgb })
+      if (!(corner & (1 << index))) lines.push({ from, to: [from[0] + vector[0], from[1] + vector[1], from[2] + vector[2]], colour })
     })
   }
   return lines

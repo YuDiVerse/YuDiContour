@@ -22,6 +22,8 @@ export interface Preferences {
   palette: keyof typeof PALETTES
   /** Shortcuts of one letter, such as W to move up. Speech control can press them by mistake. */
   usesSingleKeys: boolean
+  /** When an animation plays without a press on play: once after a run, also when a shared board opens, or not at all. */
+  playsAlone: 'run' | 'shared' | 'never'
   /** How the boards are shown, and which one comes first. */
   boardsAs: 'grid' | 'list'
   boardOrder: 'changed' | 'name'
@@ -45,7 +47,7 @@ export const PANEL_HEIGHT = [30, 74] as const
 
 export const STANDARD_PREFERENCES: Preferences = {
   theme: 'system', upAxis: 'z', angles: 'numbers', showsGrid: true, showsNumbers: true, growsLabels: false,
-  editorSize: 14, panelWidth: 32, panelHeight: 54, palette: 'vivid', usesSingleKeys: true,
+  editorSize: 14, panelWidth: 32, panelHeight: 54, palette: 'vivid', usesSingleKeys: true, playsAlone: 'run',
   boardsAs: 'grid', boardOrder: 'changed', assistant: 'claude',
 }
 
@@ -59,7 +61,7 @@ const RANGES: Record<Measure, readonly [number, number]> = { panelWidth: PANEL_W
 
 const ALLOWED: { readonly [K in Exclude<keyof Preferences, Measure>]: readonly Preferences[K][] } = {
   theme: ['system', 'light', 'dark'], upAxis: ['z', 'y'], angles: ['numbers', 'pi', 'degrees'], showsGrid: [true, false], showsNumbers: [true, false], growsLabels: [false, true],
-  editorSize: EDITOR_SIZES, palette: Object.keys(PALETTES) as Preferences['palette'][], usesSingleKeys: [true, false],
+  editorSize: EDITOR_SIZES, palette: Object.keys(PALETTES) as Preferences['palette'][], usesSingleKeys: [true, false], playsAlone: ['run', 'shared', 'never'],
   boardsAs: ['grid', 'list'], boardOrder: ['changed', 'name'], assistant: ['claude', 'openai', 'gemini', 'compatible'],
 }
 

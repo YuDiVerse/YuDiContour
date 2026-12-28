@@ -2,9 +2,12 @@
 
 import math
 
+import _yudimath_host
 import numpy as np
 
 from . import _bent, _check, _host
+from ._animate import Drawn
+from ._check import one_of
 
 BLUE, RED, GREEN, AMBER, VIOLET, PINK, GREY = "#3b82f6", "#ef4444", "#22c55e", "#f59e0b", "#8b5cf6", "#ec4899", "#8a93a6"
 
@@ -50,12 +53,6 @@ def latex_number(value):
 def faint(colour, strength="50"):
     """More transparent, when it is not transparent already."""
     return colour + strength if len(colour) == 7 else colour
-
-
-def one_of(value, names, what, more=None):
-    if isinstance(value, str) and value in names:
-        return value
-    raise ValueError(f"{what} must be {', '.join(map(repr, names))}{f' {more}' if more else ''}, not {str(value)[:40]!r}")
 
 
 def place_of(location, function):
@@ -107,20 +104,6 @@ def square_matrix(value, function):
     return values
 
 
-def whole(value, name, least, most):
-    result = _check.number(value, name)
-    if result != int(result) or not least <= result <= most:
-        raise ValueError(f"{name} must be a whole number from {least} to {most}, not {value}")
-    return int(result)
-
-
-def positive(value, name):
-    result = _check.number(value, name)
-    if result <= 0:
-        raise ValueError(f"{name} must be more than 0, not {value}")
-    return result
-
-
 def unit(direction):
     # The largest number first, because the square of a very small one is 0
     largest = np.abs(direction).max()
@@ -148,6 +131,11 @@ class Drawing:
     def __init__(self, about, function=None):
         self.about = {"about": about[:LONGEST_ABOUT]}
         self.function = function
+        self.first = _yudimath_host.count()
+
+    def drawn(self):
+        """All of it, for the code that calls the function."""
+        return Drawn(self.first, _yudimath_host.count())
 
     def add(self, thing, **arrays):
         _host.add({**thing, **self.about}, self.function, **arrays)

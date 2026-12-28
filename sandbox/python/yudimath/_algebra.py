@@ -5,11 +5,11 @@ import math
 import numpy as np
 
 from . import _check, _host
+from ._check import whole
 from ._evaluate import Values
 from ._learning import fit_polynomial
 from ._shapes import (
-    AMBER, BLUE, GREEN, GREY, PINK, RED, TINY, VIOLET, Drawing, faint, needs, shape, square_matrix, text,
-    tuple_text, unit, vector, whole,
+    AMBER, BLUE, GREEN, GREY, PINK, RED, TINY, VIOLET, Drawing, faint, needs, shape, square_matrix, text, tuple_text, unit, vector,
 )  # fmt: skip
 
 #: Lines of the grid to each side of the origin

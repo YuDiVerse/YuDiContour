@@ -323,7 +323,7 @@ describe('another view', () => {
     expect(whole.get('a')).toMatchObject({ mode: '2d', seen: { visible: { min: [0, 0], max: [1000, 50] }, toScreen: { origin: [500, 25] } } })
     const longer = { ...curve, points: Float64Array.of(-100, 0, 100, 1) }
     python.samplePython.mockResolvedValue({ type: 'sampled', id: 1, objects: [{ index: 1, object: longer }], warnings: ['new'] })
-    expect(await scenesFor(whole)).toEqual({ a: [vector, longer] })
+    expect((await scenesFor(whole)).scenes).toEqual({ a: [vector, longer] })
     expect(python.samplePython).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ frame: 'a', view: whole.get('a'), isExport: true }))
     expect(getState().scenes).toBe(scenes)
     expect(getState().runs.a).toMatchObject({ warnings: [] })
@@ -336,7 +336,7 @@ describe('another view', () => {
     const longer = { ...curve, points: Float64Array.of(-100, 0, 100, 1) }
     runs.mockResolvedValue(done([longer]))
     const { scenes } = getState()
-    expect(await scenesFor(large)).toEqual({ a: [longer] })
+    expect((await scenesFor(large)).scenes).toEqual({ a: [longer] })
     expect(runs.mock.calls.map(([{ view }]) => view)).toEqual([large.get('a')])
     // Another scene would be saved, and that makes the next picture
     expect(getState().scenes).toBe(scenes)
@@ -364,9 +364,9 @@ describe('another view', () => {
     setStatus({ state: 'failed', message: 'No connection' })
     const { frames } = getState().history.board
     const large = seenInPicture(layoutOf(frames, { x: 0, y: 0, zoom: 500 }, { width: 5000, height: 5000 }), frames)
-    expect(await scenesFor(large)).toBe(getState().scenes)
+    expect((await scenesFor(large)).scenes).toBe(getState().scenes)
     setStatus({ state: 'ready' })
-    expect(await scenesFor(new Map([['a', seenIn(getState(), frameNow('a')!)]]))).toBe(getState().scenes)
+    expect((await scenesFor(new Map([['a', seenIn(getState(), frameNow('a')!)]]))).scenes).toBe(getState().scenes)
     expect(python.samplePython).not.toHaveBeenCalled()
   })
 

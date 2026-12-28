@@ -6,6 +6,8 @@ import { joinParts } from '../core/board/parts'
 import { CARD_SIZE, joinShare, LARGEST_IMAGE, LARGEST_SHARED_DATA, type Subject } from '../core/board/shareFile'
 import { packScenes } from '../core/board/snapshot'
 import { loadSync, recordOf } from './cloud'
+import { chosenMoment } from './playing'
+import type { Drawn } from './runner'
 import { saveNow } from './session'
 import { currentBoard, useApp } from './state'
 import { tablesOf } from './tables'
@@ -50,9 +52,15 @@ export async function shareOpenBoard({ hasData, ...text }: { visibility: Visibil
   const board = forOthers(history.board, trialId, hasData)
   const data = await dataFor(board)
   const drawn = await scenesForVisitors(board.frames)
-  const ofBoard = (scenes: typeof drawn) => Object.fromEntries(board.frames.filter(frame => scenes[frame.id]).map(frame => [frame.id, scenes[frame.id]]))
+  const moment = chosenMoment()
+  const ofBoard = ({ scenes, films }: Drawn) => Object.fromEntries(board.frames.filter(({ id }) => scenes[id])
+    .map(({ id }) => {
+      const film = films[id]
+      return [id, film ? { scene: film.scene, timeline: film.timeline, ...(moment !== null && { moment }) } : scenes[id]]
+    }))
   // Those of the screen are shorter
-  const scenes = await packScenes(ofBoard(drawn)) ?? await packScenes(ofBoard(useApp.getState().scenes))
+  const scenes = await packScenes(ofBoard(drawn)) ?? await packScenes(ofBoard(useApp.getState()))
+  if (!scenes && board.frames.some(({ id }) => drawn.films[id])) throw new Error('The animation of this board is too large for a shared one. Use fewer steps, fewer points or less of change(), and run it again.')
   if (!scenes) throw new Error('This board draws too much for a shared one. Draw fewer points and run it again.')
   let cards = await makeCards()
   // Safari makes PNG in place of WebP, and that can be too large
