@@ -172,7 +172,8 @@ export async function measureDrawing(browser: Browser, url: string, { name, fram
     await page.mouse.move(start.x, start.y)
     const isHeld = move === 'pan' || move === 'drag'
     if (isHeld) await page.mouse.down()
-    if (move === 'play') await page.getByRole('region', { name: 'Animation' }).getByRole('button', { name: 'Play', exact: true }).click()
+    // It plays by itself after the run. This first time is the slowest, because every colour of a formula is new
+    if (move === 'play') await page.getByRole('region', { name: 'Animation' }).getByRole('button', { name: 'Pause', exact: true }).waitFor()
     const times = await locator.evaluate(async (canvas: HTMLCanvasElement, { move, start, centers, seconds }) => {
       // A picture is there when the app has drawn a line on its canvas
       let drawings = 0

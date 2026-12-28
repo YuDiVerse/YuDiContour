@@ -8,7 +8,8 @@ import type { Block } from '../text/blocks'
  * the size is another one each time. Then the nearest size on the sheet is stretched, and as soon as the board is still,
  * every formula is drawn sharp again.
  *
- * In an animation the colour can be another one each time too. Then the sheet has it in steps that nobody can see.
+ * In an animation the colour can be another one each time too. Then a copy stays in use while nobody can see the difference,
+ * and also for the few pictures until the next one is painted.
  */
 
 /** Pixels of the screen. */
@@ -20,14 +21,17 @@ const MARGIN = 0.25
 const [LEAST_STRETCH, MOST_STRETCH] = [0.4, 1.3]
 /** While something moves, new places may take this long in one picture. The rest follows in the next ones. */
 const TIME_MS = 3
-/** A colour that changes is on the sheet in steps of this size, for red, green and blue from 0 to 255. */
+/** So much may red, green, blue and the opacity of a copy differ from a colour that changes, from 0 to 255. */
 const COLOUR_STEP = 8
 
-/** `#rrggbb` and `#rrggbbaa` with the nearest step of each colour. */
-const nearColour = (colour: string) =>
-  colour.replace(/[\da-f]{2}/gi, two => Math.min(255, COLOUR_STEP * Math.round(parseInt(two, 16) / COLOUR_STEP)).toString(16).padStart(2, '0'))
+/** The largest difference between two colours `#rrggbb` or `#rrggbbaa`, in one of their parts. */
+function differenceOf(a: string, b: string) {
+  let most = 0
+  for (const at of [1, 3, 5, 7]) most = Math.max(most, Math.abs(parseInt(a.slice(at, at + 2) || 'ff', 16) - parseInt(b.slice(at, at + 2) || 'ff', 16)))
+  return most
+}
 
-interface Wish { block: Block; look: string; size: number; colour: string; pixel: number; /** It does not wait for a second picture. */ isUrgent?: true }
+interface Wish { block: Block; /** The formula at one size of a pixel, in every colour. */ place: string; look: string; size: number; colour: string; pixel: number; /** It does not wait for a second picture. */ isUrgent?: true }
 interface Cell { size: number; left: number; top: number; width: number; height: number; /** From the left end of the base line to the corner of the cell. */ toCorner: readonly [number, number] }
 
 export class Stamps {
@@ -37,12 +41,11 @@ export class Stamps {
   private readonly cells = new Map<string, Cell>()
   /** The cells of one formula in one colour, in all sizes. */
   private readonly byLook = new Map<string, Cell[]>()
+  /** The colours that a formula has on the sheet. */
+  private readonly colours = new Map<string, string[]>()
   private isStill = true
   private wishes = new Map<string, Wish>()
   private wishesBefore: ReadonlyMap<string, Wish> = new Map()
-  /** The formulas with their colours in this picture and in the one before. */
-  private looks = new Set<string>()
-  private looksBefore: ReadonlySet<string> = new Set()
   /** How many different cells the last picture had. */
   private readonly used = new Set<string>()
   /** The next free place: in rows from the top. */
@@ -56,6 +59,7 @@ export class Stamps {
   readonly clear = () => {
     this.cells.clear()
     this.byLook.clear()
+    this.colours.clear()
     this.at = { left: 0, top: 0, row: 0 }
     this.sheet.width = 0
   }
@@ -71,8 +75,6 @@ export class Stamps {
     }
     this.wishesBefore = this.wishes
     this.wishes = new Map()
-    this.looksBefore = this.looks
-    this.looks = new Set()
     this.used.clear()
   }
 
@@ -83,7 +85,7 @@ export class Stamps {
     if (!ctx) return true
     let hasRoom = true
     const end = this.isStill ? Infinity : performance.now() + TIME_MS
-    for (const [key, { block, look, size, colour, pixel }] of wishes) {
+    for (const [key, { block, place, look, size, colour, pixel }] of wishes) {
       if (performance.now() > end) break
       const margin = Math.ceil((MARGIN * size) / pixel) + 1
       const above = Math.ceil((block.ascent * size) / pixel) + margin
@@ -101,9 +103,22 @@ export class Stamps {
       this.cells.set(key, cell)
       const others = this.byLook.get(look)
       if (others) others.push(cell)
-      else this.byLook.set(look, [cell])
+      else {
+        this.byLook.set(look, [cell])
+        this.colours.set(place, [...(this.colours.get(place) ?? []), colour])
+      }
     }
     return hasRoom
+  }
+
+  /** The nearest colour on the sheet. One that is a little too far is good enough until the next one is painted. */
+  private nearColour(place: string, exact: string): { colour: string; isFar: boolean } {
+    let [colour, least] = [exact, 2 * COLOUR_STEP + 1]
+    for (const one of this.colours.get(place) ?? []) {
+      const difference = differenceOf(one, exact)
+      if (difference < least) [colour, least] = [one, difference]
+    }
+    return { colour, isFar: least > COLOUR_STEP }
   }
 
   /**
@@ -114,19 +129,21 @@ export class Stamps {
     if (isTurned && this.isStill) return false
     let id = this.ids.get(block)
     if (!id) this.ids.set(block, id = ++this.lastId)
-    this.looks.add(`${id} ${pixel} ${exact}`)
-    const colour = this.isStill || this.looksBefore.has(`${id} ${pixel} ${exact}`) ? exact : nearColour(exact)
-    const look = `${id} ${pixel} ${colour}`
-    const wish = (painted: number, isUrgent?: true) => {
-      const key = `${look} ${painted}`
-      if (!this.cells.has(key)) this.wishes.set(key, { block, look, size: painted, colour, pixel, ...(isUrgent && { isUrgent }) })
+    const place = `${id} ${pixel}`
+    const { colour, isFar } = this.isStill ? { colour: exact, isFar: false } : this.nearColour(place, exact)
+    const look = `${place} ${colour}`
+    const wish = (painted: number, isUrgent?: true, wished = colour) => {
+      const key = `${place} ${wished} ${painted}`
+      if (!this.cells.has(key)) this.wishes.set(key, { block, place, look: `${place} ${wished}`, size: painted, colour: wished, pixel, ...(isUrgent && { isUrgent }) })
     }
     const key = `${look} ${size}`
     let cell = this.cells.get(key)
+    // What is large fills the sheet, and few of them have room on the screen
+    const isLarge = (block.width * size) / pixel > SHEET / 4
+    if (isFar && !isLarge) wish(size, true, exact)
     if (!cell) {
       wish(size)
-      // What is large fills the sheet, and few of them have room on the screen
-      if (this.isStill || (block.width * size) / pixel > SHEET / 4) return false
+      if (this.isStill || isLarge) return false
       const stretchOf = (one: Cell) => Math.abs(Math.log(size / one.size))
       for (const one of this.byLook.get(look) ?? []) if (!cell || stretchOf(one) < stretchOf(cell)) cell = one
       if (!cell || size / cell.size < LEAST_STRETCH || size / cell.size > MOST_STRETCH) wish(2 ** (Math.ceil(2 * Math.log2(size)) / 2), true)

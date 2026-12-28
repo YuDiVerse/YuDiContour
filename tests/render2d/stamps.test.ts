@@ -64,18 +64,26 @@ it('begins to copy a formula in a zoom that starts before it was ever still', ()
 })
 
 it('paints a formula only once for each step of a colour that changes all the time, and exactly when all is still', () => {
+  const partsOf = (colour: string) => [1, 3, 5].map(at => parseInt(colour.slice(at, at + 2), 16))
   const [stamps, block] = [new Stamps(), blockOf()]
   for (let round = 0; round < 3; round++) picture(stamps, { block, colour: '#404040' })
-  const colours = Array.from({ length: 64 }, (_, step) => `#${(0x41 + step).toString(16)}4040`)
-  const copies = colours.filter(colour => moving(stamps, { block, colour })[0])
-  // Nine steps of 8, and the first picture of each has no copy yet
-  expect(copies.length).toBeGreaterThanOrEqual(64 - 9)
-  expect(vi.mocked(block.draw).mock.calls.length).toBeLessThanOrEqual(1 + 9)
-  for (const [, , painted] of vi.mocked(block.draw).mock.calls) expect(parseInt(painted.slice(1, 3), 16) % 8).toBe(0)
-  // A colour that stays the same is exact
-  for (let round = 0; round < 3; round++) moving(stamps, { block, colour: '#4b4040' })
-  expect(vi.mocked(block.draw).mock.lastCall![2]).toBe('#4b4040')
-  expect(picture(stamps, { block, colour: '#4c4040' })).toEqual([false])
+  // Red, green and blue change at different speeds, and still they are painted together
+  const colours = Array.from({ length: 64 }, (_, step) => `#${[0x41 + step, 0x40 + (step >> 1), 0x40 - (step >> 2)].map(part => part.toString(16)).join('')}`)
+  for (const colour of colours) {
+    expect(moving(stamps, { block, colour })).toEqual([true])
+    const nearest = vi.mocked(block.draw).mock.calls.map(([, , painted]) => Math.max(...partsOf(painted).map((part, at) => Math.abs(part - partsOf(colour)[at]))))
+    expect(Math.min(...nearest)).toBeLessThanOrEqual(9)
+  }
+  expect(vi.mocked(block.draw).mock.calls.length).toBeLessThanOrEqual(1 + 8)
+  // The way back has all of them already
+  const before = vi.mocked(block.draw).mock.calls.length
+  for (const colour of colours.reverse()) expect(moving(stamps, { block, colour })).toEqual([true])
+  expect(vi.mocked(block.draw).mock.calls.length).toBe(before)
+  // At rest the colour is exact
+  expect(picture(stamps, { block, colour: '#4b4540' })).toEqual([false])
+  // Nothing on the sheet is near, so there is no copy in the wrong colour
+  expect(moving(stamps, { block, colour: '#00ff00' })).toEqual([false])
+  expect(moving(stamps, { block, colour: '#02ff00' })).toEqual([true])
 })
 
 it('copies a turned formula only while something moves, because the copy is not quite sharp', () => {

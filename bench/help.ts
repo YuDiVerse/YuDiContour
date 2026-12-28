@@ -52,7 +52,8 @@ export async function measureHelp(browser: Browser, url: string): Promise<{ firs
   try {
     const board = new Board(page)
     await board.show(boardFile([{ code: CODE, parameters: [{ name: 't1', value: 1, min: -10, max: 10, step: 0.1 }] }]))
-    await expect(page.getByTestId('announcer')).toContainText('done')
+    // Unpacking and importing pandas and SymPy takes 10 to 18 seconds. It is not what is measured
+    await expect(page.getByTestId('announcer')).toContainText('done', { timeout: 60_000 })
     await openHelp(board, page)
     await page.evaluate(watchList)
     const times: { text: string; time: number }[] = []
