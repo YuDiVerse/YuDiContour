@@ -1,4 +1,5 @@
-import { test, expect } from './fixtures'
+import type { Page } from '@playwright/test'
+import { boardFile, expect, SLOW, test } from './fixtures'
 
 const LINES = `
 plot('tan(x)', -5, 5, color='#ff0000')
@@ -20,28 +21,30 @@ scatter([1.5, 1.5], [0, 1], color='#ff0000', size=20)
 /** With the bent grid of a polar frame behind it. */
 const ON_GRID = "plot('3', 0, 2*np.pi, color='#ff0000')"
 
-for (const [what, code, least] of [['curves', LINES, 3000], ['points', POINTS, 3000], ['bent grid', ON_GRID, 1000]] as const) test(`draws the same ${what} with WebGL as with strokes`, async ({ board, page }) => {
-  // WebGL works with the processor here, which the app refuses because strokes are faster then
-  await page.addInitScript(() => {
-    const { getContext } = HTMLCanvasElement.prototype
-    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: object) {
-      const isForLines = type === 'webgl2' && options !== undefined && 'failIfMajorPerformanceCaveat' in options
-      if (isForLines && sessionStorage.getItem('strokes')) return null
-      const context = getContext.call(this, type as '2d', isForLines ? { ...options, failIfMajorPerformanceCaveat: false } : options) as unknown
-      if (isForLines && context) {
-        const gl = context as WebGL2RenderingContext
-        const { getParameter, drawArraysInstanced } = gl
-        const RENDERERS = [gl.RENDERER, 0x9246] // UNMASKED_RENDERER_WEBGL
-        gl.getParameter = name => (RENDERERS.includes(name) ? 'A graphics card' : getParameter.call(gl, name) as unknown)
-        gl.drawArraysInstanced = (...all) => {
-          Object.assign(globalThis, { hasLineLayer: true })
-          drawArraysInstanced.apply(gl, all)
-        }
+/** WebGL works with the processor here, which the app refuses because strokes are faster then. Also counts what is drawn with it. */
+const allowLineLayer = (page: Page) => page.addInitScript(() => {
+  const { getContext } = HTMLCanvasElement.prototype
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, type: string, options?: object) {
+    const isForLines = type === 'webgl2' && options !== undefined && 'failIfMajorPerformanceCaveat' in options
+    if (isForLines && sessionStorage.getItem('strokes')) return null
+    const context = getContext.call(this, type as '2d', isForLines ? { ...options, failIfMajorPerformanceCaveat: false } : options) as unknown
+    if (isForLines && context) {
+      const gl = context as WebGL2RenderingContext
+      const { getParameter, drawArraysInstanced } = gl
+      const RENDERERS = [gl.RENDERER, 0x9246] // UNMASKED_RENDERER_WEBGL
+      gl.getParameter = name => (RENDERERS.includes(name) ? 'A graphics card' : getParameter.call(gl, name) as unknown)
+      gl.drawArraysInstanced = (...all) => {
+        Object.assign(globalThis, { lineDraws: ((globalThis as { lineDraws?: number }).lineDraws ?? 0) + 1 })
+        drawArraysInstanced.apply(gl, all)
       }
-      return context as never
     }
-  })
-  const hasLineLayer = () => page.evaluate(() => 'hasLineLayer' in globalThis)
+    return context as never
+  }
+})
+const lineDraws = (page: Page) => page.evaluate(() => (globalThis as { lineDraws?: number }).lineDraws ?? 0)
+
+for (const [what, code, least] of [['curves', LINES, 3000], ['points', POINTS, 3000], ['bent grid', ON_GRID, 1000]] as const) test(`draws the same ${what} with WebGL as with strokes`, async ({ board, page }) => {
+  await allowLineLayer(page)
   const picture = () => board.canvas.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
 
   await board.open()
@@ -55,7 +58,7 @@ for (const [what, code, least] of [['curves', LINES, 3000], ['points', POINTS, 3
   await board.saved()
   await page.mouse.click(...await board.at(-8, -5))
   await page.waitForTimeout(300)
-  expect(await hasLineLayer()).toBe(true)
+  expect(await lineDraws(page)).toBeGreaterThan(0)
   const withWebgl = await picture()
 
   await page.evaluate(() => sessionStorage.setItem('strokes', '1'))
@@ -63,7 +66,7 @@ for (const [what, code, least] of [['curves', LINES, 3000], ['points', POINTS, 3
   await expect.poll(async () => (await board.drawnIn('red')).count, { timeout: 45_000 }).toBeGreaterThan(200)
   await page.mouse.click(...await board.at(-8, -5))
   await page.waitForTimeout(300)
-  expect(await hasLineLayer()).toBe(false)
+  expect(await lineDraws(page)).toBe(0)
   const result = await page.evaluate(async pictures => {
     let size = 0
     const [a, b] = await Promise.all(pictures.map(async url => {
@@ -102,4 +105,34 @@ for (const [what, code, least] of [['curves', LINES, 3000], ['points', POINTS, 3
   expect(Math.abs(result.light - 1)).toBeLessThan(0.002)
   expect(result.edges).toBeGreaterThan(10_000)
   expect(result.lost / result.edges).toBeLessThan(0.01)
+})
+
+test('uses the lines of the last picture while only an arrow moves, and draws them again when they change', async ({ board, page }) => {
+  await allowLineLayer(page)
+  const code = (height: number) => `draw([2, 0], color='#0000ff')\nplot('${height}', -3, 3, color='#ff0000')`
+  await board.show(boardFile([{ code: code(2) }]))
+  await expect(page.getByTestId('announcer')).toContainText('done', SLOW)
+  await board.shows('red')
+  await board.saved()
+  await page.mouse.move(...await board.at(2, 0))
+  await expect(board.canvas).toHaveCSS('cursor', 'move')
+  await page.mouse.down()
+  await page.mouse.move(...await board.at(2, -0.5))
+  await page.waitForTimeout(300)
+
+  const [curve, arrow, draws] = [await board.drawnIn('red'), await board.drawnIn('blue'), await lineDraws(page)]
+  expect(draws).toBeGreaterThan(0)
+  for (const y of [-1, -1.5, -2]) {
+    await page.mouse.move(...await board.at(2, y))
+    await expect.poll(async () => (await board.drawnIn('blue')).height).toBeGreaterThan(arrow.height + 25 * (-0.5 - y) - 10)
+    expect(await board.drawnIn('red')).toEqual(curve)
+  }
+  expect(await lineDraws(page)).toBe(draws)
+  await page.mouse.up()
+  await expect.poll(async () => (await board.frames())[0].code).toContain('draw([2, -2]')
+
+  // The board moves by 40 pixels, and the curve goes with it
+  await board.drag(await board.at(-8, -4.5), await board.at(-7.2, -4.5))
+  await expect.poll(async () => (await board.drawnIn('red')).left).toBe(curve.left + 40)
+  expect(await lineDraws(page)).toBeGreaterThan(draws)
 })

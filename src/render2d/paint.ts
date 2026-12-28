@@ -18,10 +18,11 @@ import { areNear } from '../core/text/place'
 import { gridFor, type BentGrid, type ShownGrid } from './bent'
 import type { Colours } from './colours'
 import { axisLine, gridLinesOf, labelsOf, TakenPlaces, type GridPlace, type Label } from './grid'
-import { lineLayer, type Cell } from './lines'
+import { lineLayer, type Cell, type LineLayer } from './lines'
 import { isSlow, type Builder } from './large'
 import { drawLegend, writeAxes } from './legend'
 import { ARROW_WIDTH, drawArrow, drawDots, drawObjects, drawParallelogram, LINE_WIDTH, textsBehind, traceArrows, traceCurve, tracePoints, tracePolygon, type Dots } from './objects'
+import { isSame } from './slowly'
 import type { Stamps } from './stamps'
 import { drawText, NOTHING, type FrameTexts } from './texts'
 
@@ -504,9 +505,17 @@ function writeLines(ctx: Context, text: string, [x, y]: Vec2, width: number) {
 /** The curves of a frame, its points and its many arrows, or its bent grid, on the line layer, and where they belong on the screen. */
 interface Aside { layer: HTMLCanvasElement; cell: Cell; left: number; top: number; dots: Dots[] }
 
+/**
+ * What the layer has now, and everything that it was made from. While an object is dragged or the pointer goes over the board, the
+ * next picture has the same curves at the same places, and bringing them to the graphics card again takes most of its time.
+ */
+let onLayer: { layer: LineLayer; madeFrom: readonly unknown[]; curves: (Aside | null)[]; bentGrids: (Aside | null)[] } | null = null
+
+/** The sides are numbers, and an object that changes is a new one. */
+const placeOf = ({ toScreen: { origin, basis }, clip }: PlacedFrame) => [...origin, ...basis.flat(), ...clip!.min, ...clip!.max]
+
 /** Draws the curves, the points, the many arrows and the bent grids of all frames at once. A frame that is not in a result needs strokes. */
 function drawAside(shown: readonly PlacedFrame[], scenes: Picture['scenes'], size: Layout['size'], pixelRatio: number, gridOf: (placed: PlacedFrame) => Pick<BentGrid, 'groups'> & { colour: string; alpha: number } | null) {
-  const [curves, bentGrids] = [new Map<PlacedFrame, Aside>(), new Map<PlacedFrame, Aside>()]
   const isCurve = (object: Scene[number]): object is SceneObjectOf<'curve'> => object.type === 'curve'
   const isArrows = (object: Scene[number]): object is SceneObjectOf<'arrows'> => object.type === 'arrows'
   const isPoints = (object: Scene[number]): object is SceneObjectOf<'points'> => object.type === 'points'
@@ -516,16 +525,27 @@ function drawAside(shown: readonly PlacedFrame[], scenes: Picture['scenes'], siz
     return grid ? [{ placed, grid }] : []
   })
   const layer = withCurves.length + withGrids.length > 0 ? lineLayer() : null
-  if (!layer) return { curves, bentGrids }
+  const found = (curves: (Aside | null)[], bentGrids: (Aside | null)[]) => {
+    const byFrame = (all: readonly PlacedFrame[], asides: (Aside | null)[]) => new Map(all.flatMap((placed, index) => (asides[index] ? [[placed, asides[index]] as const] : [])))
+    return { curves: byFrame(withCurves, curves), bentGrids: byFrame(withGrids.map(({ placed }) => placed), bentGrids) }
+  }
+  if (!layer) return found([], [])
+  const madeFrom: unknown[] = [
+    size.width, size.height, pixelRatio,
+    ...withCurves.flatMap(placed => ['curves', ...placeOf(placed), ...scenes[placed.frame.id].filter(object => isCurve(object) || isArrows(object) || isPoints(object))]),
+    ...withGrids.flatMap(({ placed, grid: { groups, colour, alpha } }) => ['grid', ...placeOf(placed), colour, alpha, ...groups.flatMap(({ lines, strength }) => [lines, strength])]),
+  ]
+  if (onLayer?.layer === layer && isSame(onLayer.madeFrom, madeFrom)) return found(onLayer.curves, onLayer.bentGrids)
+  onLayer = null
   layer.begin(Math.ceil(size.width * pixelRatio), Math.ceil(size.height * pixelRatio))
   const cellFor = ({ clip }: PlacedFrame) => {
     const { min, max } = clip!
     const [left, top] = [Math.floor(min[0] * pixelRatio), Math.floor(min[1] * pixelRatio)]
     return { left, top, cell: layer.cell(Math.ceil(max[0] * pixelRatio) - left, Math.ceil(max[1] * pixelRatio) - top) }
   }
-  for (const placed of withCurves) {
+  const curves = withCurves.map((placed): Aside | null => {
     const { left, top, cell } = cellFor(placed)
-    if (!cell) continue
+    if (!cell) return null
     const place = { toScreen: placed.toScreen, visible: placed.clip!, pixel: 1 / pixelRatio }
     const dots = scenes[placed.frame.id].filter(isCurve).map(curve => {
       layer.buffer.start(curve.color, pixelRatio, cell.x - left, cell.y - top)
@@ -539,20 +559,21 @@ function drawAside(shown: readonly PlacedFrame[], scenes: Picture['scenes'], siz
       layer.points.start(points.color, pixelRatio, cell, left, top)
       tracePoints(points, place, layer.points.taker(points.size, points.sign, points.colors))
     }
-    curves.set(placed, { layer: layer.canvas, cell, left, top, dots })
-  }
+    return { layer: layer.canvas, cell, left, top, dots }
+  })
   // After the curves, which need a place more
-  for (const { placed, grid: { groups, colour, alpha } } of withGrids) {
+  const bentGrids = withGrids.map(({ placed, grid: { groups, colour, alpha } }): Aside | null => {
     const { left, top, cell } = cellFor(placed)
-    if (!cell) continue
+    if (!cell) return null
     for (const { lines, strength } of groups) {
       layer.grids.start(colour, pixelRatio, cell.x - left, cell.y - top, alpha * strength)
       traceBentGrid(lines, placed, 1 / pixelRatio, layer.grids)
     }
-    bentGrids.set(placed, { layer: layer.canvas, cell, left, top, dots: [] })
-  }
+    return { layer: layer.canvas, cell, left, top, dots: [] }
+  })
   layer.draw(LINE_WIDTH * pixelRatio, ARROW_WIDTH * pixelRatio, pixelRatio)
-  return { curves, bentGrids }
+  onLayer = { layer, madeFrom, curves, bentGrids }
+  return found(curves, bentGrids)
 }
 
 function copyAside(ctx: Context, { layer, cell: { x, y, width, height }, left, top, dots }: Aside, pixelRatio: number) {

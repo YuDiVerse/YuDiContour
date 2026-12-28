@@ -338,8 +338,8 @@ function isSoftware(gl: WebGL2RenderingContext): boolean {
 
 function create(): LineLayer | null {
   const canvas = document.createElement('canvas')
-  // When the processor has to do the work of the graphics card, strokes are six times as fast
-  const gl = canvas.getContext('webgl2', { antialias: false, depth: false, stencil: false, failIfMajorPerformanceCaveat: true })
+  // When the processor has to do the work of the graphics card, strokes are six times as fast. The next picture can use the same lines
+  const gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true, antialias: false, depth: false, stencil: false, failIfMajorPerformanceCaveat: true })
   if (!gl) return null
   if (isSoftware(gl)) {
     gl.getExtension('WEBGL_lose_context')?.loseContext()

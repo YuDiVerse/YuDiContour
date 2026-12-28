@@ -93,7 +93,7 @@ function* partsOf(scene: Scene) {
   }
 }
 
-const isSame = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((value, index) => value === b[index])
+export const isSame = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((value, index) => value === b[index])
 
 export interface SlowColours { text: string; panel: string; line: string }
 
