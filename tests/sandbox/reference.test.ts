@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import type { PyodideInterface } from 'pyodide'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { axesOf } from '../../bench/cases'
@@ -51,5 +52,20 @@ describe('every example works', () => {
     if (timeline) return expect(pictureAt({ scene, timeline }, timeline.length).length).toBe(one.name === 'fade_out' ? 0 : one.name === 'wait' ? 2 : 1)
     // The example of an intersection draws the lines too
     expect(listObjects(scene, code).length).toBe(code.split(/(?<=.)draw_line\(/).length)
+  })
+})
+
+describe('every example of the page about Python works', () => {
+  const page = readFileSync('src/features/docs/DocsPage.tsx', 'utf8')
+  // The text between the marks is a string of JavaScript that is also one of JSON
+  const examples = [...page.matchAll(/<Code>\{(".*")\}<\/Code>/g)].map(([, text]) => JSON.parse(text) as string)
+  it('and is found', () => { expect(examples.length).toBeGreaterThanOrEqual(7) })
+  it.each(examples)('%s', code => {
+    const { error, scene, warnings } = session.run({
+      id: 1, frame: 'f', code, sliders: { a: 1.5 }, axes: axesOf(VIEW_2D), view: VIEW_2D, center: [0, 0, 0], draft: false, ...(code.includes('polar') && { coordinates: { type: 'polar' } }),
+    })
+    expect({ error, warnings }).toEqual({ error: null, warnings: [] })
+    expect(isScene(scene)).toBe(true)
+    expect(scene.length).toBeGreaterThan(0)
   })
 })

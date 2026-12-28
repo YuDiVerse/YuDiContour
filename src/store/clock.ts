@@ -13,9 +13,11 @@ export interface Playing {
   repeats: boolean
   /** Somebody has played it or gone to another moment, since the board opened. */
   wasUsed: boolean
+  /** The pictures of another step are on their way, and the player stays there until it is known if they move. */
+  isComing: boolean
 }
 
 export const SPEEDS = [0.25, 0.5, 1, 2, 4] as const
 export type Speed = typeof SPEEDS[number]
 
-export const usePlaying = create<Playing>(() => ({ time: null, direction: 0, speed: 1, repeats: false, wasUsed: false }))
+export const usePlaying = create<Playing>(() => ({ time: null, direction: 0, speed: 1, repeats: false, wasUsed: false, isComing: false }))

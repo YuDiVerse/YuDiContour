@@ -1,6 +1,7 @@
 import { atStep, betweenSteps } from '../core/board/lesson'
 import type { Board } from '../core/board/schema'
 import { showStep } from './actions'
+import { holdStart, playWhenThere } from './playing'
 import { wantsStillness } from './preferences'
 import { currentBoard, findFrame, useApp } from './state'
 
@@ -23,7 +24,12 @@ export function goToStep(index: number): void {
   const from = currentBoard()
   const to = atStep(from, index)
   if (to === from) return
-  if (wantsStillness()) return show(to)
+  holdStart()
+  const arrive = (board: Board) => {
+    show(board)
+    playWhenThere()
+  }
+  if (wantsStillness()) return arrive(to)
   let shown = betweenSteps(from, to, 0)
   show(shown, true)
   const start = performance.now()
@@ -31,12 +37,13 @@ export function goToStep(index: number): void {
     const now = currentBoard()
     if (now !== shown) {
       // The user did something in between. The step still arrives, because its text speaks about its values
-      if (now.id === to.id && now.lesson?.at === index) show(atStep(now, index))
+      if (now.id === to.id && now.lesson?.at === index) arrive(atStep(now, index))
       return
     }
     const part = Math.min(1, Math.max(0, time - start) / MOVE_MS)
     shown = part < 1 ? betweenSteps(from, to, part * part * (3 - 2 * part)) : to
-    show(shown, part < 1)
-    if (part < 1) request = requestAnimationFrame(move)
+    if (part === 1) return arrive(shown)
+    show(shown, true)
+    request = requestAnimationFrame(move)
   })
 }

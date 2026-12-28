@@ -1,6 +1,7 @@
 """Drawing functions for statistics. All chance comes from a seed, so everybody sees the same sample."""
 
 import math
+from functools import lru_cache
 
 import numpy as np
 
@@ -219,7 +220,7 @@ def draw_intervals(given, size, count=50, level=0.95, seed=0):
     sure = _level(level, name)
     values = found.sample((samples, many), seed)
     middles = values.mean(axis=1)
-    reach = make("t", [many - 1, None]).isf((1 - sure) / 2) * values.std(axis=1, ddof=1) / math.sqrt(many)
+    reach = _reach_of_t(many - 1, sure) * values.std(axis=1, ddof=1) / math.sqrt(many)
     low, high = middles - reach, middles + reach
     contains = (low <= found.mean) & (found.mean <= high)
     drawing = Drawing(f"{samples} confidence intervals of {_percent(sure)} from samples with {many:,} values", name)
@@ -233,6 +234,12 @@ def draw_intervals(given, size, count=50, level=0.95, seed=0):
         entries.append((f"{own.sum()} of {samples} {words}", colour, sign))
     show_legend(drawing, f"{_percent(sure)} intervals, n = {many:,}", entries)
     return int(contains.sum())
+
+
+@lru_cache(maxsize=64)
+def _reach_of_t(df, level):
+    """How many standard errors an interval reaches to each side. The states of an animation all need the same one."""
+    return make("t", [df, None]).isf((1 - level) / 2)
 
 
 def _level(value, name):

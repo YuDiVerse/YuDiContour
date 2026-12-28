@@ -3,9 +3,14 @@ import { act, fireEvent, render, screen } from '@testing-library/react'
 import LessonCard from '../../src/features/board/LessonCard'
 import Sliders from '../../src/features/board/Sliders'
 import { undoChange } from '../../src/store/actions'
+import { createFilm } from '../../src/core/board/film'
+import type { SceneObject } from '../../src/core/board/scene'
+import { goTo } from '../../src/store/playing'
+import { usePlaying } from '../../src/store/clock'
+import { prefer, STANDARD_PREFERENCES } from '../../src/store/preferences'
 import { goToStep } from '../../src/store/lesson'
 import { currentBoard, useApp } from '../../src/store/state'
-import { python } from '../store/fakePython'
+import { done, python } from '../store/fakePython'
 import { frameNow, frameOf, startWith } from '../store/helpers'
 
 vi.mock('../../src/runtime/python', async () => (await import('../store/fakePython')).python)
@@ -64,6 +69,75 @@ describe('going to a step', () => {
     vi.advanceTimersByTime(50)
     expect(valueOf('x')).toBe(8)
     expect(currentBoard().view.x).toBe(5)
+  })
+})
+
+describe('the animation of a step', () => {
+  const vector = (x: number): SceneObject => ({ type: 'vector', start: [0, 0], end: [x, 0], color: '#ff0000', line: 1 })
+  /** Two seconds, or a picture that stands still. */
+  const answer = (isMoving: boolean) => done([vector(2)], isMoving ? {
+    film: createFilm({
+      scene: [vector(1), vector(2)],
+      timeline: { length: 2, steps: [{ from: 0, to: 2 }], tracks: [[{ at: 0, object: 0 }, { at: 2, object: 1, way: { from: 0, ease: 'linear' } }]] },
+    }),
+  } : {})
+  const animated = (...steps: number[]) => python.runPython.mockImplementation(async ({ sliders }) => answer(steps.includes(sliders.step)))
+  const { getState } = usePlaying
+  beforeEach(() => {
+    prefer(STANDARD_PREFERENCES)
+    isStill = false
+    vi.useFakeTimers()
+  })
+  afterEach(() => { goTo(null); python.runPython.mockImplementation(async () => done()) })
+
+  it('waits at its start until all pictures are there, plays once, and is over at the end', async () => {
+    animated(2)
+    goToStep(1)
+    await vi.advanceTimersByTimeAsync(600)
+    expect(useApp.getState().films).toHaveProperty('x')
+    expect(getState()).toMatchObject({ time: 0, direction: 0 })
+    await vi.advanceTimersByTimeAsync(1200)
+    expect(getState().direction).toBe(1)
+    expect(getState().time).toBeGreaterThan(0.5)
+    await vi.advanceTimersByTimeAsync(1500)
+    expect(getState()).toMatchObject({ time: null, direction: 0 })
+  })
+
+  it('leaves the last step at its end until the next one is there, and keeps the player for so long', async () => {
+    animated(2, 3)
+    goToStep(1)
+    await vi.advanceTimersByTimeAsync(4000)
+    let answerNow = () => {}
+    python.runPython.mockImplementation(() => new Promise(resolve => { answerNow = () => resolve(answer(false)) }))
+    goToStep(2)
+    await vi.advanceTimersByTimeAsync(300)
+    // Without its film the scene has the end
+    expect(useApp.getState()).toMatchObject({ films: {}, scenes: { x: [{ end: [2, 0] }] } })
+    expect(getState().isComing).toBe(true)
+    for (let run = 0; run < 8; run++) {
+      answerNow()
+      await vi.advanceTimersByTimeAsync(300)
+    }
+    expect(getState()).toMatchObject({ time: null, direction: 0, isComing: false })
+  })
+
+  it('does not take the time from a user who was faster', async () => {
+    animated(2)
+    goToStep(1)
+    await vi.advanceTimersByTimeAsync(400)
+    goTo(1.5)
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(getState()).toMatchObject({ time: 1.5, direction: 0 })
+  })
+
+  it.each([['asks for less movement', () => { isStill = true }], ['does not want it', () => prefer({ playsAlone: 'never' })]])('shows its end at once to somebody who %s', async (_, choose) => {
+    choose()
+    animated(2)
+    goToStep(1)
+    expect(getState().time).toBeNull()
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(useApp.getState().films).toHaveProperty('x')
+    expect(getState()).toMatchObject({ time: null, direction: 0 })
   })
 })
 

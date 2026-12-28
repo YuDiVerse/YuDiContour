@@ -61,7 +61,7 @@ export default function Player() {
     <section aria-label="Animation" className="board-player">
       <div className="player-time">
         <div className="relative flex-1 min-w-0">
-          <Marks marks={marksOf(films)} length={length} />
+          {length > 0 && <Marks marks={marksOf(films)} length={length} />}
           <Slider
             className="relative" aria-label="Time" aria-valuetext={`${now.toFixed(1)} of ${length.toFixed(1)} seconds`} min={0} max={length} step={0.01} value={now} onChange={goTo}
             onKeyDown={event => {

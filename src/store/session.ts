@@ -11,6 +11,7 @@ import { cleanTables, loadAllStored, loadPicture, loadStored, removeStored, stor
 import { askToKeep } from '../storage/keep'
 import { dismiss, dispatch, markForeign, notify, replaceBoard } from './actions'
 import { cloudChanged, cloudPictured, isBehind, loadSync, readRecords, recordOf, startCloud, storeBoard, useCloud } from './cloud'
+import { holdStart, playWhenThere } from './playing'
 import { pictureSoon, startPictures } from './pictures'
 import { accountIsKnown, hasRoom, readRoom } from './room'
 import { isBoardPage, navigate, replaceRoute, routeNow, useRoute, type Route } from './route'
@@ -362,6 +363,8 @@ async function openLesson(name: string): Promise<boolean> {
 /** Shows a board that we made. */
 async function openMade(board: Board): Promise<void> {
   show(board, { finished: board.frames.map(({ id }) => id) })
+  holdStart()
+  playWhenThere()
   isMade = true
   // Until it is known whether there is room, everybody can read it and nobody can change it
   useUi.setState({ isViewer: true })

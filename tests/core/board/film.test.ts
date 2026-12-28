@@ -190,6 +190,9 @@ describe('things of other kinds', () => {
   it('lets points come out of others when there are more of them', () => {
     const points = (values: number[]): PointsObject => ({ type: 'points', dimension: 2, size: 6, color: '#3b82f6', points: Float64Array.from(values) })
     expect([...only(step(points([0, 0]), points([2, 0, 0, 2])), 'points')[0].points]).toEqual([1, 0, 0, 1])
+    // A list that only grows, as the heights after each step do: the new one comes out of the last one, and not out of the first
+    expect([...only(step(points([0, 9, 1, 4]), points([0, 9, 1, 4, 2, 2])), 'points')[0].points]).toEqual([0, 9, 1, 4, 1.5, 3])
+    expect([...only(step(points([0, 9, 1, 4, 2, 2]), points([0, 9, 1, 4])), 'points')[0].points]).toEqual([0, 9, 1, 4, 1.5, 3])
   })
 
   it('fades one text while another one comes', () => {

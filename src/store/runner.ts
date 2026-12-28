@@ -31,6 +31,19 @@ function userRunEnded(how: 'good' | 'failed' | 'stopped') {
   afterUserRuns()
 }
 
+/** Waits until no frame has a run left, also not the fine one after a slider that moved. */
+let afterAllRuns: (() => void) | null = null
+export function whenRunsEnd(then: () => void): void {
+  afterAllRuns = then
+  tellEnd()
+}
+function tellEnd() {
+  if (!afterAllRuns || isWorking || waiting.size > 0 || fineTimers.size > 0) return
+  const then = afterAllRuns
+  afterAllRuns = null
+  then()
+}
+
 /** Runs that nobody asked for are only mentioned when they take this long. */
 const MENTION_AFTER_MS = 500
 /** Curves follow a zoom or a pan not more often than this. */
@@ -105,6 +118,7 @@ export const isAwaited = (id: string): boolean => waiting.has(id) || (running?.i
 /** Forgets everything about the frames of a board that was closed. */
 export function resetRunner(): void {
   session++
+  afterAllRuns = null
   middles.clear()
   for (const timer of fineTimers.values()) clearTimeout(timer)
   for (const one of [waiting, waitingForView, fineTimers, sampledFor, finished, finishedCodes, previews, values, moves]) one.clear()
@@ -308,6 +322,7 @@ async function work() {
   } finally {
     isWorking = false
   }
+  tellEnd()
 }
 
 /** True when the answer is still wanted. The user can close the board or delete the frame while Python works. */

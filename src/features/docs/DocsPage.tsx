@@ -107,6 +107,11 @@ export default function DocsPage() {
             <Code>{"with drawing() as area:\n    size = fill_determinant([[2, 1], [0, 1]])\nplay(area.opacity(0.3))"}</Code>
             <p>For everything else there is <code>change</code>. It calls your function with a number that goes from one value to another.</p>
             <Code>{"play(change(lambda t: draw([np.cos(t), np.sin(t)]), 0, 2*np.pi), time=3)"}</Code>
+            <p>A formula becomes another one sign by sign: what both have moves to its new place. <code>pairs</code> says what belongs together when the signs are different. With <code>part</code> you point at a piece of it, and <code>write</code> draws a formula or a curve from its start to its end. A formula, a circle and <code>draw_polygon</code> can also become each other.</p>
+            <Code>{"f = show_formula('a^2 + b^2 = c^2', [0, 2])\nplay(write(f))\nplay(f.part('c^2').box())\nplay(f.to(show_formula('a^2 = c^2 - b^2', [0, 2])), time=2)\n\ng = show_formula('y = 2x', [0, -1])\nplay(g.to(show_formula('y = 2t', [0, -1]), pairs={'x': 't'}))"}</Code>
+            <p>The frame itself can change too. <code>space</code> moves its axes together with everything in it, except what you <code>keep</code>. In other coordinates it also makes straight axes round, with <code>bend</code>. <code>view</code> looks at another place of a flat frame, and <code>camera</code> goes around a frame in 3D.</p>
+            <Code>{"v = draw([1, 1])\nspace.keep(v)\nplay(space.to([[2, 1], [0, 1]]), time=2)\nplay(view.to([1, 1], zoom=2))\nplay(view.reset())"}</Code>
+            <p>Without Python: select a thing on the board, choose Animate, and move it to its end. The form writes the line with <code>play</code> for you.</p>
             <p>All frames of a board share one time. An animation can take {LIMITS.animationSeconds / 60} minutes and have {LIMITS.animationSteps} steps. In the settings you choose when it plays by itself.</p>
           </Topic>
           <Topic id="space" title="In 3D">

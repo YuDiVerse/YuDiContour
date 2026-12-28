@@ -30,6 +30,8 @@ class Distribution:
         self.name = name
         #: The average of endlessly many values, and their standard deviation. None when there is none
         self.mean, self.sd = mean, sd
+        #: Quantiles that were asked for. To find one takes many steps, and a picture asks for the same ones again and again
+        self._found = {}
 
     def __repr__(self):
         return self.name
@@ -59,7 +61,7 @@ class Distribution:
         if not ((chances >= 0) & (chances <= 1)).all():
             raise ValueError("ppf() needs a chance from 0 to 1")
         with _quiet():
-            return _like(chance, self._ppf(chances))
+            return self._quantile(chance, chances, False)
 
     def isf(self, chance):
         """The value that a random number exceeds with this chance."""
@@ -67,7 +69,15 @@ class Distribution:
         if not ((chances >= 0) & (chances <= 1)).all():
             raise ValueError("isf() needs a chance from 0 to 1")
         with _quiet():
-            return _like(chance, self._ppf(chances, is_above=True))
+            return self._quantile(chance, chances, True)
+
+    def _quantile(self, chance, chances, is_above):
+        if chances.ndim > 0:
+            return _like(chance, self._ppf(chances, is_above))
+        key = (float(chances), is_above)
+        if key not in self._found:
+            self._found[key] = _like(chance, self._ppf(chances, is_above))
+        return self._found[key]
 
     def sample(self, size, seed=0):
         """Random numbers. The same seed gives the same ones, on every computer."""

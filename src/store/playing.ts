@@ -9,7 +9,7 @@ import { useBuilding } from './building'
 import { usePlaying } from './clock'
 import { forget, useMoving } from './moving'
 import { usePreferences, wantsStillness } from './preferences'
-import { onUserRunsEnd } from './runner'
+import { onUserRunsEnd, whenRunsEnd } from './runner'
 import { useApp, type AppState } from './state'
 
 /** Moves the clock of the animations. Python has nothing to do with it: `film.ts` makes the picture of a moment. */
@@ -121,14 +121,43 @@ function advance(seconds: number): boolean {
 
 export const togglePlay = (): void => { if (getState().direction === 0) play(1); else stop() }
 
-/** From the start, when the user wants it to play alone at this occasion. Never when the system asks for less movement. */
-export function playAlone(occasion: 'run' | 'shared'): void {
+/** Never when the system asks for less movement. */
+function mayPlayAlone(occasion: 'run' | 'shared'): boolean {
   const { playsAlone } = usePreferences.getState()
-  if (playsAlone === 'never' || (occasion === 'shared' && playsAlone !== 'shared') || wantsStillness()) return
+  return playsAlone !== 'never' && (occasion === 'run' || playsAlone === 'shared') && !wantsStillness()
+}
+
+/** From the start, when the user wants it to play alone at this occasion. */
+export function playAlone(occasion: 'run' | 'shared'): void {
+  if (!mayPlayAlone(occasion)) return
   if (lengthOf(useApp.getState().films) === 0) return
   stop()
   setState({ time: 0 })
   play(1)
+}
+
+/**
+ * Another step of a lesson comes, or a board that we made. What is there now stays at its end until its new picture is there, and the
+ * new pictures wait at their start for `playWhenThere`.
+ */
+export function holdStart(): void {
+  if (!mayPlayAlone('run')) return
+  const isComing = hasPlayer(useApp.getState())
+  stop()
+  // A scene is what its film shows at the end
+  useApp.setState({ films: {} })
+  setState({ time: 0, isComing })
+}
+
+/** Plays what `holdStart` has waited for, once the pictures of all frames are there. Not when the user was faster. */
+export function playWhenThere(): void {
+  whenRunsEnd(() => {
+    const { time, direction } = getState()
+    setState({ isComing: false })
+    if (time !== 0 || direction !== 0) return
+    if (lengthOf(useApp.getState().films) === 0) setState({ time: null })
+    else playAlone('run')
+  })
 }
 
 /** The moment that the user chose, for pictures and for others. While it plays nobody has chosen one. */
@@ -158,7 +187,7 @@ export function scenesAt({ scenes, films }: Pick<AppState, 'scenes' | 'films'>, 
 useApp.subscribe(({ films, history }, before) => {
   if (history.board.id !== before.history.board.id) {
     stop()
-    setState({ time: null, wasUsed: false })
+    setState({ time: null, wasUsed: false, isComing: false })
   } else if (films !== before.films && Object.keys(films).length === 0) goTo(null)
   // Before it is needed
   if (films !== before.films && all(films).some(({ scene }) => scene.some(isText))) momentsNow()

@@ -182,6 +182,9 @@ function merged(lists: readonly (readonly number[])[], start: number, end: numbe
 const BEGINNINGS = 64
 const FINER = 16
 
+/** Closed lines with so few points are drawn with corners, such as bars and squares. */
+const MOST_CORNERS = 12
+
 interface Path {
   isClosed: boolean
   /** From 0 to 1 for each point of the part. */
@@ -249,7 +252,7 @@ function bestStart(a: Path, b: Path, directions: readonly (1 | -1)[] = [1, -1]):
   return best
 }
 
-/** Which parts belong together: the nearest ones first. */
+/** Which parts belong together: the nearest ones first. One without a partner near by has none, and fades instead of flying through the picture. */
 function matched(a: readonly Path[], b: readonly Path[]): [number, number][] {
   const count = Math.min(a.length, b.length)
   if (a.length * b.length > MOST_PAIRS) return Array.from({ length: count }, (_, index) => [index, index])
@@ -257,8 +260,13 @@ function matched(a: readonly Path[], b: readonly Path[]): [number, number][] {
   pairs.sort((one, other) => one.far - other.far || Math.abs(one.index - one.second) - Math.abs(other.index - other.second) || one.index - other.index)
   const [isUsedA, isUsedB] = [new Set<number>(), new Set<number>()]
   const found: [number, number][] = []
-  for (const { index, second } of pairs) {
+  const ways: number[] = []
+  for (const { index, second, far } of pairs) {
     if (isUsedA.has(index) || isUsedB.has(second)) continue
+    // They come from the nearest to the farthest
+    const usual = ways[ways.length >> 1] ?? far
+    if (far > Math.max(16 * usual, 4 * a[index].length ** 2, 4 * b[second].length ** 2)) break
+    ways.push(far)
     isUsedA.add(index)
     isUsedB.add(second)
     found.push([index, second])
@@ -280,13 +288,13 @@ function alignPaths(a: Lines, b: Lines, areClosed: boolean): Aligned {
       const end = index === many.length - 1 ? 1 : start + (all > 0 ? path.length / all : 1 / many.length)
       const piece = { ...whole, isClosed: false, steps: whole.steps.filter(at => at > start && at < end).map(at => (at - start) / (end - start)), point: along(whole, start, end) }
       const [one, other] = isFirst ? [piece, path] : [path, piece]
-      join(one, other, { offset: 0, direction: 1 })
+      join(joinedAlong(one, other, { offset: 0, direction: 1 }))
       start = end
     })
     return aligned(dimension, shared, leaving, arriving)
   }
   const pairs = matched(pathsA, pathsB)
-  for (const [one, other] of pairs) join(pathsA[one], pathsB[other], bestStart(pathsA[one], pathsB[other]))
+  for (const [one, other] of pairs) join(joined(pathsA[one], pathsB[other]))
   const rest = (paths: readonly Path[], used: ReadonlySet<number>, into: Collector) => paths.forEach((path, index) => {
     if (used.has(index)) return
     for (const at of path.steps) into.add(0, path.point(at))
@@ -296,8 +304,8 @@ function alignPaths(a: Lines, b: Lines, areClosed: boolean): Aligned {
   rest(pathsB, new Set(pairs.map(([, other]) => other)), arriving)
   return aligned(dimension, shared, leaving, arriving)
 
-  function join(one: Path, other: Path, start: ReturnType<typeof bestStart>) {
-    for (const [from, to] of joined(one, other, start)) {
+  function join(pairs: readonly [number[], number[]][]) {
+    for (const [from, to] of pairs) {
       shared.add(0, from)
       shared.add(1, to)
     }
@@ -305,8 +313,39 @@ function alignPaths(a: Lines, b: Lines, areClosed: boolean): Aligned {
   }
 }
 
+/** The first point of a closed line is its last one again. */
+const cornersOf = ({ isClosed, steps }: Path): number => (isClosed && steps.length - 1 <= MOST_CORNERS ? steps.length - 1 : 0)
+
+/** Shapes with the same few corners go corner to corner. Along their length a flat bar and a high one would bring corners to the middle of sides. */
+function joinedCorners(one: Path, other: Path, directions: readonly (1 | -1)[]): [number[], number[]][] | null {
+  const count = cornersOf(one)
+  if (count < 3 || count !== cornersOf(other)) return null
+  const [from, to] = [one, other].map(({ steps, point }) => Array.from({ length: count }, (_, index) => point(steps[index])))
+  // The place itself does not count, only the shape
+  const centered = (points: readonly number[][]) => {
+    const middle = points[0].map((_, axis) => points.reduce((sum, point) => sum + point[axis] / count, 0))
+    return points.map(point => point.map((value, axis) => value - middle[axis]))
+  }
+  const [shapeA, shapeB] = [centered(from), centered(to)]
+  let best: { cost: number; order: number[] } | null = null
+  for (const direction of directions) {
+    for (let start = 0; start < count; start++) {
+      const order = from.map((_, index) => (start + direction * index + count) % count)
+      const cost = order.reduce((sum, second, index) => sum + squareBetween(shapeA[index], shapeB[second]), 0)
+      // The first one of nearly equal ones, so that a square does not turn
+      if (!best || cost < best.cost * (1 - 1e-6) - 1e-12 * one.length ** 2) best = { cost, order }
+    }
+  }
+  const { order } = best!
+  return [...order, order[0]].map((second, index) => [from[index % count], to[second]])
+}
+
 /** The points of two lines that belong together. */
-function joined(one: Path, other: Path, { offset, direction }: ReturnType<typeof bestStart>): [number[], number[]][] {
+function joined(one: Path, other: Path, directions: readonly (1 | -1)[] = [1, -1]): [number[], number[]][] {
+  return joinedCorners(one, other, directions) ?? joinedAlong(one, other, bestStart(one, other, directions))
+}
+
+function joinedAlong(one: Path, other: Path, { offset, direction }: ReturnType<typeof bestStart>): [number[], number[]][] {
   const whole = (at: number) => at - Math.floor(at)
   const isTurned = one.isClosed && other.isClosed
   /** From a place on the first line to that on the second one, and back. */
@@ -318,7 +357,7 @@ function joined(one: Path, other: Path, { offset, direction }: ReturnType<typeof
 /** Two closed lines in the plane that go round the same way, and still do at every moment. */
 export function alignRings(a: readonly Vec2[], b: readonly Vec2[]): { from: Vec2[]; to: Vec2[] } {
   const [one, other] = [a, b].map(ring => pathOf({ dimension: 2, points: Float64Array.from(ring.flat()), ends: Uint32Array.of(ring.length) }, { from: 0, to: ring.length }, true))
-  const pairs = joined(one, other, bestStart(one, other, [1])) as [Vec2, Vec2][]
+  const pairs = joined(one, other, [1]) as [Vec2, Vec2][]
   return { from: pairs.map(([from]) => from), to: pairs.map(([, to]) => to) }
 }
 

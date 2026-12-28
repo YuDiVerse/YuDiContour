@@ -193,7 +193,7 @@ describe('the object in hand', () => {
     click(at(1, 0.5))
     deletePicked()
     expect(code()).toBe('draw([2, 1]); draw([-2, 2])')
-    expect(useMoving.getState().note?.text).toBe('Line 1 does more than draw this, so only the code can delete it.')
+    expect(useMoving.getState().note?.text).toBe('Line 1 does more than draw this, or something else needs it, so only the code can delete it.')
   })
 
   it('can be taken from the list: first the whole, and then each of its points', async () => {

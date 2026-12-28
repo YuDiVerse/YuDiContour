@@ -434,15 +434,29 @@ function mixedText(a: TextObject, b: TextObject, part: number, textColour: strin
   return [{ ...a, ...shared, opacity: opacityA * (1 - part) }, { ...b, ...shared, opacity: opacityB * part }].filter(isSeen)
 }
 
+interface Flat { dimension: 2 | 3; points: Float64Array }
+
+/**
+ * Which one of the few belongs to each of the many. A list that only grew keeps its points, and the new ones come out
+ * of its last one. In other lists each of the few has its share.
+ */
+function partnerOf(a: Flat, b: Flat, size: number): (index: number, count: number) => number {
+  const both = Math.min(a.points.length, b.points.length)
+  const hasGrown = both > size * a.dimension && a.dimension === b.dimension && a.points.length !== b.points.length
+    && a.points.subarray(0, both).every((value, index) => value === b.points[index])
+  return hasGrown ? (index, count) => Math.min(index, count - 1) : (index, count) => index % count
+}
+
 /** Points, or groups of `size` points. When one side has fewer, several of the others come from the same or go to it. */
-function mixedFlat(a: { dimension: 2 | 3; points: Float64Array }, b: { dimension: 2 | 3; points: Float64Array }, size: number, part: number): { dimension: 2 | 3; points: Float64Array } {
+function mixedFlat(a: Flat, b: Flat, size: number, part: number): Flat {
   const dimension = a.dimension === 3 || b.dimension === 3 ? 3 : 2
   const [countA, countB] = [a, b].map(({ points, dimension }) => points.length / dimension / size)
   const count = Math.max(countA, countB)
   const points = new Float64Array(count * size * dimension)
   if (countA === 0 || countB === 0) return part < 0.5 ? { dimension: a.dimension, points: a.points } : { dimension: b.dimension, points: b.points }
+  const partner = partnerOf(a, b, size)
   for (let index = 0; index < count; index++) {
-    const [fromA, fromB] = [(index % countA) * size, (index % countB) * size]
+    const [fromA, fromB] = [partner(index, countA) * size, partner(index, countB) * size]
     for (let inside = 0; inside < size; inside++) {
       for (let axis = 0; axis < dimension; axis++) {
         const one = axis < a.dimension ? a.points[(fromA + inside) * a.dimension + axis] : 0
@@ -462,10 +476,14 @@ function mixedPoints(a: PointsObject, b: PointsObject, part: number): PointsObje
   if (a.points.length === 0 || b.points.length === 0) return part < 0.5 ? a : b
   const shared = { ...rest, points, dimension, size: mixedNumber(a.size, b.size, part), sign: part < 0.5 ? a.sign : b.sign }
   if (!colorsA && !b.colors) return { ...shared, color: mixedColour(a.color, b.color, part) }
+  const partner = partnerOf(a, b, 1)
   const all = ({ color, colors }: PointsObject) => {
     if (!colors) return bytesOf(color, count)
     const bytes = new Uint8Array(4 * count)
-    for (let at = 0; at < bytes.length; at += colors.length) bytes.set(colors.subarray(0, bytes.length - at), at)
+    for (let index = 0; index < count && colors.length > 0; index++) {
+      const from = 4 * partner(index, colors.length / 4)
+      bytes.set(colors.subarray(from, from + 4), 4 * index)
+    }
     return bytes
   }
   const [from, to] = [all(a), all(b)]

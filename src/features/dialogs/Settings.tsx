@@ -45,7 +45,7 @@ export default function Settings() {
         <Choice label="Axis that points up in 3D" value={now.upAxis} onChange={upAxis => prefer({ upAxis })} options={[{ value: 'z', text: 'z, as in maths' }, { value: 'y', text: 'y, as in games' }]} />
       </Part>
       <Part title="Animations">
-        <Choice label="Play without a press on play" value={now.playsAlone} onChange={playsAlone => prefer({ playsAlone })} options={[{ value: 'run', text: 'Once after Run' }, { value: 'shared', text: 'Also in shared boards' }, { value: 'never', text: 'Never' }]} />
+        <Choice label="Play without a press on play" value={now.playsAlone} onChange={playsAlone => prefer({ playsAlone })} options={[{ value: 'run', text: 'Once after Run and in lessons' }, { value: 'shared', text: 'Also in shared boards' }, { value: 'never', text: 'Never' }]} />
         {wantsStillness() && <p className="text-xs text-text-secondary">Your system asks for less movement, so nothing plays by itself, and play goes from step to step.</p>}
       </Part>
       <Part title="Code and keys">

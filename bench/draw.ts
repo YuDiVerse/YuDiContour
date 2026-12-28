@@ -37,6 +37,12 @@ const formulas = (count: number, height: string) => `for k in range(${count}):
     x, y = 0.8*(k % 10) - 3.8, 1.4*(k // 10 % 5) - 2.6
     show_formula(rf'\\frac{{x_{{{k}}}^2}}{{\\sqrt{{{k} + 2}}}} = {k}', [x, y${height}], size=13, side='free')`
 
+/** Formulas in which signs move, come, go and change their outline. */
+const changing = (count: number, place: string) => `ways = []
+for k in range(${count}):
+    at = [${place}]
+    ways.append(show_formula(rf'a_{{{k}}} + b^2 = c', at).to(show_formula(rf'b^2 = c - a_{{{k}}}', at)))`
+
 const CLOUD = 'x, y, z = np.random.default_rng(1).normal(size=(3, 100_000))'
 
 export const DRAW_CASES: DrawCase[] = [
@@ -140,6 +146,30 @@ for k in range(100):
     p = plot(lambda x: np.sin(x + k/16) + k/16 - 3, -8, 8)
     ways.append(p.to(plot(lambda x: np.cos(2*x + k/16) + k/16 - 3, -8, 8)))
 play(*ways, time=10)` }],
+  },
+  {
+    name: 'play 100 formulas that become others', target: 16, move: 'play', points: 100,
+    frames: [{ x: -8, y: -8, size: 16, code: `${changing(100, '1.5*(k % 10) - 6.7, 1.5*(k // 10) - 6.7')}\nplay(*ways, time=10)` }],
+  },
+  {
+    name: 'play 50 changing formulas in 3D', target: 16, move: 'play', points: 50,
+    frames: [{ x: -8, y: -8, size: 16, mode: '3d', code: `${surface(60)}\n${changing(50, '1.6*(k % 5) - 3.2, 1.6*(k // 5 % 5) - 3.2, k // 25 + 1.2')}\nplay(*ways, time=10)` }],
+  },
+  {
+    name: 'play a space with 100 curves', target: 16, move: 'play', points: 20_000,
+    frames: [{ x: -8, y: -8, size: 16, code: 'for k in range(100):\n    plot(lambda x: np.sin(x + k/16) + k/16 - 3, -8, 8)\nplay(space.to([[1, -1], [1, 1]]), time=10)' }],
+  },
+  {
+    name: 'play a view with 100 curves', target: 16, move: 'play', points: 20_000,
+    frames: [{ x: -8, y: -8, size: 16, code: 'for k in range(100):\n    plot(lambda x: np.sin(x + k/16) + k/16 - 3, -8, 8)\nplay(view.to([2, 1], zoom=3), time=10)' }],
+  },
+  {
+    name: 'play axes that become round', target: 16, move: 'play', points: 5000,
+    frames: [{ x: -8, y: -8, size: 16, coordinates: { type: 'polar' }, code: "for k in range(20):\n    plot(lambda a: 2 + k/8 + np.cos(5*a + k/10), 0, 6.28)\nplay(space.bend(), time=10)" }],
+  },
+  {
+    name: 'play a camera around 100,000 triangles', target: 16, move: 'play', points: 225 ** 2,
+    frames: [{ x: -8, y: -8, size: 16, mode: '3d', code: `${surface(224)}\nplay(camera.turn(2*np.pi), time=10)` }],
   },
 ]
 
