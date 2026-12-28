@@ -43,6 +43,35 @@ export function gridOf(bending: Bending, coordinates: ShownCoordinates, view: { 
   return view.mode === '2d' ? flatGrid(bending, [ranges[0], ranges[1]], view.seen, unitOf) : spaceGrid(bending, ranges, view.seen, unitOf)
 }
 
+/** A line on which all coordinates but one stay the same. */
+interface GridLine { along: number; range: Range; fixed: readonly number[] }
+
+/**
+ * The connected parts of each line. All lines are sampled in one go: a question to an own mapping goes to Python, and that
+ * takes nearly the same time for one point as for a thousand.
+ */
+function sampleLines<V extends Vec>(all: readonly GridLine[], bending: Bending, seen: Seen<V>): V[][][] {
+  const found: V[][][] = all.map(() => [])
+  if (all.length === 0) return found
+  // Every line has a unit of the parameter, and after it comes a unit with nothing
+  const starts = all.flatMap((_, line) => Array.from({ length: START + 1 }, (_, step) => 2 * line + step / START))
+  const gaps = new Set(all.slice(1).map((_, line) => (line + 1) * (START + 1) - 1))
+  const curve = (t: Float64Array) => {
+    const coordinates = all[0].fixed.map(() => new Float64Array(t.length).fill(NaN))
+    t.forEach((value, index) => {
+      const line = Math.floor(value / 2)
+      const part = value - 2 * line
+      if (part > 1) return
+      const { along, range: [low, high], fixed } = all[line]
+      coordinates.forEach((column, axis) => { column[index] = axis !== along ? fixed[axis] : part === 1 ? high : low + part * (high - low) })
+    })
+    return bending.map(coordinates)
+  }
+  const { parts, froms } = sampleCurve<V>(curve, { range: [0, 2 * all.length - 1], ...seen, starts: Float64Array.from(starts), gaps, maxPoints: Math.min(200_000, 4000 * all.length) })
+  parts.forEach((part, index) => found[Math.floor(froms[index] / 2)].push(part))
+  return found
+}
+
 /** The middle one of the lengths, in pixels, that a step of 1 along a coordinate has in the visible part. */
 function usualStretch(bending: Bending, part: readonly Range[], toScreen: Affine<Vec2>, axis: number): number {
   const points = Array.from({ length: LOOK * LOOK }, (_, index) => [index % LOOK, Math.floor(index / LOOK)].map((step, one) => part[one][0] + ((step + 0.5) / LOOK) * (part[one][1] - part[one][0])))
@@ -62,21 +91,20 @@ function flatGrid(bending: Bending, ranges: readonly [Range, Range], seen: Seen<
   const parts: Vec2[][] = []
   const axes: number[] = []
   const labels: GridObject['labels'] = []
-  for (const axis of [0, 1] as const) {
-    const other = 1 - axis
+  const all = ([0, 1] as const).flatMap(axis => {
     const stretch = usualStretch(bending, part, seen.toScreen, axis)
-    if (!(stretch > 0)) continue
+    if (!(stretch > 0)) return []
     const [low, high] = part[axis]
-    const numbers = numbersIn(part[axis], Math.max(APART / stretch, (high - low) / MOST_LINES), ranges[axis], unitOf(axis))
-    for (const { value, label, hasLabel } of numbers) {
-      const curve = (t: Float64Array) => bending.map(axis === 0 ? [new Float64Array(t.length).fill(value), t] : [t, new Float64Array(t.length).fill(value)])
-      const lines = sampleCurve<Vec2>(curve, { range: part[other], ...seen, start: START, maxPoints: 4000 }).parts
-      parts.push(...lines)
-      axes.push(...lines.map(() => axis))
-      const at = hasLabel && labels.length < LIMITS.gridLabels ? firstInside(axis === 0 ? lines : lines.map(line => [...line].reverse()).reverse(), seen) : null
-      if (at) labels.push({ text: label, at, axis })
-    }
-  }
+    return numbersIn(part[axis], Math.max(APART / stretch, (high - low) / MOST_LINES), ranges[axis], unitOf(axis)).map(one => ({ ...one, axis }))
+  })
+  const sampled = sampleLines<Vec2>(all.map(({ axis, value }) => ({ along: 1 - axis, range: part[1 - axis], fixed: [value, value] })), bending, seen)
+  all.forEach(({ axis, label, hasLabel }, index) => {
+    const lines = sampled[index]
+    parts.push(...lines)
+    axes.push(...lines.map(() => axis))
+    const at = hasLabel && labels.length < LIMITS.gridLabels ? firstInside(axis === 0 ? lines : lines.map(line => [...line].reverse()).reverse(), seen) : null
+    if (at) labels.push({ text: label, at, axis })
+  })
   return { type: 'grid', ...linesOf(parts, 2), axes: Uint8Array.from(axes), labels }
 }
 
@@ -98,23 +126,21 @@ function spaceGrid(bending: Bending, ranges: readonly Range[], seen: Seen<Vec3>,
   const labels: GridObject['labels'] = []
   const all = ranges.map((range, axis) => numbersIn(range, (range[1] - range[0]) / LINES_IN_SPACE, range, unitOf(axis)))
   const done = new Set<string>()
+  const lines: (GridLine & { axis: number })[] = []
+  const named: { text: string; fixed: Vec3; axis: number }[] = []
   /** The line along `along`, on which the other coordinates stay the same. It belongs to one of them. */
   const add = (along: number, fixed: Vec3, axis: number) => {
     const key = fixed.map((value, one) => (one === along ? '' : value)).join()
     if (done.has(`${along}/${key}`)) return
     done.add(`${along}/${key}`)
-    const curve = (t: Float64Array) => bending.map(fixed.map((value, one) => (one === along ? t : new Float64Array(t.length).fill(value))))
-    const lines = sampleCurve<Vec3>(curve, { range: ranges[along], ...seen, start: START, maxPoints: 4000 }).parts
-    parts.push(...lines)
-    axes.push(...lines.map(() => axis))
+    lines.push({ along, range: ranges[along], fixed, axis })
   }
   const low = ranges.map(([start]) => start) as Vec3
   for (const axis of [0, 1, 2]) {
     for (const { value, label, hasLabel } of all[axis]) {
       const fixed = low.map((start, one) => (one === axis ? value : start)) as Vec3
       for (const along of [0, 1, 2]) if (along !== axis) add(along, fixed, axis)
-      const place = bending.map(fixed.map(one => Float64Array.of(one))).map(([one]) => one)
-      if (hasLabel && place.every(Number.isFinite)) labels.push({ text: label, at: place, axis })
+      if (hasLabel) named.push({ text: label, fixed, axis })
     }
   }
   // The edges on the other sides
@@ -126,5 +152,14 @@ function spaceGrid(bending: Bending, ranges: readonly Range[], seen: Seen<Vec3>,
       add(along, fixed, first)
     }
   }
+  sampleLines<Vec3>(lines, bending, seen).forEach((found, index) => {
+    parts.push(...found)
+    axes.push(...found.map(() => lines[index].axis))
+  })
+  const places = bending.map([0, 1, 2].map(axis => Float64Array.from(named, ({ fixed }) => fixed[axis])))
+  named.forEach(({ text, axis }, index) => {
+    const at = places.map(column => column[index])
+    if (at.every(Number.isFinite)) labels.push({ text, at, axis })
+  })
   return { type: 'grid', ...linesOf(parts as Vec[][], 3), axes: Uint8Array.from(axes), labels }
 }

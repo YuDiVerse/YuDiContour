@@ -1,5 +1,6 @@
 import { expect, type Browser, type Page } from '@playwright/test'
 import { Board, boardFile } from '../e2e/fixtures.ts'
+import type { Coordinates } from '../src/core/board/schema.ts'
 import { countResults, resultsOf } from './count.ts'
 
 /**
@@ -18,7 +19,7 @@ export interface DrawCase {
   points: number
 }
 
-interface BenchFrame { x: number; y: number; size: number; code: string; mode?: '3d' }
+interface BenchFrame { x: number; y: number; size: number; code: string; mode?: '3d'; coordinates?: Coordinates }
 
 /** Two triangles for each cell, so 224 cells across are 100,352 triangles. */
 const surface = (resolution: number, more = '') => `plot_surface('sin(x)*cos(y)', -5, 5, -5, 5, resolution=${resolution}${more})`
@@ -94,6 +95,11 @@ export const DRAW_CASES: DrawCase[] = [
   {
     name: 'pan 200 formulas', target: 16, move: 'pan', points: 200,
     frames: [[-8.5, 0.2], [0.2, 0.2], [-8.5, -8.5], [0.2, -8.5]].map(([x, y]) => ({ x, y, size: 8.3, code: formulas(50, '') })),
+  },
+  {
+    name: 'pan 4 frames with bent grids', target: 16, move: 'pan', points: 1000,
+    frames: ([[-8.5, 0.2, { type: 'polar' }], [0.2, 0.2, { type: 'logarithmic', x: true, y: true, base: 10 }], [-8.5, -8.5, { type: 'own', x: 'u + sin(v)/2', y: 'v + sin(u)/2', u: [-4, 4], v: [-4, 4] }], [0.2, -8.5, { type: 'own', x: 'u*cos(v)', y: 'u*sin(v)', u: [0, 4], v: [0, 6] }]] as [number, number, Coordinates][])
+      .map(([x, y, coordinates]) => ({ x, y, size: 8.3, coordinates, code: "plot_parametric('2 + cos(5*t)', 't', 0.1, 6)" })),
   },
   {
     name: 'zoom on 200 formulas', target: 16, move: 'zoom', points: 200,

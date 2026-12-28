@@ -1,4 +1,5 @@
 import type { CurveObject, MeshObject, Scene, SceneObject, SceneObjectOf } from '../src/core/board/scene.ts'
+import type { Coordinates } from '../src/core/board/schema.ts'
 import type { RunRequest, SeenIn } from '../src/runtime/protocol.ts'
 
 /**
@@ -10,6 +11,8 @@ export interface Case {
   name: string
   code: string
   view: SeenIn
+  /** What the numbers of the code mean. */
+  coordinates?: Coordinates
   /** Milliseconds with Python, from the start of the run until the scene is there. */
   target?: number
   /** Connected parts. */
@@ -186,6 +189,35 @@ CASES.push(
       return [2, 5, 8, 11].every(at => Math.abs(corners[at] - (9 - x * x - y * y)) < 1e-6)
     })
     return [...unless(tops.length === 3600, `${tops.length} columns instead of 3600`), ...unless(isRight, 'a column has a wrong height')]
+  }, VIEW_3D),
+)
+
+/** The picture of one plot in a frame with other coordinates. Its lines are checked where one sees them. */
+const bent = (name: string, coordinates: Coordinates, code: string, target: number, rest: Pick<Case, 'parts' | 'error'>, view: SeenIn = VIEW_2D): Case => ({
+  name, code, view, target, coordinates, check: scene => {
+    const [curve, mesh, grid] = [all(scene, 'curve')[0], all(scene, 'mesh')[0], all(scene, 'grid')[0]]
+    const one = { name, code, view, ...rest }
+    return [
+      ...(curve ? curveProblems(curve, one) : mesh ? meshProblems(mesh, one, 1) : ['there is no picture']),
+      // Only Python knows the grid of an own mapping
+      ...(coordinates.type === 'own' ? unless(grid !== undefined && grid.ends.length >= 10 && grid.points.every(Number.isFinite), 'the grid is not there') : []),
+    ]
+  },
+})
+
+CASES.push(
+  // The branches lie at x·√(x² + y²) = ±y and never meet, because θ = 90° and 270° have no value
+  bent('polar r = tan(theta)', { type: 'polar' }, "plot('tan(theta)', 0, 2*np.pi)", 30, {
+    parts: 3, error: (x, y) => Math.abs(Math.abs(x) * Math.hypot(x, y) - Math.abs(y)) / Math.max(1, Math.hypot(x, y)),
+  }),
+  bent('own mapping, v = tan(u), and its grid', { type: 'own', x: 'u + v**2/10', y: 'v', u: [-5, 5], v: [-5, 5] }, "plot('tan(u)', -5, 5)", 30, {
+    parts: 5, error: (x, y) => Math.abs(y - tan(x - y * y / 10)) / (1 + y * y),
+  }),
+  bent('spherical surface, grid 100', { type: 'spherical' }, "plot_surface('2 + sin(3*theta)*sin(phi)', 0, 2*np.pi, 0, np.pi, resolution=100)", 80, {
+    parts: 1, error: (x, y, z) => {
+      const r = Math.hypot(x, y, z)
+      return Math.abs(r - 2 - Math.sin(3 * Math.atan2(y, x)) * Math.hypot(x, y) / r)
+    },
   }, VIEW_3D),
 )
 

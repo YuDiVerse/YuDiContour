@@ -59,7 +59,7 @@ async function measure(page: Page, one: Case, draft: boolean, count: number): Pr
   const json = await page.evaluate(async ([request, runs, limit]) => {
     const result = await (globalThis as Bench).run(request, runs, limit)
     return JSON.stringify(result, (_, value: unknown) => (ArrayBuffer.isView(value) ? { kind: value.constructor.name, values: Array.from(value as Float64Array) } : value))
-  }, [{ frame: 'bench', code: one.code, sliders: {}, axes: axesOf(one.view), view: one.view, draft }, count, MOST_MILLISECONDS] as const)
+  }, [{ frame: 'bench', code: one.code, sliders: {}, axes: axesOf(one.view), view: one.view, draft, coordinates: one.coordinates }, count, MOST_MILLISECONDS] as const)
   return JSON.parse(json, (_, value) => (value?.kind === 'Float64Array' ? Float64Array.from(value.values) : value?.kind === 'Uint32Array' ? Uint32Array.from(value.values) : value))
 }
 

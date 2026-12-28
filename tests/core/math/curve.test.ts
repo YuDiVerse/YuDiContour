@@ -225,3 +225,15 @@ describe('parametric curves', () => {
     expect(distanceToPolyline([1, 1], parts[0])).toBeCloseTo(1, 6)
   })
 })
+
+describe('where the parts begin', () => {
+  it('is the parameter of their first point, also at the border and at a break', () => {
+    const toScreen: Affine<Vec2> = { origin: [0, 0], basis: [[100, 0], [0, 100]] }
+    const visible: CurveOptions<Vec2>['visible'] = { min: [0, 0], max: [400, 400] }
+    // From −1 on it is visible with the margin around the box, and 1/(x − 2) goes away at 2
+    const { parts, froms } = sampleCurve<Vec2>(t => [t, t.map(x => 1 / (x - 2))], { range: [-3, 6], toScreen, visible })
+    expect(froms).toHaveLength(parts.length)
+    parts.forEach(([[x]], index) => expect(froms[index]).toBeCloseTo(x, 9))
+    expect(parts.length).toBeGreaterThan(1)
+  })
+})

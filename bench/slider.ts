@@ -1,5 +1,6 @@
 import { expect, type Browser } from '@playwright/test'
 import { Board, boardFile } from '../e2e/fixtures.ts'
+import type { Coordinates } from '../src/core/board/schema.ts'
 import { countResults } from './count.ts'
 import { WINDOW } from './draw.ts'
 import { keepAsking, openHelp } from './help.ts'
@@ -9,7 +10,7 @@ import { keepAsking, openHelp } from './help.ts'
  * way through the store, React and the drawing.
  */
 
-export interface SliderCase { name: string; mode: '2d' | '3d'; code: string; /** The editor asks Python for names all the time. */ isAsking?: true }
+export interface SliderCase { name: string; mode: '2d' | '3d'; code: string; coordinates?: Coordinates; /** The editor asks Python for names all the time. */ isAsking?: true }
 
 export const SLIDER_CASES: SliderCase[] = [
   { name: 'y = tan(t1*x)', mode: '2d', code: "plot('tan(t1*x)', -10, 10)" },
@@ -26,6 +27,10 @@ export const SLIDER_CASES: SliderCase[] = [
   { name: '3D field of 1,000 arrows', mode: '3d', code: "plot_field(['-t1*y', 'x', 'z'], -4, 4, -4, 4, count=10, z=[-4, 4])" },
   { name: 'z = sin(t1*x)*cos(y)', mode: '3d', code: "plot_surface('sin(t1*x)*cos(y)', -5, 5, -5, 5)" },
   { name: 'z = tan(x + t1*y)', mode: '3d', code: "plot_surface('tan(x + t1*y)', -5, 5, -5, 5)" },
+  { name: 'polar r = tan(t1*theta)', mode: '2d', coordinates: { type: 'polar' }, code: "plot('tan(t1*theta)', 0, 2*np.pi)" },
+  // Python calculates the grid again too
+  { name: 'own mapping with t1 in it', mode: '2d', coordinates: { type: 'own', x: 'u + sin(t1*v)/2', y: 'v', u: [-5, 5], v: [-5, 5] }, code: "plot('tan(u)', -5, 5)" },
+  { name: 'spherical r = 2 + sin(t1*phi)', mode: '3d', coordinates: { type: 'spherical' }, code: "plot_surface('2 + sin(t1*phi)', 0, 2*np.pi, 0, np.pi)" },
   { name: 'y = tan(t1*x), and names', mode: '2d', code: "plot('tan(t1*x)', -10, 10)\n", isAsking: true },
   { name: 'z = tan(x + t1*y), and names', mode: '3d', code: "plot_surface('tan(x + t1*y)', -5, 5, -5, 5)\n", isAsking: true },
 ]
@@ -35,12 +40,12 @@ export const FEWEST_UPDATES = { '2d': 20, '3d': 10 }
 
 const SECONDS = 2
 
-export async function dragSlider(browser: Browser, url: string, { name, mode, code, isAsking }: SliderCase): Promise<number> {
+export async function dragSlider(browser: Browser, url: string, { name, mode, code, coordinates, isAsking }: SliderCase): Promise<number> {
   const page = await browser.newPage({ baseURL: url, viewport: WINDOW })
   try {
     await page.addInitScript(countResults)
     const board = new Board(page)
-    await board.show(boardFile([{ mode, code, x: -4.5, y: -3.5, width: 9, height: 7, parameters: [{ name: 't1', value: 1, min: -10, max: 10, step: 0.1 }] }]))
+    await board.show(boardFile([{ mode, code, coordinates, x: -4.5, y: -3.5, width: 9, height: 7, parameters: [{ name: 't1', value: 1, min: -10, max: 10, step: 0.1 }] }]))
     await expect(page.getByTestId('announcer')).toContainText('done')
     if (process.env.BENCH_PICTURES) await page.screenshot({ path: `${process.env.BENCH_PICTURES}/${name.replace(/\W+/g, '_')}.png` })
     if (isAsking) await openHelp(board, page)

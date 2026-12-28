@@ -34,6 +34,8 @@ export interface CurveOptions<V extends Vec> {
 export interface SampledCurve<V extends Vec> {
   /** Connected parts. The curve has a break between two of them. */
   parts: V[][]
+  /** The value of the parameter where each part begins. */
+  froms: number[]
   /** False when the curve has more detail than `maxPoints` can show. */
   complete: boolean
 }
@@ -271,7 +273,7 @@ export function sampleCurve<V extends Vec>(curve: CurveFunction, options: CurveO
     }
   }
 
-  return { parts: visibleParts(), complete }
+  return { ...visibleParts(), complete }
 
   /**
    * Decides about the places that still need more points at the limit. A curve that only goes up and
@@ -312,8 +314,10 @@ export function sampleCurve<V extends Vec>(curve: CurveFunction, options: CurveO
   }
 
   /** The connected parts, cut at the border of the box. A line can leave and come back. */
-  function visibleParts(): V[][] {
+  function visibleParts(): Pick<SampledCurve<V>, 'parts' | 'froms'> {
     const parts: V[][] = []
+    const froms: number[] = []
+    let begin = 0
     let current: V[] = []
     // The end of the last piece, and the last point of the part
     let [last, written] = [-1, -1]
@@ -325,7 +329,10 @@ export function sampleCurve<V extends Vec>(curve: CurveFunction, options: CurveO
       (dimension === 2 ? [between(a, b, t, 0), between(a, b, t, 1)] : [between(a, b, t, 0), between(a, b, t, 1), between(a, b, t, 2)]) as unknown as V
     const end = () => {
       if (last >= 0 && last !== written) current.push(pointAt(last, last, 0))
-      if (current.length > 1) parts.push(current)
+      if (current.length > 1) {
+        parts.push(current)
+        froms.push(begin)
+      }
       current = []
       last = -1
       written = -1
@@ -355,6 +362,7 @@ export function sampleCurve<V extends Vec>(curve: CurveFunction, options: CurveO
       if (enter > 0 || current.length === 0) {
         end()
         current.push(pointAt(a, b, enter))
+        begin = ts[a] + enter * (ts[b] - ts[a])
         written = enter === 0 ? a : -1
       }
       if (leave < 1) {
@@ -371,7 +379,7 @@ export function sampleCurve<V extends Vec>(curve: CurveFunction, options: CurveO
       }
     }
     end()
-    return parts
+    return { parts, froms }
   }
 }
 
@@ -392,7 +400,7 @@ function grow<V extends Vec>({ min, max }: Box<V>): Box<V> {
 export function sampleGraph(f: Function1, options: CurveOptions<Vec2>): SampledCurve<Vec2> {
   const { toScreen } = options
   const range = visibleRange(options)
-  if (!range) return { parts: [], complete: true }
+  if (!range) return { parts: [], froms: [], complete: true }
   const pixels = distance(apply(toScreen, [range[0], 0]), apply(toScreen, [range[1], 0]))
   const start = options.start ?? Math.min(4000, Math.max(256, Math.ceil(pixels)))
   return sampleCurve(x => [x, f(x)], { ...options, range, start })

@@ -9,7 +9,7 @@ beforeAll(async () => { ({ session } = await startPython()) }, 60_000)
 
 describe.each([['full quality', false], ['while a slider moves', true]] as const)('%s', (_, draft) => {
   it.each(CASES.map(one => [one.name, one] as const))('%s', (_name, one) => {
-    const { scene, warnings, error, rounds } = session.run({ id: 1, frame: 'case', code: one.code, sliders: {}, axes: axesOf(one.view), view: one.view, draft })
+    const { scene, warnings, error, rounds } = session.run({ id: 1, frame: 'case', code: one.code, sliders: {}, axes: axesOf(one.view), view: one.view, draft, coordinates: one.coordinates })
     expect(error).toBeNull()
     expect(problemsOf(one, scene, warnings)).toEqual([])
     expect(rounds).toBeLessThanOrEqual(MOST_ROUNDS)
