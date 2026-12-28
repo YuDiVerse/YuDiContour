@@ -157,6 +157,13 @@ export class Board {
     return this.canvas.evaluate(canvas => (canvas as BoardCanvasElement).drawnTexts ?? null)
   }
 
+  /** The same as soon as nothing moves and the picture has something. It is one answer: a second question can come while the next picture is made. */
+  async textsAtRest(options?: { timeout: number }) {
+    let texts = await this.drawnTexts()
+    await expect.poll(async () => (texts = await this.drawnTexts())?.length ?? 0, options).toBeGreaterThan(0)
+    return texts!
+  }
+
   /** Waits until so many texts of the code are on the board. */
   showsTexts(count: number, options?: { timeout: number }) {
     return expect.poll(async () => (await this.drawnTexts())?.filter(({ kind }) => kind === 'text').length, options).toBe(count)

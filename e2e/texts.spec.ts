@@ -27,8 +27,7 @@ test('makes a text at a point larger with every zoom, one in a corner with its f
   await board.show(boardFile([{ code: "show_text('point', [0, 0], side='center')\nshow_text('corner', 'top left')\nshow_text('fixed', [0, -1], side='center', fixed=True)" }]))
   await board.showsTexts(3, SLOW)
   const heights = async () => {
-    await expect.poll(async () => (await board.drawnTexts())?.length ?? 0).toBeGreaterThan(0)
-    const texts = (await board.drawnTexts())!
+    const texts = await board.textsAtRest()
     return ['point', 'corner', 'fixed'].map(name => { const { box } = texts.find(({ text }) => text === name)!; return box.max[1] - box.min[1] })
   }
   const times = (now: number[], before: number[]) => now.map((height, index) => height / before[index])
@@ -58,9 +57,9 @@ test('makes a text at a point larger with every zoom, one in a corner with its f
 
 test('lets numbers and legends grow with their frame when the user prefers that', async ({ board, page }) => {
   await board.show(boardFile([{ code: "scatter([1, 2, 3], [1, 3, 2], group=['a', 'b', 'a'])" }]))
+  await expect.poll(async () => (await board.drawnTexts())?.some(one => one.kind === 'legend') ?? false, SLOW).toBe(true)
   const heightOf = async (kind: string) => {
-    await expect.poll(async () => (await board.drawnTexts())?.some(one => one.kind === 'legend') ?? false, SLOW).toBe(true)
-    const { box } = (await board.drawnTexts())!.find(one => one.kind === kind && one.frame !== null)!
+    const { box } = (await board.textsAtRest()).find(one => one.kind === kind && one.frame !== null)!
     return box.max[1] - box.min[1]
   }
   const before = [await heightOf('number'), await heightOf('legend')]
@@ -105,7 +104,7 @@ test('writes words and a formula with the form, and changes where they are', asy
   await form.getByRole('button', { name: 'Add' }).click()
   await expect(form).toBeHidden()
   await board.showsTexts(1, SLOW)
-  const text = (await board.drawnTexts())!.find(({ kind }) => kind === 'text')!
+  const text = (await board.textsAtRest()).find(({ kind }) => kind === 'text')!
   // The frame goes from x = -7 and y = -3 on the board
   const [canvas, [left, bottom]] = [(await board.canvas.boundingBox())!, await board.at(-7, -3)]
   expect(Math.abs(text.box.min[0] - (left - canvas.x) - 10)).toBeLessThan(2)
