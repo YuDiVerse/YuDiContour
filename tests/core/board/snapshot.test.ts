@@ -22,6 +22,7 @@ describe('a scene that is shared', () => {
       { type: 'points', color: '#0000ff', dimension: 3, points: Float64Array.of(0, 0.5, 1, -1, 2, 4), size: 6 },
       { type: 'arrows', color: '#0000ff', dimension: 2, points: Float64Array.of(0, 0, 1, 1), about: 'A field' },
       { type: 'area', color: '#0000ff', points: Float64Array.of(0, 0, 1, 0, 0, 1), ends: Uint32Array.of(3) },
+      { type: 'grid', dimension: 2, points: Float64Array.of(0, 0, 1, 1, 0, 2, 2, 0), ends: Uint32Array.of(2, 4), axes: Uint8Array.of(0, 1), labels: [{ text: '2π', at: [1, 1], axis: 1 }] },
       curve([0, 0, 0.5, 0.25, 1, 1, 3, 9, 4, 16], [3, 5]),
       { type: 'mesh', source: 'plot_surface', grid: true, positions: Float64Array.of(0, 0, 0, 1, 0, 0, 0, 1, 0), normals: Float64Array.of(0, 0, 1, 0, 0, 1, 0, 0, -1), triangles: Uint32Array.of(2, 0, 1) },
     ]

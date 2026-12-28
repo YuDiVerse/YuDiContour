@@ -14,7 +14,7 @@ const SMALL_STAGE = { words: '230px' }
 const AT_ONCE = 4
 /** The step of each lesson that shows best what it is about. */
 const COVERS = {
-  determinant: 2, eigenvectors: 4, basis: 3, squares: 5, derivative: 6, rectangles: 4, taylor: 5, gradient: 5, cone: 3, planes: 3, lines: 4, quadrics: 3,
+  determinant: 2, eigenvectors: 4, basis: 3, squares: 5, derivative: 6, rectangles: 4, taylor: 5, gradient: 5, polar: 3, logarithm: 3, cone: 3, planes: 3, lines: 4, quadrics: 3,
   means: 3, confidence: 3, coin: 3, anscombe: 3, components: 3, clusters: 5, descent: 3, overfitting: 5,
 }
 

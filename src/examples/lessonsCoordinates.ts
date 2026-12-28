@@ -29,10 +29,10 @@ if step == 2:
     draw_points([[0, 1], [0, 10], [0, 100], [0, 1000]], size=11, color='#f59e0b')
 if step == 3:
     for x in range(6):
-        now, next = c*b**x, c*b**(x + 1)
-        # One step to the right, and then up to the curve
-        draw([1, 0], start=[x, now], color='#94a3b8')
-        draw([0, next - now], start=[x + 1, now], color='#22c55e')
+        here, there = c*b**x, c*b**(x + 1)
+        # One step to the right, and then to the curve
+        draw([1, 0], start=[x, here], color='#94a3b8')
+        draw([0, there - here], start=[x + 1, here], color='#22c55e')
 if step == 4:
     plot('b**x', -2, 12, color='#8b5cf6')
 if step == 7:
@@ -52,7 +52,7 @@ show_text(f'area {numbers:.4g}', 'top right', size=22, background=True)`,
         // The mapping is what the lesson is about, so it stands in the properties to read and to change
         coordinates: { type: 'own', x: 'u*cos(v)', y: 'u*sin(v)', u: [0, 4], v: [0, 2 * Math.PI] },
         code: `${SQUARE}
-# From the outer part of a disc to the inner one
+# A slice of the larger disc, minus the same slice of the smaller one
 area = np.pi*r**2 if step == 6 else h/2*((r + h)**2 - r**2)
 note = f'area {area:.4g}'
 if step == 4:
@@ -82,31 +82,31 @@ show_text(note, 'top left', size=22, background=True)`,
     steps: [
       {
         title: 'Why does an area in polar coordinates have an r in it?', sliders: { r: 1, angle: 0.5, h: 0.5 }, hidden: ['r', 'angle', 'h'],
-        text: 'In the left picture each point is a pair of numbers: r to the right, and an angle θ upwards. The right picture shows where this pair lies in the plane: r away from the middle, in the direction θ.\nThe amber square is the same in both. On the left its area is 0.25, and on the right it is 0.3125. So the two numbers alone do not say how large something is.',
+        text: 'In the left picture each point is a pair of numbers: r to the right, and an angle θ upwards. The right picture shows where this pair lies in the plane: r away from the middle, in the direction θ. The angle is in radians, so a whole turn is 2π, about 6.28.\nThe amber square has the same pairs of numbers in both. On the left its area is 0.25, and on the right it is 0.3125. So an area that is calculated from r and θ alone is not the area in the plane.',
       },
       {
         title: 'Further out', sliders: { r: 3, angle: 0.5, h: 0.5 }, hidden: ['h'],
-        text: 'Now the square begins at r = 3. On the left it is as large as before. On the right its area is 0.8125, more than three times as much.\nMove both sliders. The angle only turns the amber piece around the middle. What changes its size is r.',
+        text: 'Now the square begins at r = 3. On the left its area is still 0.25. On the right it is 0.8125, which is 3.25 times the area on the left. In the step before it was 1.25 times.\nMove both sliders. The angle only turns the amber piece around the middle. What changes its size is r.',
       },
       {
         title: 'Two kinds of sides', sliders: { r: 3, angle: 0.5, h: 0.5 },
-        text: 'On the right, two sides point away from the middle. They have the length h = 0.5, wherever the piece is.\nThe other two are arcs. In radians, the angle h makes an arc of the length r · h. So the green one has the length 1.5, and the blue one 1.75. Further out the same angle is a longer way.',
+        text: 'On the right, two sides point away from the middle. They have the length h = 0.5, wherever the piece is.\nThe other two are arcs. In radians, an arc is as long as its radius times its angle. The green one has the radius 3 and the length 3 · 0.5 = 1.5. The blue one has the radius 3.5 and the length 1.75. Further out the same angle is a longer way.',
       },
       {
         title: 'Smaller pieces', sliders: { r: 3, angle: 0.5, h: 0.1 },
-        text: 'A small piece is nearly a rectangle with the sides h and r · h. Exactly, its area is (r + h/2) · h².\nWith h = 0.1 it is 3.05 times as large as the square on the left. Make h smaller, and this factor comes as near to r = 3 as you like. This is the r in the area.',
+        text: 'When h is small compared with r, the piece is nearly a rectangle with the sides h and r · h. Its exact area is h times the mean of both arcs, r · h and (r + h) · h. That is (r + h/2) · h².\nWith h = 0.1 it is 3.05 times as large as the square on the left. Make h smaller, and this factor comes as near to r = 3 as you like. This is the r in the area.',
       },
       {
         title: 'The determinant knows it', sliders: { r: 3, angle: 0.5, h: 0.5 },
-        text: 'Near one point, the mapping x = r cos θ, y = r sin θ is nearly a matrix, its derivative. The columns are (cos θ, sin θ) and (−r sin θ, r cos θ). The red and the green arrow are these columns times h.\nThe determinant says how much a matrix enlarges areas. Here it is r cos²θ + r sin²θ = r. You can do the same with every other smooth mapping.',
+        text: 'When r and θ change a little, the point moves nearly as a matrix says: the derivative of x = r cos θ, y = r sin θ. Its first column, (cos θ, sin θ), belongs to r, and the second one, (−r sin θ, r cos θ), to θ. On the right, the red and the green arrow are these columns times h.\nThe determinant is r cos²θ + r sin²θ = r. So the parallelogram has the area r · h² = 0.75, and the amber piece has 0.8125. The smaller h is, the less they differ, compared with their size. This works for every smooth mapping, with the determinant without its sign.',
       },
       {
         title: 'Adding up', sliders: { r: 3 }, hidden: ['angle', 'h'],
-        text: 'The disc with the radius 3 is a rectangle on the left. Cut it into small squares, multiply each one by its r, and add them up. In the limit this is an integral, ∫∫ r dr dθ = 2π · 3²/2 = 9π, about 28.27.\nWithout the r you get 3 · 2π, about 18.85. That is the area of the rectangle, and not of the disc.',
+        text: 'The disc with the radius 3 is a rectangle on the left. Cut it into small squares, multiply the area of each one by its r, and add them up. In the limit this is an integral, ∫∫ r dr dθ = 2π · 3²/2 = 9π, about 28.27.\nWithout the r you get 3 · 2π, about 18.85. That is the area of the rectangle, and not of the disc.',
       },
       {
         title: 'Your turn', sliders: { r: 1.5, angle: 0.5, h: 0.5 },
-        text: 'For which r have the amber piece and its square the same area? Find it with the slider, and check it with (r + h/2) · h².\nThen move r to 0. The left side of the square becomes a single point. What is the determinant there? And why can nobody say which θ this point had?',
+        text: 'Keep h = 0.5. For which r have the amber piece and its square the same area? Find it with the slider, and check it with (r + h/2) · h².\nThen move r to 0. On the right, the left side of the square is now a single point. What is the determinant there? And why can nobody say which θ this point had?',
       },
     ],
   },
@@ -126,15 +126,15 @@ show_text(note, 'top left', size=22, background=True)`,
       },
       {
         title: 'Equal steps multiply', sliders: { b: 2, c: 1 }, hidden: ['b', 'c'],
-        text: 'The amber points have the heights 1, 10, 100 and 1000. On the right they are equally far apart, because there the same way up means the same factor and not the same amount.\nOn the left 1 and 10 are close together, and 1000 is far above the picture.',
+        text: 'The amber points have the heights 1, 10, 100 and 1000. On the right they are equally far apart. There the same distance upwards means the same factor, and not the same amount.\nThe axis counts how often you multiply by 10: 0 times for 1, once for 10, 3 times for 1000. This count is the logarithm, log(1000) = 3. It need not be whole: log(2) is about 0.301. On the left 1 and 10 are close together, and 1000 is far above the picture.',
       },
       {
         title: 'Why it is straight', sliders: { b: 2, c: 1 }, hidden: ['c'],
-        text: 'With each step to the right the curve is multiplied by b. On the right the green arrows are all equally long. So the curve rises evenly, and that is a line.\nIn a formula: log(bˣ) = x · log(b). The slope is log(b), which is 0.301 for b = 2 and the base 10. After 1/0.301 = 3.32 steps the curve is ten times as high.',
+        text: 'With each step to the right the height is multiplied by b. So on the right all green arrows are equally long, and the curve rises evenly: a line. With b below 1 they point down, and the line falls.\nIn a formula: log(bˣ) = x · log(b). The slope is log(b), which is 0.301 for b = 2. After 1/0.301 = 3.32 steps this curve is ten times as high.',
       },
       {
         title: 'The same growth', sliders: { b: 2, c: 20 },
-        text: 'The blue curve starts at c = 20 and the violet one at 1. Both double with every step. On the left the blue one seems to grow much faster.\nOn the right they are parallel. The slope is the factor of growth, and the height is the start. The blue curve is always 20 times as high as the violet one.',
+        text: 'At x = 0 the blue curve has the height c = 20, and the violet one 1. Both double with every step. On the left the blue one grows much faster, because it adds 20 times as much.\nOn the right they are parallel. The slope depends only on the factor b, and the height at x = 0 shows the start c. This answers the question: a straight line on this scale always means y = c · bˣ, the same factor with every step.',
       },
       {
         title: 'What gets bent', sliders: { b: 2, c: 1 }, hidden: ['b', 'c'],
@@ -142,11 +142,11 @@ show_text(note, 'top left', size=22, background=True)`,
       },
       {
         title: 'There is no zero', sliders: { b: 0.5, c: 100 }, hidden: ['c'],
-        text: 'Now the curve halves with every step. After 7 steps less than 1% is left, and on the left it is hard to tell from 0. On the right it falls as evenly as before.\nIt never gets to 0, and neither does the axis: below 1 come 0.1, 0.01, 0.001 and so on. Zero and negative numbers have no place on it.',
+        text: 'Now the curve halves with every step. After 7 steps less than 1% is left, and on the left it is hard to tell from 0. On the right it falls as evenly as it rose before.\nIt never gets to 0, and neither does the axis: below 1 come 0.1, 0.01, 0.001 and so on. Zero and negative numbers have no place on it.',
       },
       {
         title: 'Your turn', sliders: { b: 1.5, c: 10 },
-        text: 'Find b and c so that the curve goes through both amber points, (0, 5) and (4, 80). Can you find them by hand first? From one point to the other it is multiplied by 16 in 4 steps.\nThen press the button for straight axes above the right picture, and watch the line become a curve.',
+        text: 'Find b and c so that the curve goes through both amber points, (0, 5) and (4, 80). Can you find them by hand first? From one point to the other it is multiplied by 16 in 4 steps.\nThen select the right picture. One of the buttons that appear above it shows the same with straight axes. Press it, and watch the line become a curve. Press it again to go back.',
       },
     ],
   },

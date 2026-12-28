@@ -3,7 +3,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { gzipSync } from 'node:zlib'
 import { expectNoProblems } from './access'
-import { SLOW } from './fixtures'
+import { Board, SLOW } from './fixtures'
 import { Owner, sharedBoard, type SharedFrame } from './shares'
 
 /** The pages of shared boards, as the Worker and Cloudflare serve them. Every board here can be made by an attacker. */
@@ -32,6 +32,15 @@ const curve = { type: 'curve', source: 'plot', dimension: 2, points, ends: Uint3
 const slider = { name: 'a', value: 1, min: -2, max: 2, step: 0.1 }
 const wave: SharedFrame = { name: 'Curve', code: 'plot(lambda x: a * x**2 / 4 - 2, -4, 4)', parameters: [slider], scene: [curve] }
 
+// Its grid is a red line from (−3, 0) to (3, 0) that only Python could calculate
+const mapped: SharedFrame = {
+  name: 'Bent', coordinates: { type: 'own', x: 'u', y: 'v', u: [-3, 3], v: [0, 1] },
+  scene: [
+    { type: 'grid', dimension: 2, points: Float64Array.of(-3, 1, 3, 1), ends: Uint32Array.of(2), axes: Uint8Array.of(1), labels: [{ text: 'seven', at: [0, 1], axis: 1 }] },
+    { type: 'points', dimension: 2, points: Float64Array.of(1, 2), size: 9, color: '#ff0000' },
+  ],
+}
+
 /** What the page asks the origin of the sandbox for. */
 function askedForPython(page: Page): string[] {
   const asked: string[] = []
@@ -42,6 +51,18 @@ function askedForPython(page: Page): string[] {
 const canvas = (page: Page) => page.locator('.board-canvas[data-drawn]')
 const run = (page: Page) => page.getByRole('button', { name: 'Run', exact: true })
 const said = (page: Page) => page.getByTestId('announcer')
+
+test('shows the grid of an own mapping without Python', async ({ page }) => {
+  const owner = await Owner.signIn('bent@example.com')
+  const { link } = await owner.share(sharedBoard('A mapping', [mapped]))
+  const asked = askedForPython(page)
+  await page.goto(`/s/${link}`)
+  await expect(canvas(page)).toBeVisible()
+  const board = new Board(page)
+  expect((await board.textsAtRest(SLOW)).map(({ text }) => text)).toContain('seven')
+  await board.shows('red', 20)
+  expect(asked).toEqual([])
+})
 
 test('shows a shared board without Python, and runs it when a slider moves', async ({ page }) => {
   const owner = await Owner.signIn('shares@example.com')
