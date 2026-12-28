@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { constantOf, movableAt, valueOf, withNumbers, type Movable, type Moved, type Part, type Term } from '../../../src/core/code/movable'
+import { constantOf, movableAt, valueOf, withNumbers, withoutCall, type Movable, type Moved, type Part, type Term } from '../../../src/core/code/movable'
 import { numberCode } from '../../../src/core/code/number'
 
 const read = (code: string, type = 'vector', sliders: string[] = [], line = 1) => movableAt(code, line, type, sliders)
@@ -92,5 +92,19 @@ describe('numbers', () => {
     const { grips: [{ terms: [a, one] }] } = grips('draw([a, 1])', 'vector', ['a'])
     const now: Moved = { numbers: new Map(), sliders: { a: 3 } }
     expect([valueOf(a, now), valueOf(one, now), valueOf(one, { ...now, numbers: new Map([[one, 5]]) })]).toEqual([3, 1, 5])
+  })
+})
+
+describe('withoutCall', () => {
+  it('takes away one call with everything in its lines, and nothing else', () => {
+    expect(withoutCall('a = 1\ndraw([1, 2])  # mine\nplot("x")', 2)).toBe('a = 1\nplot("x")')
+    expect(withoutCall('draw(\n  [1, 2],\n  color="red",\n)\nplot("x")', 1)).toBe('plot("x")')
+    expect(withoutCall("show_text('''one\ntwo''', [1, 1])\ndraw([1, 2])", 1)).toBe('draw([1, 2])')
+  })
+
+  it('leaves what does more, or belongs to more', () => {
+    for (const code of ['draw([1, 2]); draw([2, 1])', 'for i in range(3): draw([i, 1])', 'size = fill_determinant([[1, 0], [0, 1]])', 'draw([1, 2]) if a else None']) expect(withoutCall(code, 1), code).toBeNull()
+    expect(withoutCall('if a > 1:\n    draw([1, 2])', 2)).toBeNull()
+    expect(withoutCall('draw([1, 2])', 5)).toBeNull()
   })
 })

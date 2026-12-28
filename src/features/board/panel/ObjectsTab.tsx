@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { Frame } from '../../../core/board/schema'
 import { readForm } from '../../../core/code/builders'
 import { lineOf, replaceLine } from '../../../core/code/call'
@@ -6,6 +6,7 @@ import { describeObjects, listObjects, nameOfFrame, type ListedObject } from '..
 import { dispatch, goToLine, runByUser, select } from '../../../store/actions'
 import { editLine } from '../../../store/building'
 import { showFrame } from '../../../store/looking'
+import { indexOf, useMoving } from '../../../store/moving'
 import { useApp } from '../../../store/state'
 import Icon from '../../../ui/Icon'
 import { usePython } from '../usePython'
@@ -21,20 +22,37 @@ function useObjects({ id, code, mode, coordinates }: Frame): ListedObject[] {
 /** The text stands above more than this many objects. */
 const MOST = 50
 
-function ObjectRow({ frame, item: { title, detail, line, isAlone, object } }: { frame: Frame; item: ListedObject }) {
+/** Whether this is the object in hand. Many from one line are one item. */
+const useIsPicked = ({ id }: Frame, { object, line, isAlone }: ListedObject) => useMoving(({ picked }) => {
+  if (picked?.frameId !== id) return false
+  const scene = useApp.getState().scenes[id] ?? []
+  return scene[indexOf(scene, picked)] === object || (line !== null && line === picked.line && (object.about !== undefined || (!isAlone && object.type === picked.type)))
+})
+
+function ObjectRow({ frame, item }: { frame: Frame; item: ListedObject }) {
+  const { title, detail, line, isAlone, object } = item
+  const isPicked = useIsPicked(frame, item)
+  const row = useRef<HTMLLIElement>(null)
+  useEffect(() => { if (isPicked) row.current?.scrollIntoView({ block: 'nearest' }) }, [isPicked])
   const isEditable = isAlone && line !== null && readForm(lineOf(frame.code, line) ?? '', frame) !== null
   const color = 'color' in object ? object.color : undefined
   const remove = () => {
     if (dispatch({ type: 'setCode', id: frame.id, code: replaceLine(frame.code, line!, null) })) runByUser(frame.id)
   }
+  const pick = () => void import('../../../store/dragging').then(({ pickNext }) => {
+    pickNext(frame.id, useApp.getState().scenes[frame.id] ?? [], object)
+    showFrame(frame.id)
+  })
   const edit = () => { if (line !== null && !(isEditable && editLine(frame, line))) goToLine(frame.id, line) }
   return (
-    <li className="group flex items-center gap-2.5 pl-3 pr-1 rounded-xl hover:bg-raised">
+    <li ref={row} className={`group flex items-center pr-1 rounded-xl ${isPicked ? 'bg-raised' : 'hover:bg-raised'}`}>
+      <button className="flex-1 min-w-0 min-h-10 pointer-coarse:min-h-11 flex items-center gap-2.5 pl-3 text-left rounded-xl" aria-pressed={isPicked} data-object onClick={pick}>
       <span className="w-3 h-3 shrink-0 rounded-full" style={{ background: color ?? 'linear-gradient(90deg, var(--color-height-1), var(--color-height-3), var(--color-height-5))' }} aria-hidden="true" />
       <span className="flex-1 min-w-0 py-1.5">
         <span className="block text-sm truncate" title={title}>{title}</span>
         {detail && <span className="block text-xs text-text-secondary truncate" title={detail}>{detail}</span>}
       </span>
+      </button>
       {line !== null && (
         <>
           <button className="key key-flat key-icon" onClick={edit} aria-label={`${isEditable ? 'Change' : 'Show the code of'} ${title}`} title={isEditable ? 'Change' : 'Show the code'}><Icon name={isEditable ? 'edit' : 'code'} className="w-4 h-4" /></button>

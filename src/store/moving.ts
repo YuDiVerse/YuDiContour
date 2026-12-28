@@ -81,6 +81,9 @@ useApp.subscribe((state, before) => {
   }
   if (!picked || isMoving) return
   if (state.selectedId !== picked.frameId || state.history.board.id !== before.history.board.id) return forget()
+  // Another number of lines, and its own could be that of something else now
+  const linesOf = (one: typeof state) => findFrame(one, picked.frameId)?.code.split('\n').length
+  if (state.history !== before.history && linesOf(state) !== linesOf(before)) return forget()
   const scene = state.scenes[picked.frameId]
   if (scene !== before.scenes[picked.frameId] && indexOf(scene ?? [], picked) < 0) forget()
 })

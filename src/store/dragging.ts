@@ -1,10 +1,11 @@
 import { newId } from '../core/board/create'
-import type { Grabbed } from '../core/board/grab'
+import type { Grabbed, Handle } from '../core/board/grab'
 import { slidersOf } from '../core/board/inputs'
 import { startMove, type Step } from '../core/board/moves'
 import type { Scene } from '../core/board/scene'
-import { movableAt } from '../core/code/movable'
-import { dispatch, select } from './actions'
+import { movableAt, withoutCall } from '../core/code/movable'
+import { handlesIn } from '../core/board/grab'
+import { dispatch, runByUser, select } from './actions'
 import { indexOf, useMoving, type Picked } from './moving'
 import { keepPreview, previewCode } from './runner'
 import { currentBoard, findFrame, useApp } from './state'
@@ -25,6 +26,34 @@ export function pick(frameId: string, scene: Scene, grabbed: Grabbed | null): vo
   }
   if (picked) select(frameId)
   setState({ picked, note: null })
+}
+
+/** Takes an object of the list in hand, and with the next press the next one of its points. */
+export function pickNext(frameId: string, scene: Scene, object: Scene[number]): void {
+  const { picked } = getState()
+  const index = scene.indexOf(object)
+  const handles = handlesIn(object).map(({ handle }) => handle)
+  // The start of an arrow and the place of a text move the whole, and so does the only point
+  const isWhole = ({ part }: Handle) => part === 'start' || part === 'place' || (part === 'point' && handles.length === 1)
+  const stops = [...(handles.length === 0 || handles.some(isWhole) ? [null] : []), ...handles.filter(handle => !isWhole(handle))]
+  const isMine = picked?.frameId === frameId && indexOf(scene, picked) === index
+  const at = isMine ? stops.findIndex(stop => stop?.part === picked.handle?.part && stop?.index === picked.handle?.index) : -1
+  pick(frameId, scene, { index, handle: stops[(at + 1) % stops.length] })
+}
+
+/** Takes the line of the object in hand out of the code, or says why that would take more away. */
+export function deletePicked(): void {
+  const { picked } = getState()
+  const state = useApp.getState()
+  const frame = picked && findFrame(state, picked.frameId)
+  if (!frame) return
+  const isCurrent = state.drawnBy[frame.id] === frame.code
+  const code = isCurrent && picked.line !== undefined ? withoutCall(frame.code, picked.line) : null
+  if (code !== null) {
+    if (dispatch({ type: 'setCode', id: frame.id, code })) runByUser(frame.id)
+    return
+  }
+  explain(isCurrent ? picked.line === undefined ? 'Only the code can delete this.' : `Line ${picked.line} does more than draw this, so only the code can delete it.` : 'The code has changed since this picture. Run it first, and then delete this.', picked)
 }
 
 export interface Drag {

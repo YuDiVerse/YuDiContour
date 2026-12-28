@@ -32,10 +32,10 @@ export interface ObjectGesture {
   cancel(): void
 }
 
-/** How far above a finger the point lies that it moves. The finger would hide it. */
-const LIFT = 48
+/** How far above a finger the point lies that it moves. The middle of a finger is below its tip. */
+const LIFT = 20
 /** The point rises over this way, so that it does not jump. */
-const LIFT_WAY = 30
+const LIFT_WAY = 15
 /** The pointer has to move this far before anything moves. */
 const START_PIXELS = 3
 /** So many points of other objects pull at most. */

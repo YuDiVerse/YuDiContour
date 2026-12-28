@@ -78,6 +78,29 @@ function namesSetIn(tokens: readonly Token[], statements: readonly Statement[]):
   return names
 }
 
+/** The number of the line that a place in the code is in. */
+function lineAt(code: string, offset: number): number {
+  let count = 1
+  for (let at = code.indexOf('\n'); at !== -1 && at < offset; at = code.indexOf('\n', at + 1)) count++
+  return count
+}
+
+/** The code without the call that begins in this line, or null when the line has more than that, or belongs to a loop or a function. */
+export function withoutCall(code: string, line: number): string | null {
+  const { tokens, closing } = tokensOf(code)
+  const statements = statementsOf(code, tokens)
+  const spans = statements.map(({ from, to }) => [lineAt(code, tokens[from].from), lineAt(code, endOf(code, tokens[to - 1]) - 1)])
+  const at = spans.findIndex(([first]) => first === line)
+  if (at < 0) return null
+  const [first, last] = spans[at]
+  const { from, to, indent } = statements[at]
+  if (indent > 0 || tokens[from].kind !== 'name' || tokens[from + 1]?.text !== '(' || closing.get(from + 1) !== to - 1) return null
+  if (spans.some(([begin, end], index) => index !== at && begin <= last && end >= first)) return null
+  const lines = code.split('\n')
+  lines.splice(first - 1, last - first + 1)
+  return lines.join('\n')
+}
+
 /**
  * What of an object the code can move. `line` is the one that drew it, and `type` the type of the object in the scene.
  * The caller knows that this line draws only this object.
@@ -85,16 +108,11 @@ function namesSetIn(tokens: readonly Token[], statements: readonly Statement[]):
 export function movableAt(code: string, line: number, type: string, sliders: readonly string[]): Movable | Fixed {
   const { tokens, closing } = tokensOf(code)
   const statements = statementsOf(code, tokens)
-  const lineAt = (offset: number) => {
-    let count = 1
-    for (let at = code.indexOf('\n'); at !== -1 && at < offset; at = code.indexOf('\n', at + 1)) count++
-    return count
-  }
   const functions = FUNCTIONS[type]
   /** `size = fill_determinant(…)` */
   const callOf = ({ from }: Statement) => (tokens[from + 1]?.text === '=' && tokens[from].kind === 'name' ? from + 2 : from)
   // Another statement can stand before it, such as the header of a loop
-  const at = statements.findIndex(one => functions?.includes(tokens[callOf(one)]?.text) && lineAt(tokens[one.from].from) === line)
+  const at = statements.findIndex(one => functions?.includes(tokens[callOf(one)]?.text) && lineAt(code, tokens[one.from].from) === line)
   if (!functions || at < 0) return { why: `Line ${line} calculates its place, so only the code can move it.` }
 
   // The headers of the blocks around it, from the inside out
@@ -127,8 +145,7 @@ export function movableAt(code: string, line: number, type: string, sliders: rea
     }
     return items
   }
-  const endOf = (index: number) => tokens[index].from + (tokens[index].kind === 'text' ? lengthOfText(code, tokens[index]) : tokens[index].text.length)
-  const textOf = ({ from, to }: Item) => code.slice(tokens[from].from, endOf(to - 1))
+  const textOf = ({ from, to }: Item) => code.slice(tokens[from].from, endOf(code, tokens[to - 1]))
   const all = itemsIn(from + 1)
   if (all.some(item => item.name === null && tokens[item.from].text.startsWith('*'))) return { why: calculated(line, textOf(all[0])) }
   const argument = ([wanted, place]: readonly [string, number]) => all.find(item => item.name === wanted) ?? (all[place]?.name === null ? all[place] : undefined)
@@ -172,7 +189,7 @@ export function movableAt(code: string, line: number, type: string, sliders: rea
     const zeros = terms.map((): Term => ({ from: -1, to: -1, text: '0', value: 0, slider: null }))
     grips.push({ part: 'tip', index: 0, terms, ...(start && { base: start }) })
     if (start) grips.push({ part: 'start', index: 0, terms: start })
-    else if (!isNone) grips.push({ part: 'start', index: 0, terms: zeros, insertAt: endOf(all[all.length - 1].to - 1) })
+    else if (!isNone) grips.push({ part: 'start', index: 0, terms: zeros, insertAt: endOf(code, tokens[all[all.length - 1].to - 1]) })
   } else if (type === 'points') {
     const items = listOf(place)
     // `draw_points([1, 2])` is one point
@@ -200,6 +217,8 @@ export function movableAt(code: string, line: number, type: string, sliders: rea
   }
   return { grips: free, isUsed: from !== statements[at].from }
 }
+
+const endOf = (code: string, token: Token) => token.from + (token.kind === 'text' ? lengthOfText(code, token) : token.text.length)
 
 function lengthOfText(code: string, { from }: Token): number {
   const [prefix, quote] = /^([A-Za-z]*)('''|"""|'|")/.exec(code.slice(from))!.slice(1)

@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { dispatch, redoChange, select, undoChange } from '../../store/actions'
 import { useBuilding } from '../../store/building'
 import { fitAll, lookBy, maximize, minimize, showFrame, zoomInHand } from '../../store/looking'
+import { forget, useMoving } from '../../store/moving'
 import { usePreferences } from '../../store/preferences'
 import { findFrame, useApp } from '../../store/state'
 import { openDialog, toggleLarge, togglePanel, useUi } from '../../store/ui'
@@ -18,7 +19,7 @@ export const SHORTCUTS: readonly { title: string; keys: readonly { keys: readonl
       { keys: ['R'], text: 'Run the code' },
       { keys: ['Ctrl', 'Z'], text: 'Undo' },
       { keys: ['Ctrl', 'Shift', 'Z'], text: 'Redo' },
-      { keys: ['Del'], text: 'Delete the selected frame' },
+      { keys: ['Del'], text: 'Delete the selected object, or else the frame' },
       { keys: ['Esc'], text: 'Close the form, make the panel small, go back to the board, or select nothing' },
     ],
   },
@@ -121,6 +122,7 @@ function selectNext(by: 1 | -1) {
 /** One thing closes for each press, the innermost first. */
 function goBack(): boolean {
   if (useBuilding.getState().building || useUi.getState().form) closeTool()
+  else if (useMoving.getState().picked) forget()
   else if (useUi.getState().isLarge) toggleLarge()
   else if (useApp.getState().maximized) minimize()
   else if (useApp.getState().selectedId !== null) select(null)
@@ -170,7 +172,11 @@ function press(event: KeyboardEvent, mover: ReturnType<typeof createMover>, { ru
   if (key === 'Escape') return !(target instanceof HTMLElement && target.isContentEditable) && goBack()
   if (isTyping(target)) return false
   const { selectedId } = useApp.getState()
-  if (canEdit && (key === 'Delete' || (key === 'Backspace' && isOnBoard(target))) && selectedId !== null) return dispatch({ type: 'deleteFrames', ids: [selectedId] })
+  if (canEdit && (key === 'Delete' || (key === 'Backspace' && isOnBoard(target))) && selectedId !== null) {
+    if (!useMoving.getState().picked) return dispatch({ type: 'deleteFrames', ids: [selectedId] })
+    void import('../../store/dragging').then(({ deletePicked }) => deletePicked())
+    return true
+  }
   if (key in ARROWS && isOnBoard(target)) { moveByArrow(ARROWS[key], shiftKey, canEdit); return true }
 
   if (!usePreferences.getState().usesSingleKeys) return false

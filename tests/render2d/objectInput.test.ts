@@ -7,6 +7,7 @@ import { screenSpace } from '../../src/render3d/screen'
 import { runPython } from '../../src/runtime/python'
 import { runByUser, undoChange } from '../../src/store/actions'
 import { cancelBuilding, startBuilding, useBuilding } from '../../src/store/building'
+import { deletePicked, pickNext } from '../../src/store/dragging'
 import { layoutIn } from '../../src/store/layout'
 import { shownScenes, useMoving } from '../../src/store/moving'
 import { currentBoard, useApp } from '../../src/store/state'
@@ -28,6 +29,8 @@ const at = (x: number, y: number): [number, number] => [400 + 50 * x, 300 - 50 *
 const send = (type: string, [x, y]: [number, number], { pointerType = 'mouse', altKey = false } = {}) =>
   canvas.dispatchEvent(Object.assign(new MouseEvent(type, { clientX: x, clientY: y, altKey, bubbles: true, cancelable: true }), { pointerId: 1, pointerType }))
 const TOUCH = { pointerType: 'touch' }
+/** So far is the point above the middle of the finger. */
+const LIFT = 20
 function click(point: [number, number], how = {}) {
   send('pointerdown', point, how)
   send('pointerup', point, how)
@@ -158,8 +161,8 @@ describe('moving', () => {
 describe('with a finger', () => {
   it('has the tip above the finger, so that one sees it', async () => {
     await show('draw([2, 1])')
-    // The finger ends 48 pixels below the point
-    drag(at(2, 1), [at(-1, 2)[0], at(-1, 2)[1] + 48], TOUCH)
+    // The finger ends below the point
+    drag(at(2, 1), [at(-1, 2)[0], at(-1, 2)[1] + LIFT], TOUCH)
     expect(code()).toBe('draw([-1, 2])')
   })
 
@@ -169,8 +172,36 @@ describe('with a finger', () => {
     expect(code()).toBe('draw([2, 2])')
     expect(frameNow('a')!.view.y).toBe(1)
     // The content is one unit lower now, and the arrow is in hand
-    drag(at(1, 0), [at(2, 0)[0], at(2, 0)[1] + 48], TOUCH)
+    drag(at(1, 0), [at(2, 0)[0], at(2, 0)[1] + LIFT], TOUCH)
     expect(code()).toBe('draw([2, 2], start=[1, 0])')
+  })
+})
+
+describe('the object in hand', () => {
+  it('is deleted with its line, and never with its frame', async () => {
+    await show('draw([2, 1])  # one\ndraw([-2, 2])')
+    click(at(1, 0.5))
+    deletePicked()
+    expect(code()).toBe('draw([-2, 2])')
+    expect(steps()).toBe(1)
+    // The other arrow is in the first line now, and nobody chose that
+    expect(useMoving.getState().picked).toBeNull()
+
+    await show('draw([2, 1]); draw([-2, 2])')
+    click(at(1, 0.5))
+    deletePicked()
+    expect(code()).toBe('draw([2, 1]); draw([-2, 2])')
+    expect(useMoving.getState().note?.text).toBe('Line 1 does more than draw this, so only the code can delete it.')
+  })
+
+  it('can be taken from the list: first the whole, and then each of its points', async () => {
+    await show('draw([2, 1])')
+    const scene = getState().scenes.a
+    const seen = [0, 1, 2].map(() => {
+      pickNext('a', scene, scene[0])
+      return useMoving.getState().picked!.handle?.part ?? null
+    })
+    expect(seen).toEqual([null, 'tip', null])
   })
 })
 
@@ -199,7 +230,7 @@ describe('a new vector', () => {
     for (const how of [{}, TOUCH]) {
       await show('')
       startBuilding('vector')
-      drag(at(0.1, 0), how === TOUCH ? [at(3, 2)[0], at(3, 2)[1] + 48] : at(3, 2), how)
+      drag(at(0.1, 0), how === TOUCH ? [at(3, 2)[0], at(3, 2)[1] + LIFT] : at(3, 2), how)
       expect(code()).toMatch(/^draw\(\[3, 2\], color='#[0-9a-f]{6}'\)$/)
     }
   })
