@@ -47,6 +47,7 @@ Each layer may use only the ones above it in this list.
 
 - **Board**: what the user made. Frames, base vectors, code, parameters, camera, settings. Small, about 20 KB. This is what is saved and shared.
 - **Scene**: what the code drew. Vectors, curves, surfaces, labels. Can be calculated again, so it is not part of the board.
+- **Film**: a scene with a timeline, when the code has a `play`. The picture of a moment is a scene again, so renderers, picking and export know nothing about time.
 - **Record**: what a browser knows about the copy of a board in the account: the version it is based on, a mark of its work, and why it could not be sent. It is stored apart from the board, so that writing one never touches the other.
 - **Table**: data from a file, a spreadsheet or one of the five that everybody has. Its columns are numbers or texts, and what is missing stays missing. It never changes, so its hash is its address. It lies beside the board.
 - **Snapshot**: board, scene and pictures of a shared version, so that visitors see it at once without starting Python.
@@ -208,6 +209,16 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 149 | In a frame with an own mapping nothing is dragged or placed | Only Python knows the way back there, and it would be asked for every movement | The object says so. The idea is in the backlog |
 | 150 | On a shared board a point whose place is a slider can be dragged, and everything else moves the view | A visitor changes no code | The page trusts the line numbers of the shared copy, and at worst a slider moves that does not fit |
 | 151 | The hidden canvas keeps its curves, arrows, points and bent grids until one of them, its place or the size of the board changes | Among 100 curves a picture of a drag took 16 ms, because every picture brought all curves to the graphics card again. Now it takes 6 ms | A changed object must be a new one, as everywhere in a scene. A polar grid is made for each picture, so a board with one draws everything again |
+| 152 | The code of an animation runs once. It gives everything that is there at any moment, and a timeline: for each thing its states with their times and the ways between them. `pictureAt` in `src/core/board/film.ts` makes the picture of a moment from that alone | The picture is the same forwards, backwards and after a jump, and a shared board plays without Python | What depends on more than its two ends, such as a moving wave, needs `change`, which draws many pictures |
+| 153 | The timeline is checked like a scene, by `isTimeline`, also in a shared copy. Its times must go up, and every state must point to an object that is there | A copy can come from a stranger. An endless or damaged timeline is refused, and does not have to be survived | – |
+| 154 | Short methods say what changes, such as `v.to(...)` and `v.move(...)`, and `play` gets them. What gives numbers keeps doing that, and its drawing gets a name with `with drawing() as area:`. Decided by the owner on 28 December 2026 | The code reads like what it does, and `size = fill_determinant(...)` stays a number | Two ways to get a name. When code moves a number, the message says how to write it |
+| 155 | Curves turn into each other in three ways: over the same x for two graphs, point by point when both have the same number of points in each part, and otherwise along their length. A break of one graph goes to the nearest break of the other, and a break that only one has divides both | No line goes across a pole at any moment | A part that only one curve has appears or disappears by its transparency |
+| 156 | Colours change in OKLCH: lightness, strength and hue evenly | In RGB the way from blue to yellow is grey in the middle | The way between opposite colours goes through a third one |
+| 157 | All frames of a board share one time, and the board shows its end until somebody plays it. It plays by itself once after Run. A setting has "also in shared boards" and "never". Whoever wants less motion gets steps in place of it. Decided by the owner on 28 December 2026 | Pictures, the list of boards and a board that was just opened show the result | The moment is not a part of the board, so a reload shows the end again |
+| 158 | At another moment than the end nothing can be taken with the pointer, and what an animation has moved cannot be dragged | Its place there is not the one in the code | Only the code can move it. The object says so |
+| 159 | Points in the middle of a straight piece are left out before they go to the graphics card. No point lies more than a tenth of a pixel beside the line | The card gets about a tenth of the points of a smooth curve. 100 changing curves take 10 ms and not 16 | The path in an SVG has fewer points too |
+| 160 | While something moves, a formula whose colour changes is copied in the nearest of 32 steps for red, green and blue, and a turned one is copied too. At rest both are drawn exactly | Each picture had to paint all of them twice, and 100 took 24 ms | – |
+| 161 | A film brings its own functions, so the maths between two pictures loads with the first animation. The player and the sliders load when they are first shown, and the requests to our API when the server is asked for something | The start of the board had 199.3 of 200 kB of code before this phase, and would have had 211. It has 198.9 now | The first animation waits for one more file |
 
 ## Limits
 
@@ -218,7 +229,8 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | Board file | 512 KB |
 | Python run | 10 seconds, and 60 seconds to download packages |
 | Objects per run | 2,000 |
-| Points per run | 500,000 |
+| Points per run | 500,000. In an animation, those of all its states together |
+| An animation | 10 minutes, 500 steps, 20,000 states of all things together |
 | Characters in one formula | 5,000 |
 | Characters in all formulas of a run | 50,000 |
 | Levels in one formula, such as fractions in fractions | 10 |

@@ -28,6 +28,11 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 - More kinds of clusters, such as DBSCAN, in the functions for data science
 - A value that is typed in the properties of a lesson changes the slider of that frame only, until the next step
 - Export of an animation as a video. Phases 21 and 22 make the animations
+- Changes in one `play` that begin one after the other, such as points that appear in a row
+- `fade_in` for a `change`, and a `change` that depends on two numbers
+- `scale` with another factor for each axis
+- The grids of bent frames, about 4 kB, could load with the first such frame. The start of the board has only 1 kB to spare
+- The moment of an animation in the address of a shared board, such as `?t=2.5`
 - Simple scenes of Manim that run as they are
 - Frames inside of a frame with bent coordinates
 - Dragging a curve to change its formula

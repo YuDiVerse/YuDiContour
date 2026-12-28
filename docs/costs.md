@@ -147,6 +147,10 @@ Measured with `packScenes` on random points, which cannot be compressed well. Ea
 | A flat cloud of 1,000,000 points | 7.1 MB | 7.3 MB | 1,300 | $0.14 |
 | The same in 3D | 10.6 MB | 10.8 MB | 880 | $0.21 |
 | In 3D with a colour for each point, the largest there is | 14.4 MB | 14.6 MB | 650 | $0.28 |
+| An animation of a vector and two curves (phase 21) | 0.12 MB | about 0.3 MB | 31,000 | $0.006 |
+| A surface that moves for five seconds, with 60 pictures (phase 21) | 2.6 MB | 2.8 MB | 3,500 | $0.05 |
+
+An animation has all its states in the copy, within the same limits of 1,000,000 points and 16 MB. Playing it asks for nothing more, because the browser of the visitor makes every picture.
 
 What a board draws is only stored when it is shared. A private board is its code and its sliders, 2 KB in D1, and Python draws it again. So the size of the drawing costs nothing for the boards of an account. Reading and sending the copies to visitors is free on Cloudflare, whatever their size.
 
