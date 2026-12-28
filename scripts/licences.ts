@@ -1,5 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { findPackageJSON } from 'node:module'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import type { Plugin } from 'vite'
 
 /**
@@ -70,8 +72,9 @@ export const licences = (): Plugin => ({
       if (!file.endsWith('.css') || !existsSync(file)) continue
       const folder = folderOf(file)
       if (folder) folders.add(folder)
-      // Our own styles import those of the packages, and the build makes one file of them
-      else for (const [, name] of readFileSync(file, 'utf8').matchAll(/@import "((?:@[^/"]+\/)?[^./"][^/"]*)/g)) folders.add(join('node_modules', name!))
+      // Our own styles import those of the packages, and the build makes one file of them. The check before a push builds in a
+      // folder inside of this one, and there the packages are farther up
+      else for (const [, name] of readFileSync(file, 'utf8').matchAll(/@import "((?:@[^/"]+\/)?[^./"][^/"]*)/g)) folders.add(join(findPackageJSON(name!, pathToFileURL(file))!, '..'))
     }
     this.emitFile({ type: 'asset', fileName: 'licences.txt', source: textOf([...folders].map(read)) })
   },

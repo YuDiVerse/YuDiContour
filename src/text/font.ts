@@ -8,12 +8,13 @@ export class FormulaFont extends MathJaxStix2Font {
   }
 }
 
-const parts = import.meta.glob('/node_modules/@mathjax/mathjax-stix2-font/mjs/svg/dynamic/*.js')
+/** By the names of their files. The configuration says where `font-parts` is. */
+const parts = Object.fromEntries(Object.entries(import.meta.glob('font-parts/*.js')).map(([path, load]) => [path.replace(/^.*\//, ''), load]))
 
 /** MathJax asks for a part of the font with the name of its file. */
 export async function loadPart(name: string): Promise<unknown> {
   const file = /\/([\w-]+)\.js$/.exec(name)?.[1]
-  const load = parts[`/node_modules/@mathjax/mathjax-stix2-font/mjs/svg/dynamic/${file}.js`]
+  const load = parts[`${file}.js`]
   if (!file || !load) throw new Error(`There is no part ${name} of the font`)
   return load().catch((error: unknown) => {
     failed.add(file)

@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { sandboxServer } from './sandbox/server.ts'
+import { fontParts } from './scripts/fontParts.ts'
 import { licences } from './scripts/licences.ts'
 import { onlyDocs } from './src/core/code/reference.ts'
 
@@ -38,6 +39,7 @@ const oneFont = (): Plugin => ({
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [drawingDocs(), oneFont(), react(), tailwindcss(), sandboxServer(), sharePages(), licences()],
+  resolve: { alias: fontParts },
   build: { rolldownOptions: { input: ['index.html', 'share.html'] } },
   // The sandbox has the next port, so another free port would not do
   server: {
