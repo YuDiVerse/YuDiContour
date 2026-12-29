@@ -228,6 +228,8 @@ A scene is one list of objects with a `type` field. A new kind of drawing adds o
 | 168 | The form "Animate" writes the same line of `play` that one would write by hand, and the board shows it at once | There is only one kind of animation, and the form teaches the code | A step is deleted and made again. The form does not change it |
 | 169 | A step of a lesson plays by itself once when one comes to it, and it ends exactly at the picture that its sliders describe. A test compares both for every step | Who has asked for less motion sees the same lesson, and a slider begins where the animation ended | An animated step runs its code for every stage, so it has 12 to 40 of them |
 | 170 | All lessons except the one about quadrics have animations. Decided by the owner on 28 December 2026: "animation can make it easier to understand difficult concepts" | – | A changed lesson needs a look at the moments in between, too |
+| 171 | The signs of a formula that changes are copied from the same sheet as whole formulas, one by one. Only what turns into another sign is filled | 50 changing formulas in 3D had slow pictures of about 20 ms, and nearly all of that was the graphics card filling outlines | While it moves, a sign lies between whole pixels and is a little softer. At rest it is sharp |
+| 172 | The slanted grid of a space that moves is drawn on the WebGL layer, like the bent grids of decision 144. Horizontal and vertical lines stay rectangles on whole pixels | As strokes they took a fifth to a quarter of each picture | Such a frame needs two places on the layer |
 
 ## Limits
 

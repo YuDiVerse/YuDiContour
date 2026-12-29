@@ -6,7 +6,7 @@ import { nameOfFrame } from '../core/code/describe'
 import { apply, reverse, type Affine } from '../core/math/affine'
 import { boxAround, clipLine, clipPolygon, clipSegment, cornersOf, enlarged, isInPolygon, traceLines, type PathSink } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
-import { linesOf, type Lines } from '../core/math/lines'
+import type { Lines } from '../core/math/lines'
 import { length, scale, type Vec2 } from '../core/math/vec'
 import type { SpacePictures } from '../render3d/layer'
 import type { ScreenSpace } from '../render3d/screen'
@@ -645,9 +645,11 @@ const ON_SCREEN: Affine<Vec2> = { origin: [0, 0], basis: [[1, 0], [0, 1]] }
 /** The lines that are neither horizontal nor vertical, on the screen. As strokes over a whole frame they take a fifth of the time of a picture. */
 function slantedGroups(place: GridPlace): BentGrid['groups'] {
   const slanted = gridLinesOf(place).filter(line => !isVertical(line) && !isHorizontal(line))
-  return [...new Set(slanted.map(({ strength }) => strength))].map(strength => ({
-    strength, lines: linesOf(slanted.filter(line => line.strength === strength).map(({ from, to }) => [from, to]), 2),
-  }))
+  return [...new Set(slanted.map(({ strength }) => strength))].map(strength => {
+    const same = slanted.filter(line => line.strength === strength)
+    // `linesOf` would be one more file that the board waits for at its start
+    return { strength, lines: { dimension: 2, points: Float64Array.from(same.flatMap(({ from, to }) => [...from, ...to])), ends: Uint32Array.from(same, (_, index) => 2 * index + 2) } }
+  })
 }
 
 /** `only` leaves out the others, which are on the line layer. */

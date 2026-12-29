@@ -89,7 +89,7 @@ At most 16 ms per frame on the development computer, with its real graphics card
 | Playing a surface with 20,000 triangles that changes | 21 | – | 10.1 ms | 12.2 ms |
 | Playing 100 curves that change | 21 | 15.7 ms, slow ones 20.6 ms | 9.7 ms | 13.7 ms |
 
-The time is from one picture to the next in the real app, at a pixel ratio of 2 and without the limit of 60 pictures a second. "Now" is the median. "Slow ones" is the 95th percentile. "Before" is the renderer of phase 4, which did not draw the code of a 3D frame. For the cases of phases 8, 18, 19 and 21 it is the first version of what they draw. An animation is measured while it plays for the first time.
+The time is from one picture to the next in the real app, at a pixel ratio of 2 and without the limit of 60 pictures a second. "Now" is the median. "Slow ones" is the 95th percentile. "Before" is the renderer of phase 4, which did not draw the code of a 3D frame. For the cases of phases 8, 18, 19, 21 and 22 it is the first version of what they draw. An animation is measured while it plays for the first time.
 
 An idle board draws 0 frames.
 
@@ -134,6 +134,9 @@ For the other functions that teach, the benchmark checks the maths: every arrow 
 - **Turning a 3D frame changes only the camera.** Geometry stays on the graphics card. Only the order of transparent triangles changes, by counting instead of comparing, which takes about 1 ms for 100,000.
 - **Formulas are painted once.** A canvas fills the outlines of 200 formulas in 18 ms. While the board moves they are copied from one sheet instead. In a zoom, where the size changes in every picture, the nearest size on the sheet is stretched, and at rest every formula is drawn sharp. New ones get 3 ms of each picture at most. While a colour changes in an animation, the copy stays in use as long as red, green and blue differ by at most 8 of 255, and they are painted anew together. At rest the colour is exact.
 - **A changing curve leaves out the points of its straight pieces.** What is left out lies less than a fifth of the usual detail beside the line, so nobody sees it, and the graphics card gets far fewer points.
+- **The signs of a changing formula are copied too.** Most of them keep their shape and only move, so each one is painted once. Only a sign that becomes another one is filled in every picture.
+- **A curve that comes again is thinned once.** While a space, a view or the board moves, the same points come in every picture at another place. What nobody would see is left out the first time, for a size that is good up to twice as near.
+- **The slanted grid of a moving space is drawn with WebGL**, like a bent one. As strokes over the whole frame it took a fifth to a quarter of the time.
 - **Playing needs no Python and no new plot.** Python says once what changes. Every picture is calculated from the start and the end of a step.
 - **3D pictures are kept.** All 3D frames share one hidden canvas. A picture that did not change is copied to the board and not drawn again.
 - **No blur above the board.** The blurred background of the toolbar and the panels cost 2 to 3 ms for every picture.
