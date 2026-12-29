@@ -69,7 +69,8 @@ test('a guest goes through a lesson and moves its sliders, and nothing is stored
   for (let step = 1; step <= steps; step++) {
     await expect(lesson.getByText(`Step ${step} of ${steps}`)).toBeVisible()
     await expect(page.getByTestId('announcer')).toContainText(/done, \d+ object/, SLOW)
-    for (const slider of await page.getByRole('slider').all()) {
+    // Not the time of an animation, which goes away a moment after a step without one has begun
+    for (const slider of await page.getByRole('region', { name: 'Sliders' }).getByRole('slider').all()) {
       const before = await slider.inputValue()
       await slider.press(before === await slider.getAttribute('max') ? 'ArrowLeft' : 'ArrowRight')
       await expect(slider).not.toHaveValue(before)
