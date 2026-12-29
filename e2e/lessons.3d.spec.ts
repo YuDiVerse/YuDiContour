@@ -28,6 +28,14 @@ const look = (page: Page) => page.locator('canvas.board-canvas').evaluate((canva
   return { drawn, isStill: moved === 0, hasSameSize: canvas.width === pictures.empty.width && canvas.height === pictures.empty.height }
 })
 
+/** The player takes a part of the board in steps with an animation. A higher window gives it back, so that the empty board can be compared. */
+async function keepSize(page: Page, height: number) {
+  const canvas = page.locator('canvas.board-canvas')
+  const { width, height: whole } = page.viewportSize()!
+  const missing = height - (await canvas.boundingBox())!.height
+  if (missing !== 0) await page.setViewportSize({ width, height: Math.round(whole + missing) })
+}
+
 for (const { name, title } of LESSONS) {
   test(`goes through every step of the lesson ${name}`, async ({ board, page }) => {
     // Python waits until the empty board was seen
@@ -46,6 +54,7 @@ for (const { name, title } of LESSONS) {
     await page.evaluate(() => document.fonts.ready)
     await page.waitForTimeout(600)
     await rememberEmpty(page)
+    const { height } = (await page.locator('canvas.board-canvas').boundingBox())!
     start()
     await board.ready()
 
@@ -57,8 +66,12 @@ for (const { name, title } of LESSONS) {
       // Each frame says that it is done, and with how many objects
       await expect.poll(async () => (await page.getByTestId('announcer').textContent())!.match(/: done, [1-9]\d* object/g)?.length, SLOW).toBe(frames)
       let seen = await look(page)
-      await expect.poll(async () => { seen = await look(page); return seen.isStill }).toBe(true)
-      expect(seen.hasSameSize).toBe(true)
+      // The player loads with the first animation, so it can come a little later than the picture
+      await expect.poll(async () => {
+        await keepSize(page, height)
+        seen = await look(page)
+        return [seen.isStill, seen.hasSameSize]
+      }, SLOW).toEqual([true, true])
       await expect.poll(() => board.touchingTexts(), `step ${step}`).toEqual([])
       if (frames === 1) expect(seen.drawn[0] + seen.drawn[1], `step ${step}`).toBeGreaterThan(150)
       else for (const drawn of seen.drawn) expect(drawn, `step ${step}`).toBeGreaterThan(100)
