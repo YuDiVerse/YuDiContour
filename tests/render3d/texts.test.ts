@@ -57,6 +57,24 @@ it('has one place on the sheet for the same text, and one for each size and colo
   texts.free()
 })
 
+it('has room on the sheet for what stands out of a text, so that it is not cut off', () => {
+  const texts = new SpaceTexts()
+  const pixels = (reach: [number, number], padding: [number, number]) => {
+    texts.update([textAt([0, 0, 0], { block: { ...block, reach: () => reach }, padding })], BACK, COLOURS, STILL)
+    const [place, half] = ['place', 'half_'].map(name => geometryOf(texts).getAttribute(name))
+    const { height } = (texts as unknown as { canvas: HTMLCanvasElement }).canvas
+    const found = [(place.getZ(0) - place.getX(0)) * 2048, (place.getW(0) - place.getY(0)) * height].map(Math.round)
+    // The text on the screen is as much larger, so it keeps its size and its middle
+    expect([2 * half.getX(0), 2 * half.getY(0)]).toEqual(found)
+    return found
+  }
+  // The text has 40 by 20 pixels at the size 16, with 2 free ones around it
+  expect(pixels([0, 0], [0, 0])).toEqual([44, 24])
+  expect(pixels([0.25, 0.75], [0, 0])).toEqual([52, 48])
+  expect(pixels([0.25, 0.75], [10, 4])).toEqual([44, 40])
+  texts.free()
+})
+
 it('makes no new sheet for a text that changes its size a little while something moves, and a sharp one when all is still', () => {
   const texts = new SpaceTexts()
   const sheetFor = (size: number, isStill: boolean) => {

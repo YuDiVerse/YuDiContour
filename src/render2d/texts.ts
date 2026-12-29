@@ -471,6 +471,6 @@ export function drawText(ctx: CanvasRenderingContext2D, { object, block, size, w
   const baseline = whole(y - height / 2 + padding[1] + block.ascent * size) - y
   ctx.translate(whole(x - width / 2 + padding[0]) - x, baseline)
   const colour = color ?? colours.text
-  if (!block.isOutline || !stamps?.draw(ctx, block, size, colour, pixel, turn !== 0)) block.draw(ctx, size, colour)
+  if (!block.isOutline || block.isPassing || !stamps?.draw(ctx, block, size, colour, pixel, turn !== 0)) block.draw(ctx, size, colour)
   ctx.restore()
 }

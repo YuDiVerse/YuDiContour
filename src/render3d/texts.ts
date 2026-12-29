@@ -91,11 +91,11 @@ export class SpaceTexts {
       return known && text.size <= MOST_STRETCH * known ? known : exact(text)
     }
     let wanted = paintedAs(isStill ? exact : near)
-    // Texts that change their size need smaller copies of the sheet
-    const hasCopies = texts.some(({ inSpace }) => inSpace!.isScaled)
+    // Texts that change their size need smaller copies of the sheet, but not those for which the next picture has a new one anyway
+    const hasCopies = texts.some(({ inSpace, block }) => inSpace!.isScaled && !block.isPassing)
     const isNew = wanted.some(({ key }) => !this.cells.has(key)) || hasCopies !== this.hasCopies
     if (isNew) {
-      if (!isStill) wanted = paintedAs(text => (text.inSpace!.isScaled ? stepOf(AHEAD * text.size) : text.size))
+      if (!isStill) wanted = paintedAs(text => (text.inSpace!.isScaled && !text.block.isPassing ? stepOf(AHEAD * text.size) : text.size))
       this.paint(wanted, colours, hasCopies)
     }
     const depth = ({ text: { inSpace } }: Painted) => dot(inSpace!.plane?.middle ?? inSpace!.anchor, back)
@@ -106,13 +106,17 @@ export class SpaceTexts {
   }
 
   private paint(wanted: readonly Painted[], colours: ThemeColours, hasCopies: boolean) {
+    // A changing formula needs a new picture each time, and a new sheet for it would take longer than an empty one
+    let isKept = this.texture !== null && hasCopies === this.hasCopies
     this.hasCopies = hasCopies
     const edge = hasCopies ? EDGE_WITH_COPIES : EDGE
     const byKey = new Map(wanted.map(one => [one.key, one]))
     this.sizes = new Map()
     for (const { look, painted } of wanted) this.sizes.set(look, Math.max(painted, this.sizes.get(look) ?? 0))
     for (let shrink = 1; ; shrink /= 2) {
-      const sized = [...byKey].map(([key, { text: { whole: [width, height] }, scale }]) => {
+      const sized = [...byKey].map(([key, { text: { block, size, padding, whole }, scale }]) => {
+        // What stands out of the text needs room too, or it lies on the next one. The free space around the text has some
+        const [width, height] = whole.map((length, axis) => length + 2 * Math.max(0, size * (block.reach?.()[axis] ?? 0) - padding[axis]))
         // A line can be longer than the sheet is wide
         const part = Math.min(shrink, (SHEET_WIDTH - 2 * edge) / (width * scale))
         const pixels = (length: number) => Math.ceil(length * scale * part - 1e-6) + 2 * edge
@@ -129,16 +133,24 @@ export class SpaceTexts {
       }
       const height = 2 ** Math.ceil(Math.log2(Math.max(64, top + row)))
       if (height > MOST_HEIGHT && shrink > 1 / 64) continue
-      Object.assign(this.canvas, { width: SHEET_WIDTH, height: Math.min(MOST_HEIGHT, height) })
+      const [wide, high] = [SHEET_WIDTH, Math.min(MOST_HEIGHT, height)]
+      isKept &&= this.canvas.width === wide && this.canvas.height === high
+      if (!isKept) Object.assign(this.canvas, { width: wide, height: high })
       break
     }
     const ctx = this.canvas.getContext('2d')
     if (!ctx) return
+    ctx.resetTransform()
+    if (isKept) ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
     for (const [key, { left, top, width, height, part }] of this.cells) {
       const { text, scale: wanted } = byKey.get(key)!
       const scale = wanted * part
       ctx.setTransform(scale, 0, 0, scale, 0, 0)
       drawText(ctx, { ...text, turn: 0 }, [(left + width / 2) / scale, (top + height / 2) / scale], colours, 1 / scale)
+    }
+    if (this.texture && isKept) {
+      this.texture.needsUpdate = true
+      return
     }
     this.texture?.dispose()
     this.texture = new THREE.CanvasTexture(this.canvas)

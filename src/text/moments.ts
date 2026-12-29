@@ -63,11 +63,8 @@ const isPassing = ({ into, marks = [], written = 1 }: FormulaObject) => into !==
 
 export function blockOfMoment(object: FormulaObject, formula: Formula, errorColour: string): Block {
   const block = formulaBlock(formula, errorColour)
-  if (!isPassing(object)) return block
-  const { isOutline, ...rest } = block
-  void isOutline
-  return rest
+  return isPassing(object) ? { ...block, isPassing: true } : block
 }
 
 /** The first letters of words. */
-export const writtenWords = (block: Block, part: number): Block => ({ ...block, draw: (ctx, size, colour) => { (block.drawPart ?? block.draw)(ctx, size, colour, part) } })
+export const writtenWords = (block: Block, part: number): Block => ({ ...block, ...(part < 1 && { isPassing: true }), draw: (ctx, size, colour) => { (block.drawPart ?? block.draw)(ctx, size, colour, part) } })

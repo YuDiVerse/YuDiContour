@@ -1,8 +1,9 @@
 import type { WordsObject } from '../core/board/scene'
 import type { FontName } from '../core/board/text'
+import type { Vec2 } from '../core/math/vec'
 import { LIMITS } from '../core/board/limits'
 import { linesOf } from '../core/text/lines'
-import { traceGlyph, type FormulaOutline, type Glyph } from '../core/text/outline'
+import { reachOf, traceGlyph, type FormulaOutline, type Glyph } from '../core/text/outline'
 import type { Formula } from './formulas'
 
 /** Formulas and plain texts as blocks, which a canvas and the writer of an SVG can draw at every size. All lengths are parts of the size. */
@@ -18,8 +19,12 @@ export interface Block {
   draw(ctx: Context, size: number, colour: string): void
   /** The first part of it, from 0 to 1, letter by letter. Only words have it, because a formula is written with its outlines. */
   drawPart?(ctx: Context, size: number, colour: string, part: number): void
+  /** How far it draws outside of its box, to each side and up or down. Without it, not at all. */
+  reach?(): Vec2
   /** Made of outlines, which take longer to draw than letters of the browser. */
   isOutline?: true
+  /** The next picture has another one, so a copy of it is of no use. */
+  isPassing?: true
 }
 
 const WORDS_FONT = '"Geist Variable", system-ui, "Segoe UI", Roboto, sans-serif'
@@ -120,7 +125,7 @@ export function formulaBlock(formula: Formula, errorColour: string): Block {
   if (known) return known
   const { width, ascent, descent, letters } = formula
   const block: Block = {
-    width, ascent, descent, isOutline: true,
+    width, ascent, descent, isOutline: true, reach: () => reachOf(formula),
     draw(ctx, size, usual) {
       const opacity = ctx.globalAlpha
       if ('drawPixels' in ctx) {

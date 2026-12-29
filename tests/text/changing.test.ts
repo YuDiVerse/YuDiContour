@@ -1,7 +1,7 @@
 import { areaOf } from '../../src/core/math/rings'
 import { boxAround } from '../../src/core/math/clip'
 import { formulaBetween, matchFormulas, type Names } from '../../src/core/text/changing'
-import { boxOfGlyph, type FormulaOutline, type Glyph } from '../../src/core/text/outline'
+import { boxOfGlyph, reachOf, type FormulaOutline, type Glyph } from '../../src/core/text/outline'
 import { partsNamed } from '../../src/core/text/parts'
 import { flattened } from '../../src/core/text/rings'
 import { withMarks } from '../../src/core/text/marks'
@@ -104,6 +104,19 @@ describe('parts of a formula', () => {
     [String.raw`\frac{a+b}{2}`, 'a + b', [[0, 1, 2]]], [String.raw`\sin x + 1`, String.raw`\sin x`, [[0, 1, 2, 3]]], ['a + b', 'a + c', []], ['x', 'x', [[0]]],
   ])('%s has %s', async (formula, part, wanted) => {
     expect(partsNamed(await outlineOf(formula), part)).toEqual(wanted)
+  })
+
+  it('stand out of the formula with their frame, and on their way over others', async () => {
+    const formula = await outlineOf('a + b')
+    expect(Math.max(...reachOf(formula))).toBeLessThan(0.05)
+    // 0.14 between the letter and its frame, which is 0.06 wide
+    const [side] = reachOf(withMarks(formula, [{ part: 'a', box: '#f59e0b' }], half) as FormulaOutline)
+    expect(side).toBeCloseTo(0.2 - boxOfGlyph(formula.glyphs[0])!.min[0], 2)
+    const { a, b, at } = await changed('a + b', 'b + a')
+    expect(Math.max(...reachOf(a), ...reachOf(b))).toBeLessThan(0.05)
+    // Halfway a letter is 0.75 higher, and the b is higher than an a
+    expect(reachOf(at(0.5))[1]).toBeGreaterThan(0.4)
+    expect(reachOf(at(0.5))[1]).toBeLessThan(0.8)
   })
 
   it('get a colour and a frame around them', async () => {

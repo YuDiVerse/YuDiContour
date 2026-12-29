@@ -105,6 +105,18 @@ export function boxOfGlyph({ shape: { points }, scale, at }: Glyph): Box<Vec2> |
   return { min, max }
 }
 
+/** How far the glyphs stand out of the box of their formula, to a side and up or down. A frame around a part does, and what goes over the others on its way. */
+export function reachOf({ width, ascent, descent, glyphs }: FormulaOutline): Vec2 {
+  const reach: Vec2 = [0, 0]
+  for (const glyph of glyphs) {
+    const box = boxOfGlyph(glyph)
+    if (!box) continue
+    reach[0] = Math.max(reach[0], -box.min[0], box.max[0] - width)
+    reach[1] = Math.max(reach[1], -ascent - box.min[1], box.max[1] - descent)
+  }
+  return reach
+}
+
 /** The same shape after a turn around a point, in degrees. As in an SVG, the turn goes from the x axis to the y axis. */
 export function turnedShape({ commands, points }: Shape, degrees: number, [x, y]: Vec2): Shape {
   const [c, s] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)]
