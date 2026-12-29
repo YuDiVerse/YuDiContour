@@ -143,6 +143,48 @@ test('a drop beside the formula leaves the piece there, and Escape puts it back'
   await expect(page.locator('[data-loose]')).toHaveCount(0)
 })
 
+test('keys change nothing while a piece is in the hand', async ({ page, board: _ }) => {
+  const trial = new Trial(page, mouse(page))
+  await trial.open()
+  await trial.start(1, 'Both together')
+  await page.keyboard.type('1/2')
+  const signs = page.locator('[data-sign=sign]')
+  await expect(signs).toHaveCount(3)
+  const [x, y] = await trial.at('sign', 0)
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 60, y + 120)
+  await page.mouse.move(x + 61, y + 170)
+  await expect(page.getByTestId('carried')).toBeVisible()
+  for (const key of ['Control+z', 'Control+z', 'Control+z', 'Backspace', 'x', '\\']) await page.keyboard.press(key)
+  await page.mouse.up()
+  await expect(page.locator('[data-loose]')).toHaveCount(1)
+  await expect(page.locator('[data-sign=empty]')).toHaveCount(1)
+})
+
+test('typing ends a long press', async ({ page, board: _ }) => {
+  const trial = new Trial(page, mouse(page))
+  await trial.open()
+  await trial.start(1, 'Both together')
+  await page.keyboard.type('x+1')
+  const signs = page.locator('[data-sign=sign]')
+  await expect(signs).toHaveCount(3)
+  const [x, y] = await trial.at('sign', 0)
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.keyboard.type('2')
+  await page.waitForTimeout(600)
+  await page.mouse.up()
+  await expect(signs).toHaveCount(4)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+})
+
+test('without a connection the page says so', async ({ page, board: _ }) => {
+  await page.route(/typeset/, route => route.abort())
+  await page.goto('/trial')
+  await expect(page.getByRole('alert').first()).toHaveText(/could not be loaded\. Check your connection\.$/)
+})
+
 test('MathLive has the same tasks, with its own fonts', async ({ page, board: _ }) => {
   const trial = new Trial(page, mouse(page))
   await trial.open()
@@ -152,6 +194,14 @@ test('MathLive has the same tasks, with its own fonts', async ({ page, board: _ 
   await expect(page.getByTestId('mathlive')).toHaveAttribute('data-ready')
   await page.keyboard.type('x^2+1')
   await expect(trial.done).toBeVisible()
+  // A corrected exponent is one wrong step, as in our own field
+  await page.getByRole('button', { name: 'Task 1, MathLive:' }).click()
+  await expect(page.getByTestId('mathlive')).toHaveAttribute('data-ready')
+  // It tells about a change a little later, so the keys come as slowly as from a quick person
+  await page.keyboard.type('x^3', { delay: 50 })
+  // It has left the exponent by itself, so the first press only goes back into it
+  for (const key of ['Backspace', 'Backspace', '2', 'ArrowRight', '+', '1']) await page.keyboard.press(key, { delay: 50 })
+  await expect(trial.done).toHaveText(/ s, 1 wrong$/)
   // What was written stays to look at
   expect(await page.locator('math-field').evaluate(field => (field as HTMLInputElement).value)).toBe('x^2+1')
   expect(failed).toEqual([])

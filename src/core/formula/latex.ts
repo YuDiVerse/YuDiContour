@@ -41,7 +41,8 @@ export function latexOfRow(row: Row, mark: Marker = latex => latex, path: Path =
         case 'brackets': return `\\left(${inside(0)}\\right)`
         case 'bars': return `\\left|${inside(0)}\\right|`
         case 'fraction': return `\\frac{${inside(0)}}{${inside(1)}}`
-        case 'power': return `^{${inside(0)}}`
+        // Two small numbers in a row are an error in LaTeX
+        case 'power': return `${row[index - 1]?.kind === 'power' ? '{}' : ''}^{${inside(0)}}`
         case 'root': return one.rows.length > 1 ? `\\sqrt[${inside(1)}]{${inside(0)}}` : `\\sqrt{${inside(0)}}`
         case 'integral': return `\\int${one.rows.length > 2 ? `_{${inside(2)}}^{${inside(3)}}` : ''} ${body()}\\,\\mathrm{d}{${inside(1)}}`
         case 'total': {

@@ -6,7 +6,7 @@ import { treeOf, type Row } from '../core/formula/row'
 import type { Tree } from '../core/formula/tree'
 import { mathElement, pathOf, UNITS } from '../text/page'
 import Icon from '../ui/Icon'
-import { dragged, dragLoose, dragPart, layAside, placeText, putAtCursor, putDown, reduce, rowWith, startDesk, widened, withSign, type Drag } from './desk'
+import { dragged, dragLoose, dragPart, layAside, placeText, putAtCursor, putDown, reduce, rowWith, startDesk, widened, withSign, type Action, type Drag } from './desk'
 import { Latex, useFormula } from './Latex'
 import { boxOf, boxOfEmpty, cursorBox, distance, isMarkIn, markedLatex, nearestStop, signAt, type Box, type Picture } from './picture'
 import Ring, { entriesOf, type RingState } from './Ring'
@@ -39,6 +39,8 @@ interface EditorProps {
 
 const WORDS: Record<Place['kind'], string> = { slot: 'Fills the empty place', term: 'Becomes a term', factor: 'Becomes a factor' }
 
+const write = (editing: Editing, letters: string) => [...letters].reduce((next, character) => (character === ' ' ? leave(next) : character === '\\' ? next : type(next, character)), editing)
+
 /**
  * A state that the next event sees at once. The browser can send two moves before React has drawn the first one, and a quick
  * hand would lose its way in the ring.
@@ -65,6 +67,8 @@ export default function Editor({ way, start, onChange, onInput }: EditorProps) {
   const desk = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
   const press = useRef<Press | null>(null)
+  /** A word that the keyboard has not ended yet: from where it is written, without the first `used` letters, and what it became. */
+  const composed = useRef<{ before: Editing; used: number; now: Editing; letters: string } | null>(null)
   const lastTap = useRef<{ at: Point; row: Row } | null>(null)
 
   const [hasRing, canType] = [way !== 'typing', way !== 'ring']
@@ -96,7 +100,14 @@ export default function Editor({ way, start, onChange, onInput }: EditorProps) {
     return span && picture ? boxOf(picture, span) : null
   }
 
-  const edit = (to: Editing, isRemoving = false) => act({ does: 'edit', to, isRemoving })
+  /** Every change goes through here. A piece in the hand knows its places in the formula as it is, so nothing changes until it is down. */
+  function change(action: Action) {
+    if (liveCarry.current) return
+    // A long press would go on with the formula as it was when it began
+    clearTimeout(press.current?.timer)
+    act(action)
+  }
+  const edit = (to: Editing, isRemoving = false) => change({ does: 'edit', to, isRemoving })
   const focusField = () => field.current?.focus({ preventScroll: true })
 
   // ---- The ring
@@ -240,13 +251,13 @@ export default function Editor({ way, start, onChange, onInput }: EditorProps) {
     }
     if (carry) {
       const [x, y] = carry.at
-      act({ does: 'lay', desk: putDown({ editing, loose }, carry, carry.place, Math.min(room[0] - 20, Math.max(20, x)), Math.min(room[1] - 20, Math.max(20, y))), drag: carry, isPlaced: carry.place !== null })
       setCarry(null)
+      change({ does: 'lay', desk: putDown({ editing, loose }, carry, carry.place, Math.min(room[0] - 20, Math.max(20, x)), Math.min(room[1] - 20, Math.max(20, y))), drag: carry, isPlaced: carry.place !== null })
       focusField()
       return
     }
     const piece = loose.find(({ id }) => id === pressed.looseId)
-    if (piece) act({ does: 'lay', desk: putAtCursor({ editing, loose }, piece) })
+    if (piece) change({ does: 'lay', desk: putAtCursor({ editing, loose }, piece) })
     else if (Math.hypot(inDesk(event)[0] - pressed.start[0], inDesk(event)[1] - pressed.start[1]) < (STILL[pressed.kind] ?? 5)) tap(pressed.start, pressed.kind)
     focusField()
   }
@@ -264,17 +275,18 @@ export default function Editor({ way, start, onChange, onInput }: EditorProps) {
   function onKeyDown(event: KeyboardEvent) {
     const { key, shiftKey } = event
     if (event.nativeEvent.isComposing) return
+    if (liveCarry.current && key !== 'Escape') return event.preventDefault()
     const isCommand = event.ctrlKey || event.metaKey
     const does = ((): (() => void) | null => {
       if (key === 'Escape' && (carry || ring)) return cancel
       if (isCommand && !event.altKey) {
         switch (key.toLowerCase()) {
-          case 'z': return () => act({ does: shiftKey ? 'redo' : 'undo' })
-          case 'y': return () => act({ does: 'redo' })
+          case 'z': return () => change({ does: shiftKey ? 'redo' : 'undo' })
+          case 'y': return () => change({ does: 'redo' })
           case 'a': return () => edit(select(editing, { path: [], from: 0, to: editing.row.length }))
           case 'x': return () => {
             const next = layAside({ editing, loose }, left + 40 + 130 * (loose.length % 4), 0.8 * room[1])
-            if (next) act({ does: 'lay', desk: next })
+            if (next) change({ does: 'lay', desk: next })
           }
           default: return null
         }
@@ -306,17 +318,27 @@ export default function Editor({ way, start, onChange, onInput }: EditorProps) {
   }
 
   /** Letters come from here and not from the keys, because the keyboard of a phone and keys with accents only say what they wrote. */
-  function readField() {
+  function readField(isComposing: boolean) {
     const written = field.current!
     const text = written.value
-    written.value = KEPT
-    written.setSelectionRange(KEPT.length, KEPT.length)
+    if (!isComposing) {
+      written.value = KEPT
+      written.setSelectionRange(KEPT.length, KEPT.length)
+    }
+    const word = composed.current
+    if (!isComposing) composed.current = null
+    if (liveCarry.current) return
     if (text.length < KEPT.length) return edit(remove(editing), true)
     if (!canType) return
+    const letters = text.replaceAll('\u200b', '')
+    // The keyboard of a phone can hold back a word until it ends. It is shown letter by letter, each time again from where it began
+    if (word?.letters === letters) return
+    // Or from the cursor, when somebody moved it in the middle of the word
+    const { before, used } = !word ? { before: editing, used: 0 } : word.now === editing ? word : { before: editing, used: word.letters.length }
+    const now = letters.length < used ? remove(editing) : write(before, letters.slice(used))
+    if (isComposing) composed.current = letters.length < used ? { before: now, used: letters.length, now, letters } : { before, used, now, letters }
     onInput('keyboard')
-    let next = editing
-    for (const character of text.replaceAll('\u200b', '')) next = character === ' ' ? leave(next) : character === '\\' ? next : type(next, character)
-    edit(next)
+    edit(now, word !== null && letters.length < word.letters.length)
   }
 
   const cursor = picture && !carry ? cursorBox(picture, editing.row, editing.cursor.path, editing.cursor.at) : null
@@ -364,7 +386,7 @@ export default function Editor({ way, start, onChange, onInput }: EditorProps) {
         {loose.filter(({ id }) => id !== carry?.id).map(piece => (
           <div key={piece.id} data-loose={piece.id} className="absolute flex items-center -translate-x-1/2 -translate-y-1/2" style={{ left: piece.x, top: piece.y }}>
             <button
-              onClick={event => { if (event.detail === 0) { act({ does: 'lay', desk: putAtCursor({ editing, loose }, piece) }); focusField() } }}
+              onClick={event => { if (event.detail === 0) { change({ does: 'lay', desk: putAtCursor({ editing, loose }, piece) }); focusField() } }}
               aria-label={`Loose piece ${latexOf(piece.tree)}. Put it at the cursor`}
               className="px-3 py-2 min-h-11 rounded-xl bg-raised cursor-grab"
             >
@@ -372,7 +394,7 @@ export default function Editor({ way, start, onChange, onInput }: EditorProps) {
             </button>
             <button
               data-own-click
-              onClick={() => { act({ does: 'lay', desk: { editing, loose: loose.filter(({ id }) => id !== piece.id) } }); focusField() }}
+              onClick={() => { change({ does: 'lay', desk: { editing, loose: loose.filter(({ id }) => id !== piece.id) } }); focusField() }}
               aria-label="Remove this piece"
               className="key key-flat min-w-8 pointer-coarse:min-w-11 px-0"
             >
@@ -393,8 +415,8 @@ export default function Editor({ way, start, onChange, onInput }: EditorProps) {
         <input
           ref={field}
           defaultValue={KEPT}
-          onInput={event => { if (!(event.nativeEvent as InputEvent).isComposing) readField() }}
-          onCompositionEnd={readField}
+          onInput={event => readField((event.nativeEvent as InputEvent).isComposing)}
+          onCompositionEnd={() => readField(false)}
           onKeyDown={onKeyDown}
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
@@ -410,8 +432,8 @@ export default function Editor({ way, start, onChange, onInput }: EditorProps) {
       </div>
 
       <div className="flex flex-wrap items-center gap-2 pt-3">
-        <button className="key" onClick={() => { act({ does: 'undo' }); focusField() }} disabled={steps.past.length === 0}><Icon name="undo" />Undo</button>
-        <button className="key" onClick={() => { act({ does: 'redo' }); focusField() }} disabled={steps.future.length === 0}><Icon name="redo" />Redo</button>
+        <button className="key" onClick={() => { change({ does: 'undo' }); focusField() }} disabled={steps.past.length === 0}><Icon name="undo" />Undo</button>
+        <button className="key" onClick={() => { change({ does: 'redo' }); focusField() }} disabled={steps.future.length === 0}><Icon name="redo" />Redo</button>
         {way === 'both' && <button className="key hidden pointer-coarse:inline-flex" aria-pressed={hasKeys} onClick={() => { setHasKeys(!hasKeys); field.current!.blur(); setTimeout(focusField) }}>{hasKeys ? 'Hide the keyboard' : 'Keyboard'}</button>}
         {hasRing && <button className="key" onClick={openRingAtCursor}>Open the ring</button>}
         {canType && <button className="key hidden pointer-coarse:inline-flex" onClick={() => { edit(insertShape(editing, { kind: 'power' })); focusField() }} aria-label="Exponent"><Latex latex="x^\square" size={18} /></button>}

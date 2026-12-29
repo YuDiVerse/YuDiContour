@@ -3,8 +3,20 @@ import type { FormulaOutline } from '../core/text/outline'
 import { formulaNow, onFormulas, type Formula } from '../text/formulas'
 import { pathOf, UNITS } from '../text/page'
 
+/** One object for each problem. React asks again and again, and another object would be news every time. */
+const problems = new Map<string, { problem: string }>()
+
+function look(latex: string): Formula | null {
+  const made = formulaNow(latex)
+  if (!made || !('problem' in made)) return made
+  // Without MathJax the problem is only the formula itself
+  const problem = made.problem === latex.slice(0, 1000) ? 'The font of the formulas could not be loaded. Check your connection.' : made.problem
+  if (!problems.has(problem)) problems.set(problem, { problem })
+  return problems.get(problem)!
+}
+
 /** What MathJax makes of a formula, or null while it loads. */
-export const useFormula = (latex: string): Formula | null => useSyncExternalStore(onFormulas, () => formulaNow(latex))
+export const useFormula = (latex: string): Formula | null => useSyncExternalStore(onFormulas, () => look(latex))
 
 interface PictureProps { formula: FormulaOutline; size: number; className?: string }
 

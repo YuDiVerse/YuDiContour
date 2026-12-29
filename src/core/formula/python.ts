@@ -32,7 +32,7 @@ function write(tree: Tree): string {
   const { kind, parts, text = '', signs = [], columns } = tree
   switch (kind) {
     case 'slot': return fail('A place is still empty.')
-    case 'number': return /^(\d+\.?\d*|\.\d+)$/.test(text) ? text : fail(`${text} is not a number.`)
+    case 'number': return /^(\d+\.?\d*|\.\d+)$/.test(text) ? text.replace(/^0+(?=\d)/, '') : fail(`${text} is not a number.`)
     case 'name': return nameInPython(text)
     case 'sum': return parts.map((term, index) => (index > 0 ? ` ${signs[index]} ` : signs[index] === '-' ? '-' : '') + inBrackets(term, 'sum', 'relation')).join('')
     case 'product': return parts.map((factor, index) => {

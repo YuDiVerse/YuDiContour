@@ -157,6 +157,33 @@ describe('the desk', () => {
     expect(latexOfRow(back.editing.row)).toBe('x = y - 3')
     expect(back.loose).toEqual([])
   })
+
+  it.each([
+    ['2', 1, '3', String.raw`2 \cdot 3`],
+    ['2', 0, '3', String.raw`3 \cdot 2`],
+    ['x', 1, '3', String.raw`x \cdot 3`],
+    [String.raw`2 \cdot`, 2, 'a + b', String.raw`2 \cdot \left(a + b\right)`],
+    ['x -', 2, 'a + b', String.raw`x - \left(a + b\right)`],
+    ['x +', 2, 'a + b', 'x + a + b'],
+    ['x +', 2, '-a', String.raw`x + \left(- a\right)`],
+    ['x', 1, '-a', 'x - a'],
+    ['x^{2}', 2, 'a + b', String.raw`x^{2}\left(a + b\right)`],
+    ['y =', 2, 'a + b', 'y = a + b'],
+    ['^{2}', 0, 'ab', String.raw`\left(ab\right)^{2}`],
+  ])('keeps what a piece means: %s at %i gets %s', (formula, at, piece, expected) => {
+    const editing: Editing = { row: rowFrom(formula), cursor: { path: [], at, from: at } }
+    const { row } = putAtCursor({ editing, loose: [] }, { id: 1, tree: treeOf(rowFrom(piece)).tree, x: 0, y: 0 }).editing
+    expect(latexOfRow(row)).toBe(expected)
+  })
+
+  it('takes the power of a function as one part', () => {
+    const row = rowFrom(String.raw`3\sin^{2}\left(x\right) + 1`)
+    const reading = treeOf(row)
+    const once = select({ ...START, row }, { path: [], from: 1, to: 4 })
+    expect(latexOf(layAside({ editing: once, loose: [] }, 0, 0)!.loose[0].tree)).toBe(String.raw`\sin^{2}\left(x\right)`)
+    expect(latexOf(dragged(once, reading, [], 1)!)).toBe(String.raw`\sin^{2}\left(x\right)`)
+    expect(widened(once, reading, [], 1)!.cursor).toEqual({ path: [], at: 4, from: 0 })
+  })
 })
 
 describe('the tasks', () => {

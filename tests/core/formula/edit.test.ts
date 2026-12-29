@@ -42,6 +42,10 @@ describe('typing at the cursor', () => {
     ['(x+1)(x-1)', String.raw`\left(x + 1\right)\left(x - 1\right)`],
     ['1/2{up}3', String.raw`\frac{13}{2}`],
     ['x^2{down}y', 'x^{2}y'],
+    ['x¹²+1', 'x^{12} + 1'],
+    ['x^2{_}^3{_}+1', String.raw`\left(x^{2}\right)^{3} + 1`],
+    ['2x^2{_}^3', String.raw`2\left(x^{2}\right)^{3}`],
+    ['sin(x)²{_}^3', String.raw`\left(\sin\left(x\right)^{2}\right)^{3}`],
   ])('%s', (keys, expected) => {
     expect(latex(typed(keys))).toBe(expected)
   })
@@ -54,6 +58,25 @@ describe('typing at the cursor', () => {
     expect(latex(typed('sin{~}'))).toBe(String.raw`\square`)
     // At the beginning of a root, the root goes and its inside stays
     expect(latex(typed('sqrtxy{<}{<}{~}'))).toBe('xy')
+  })
+
+  it('never writes two exponents in a row, which LaTeX cannot read', () => {
+    const between = typed('x^2{_}+')
+    const row = [...between.row.slice(0, 2), ...rowFrom('y^{3}').slice(1)]
+    expect(latexOfRow(row)).toBe('x^{2}{}^{3}')
+    expect(rowFrom(latexOfRow(row))).toEqual(row)
+  })
+
+  it('does not lose an integral with an empty limit', () => {
+    const inLimit = typed('int0{_}1{_}x/2{_}{_}')
+    const lower: Editing = { row: inLimit.row, cursor: { path: [[0, 2]], at: 1, from: 1 } }
+    const empty = remove(lower)
+    const once = remove(empty)
+    expect(latex(once)).toBe(latex(empty))
+    expect(once.cursor).toEqual({ path: [], at: 1, from: 0 })
+    // With nothing in it, one press is enough
+    expect(remove(typed('int')).row).toEqual([])
+    expect(remove(typed('sum')).row).toEqual([])
   })
 
   it('goes through every place and back', () => {

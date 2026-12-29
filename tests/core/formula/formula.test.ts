@@ -91,6 +91,10 @@ describe('a formula as a tree', () => {
     expect(treeOfPython('a*b/c')).toEqual(fraction(product([name('a'), name('b')]), name('c')))
   })
 
+  it('writes no zeros before a number, which Python refuses', () => {
+    expect(['05 + 0', '00.50', '007'].map(text => pythonOf(treeOfLatex(text) as Tree))).toEqual([{ code: '5 + 0' }, { code: '0.50' }, { code: '7' }])
+  })
+
   it('has no Python where there is no value', () => {
     for (const tree of [sum([x, slot()], ['+', '+']), relation([x, one], ['=']), integral(x, x), power(matrix(1, [one]), two), call('sin', matrix(1, [one])), fraction(one, matrix(1, [one]))]) {
       expect(pythonOf(tree)).toHaveProperty('problem')

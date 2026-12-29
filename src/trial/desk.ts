@@ -1,6 +1,6 @@
-import { insert, rowAt, select, selectionOf, START, type Editing } from '../core/formula/edit'
+import { insert, moveTo, rowAt, select, selectionOf, START, type Editing } from '../core/formula/edit'
 import { drop, partsAt, placesOf, takeFrom, type Place } from '../core/formula/move'
-import { atom, isOperator, rowOf, treeOf, type Path, type Reading, type Row, type Span } from '../core/formula/row'
+import { atom, isOperator, rowOf, sign, treeOf, type Atom, type Path, type Reading, type Row, type Span } from '../core/formula/row'
 import { isSame, type Tree } from '../core/formula/tree'
 
 /** The formula, the pieces that lie beside it, and every step so far. */
@@ -19,7 +19,8 @@ export interface Steps {
 
 export const startDesk = (row: Row = []): Steps => ({ desk: { editing: { row, cursor: { ...START.cursor, at: row.length, from: row.length } }, loose: [] }, past: [], future: [], wrong: 0, placed: null })
 
-const sizeOf = (row: Row): number => row.reduce((size, one) => size + 1 + one.rows.reduce((inside, each) => inside + sizeOf(each), 0), 0)
+/** How many signs are in it. */
+export const sizeOf = (row: Row): number => row.reduce((size, one) => size + 1 + one.rows.reduce((inside, each) => inside + sizeOf(each), 0), 0)
 
 export type Action =
   /** `isRemoving`: when something is gone afterwards, it was a wrong step. */
@@ -45,7 +46,8 @@ const sameSpan = (one: Span | undefined, other: Span | null) => one !== undefine
 /** The part of the formula that is selected, when the selection is one. */
 function selectedPart(editing: Editing, reading: Reading): Tree | null {
   const selection = selectionOf(editing)
-  return [...reading.spans].find(([, span]) => sameSpan(span, selection))?.[0] ?? null
+  // The part around another one comes later: sin²(x) and not the sin(x) in it
+  return [...reading.spans].reverse().find(([, span]) => sameSpan(span, selection))?.[0] ?? null
 }
 
 /** What a drag from a sign takes: the selected part when the sign is in it, and otherwise the whole term. */
@@ -123,12 +125,27 @@ export function putAtCursor(desk: Desk, { id, tree }: Loose): Desk {
   const { path, at, from } = editing.cursor
   const here = rowAt(editing.row, path)
   const [before, next] = [here[Math.min(at, from) - 1], here[Math.max(at, from)]]
-  const isFactor = (before && !isOperator(before)) || (next && !isOperator(next))
-  const atoms = rowOf(tree)
-  const isSum = tree.kind === 'sum' || tree.kind === 'relation'
-  // A term with its minus fits behind another one
-  const fits = !isSum || !isFactor || (tree.kind === 'sum' && tree.parts.length === 1 && (!next || isOperator(next)))
-  return { editing: insert(editing, fits ? atoms : [atom('brackets', [atoms])]), loose: desk.loose.filter(one => one.id !== id) }
+  const atoms = needsBrackets(tree, before, next) ? [atom('brackets', [rowOf(tree)])] : rowOf(tree)
+  // Without a dot 2 and 3 would be 23
+  const dotBefore = isDigit(atoms[0]) && before && !isOperator(before) && before.kind !== 'function' ? [sign('*')] : []
+  const dotAfter = isDigit(next) ? [sign('*')] : []
+  const put = insert(editing, [...dotBefore, ...atoms, ...dotAfter])
+  return { editing: moveTo(put, path, put.cursor.at - dotAfter.length), loose: desk.loose.filter(one => one.id !== id) }
+}
+
+const isDigit = (one: Atom | undefined) => one?.kind === 'sign' && /^[\d.]$/.test(one.text)
+
+/** Whether a piece would mean something else between these two signs. */
+function needsBrackets(tree: Tree, before: Atom | undefined, next: Atom | undefined): boolean {
+  if (next?.kind === 'power' && ['product', 'power', 'function', 'fraction', 'integral', 'total'].includes(tree.kind)) return true
+  if (tree.kind !== 'sum' && tree.kind !== 'relation') return false
+  const isBound = (one: Atom | undefined) => one !== undefined && (!isOperator(one) || one.text === '*')
+  const isPlusMinus = (one: Atom | undefined) => one?.text === '+' || one?.text === '-'
+  if (isBound(next)) return true
+  if (tree.kind === 'relation') return isBound(before) || isPlusMinus(before) || isPlusMinus(next)
+  // A term with its minus fits behind another term, but not behind a sign
+  if (tree.signs![0] === '-' && (isPlusMinus(before) || before?.text === '*' || before?.kind === 'function')) return true
+  return tree.parts.length > 1 && (isBound(before) || before?.text === '-')
 }
 
 const ROWS: Readonly<Record<string, readonly string[]>> = {

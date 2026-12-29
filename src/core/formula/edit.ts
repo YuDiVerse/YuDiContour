@@ -148,6 +148,16 @@ export type Shape =
   | { kind: 'function'; name: string }
   | { kind: 'matrix'; lines: number; columns: number }
 
+/** Where the thing under the powers before `index` begins: a number, one sign, or a function with its input. */
+function startOfBase(row: Row, index: number): number {
+  let start = index
+  while (row[start - 1]?.kind === 'power') start--
+  const isDigit = (at: number) => /^[\d.]$/.test(row[at]?.text ?? '')
+  if (isDigit(start - 1)) while (isDigit(start - 1)) start--
+  else if (row[start - 1] && !isOperator(row[start - 1])) start--
+  return row[start]?.kind === 'brackets' && row[start - 1]?.kind === 'function' ? start - 1 : start
+}
+
 export function insertShape(editing: Editing, shape: Shape): Editing {
   const { row, cursor: { path } } = editing
   const here = rowAt(row, path)
@@ -156,8 +166,14 @@ export function insertShape(editing: Editing, shape: Shape): Editing {
   if (shape.kind === 'fraction' && from === to) from = startOfOperand(here, from)
   const inside = here.slice(from, to)
   if (shape.kind === 'power') {
+    if (from === to && here[to - 1]?.kind === 'power') {
+      const start = startOfBase(here, to)
+      // The number of sin² has no brackets around it, so it goes on there
+      if (here[start].kind === 'function' && here[start + 1].kind === 'power') return moveTo(editing, [...path, [to - 1, 0]], here[to - 1].rows[0].length)
+      return insertShape(select(editing, { path, from: start, to }), shape)
+    }
     const small = atom('power', [[...shape.exponent ?? ''].map(sign)])
-    const isOne = inside.length < 2 || inside.every(one => /^[\d.]$/.test(one.text))
+    const isOne = (inside.length < 2 && inside[0]?.kind !== 'power') || inside.every(one => /^[\d.]$/.test(one.text))
     const next = put(editing, from, to, [...(isOne ? inside : [atom('brackets', [inside])]), small])
     return shape.exponent === undefined ? moveTo(next, [...path, [next.cursor.at - 1, 0]], 0) : next
   }
@@ -199,9 +215,11 @@ export function remove(editing: Editing, by: -1 | 1 = -1): Editing {
   // At the beginning of a row: what is around it goes, and what is in it stays
   const [around, [outer, which]] = [path.slice(0, -1), path.at(-1)!]
   const owner = rowAt(row, around)
-  const others = owner[outer].rows.filter((_, each) => each !== which)
-  const isPlain = ['integral', 'total'].includes(owner[outer].kind) ? others.slice(which === 0 ? 1 : 0).every(inside => inside.length < 2) && here.length === 0 : others.every(inside => inside.length === 0)
-  if (!isPlain) return moveTo(editing, around, outer)
+  // Its variable is there from the start
+  const variable = { integral: 'x', total: 'k' }[owner[outer].kind as string]
+  const isPlain = owner[outer].rows.every((inside, each) => each === which || inside.length === 0 || (each === 1 && inside.length === 1 && inside[0].text === variable))
+  if (variable && here.length === 0 && !isPlain) return select(editing, { path: around, from: outer, to: outer + 1 })
+  if (!isPlain || (variable && here.length > 0)) return moveTo(editing, around, outer)
   const isInput = owner[outer].kind === 'brackets' && owner[outer - 1]?.kind === 'function' && here.length === 0
   const next = put(moveTo(editing, around, outer), isInput ? outer - 1 : outer, outer + 1, here)
   return moveTo(next, around, isInput ? outer - 1 : outer)
@@ -266,6 +284,8 @@ export function type(editing: Editing, character: string): Editing {
   // 1,5 as in most of Europe. Between the inputs of a function it stays a comma
   if (character === ',' && /^\d$/.test(before?.text ?? '') && isIn('brackets', editing) < 0) return insert(editing, [sign('.')])
   if (/^[\d.]$/.test(character)) return insert(editing, [sign(character)])
+  // x¹² has one exponent
+  if (SUPERSCRIPTS.includes(character) && before?.kind === 'power') return moveTo(insert(moveTo(editing, [...path, [at - 1, 0]], before.rows[0].length), [sign(String(SUPERSCRIPTS.indexOf(character)))]), path, at)
   if (SUPERSCRIPTS.includes(character)) return insertShape(editing, { kind: 'power', exponent: String(SUPERSCRIPTS.indexOf(character)) })
   if (/^\p{L}$/u.test(character)) return readWord(insert(editing, [sign(character)]), editing.isInput)
   if (operator === '=' && (before?.text === '<' || before?.text === '>')) return put(editing, at - 1, at, [sign(`${before.text}=`)])

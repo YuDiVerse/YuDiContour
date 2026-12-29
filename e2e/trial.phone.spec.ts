@@ -22,6 +22,34 @@ const finger = async (page: Page): Promise<Hand> => {
   }
 }
 
+test('a word that the keyboard holds back is shown letter by letter', async ({ page, board: _ }) => {
+  const trial = new Trial(page, await finger(page))
+  await trial.open()
+  await trial.start(3, 'Only typing')
+  const field = page.getByLabel('Formula', { exact: true })
+  await expect(field).toBeFocused()
+  const signs = page.locator('[data-sign=sign]')
+  const client = await page.context().newCDPSession(page)
+  const compose = (text: string) => client.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length })
+  await compose('s')
+  await expect(signs).toHaveCount(1)
+  await compose('sq')
+  await expect(signs).toHaveCount(2)
+  await compose('sqrt')
+  await compose('sqrta')
+  // The root and the a, before the word has ended
+  await expect(signs).toHaveCount(2)
+  await client.send('Input.insertText', { text: 'sqrta' })
+  await expect(signs).toHaveCount(2)
+  await page.keyboard.type('^2+')
+  await compose('b')
+  await client.send('Input.insertText', { text: 'b' })
+  await page.keyboard.type('^2  /')
+  await compose('2')
+  // Done without the end of the last word
+  await expect(trial.done).toHaveText(/ s, 0 wrong$/)
+})
+
 // One test each, because every press of the finger rests for a moment
 for (const [index, work] of WITH_RING.entries()) {
   test(`task ${index + 1} can be done with a finger`, async ({ page, board: _ }) => {

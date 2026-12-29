@@ -1,9 +1,10 @@
 import { MathfieldElement } from 'mathlive'
 import 'mathlive/fonts.css'
 import { useEffect, useEffectEvent, useRef } from 'react'
-import { latexOfRow, treeOfLatex } from '../core/formula/latex'
-import type { Row } from '../core/formula/row'
+import { latexOfRow, readLatex } from '../core/formula/latex'
+import { treeOf, type Row } from '../core/formula/row'
 import type { Tree } from '../core/formula/tree'
+import { sizeOf } from './desk'
 import type { Input } from './tasks'
 
 /** The formula field of MathLive with its usual settings, to compare our cursor with it. */
@@ -37,14 +38,16 @@ export default function MathLiveField({ start, onChange, onInput, onReady }: Mat
     field.className = 'trial-mathlive'
     field.setAttribute('aria-label', 'Formula')
     let wrong = 0
-    let length = field.value.length
+    let size = sizeOf(start)
     const onChanged = (event: Event) => {
       const kind = (event as InputEvent).inputType ?? ''
       // As in our own field: a deletion counts when something is gone, and an undo always
-      if (kind === 'historyUndo' || (kind.startsWith('delete') && field.value.length < length)) wrong++
-      length = field.value.length
-      const read = treeOfLatex(plain(field.value))
-      if (!('problem' in read)) changed(read, wrong)
+      const row = readLatex(plain(field.value))
+      // Its text gets longer when an exponent is emptied, so the signs are counted
+      const now = 'problem' in row ? size - 1 : sizeOf(row)
+      if (kind === 'historyUndo' || (kind.startsWith('delete') && now < size)) wrong++
+      size = now
+      if (!('problem' in row)) changed(treeOf(row).tree, wrong)
     }
     const onKey = () => used('keyboard')
     const onPointer = ({ pointerType }: PointerEvent) => used(pointerType === 'touch' || pointerType === 'pen' ? pointerType : 'mouse')
