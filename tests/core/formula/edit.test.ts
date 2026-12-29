@@ -181,7 +181,7 @@ describe('dragging', () => {
     expect(ends).toContain('digit: 12 + x')
     expect(ends).toContain('digit: 21 + x')
     expect(ends).toContain(String.raw`factor: 1 + x \cdot 2`)
-    expect(ends.filter(end => end.startsWith('factor') && /1 \\cdot 2|2 \\cdot 1/.test(end))).toEqual([])
+    expect(ends).toContain(String.raw`factor: 1 \cdot 2 + x`)
   })
 
   it('takes more with each step', () => {

@@ -50,13 +50,31 @@ test('a word that the keyboard holds back is shown letter by letter', async ({ p
   await expect(trial.done).toHaveText(/ s, 0 wrong$/)
 })
 
+test('a finger that goes sideways changes the order, and one that goes up makes a fraction', async ({ page, board: _ }) => {
+  const hand = await finger(page)
+  const trial = new Trial(page, hand)
+  await trial.open()
+  await page.keyboard.type('ab')
+  const formula = trial.desk.locator('.sr-only math')
+  await expect(formula).toHaveText('ab')
+  const [[x, y], [z]] = [await trial.at('sign', 0), await trial.at('sign', 1)]
+  await hand.take([z, y])
+  await hand.move([z - 15, y])
+  await hand.move([x - 10, y])
+  await expect(formula).toHaveText('ba')
+  await hand.move([x, y - 45])
+  await expect(formula.locator('mfrac > *')).toHaveText(['b', 'a'])
+  await hand.letGo()
+  await expect(page.getByTestId('carried')).toHaveCount(0)
+})
+
 // One test each, because every press of the finger rests for a moment
 for (const [index, work] of WITH_RING.entries()) {
   test(`task ${index + 1} can be done with a finger`, async ({ page, board: _ }) => {
     const trial = new Trial(page, await finger(page))
     await trial.open()
     await trial.start(index + 1, 'Ring and dragging')
-    await work(trial, 54)
+    await work(trial)
     await expect(trial.done).toHaveText(/ s, 0 wrong$/)
     const results = await page.evaluate(() => JSON.parse(localStorage.getItem('contour-formula-trial')!) as { inputs: string[] }[])
     expect(results.map(({ inputs }) => inputs)).toEqual([['touch']])

@@ -62,8 +62,9 @@ export function grabbed(editing: Editing, reading: Reading, path: Path, at: numb
   if (part !== selected && part.kind === 'number' && part.text!.length > 1) {
     const span = reading.spans.get(part)!
     const digit = span.path.length === path.length ? at - span.from : at
-    // The plus or minus before it takes all of it
-    if (digit >= 0) return { part, digit, span: { path, from: at, to: at + 1 } }
+    // The plus before it, brackets around it and its point take all of it
+    const left = part.text!.slice(0, digit) + part.text!.slice(digit + 1)
+    if (digit >= 0 && /^\d$/.test(rowAt(editing.row, path)[at].text) && left !== '.') return { part, digit, span: { path, from: at, to: at + 1 } }
   }
   return { part, digit: null, span: withSign(reading, part) }
 }
@@ -84,6 +85,11 @@ function withSign({ spans, signs }: Reading, part: Tree): Span {
   return sign ? { ...span, from: sign.at } : span
 }
 
+/** A formula with a piece in it, and the signs that are the piece. */
+export interface Placed { row: Row; mine: ReadonlySet<Atom> }
+/** Where a piece would go. It can always go back, also when the formula without it does not say any more where that was. */
+export type Target = Place | 'home'
+
 /** A piece on its way. */
 export interface Drag {
   piece: Tree
@@ -93,26 +99,26 @@ export interface Drag {
   row: Row
   rest: Tree
   places: readonly Place[]
-  /** Where it came from. */
-  home: Place | null
+  /** The formula as it was, for a piece that goes back. */
+  home: Placed | null
   /** The loose piece that it was. */
   id: number | null
 }
 
-function dragOf(piece: Tree, rest: Tree, id: number | null, before: Tree | null): Drag {
+function dragOf(piece: Tree, rest: Tree, id: number | null, home: Placed | null): Drag {
   const row = rowOf(rest)
   const reading = treeOf(row)
-  const places = placesOf(reading, piece)
-  return { piece, isFromFormula: before !== null, row, rest: reading.tree, places, home: (before && places.find(place => isSame(drop(reading.tree, place, piece), before))) ?? null, id }
+  return { piece, isFromFormula: home !== null, row, rest: reading.tree, places: placesOf(reading, piece), home, id }
 }
-export function dragPart({ tree }: Reading, { part, digit }: Pick<Grab, 'part' | 'digit'>): Drag {
+export function dragPart(row: Row, { tree }: Reading, { part, digit, span: { path, from, to } }: Grab): Drag {
   const { rest, piece } = digit === null ? take(tree, part) : takeDigit(tree, part, digit)
-  return dragOf(piece, rest, null, tree)
+  return dragOf(piece, rest, null, { row, mine: new Set(rowAt(row, path).slice(from, to)) })
 }
 export const dragLoose = (reading: Reading, { id, tree }: Loose): Drag => dragOf(tree, reading.tree, id, null)
 
-/** The formula with the piece at a place, and the signs in it that are the piece. */
-export function rowWith({ rest, piece }: Drag, place: Place): { row: Row; mine: ReadonlySet<Atom> } {
+/** The formula with the piece at a place. */
+export function rowWith({ rest, piece, home }: Drag, place: Target): Placed {
+  if (place === 'home') return home!
   const made = new Map<Tree, Row>()
   const after = drop(rest, place, piece)
   const row = rowOf(after, made)
@@ -129,8 +135,9 @@ export function rowWith({ rest, piece }: Drag, place: Place): { row: Row; mine: 
 
 let lastId = 0
 /** The desk after a piece was put down: into the formula, or beside it. */
-export function putDown(desk: Desk, drag: Drag, place: Place | null, x: number, y: number): Desk {
+export function putDown(desk: Desk, drag: Drag, place: Target | null, x: number, y: number): Desk {
   // Back where it was, so nothing happened
+  if (place === 'home') return desk
   if (place && drag.isFromFormula && isSame(drop(drag.rest, place, drag.piece), treeOf(desk.editing.row).tree)) return desk
   const others = drag.id === null ? desk.loose : desk.loose.filter(({ id }) => id !== drag.id)
   const row = place ? rowWith(drag, place).row : drag.isFromFormula ? drag.row : desk.editing.row
@@ -147,7 +154,7 @@ export function layAside(desk: Desk, x: number, y: number): Desk | null {
   if (!span) return null
   const reading = treeOf(editing.row)
   const part = selectedPart(editing, reading)
-  if (part) return putDown(desk, dragPart(reading, { part, digit: null }), null, x, y)
+  if (part) return putDown(desk, dragPart(editing.row, reading, { part, digit: null, span }), null, x, y)
   const tree = treeOf(rowAt(editing.row, span.path).slice(span.from, span.to)).tree
   return { editing: insert(editing, []), loose: [...desk.loose, { id: ++lastId, tree, x, y }] }
 }

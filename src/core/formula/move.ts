@@ -68,6 +68,8 @@ export interface Place {
   /** For a fraction: where its other side ends, and how many smaller parts are nearer. The farther away, the more goes into it. */
   to?: number
   level?: number
+  /** So far beside it, in letters, because digits already have the place itself. */
+  by?: number
 }
 
 export function placesOf({ tree, spans, signs }: Reading, piece: Tree): Place[] {
@@ -105,10 +107,16 @@ export function placesOf({ tree, spans, signs }: Reading, piece: Tree): Place[] 
     const factors = term.kind === 'product' ? term.parts : [term]
     const { path, to } = spans.get(term)!
     if (!isWhole) {
-      // Beside a number, digits go into it
-      const isJoined = (index: number) => isNumber && (factors[index - 1]?.kind === 'number' || factors[index]?.kind === 'number' || (factors[index]?.kind === 'power' && factors[index].parts[0].kind === 'number'))
-      factors.forEach((factor, index) => { if (!isJoined(index)) places.push({ kind: 'factor', of: term, index, path, at: spans.get(factor)!.from, on: 'before' }) })
-      if (!isJoined(factors.length)) places.push({ kind: 'factor', of: term, index: factors.length, path, at: to, on: 'before' })
+      const isAfterNumber = (index: number) => isNumber && factors[index - 1]?.kind === 'number'
+      factors.forEach((factor, index) => {
+        const at = spans.get(factor)!.from
+        const place = { kind: 'factor', of: term, index, path } as const
+        const hasDot = isNumber && (factor.kind === 'number' || (factor.kind === 'power' && factor.parts[0].kind === 'number'))
+        // Beside a number, digits go into it. For a factor there is the dot, or a little room
+        if (hasDot && index > 0) places.push({ ...place, at: at - 1, on: 'sign' })
+        else places.push({ ...place, at, on: 'before', by: hasDot ? -0.28 : isAfterNumber(index) ? 0.15 : 0 })
+      })
+      places.push({ kind: 'factor', of: term, index: factors.length, path, at: to, on: 'before', by: isAfterNumber(factors.length) ? 0.28 : 0 })
     }
     if (isOpen) {
       for (const factor of factors) addFraction(factor, spans.get(factor)!, 0)
@@ -129,7 +137,8 @@ export function placesOf({ tree, spans, signs }: Reading, piece: Tree): Place[] 
     if (factor.kind === 'relation') return visitSides(factor, isOpen)
     if (factor.kind === 'sum') return visit(factor, inBrackets(factor), isOpen)
     if (factor.kind === 'product') return visitTerm(factor, isOpen)
-    if (factor.kind === 'number' && isNumber) {
+    // With two points it would not be a number
+    if (factor.kind === 'number' && isNumber && !(factor.text!.includes('.') && piece.text!.includes('.'))) {
       const { path, from } = spans.get(factor)!
       for (let index = 0; index <= factor.text!.length; index++) places.push({ kind: 'digit', of: factor, index, path, at: from + index, on: 'before' })
     }

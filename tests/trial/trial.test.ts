@@ -21,7 +21,7 @@ const markedLatexMarks = (row: Row) => markedLatex(row).read({ width: 0, ascent:
 /** Drags what is at a sign of the outer row to where the formula becomes `end`, or beside it. */
 function moved(desk: Desk, index: number, end: string) {
   const reading = treeOf(desk.editing.row)
-  const drag = dragPart(reading, grabbed(desk.editing, reading, [], index)!)
+  const drag = dragPart(desk.editing.row, reading, grabbed(desk.editing, reading, [], index)!)
   const place = drag.places.find(one => latexOfRow(rowWith(drag, one).row) === end) ?? null
   if (end) expect(place, `${latexOf(drag.piece)} to ${end}`).not.toBeNull()
   return { drag, desk: putDown(desk, drag, place, 100, 100), ...(place ? rowWith(drag, place) : { row: drag.row, mine: new Set<Atom>() }) }
@@ -96,7 +96,7 @@ describe('the desk', () => {
   it('takes one sign, and after a selection what is selected', () => {
     const editing = edited('y = 3x^{2} + 12')
     const reading = treeOf(editing.row)
-    const taken = (at: number, now = editing, path: Path = []) => latexOf(dragPart(reading, grabbed(now, reading, path, at)!).piece)
+    const taken = (at: number, now = editing, path: Path = []) => latexOf(dragPart(editing.row, reading, grabbed(now, reading, path, at)!).piece)
     expect([0, 2, 3, 5, 6, 7].map(at => taken(at))).toEqual(['y', '3', 'x^{2}', '12', '1', '2'])
     expect(taken(0, editing, [[4, 0]])).toBe('2')
     const once = widened(editing, reading, [], 2)!
@@ -148,23 +148,53 @@ describe('the desk', () => {
   ])('finds the place by the height: %s', async (_, right, y, end) => {
     const editing = edited('a + bx')
     const reading = treeOf(editing.row)
-    const drag = dragPart(reading, grabbed(editing, reading, [], 3)!)
+    const drag = dragPart(editing.row, reading, grabbed(editing, reading, [], 3)!)
     const picture = await pictureOf(drag.row)
     const place = nearestPlace(picture, drag.row, drag.places, picture.width + right, y, 0.8)
     expect(place && latexOfRow(rowWith(drag, place).row)).toBe(end)
   })
 
-  it('knows where each piece came from', () => {
-    for (const formula of ['a + bx = y', '3 - x', String.raw`\frac{a}{b}`, '12x^{3}', String.raw`\sqrt{ab}`, String.raw`\frac{x + 1}{2}`, ...TASKS.map(({ goal }) => goal)]) {
+  it('takes a number whole at its brackets and at its point', () => {
+    const taken = (formula: string, path: Path, at: number) => {
+      const row = rowFrom(formula)
+      const editing: Editing = { ...START, row }
+      const reading = treeOf(row)
+      return latexOf(dragPart(row, reading, grabbed(editing, reading, path, at)!).piece)
+    }
+    expect(taken(String.raw`\left(12\right)`, [], 0)).toBe('12')
+    expect(taken(String.raw`\left(12\right)`, [[0, 0]], 1)).toBe('2')
+    expect(['1.5', '1.5', '.5'].map((text, index) => taken(text, [], [1, 0, 1][index]))).toEqual(['1.5', '1', '.5'])
+  })
+
+  it('can always go back, and a drag to there changes nothing', () => {
+    const more = ['x^{\\frac{1}{2}}', String.raw`\left(a + b\right)x`, String.raw`1 + \frac{a + b}{c}`, String.raw`\frac{\frac{a}{b}}{c}`, String.raw`2 \cdot 3`, '3 - x', '1.5']
+    for (const formula of [...more, ...TASKS.map(({ goal }) => goal)]) {
       const editing = edited(formula)
       const reading = treeOf(editing.row)
       for (const { path, index, isEmpty } of markedLatexMarks(editing.row).marks) {
         const grab = isEmpty ? null : grabbed(editing, reading, path, index)
         if (!grab) continue
-        const drag = dragPart(reading, grab)
-        expect(drag.home && latexOfRow(rowWith(drag, drag.home).row), `${latexOf(drag.piece)} of ${formula}`).toBe(latexOf(reading.tree))
+        const drag = dragPart(editing.row, reading, grab)
+        const desk = { editing, loose: [] }
+        expect(putDown(desk, drag, 'home', 0, 0)).toBe(desk)
+        const { row, mine } = rowWith(drag, 'home')
+        expect(row).toBe(editing.row)
+        expect(mine.size).toBeGreaterThan(0)
       }
     }
+  })
+
+  it('has places for digits and for factors beside a number', () => {
+    const ends = (formula: string, index: number) => {
+      const editing = edited(formula)
+      const reading = treeOf(editing.row)
+      const drag = dragPart(editing.row, reading, grabbed(editing, reading, [], index)!)
+      return drag.places.map(place => latexOfRow(rowWith(drag, place).row))
+    }
+    expect(ends(String.raw`2 \cdot 3`, 2)).toEqual(expect.arrayContaining([String.raw`2 \cdot 3`, String.raw`3 \cdot 2`, '23', '32', '2 + 3']))
+    expect(ends(String.raw`x5 \cdot 7`, 0)).toEqual(expect.arrayContaining([String.raw`5x \cdot 7`]))
+    // Never two points
+    expect(ends('1.5 + 2.5', 4).filter(end => /\.\d*\./.test(end))).toEqual([])
   })
 
   it('counts what was taken back', () => {

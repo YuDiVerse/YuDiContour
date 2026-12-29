@@ -1,12 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { insertShape, leave, moveTo, nextEmpty, remove, rowAt, select, selectionOf, step, stepUpDown, type, type Editing } from '../core/formula/edit'
 import { latexOf } from '../core/formula/latex'
-import type { Place } from '../core/formula/move'
 import { isOperator, rowOf, treeOf, type Atom, type Path, type Row } from '../core/formula/row'
 import type { Tree } from '../core/formula/tree'
 import { mathElement, pathOf, UNITS } from '../text/page'
 import Icon from '../ui/Icon'
-import { dragLoose, dragPart, grabbed, layAside, placeText, putAtCursor, putDown, reduce, rowWith, startDesk, widened, type Action, type Drag, type Grab } from './desk'
+import { dragLoose, dragPart, grabbed, layAside, placeText, putAtCursor, putDown, reduce, rowWith, startDesk, widened, type Action, type Drag, type Grab, type Target } from './desk'
 import { formulaAt, Latex, OutlinePicture, useFormula } from './Latex'
 import { boxOf, boxOfSome, cursorBox, distance, isMarkOf, markedLatex, middleOf, nearestPlace, nearestStop, signAt, type Box, type Picture } from './picture'
 import Ring, { entriesOf, type RingState } from './Ring'
@@ -21,7 +20,7 @@ const LONG_PRESS_MS = 420
 const STILL = { mouse: 5, pen: 8, touch: 11 } as Record<string, number>
 /** So near a piece goes into the formula. */
 const SNAP = { mouse: 40, pen: 44, touch: 52 } as Record<string, number>
-/** A finger aims above itself, so that one sees the place. */
+/** So far above a finger one sees the piece. */
 const LIFT = { touch: 54, pen: 20 } as Record<string, number>
 /** Always in the hidden field, so that the keyboard of a phone has something to delete. */
 const KEPT = '\u200b\u200b'
@@ -36,7 +35,9 @@ interface Carry extends Drag {
   grip: Point
   /** Where the hand took it. */
   start: Point
-  place: Place | null
+  place: Target | null
+  /** So far above the finger one sees the piece. It aims where the finger is, because the height counts. */
+  lift: number
   /** The formula without the piece. All places are measured there, so the live picture cannot change them. */
   rests: Picture | null
   /** The formula does not get larger or smaller on the way. */
@@ -184,12 +185,14 @@ export default function Editor({ way, start, onChange, onInput }: EditorProps) {
   // ---- Pointer
 
   /** With the pointer at this point. */
-  function carriedTo(point: Point, kind: string, { grip, ...carry }: Omit<Carry, 'at' | 'place'>): Carry {
-    const at: Point = [point[0] - grip[0], point[1] - grip[1] - (LIFT[kind] ?? 0)]
+  function carriedTo(point: Point, kind: string, { grip, ...carry }: Omit<Carry, 'at' | 'place' | 'lift'>): Carry {
+    const at: Point = [point[0] - grip[0], point[1] - grip[1]]
     const rests = carry.rests ?? pictureOf(carry.row)
     const isHome = carry.home !== null && Math.hypot(point[0] - carry.start[0], point[1] - carry.start[1]) < HOME * carry.size
-    return { ...carry, grip, at, rests, place: isHome ? carry.home : rests && nearestPlace(rests, carry.row, carry.places, ...toFormula(at), (SNAP[kind] ?? SNAP.mouse) / size) }
+    return { ...carry, grip, at, rests, lift: LIFT[kind] ?? 0, place: isHome ? 'home' : rests && nearestPlace(rests, carry.row, carry.places, ...toFormula(at), (SNAP[kind] ?? SNAP.mouse) / size) }
   }
+  /** How far the middle of a piece is behind the point where it aims. */
+  const behind = (piece: Tree) => Math.max(0, (pictureOf(rowOf(piece))?.width ?? 0) / 2 - AIM) * size
   /** Where in the piece the hand took it. */
   function gripOf({ span }: Grab, from: Point): Point {
     const box = picture && boxOf(picture, span)
@@ -251,7 +254,7 @@ export default function Editor({ way, start, onChange, onInput }: EditorProps) {
       clearTimeout(pressed.timer)
       const piece = loose.find(({ id }) => id === pressed.looseId)
       const frame = { rests: null, left, size, start: pressed.start }
-      if (piece) return setCarry(carriedTo(point, kind, { ...dragLoose(reading, piece), ...frame, grip: [0, 0] }))
+      if (piece) return setCarry(carriedTo(point, kind, { ...dragLoose(reading, piece), ...frame, grip: [pressed.start[0] - piece.x + behind(piece.tree), pressed.start[1] - piece.y] }))
       const from = toFormula(pressed.start)
       if (!hasRing) {
         // Selects as in a line of text
@@ -261,7 +264,7 @@ export default function Editor({ way, start, onChange, onInput }: EditorProps) {
         return
       }
       const grab = pressed.sign && grabbed(editing, reading, pressed.sign.path, pressed.sign.at)
-      if (grab) setCarry(carriedTo(point, kind, { ...dragPart(reading, grab), ...frame, grip: gripOf(grab, pressed.start) }))
+      if (grab) setCarry(carriedTo(point, kind, { ...dragPart(editing.row, reading, grab), ...frame, grip: gripOf(grab, pressed.start) }))
       return
     }
     setCarry(carriedTo(point, kind, carry))
@@ -295,9 +298,11 @@ export default function Editor({ way, start, onChange, onInput }: EditorProps) {
       return
     }
     if (carry) {
-      const [x, y] = carry.at
+      // It stays where one has seen it, with all of it on the desk
+      const half = ((pictureOf(rowOf(carry.piece))?.width ?? 0) / 2) * LOOSE + 16
+      const [x, y] = [Math.max(half, Math.min(room[0] - half - 40, carry.at[0] + behind(carry.piece))), Math.max(30, Math.min(room[1] - 30, carry.at[1] - carry.lift))]
       setCarry(null)
-      change({ does: 'lay', desk: putDown({ editing, loose }, carry, carry.place, Math.min(room[0] - 20, Math.max(20, x)), Math.min(room[1] - 20, Math.max(20, y))), drag: carry, isPlaced: carry.place !== null })
+      change({ does: 'lay', desk: putDown({ editing, loose }, carry, carry.place, x, y), drag: carry, isPlaced: carry.place !== null })
       focusField()
       return
     }
@@ -332,7 +337,7 @@ export default function Editor({ way, start, onChange, onInput }: EditorProps) {
     const does = ((): (() => void) | null => {
       if (key === 'Escape' && (carry || ring)) return cancel
       // Who writes on does not want the ring
-      if (ring) setRing(null)
+      if (ring && !ring.isHeld && !['Shift', 'Control', 'Alt', 'Meta'].includes(key)) setRing(null)
       if (isCommand && !event.altKey) {
         switch (key.toLowerCase()) {
           case 'z': return () => change({ does: shiftKey ? 'redo' : 'undo' })
@@ -401,7 +406,7 @@ export default function Editor({ way, start, onChange, onInput }: EditorProps) {
   // Near its place the piece is in it, and one sees it only there
   const landing = carry?.place && picture ? boxOfSome(picture, shown, mine) : null
   const hand = carry && toFormula(carry.at)
-  const isIn = landing !== null && hand !== null && Math.hypot(landing.left + Math.min((landing.right - landing.left) / 2, AIM) - hand[0], (landing.top + landing.bottom) / 2 - hand[1]) < SNAPPED
+  const isIn = carry?.lift === 0 && landing !== null && hand !== null && Math.hypot(landing.left + Math.min((landing.right - landing.left) / 2, AIM) - hand[0], (landing.top + landing.bottom) / 2 - hand[1]) < SNAPPED
 
   const cursor = picture && !carry ? cursorBox(picture, editing.row, editing.cursor.path, editing.cursor.at) : null
   const selection = selectionOf(editing)
@@ -456,7 +461,7 @@ export default function Editor({ way, start, onChange, onInput }: EditorProps) {
             </button>
           </div>
         ))}
-        {carry && <Carried piece={carry.piece} at={carry.at} size={carry.size} isIn={isIn} />}
+        {carry && <Carried piece={carry.piece} at={[carry.at[0], carry.at[1] - carry.lift]} size={carry.size} isIn={isIn} />}
         {carry && !carry.place && <p className="absolute inset-x-4 bottom-4 text-sm text-text-secondary text-center pointer-events-none">Here it stays beside the formula</p>}
         <input
           ref={field}

@@ -35,7 +35,7 @@ test('every task can be done with the mouse alone', async ({ page, board: _ }) =
   await trial.open()
   for (const [index, work] of WITH_RING.entries()) {
     await trial.start(index + 1, 'Ring and dragging')
-    await work(trial, 0)
+    await work(trial)
     await expect(trial.done, `task ${index + 1}`).toHaveText(/ s, 0 wrong$/)
   }
   const results = await page.evaluate(() => JSON.parse(localStorage.getItem('contour-formula-trial')!) as { inputs: string[] }[])
@@ -50,7 +50,7 @@ test('a pen opens the ring with its button and drags', async ({ page, board: _ }
   await trial.open()
   for (const index of [0, 1]) {
     await trial.start(index + 1, 'Ring and dragging')
-    await WITH_RING[index](trial, 20)
+    await WITH_RING[index](trial)
     await expect(trial.done, `task ${index + 1}`).toBeVisible()
   }
   expect(await page.evaluate(() => localStorage.getItem('contour-formula-trial'))).toContain('"pen"')
@@ -183,7 +183,7 @@ test('the formula stands still from the first moment, and each sign takes itself
   await expect(signs).toHaveCount(7)
   const places = () => signs.evaluateAll(all => all.map(one => Math.round(one.getBoundingClientRect().x)))
   const before = await places()
-  for (const [index, count] of [[3, 1], [2, 1], [0, 1], [6, 1], [5, 1], [1, 2]]) {
+  for (const [index, count] of [[3, 1], [2, 1], [0, 1], [6, 1], [5, 1], [1, 3]]) {
     const [x, y] = await trial.at('sign', index)
     await page.mouse.move(x, y)
     expect(await places()).toEqual(before)
@@ -192,10 +192,43 @@ test('the formula stands still from the first moment, and each sign takes itself
     const taken = page.locator('path.fill-primary')
     await expect(taken).toHaveCount(count)
     const box = (await taken.first().boundingBox())!
-    expect(Math.round(box.x)).toBe(before[index === 1 ? 2 : index])
+    expect(Math.round(box.x)).toBe(before[index])
     await page.keyboard.press('Escape')
     await page.mouse.up()
   }
+})
+
+test('a piece stays where it is put down, and a key such as Shift leaves the ring open', async ({ page, board: _ }) => {
+  const trial = new Trial(page, mouse(page))
+  await trial.open()
+  await page.keyboard.type('ab+cd+ef')
+  await page.keyboard.press('Control+a')
+  const [x, y] = await trial.at('sign', 0)
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 20, y + 100)
+  await page.mouse.move(x + 60, y + 170)
+  const middle = async (what: ReturnType<typeof page.locator>) => {
+    const box = (await what.boundingBox())!
+    return box.x + box.width / 2
+  }
+  const carried = await middle(page.getByTestId('carried').locator('svg'))
+  await page.mouse.up()
+  const piece = page.locator('[data-loose] svg').first()
+  expect(Math.abs(await middle(piece) - carried)).toBeLessThan(25)
+  // And it does not jump when it is taken again
+  const at = (await piece.boundingBox())!
+  await page.mouse.move(at.x + 0.8 * at.width, at.y + at.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(at.x + 0.8 * at.width + 8, at.y + at.height / 2)
+  expect(Math.abs(await middle(page.getByTestId('carried').locator('svg')) - carried - 8)).toBeLessThan(25)
+  await page.mouse.up()
+
+  const box = (await trial.desk.boundingBox())!
+  await page.mouse.click(box.x + 700, box.y + 60)
+  await expect(page.getByRole('menu')).toBeVisible()
+  for (const key of ['Shift', 'Control']) await page.keyboard.press(key)
+  await expect(page.getByRole('menu')).toBeVisible()
 })
 
 test('one letter of two is dragged, and its height decides about the fraction, at once', async ({ page, board: _ }) => {

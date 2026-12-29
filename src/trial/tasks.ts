@@ -5,7 +5,7 @@ import type { Tree } from '../core/formula/tree'
 /** The five formulas to write, the ways to write them, and what came out. It stays in this browser. */
 
 export const WAYS = {
-  ring: { name: 'Ring and dragging', help: 'Click a symbol or an empty place, and the ring opens. A second click takes more. Drag a symbol to move it: above or below another one it makes a fraction. The keyboard types nothing here.' },
+  ring: { name: 'Ring and dragging', help: 'Click a symbol or an empty place, and the ring opens. Another click in its middle takes more. Drag a symbol to move it: above or below another one it makes a fraction. The keyboard types nothing here.' },
   typing: { name: 'Only typing', help: 'x^2, 1/2, sqrt, sin, theta, int, sum, matrix. The space bar goes on or out.' },
   both: { name: 'Both together', help: 'Type what is fast to type, and use the ring and dragging for the rest.' },
   mathlive: { name: 'MathLive', help: 'The finished field of another project, to compare our cursor with it.' },

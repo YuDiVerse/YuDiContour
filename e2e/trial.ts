@@ -76,29 +76,28 @@ export class Trial {
   async fill(group: string, entry: string, index = 0) { await this.mark(group, entry, await this.at('empty', index)) }
 }
 
-/** All five, with the ring and by dragging. `lift`: how far above the finger the piece is. */
-export const WITH_RING: ((trial: Trial, lift: number) => Promise<void>)[] = [
+/** All five, with the ring and by dragging. */
+export const WITH_RING: ((trial: Trial) => Promise<void>)[] = [
   async trial => {
     await trial.mark('Letters', 'x')
     await trial.mark('Powers', 'Squared')
     await trial.mark('Signs', 'Plus')
     await trial.mark('0 to 4', '1')
   },
-  async (trial, lift) => {
+  async trial => {
     const free = async (): Promise<Point> => {
       const box = (await trial.desk.boundingBox())!
-      return [box.x + 0.5 * box.width, box.y + Math.min(0.8 * box.height + lift, box.height - 10)]
+      return [box.x + 0.5 * box.width, box.y + 0.8 * box.height]
     }
-    const above = ([x, y]: Point): Point => [x, y + lift]
     // a + bx = y. The y goes aside, then bx to the right, a behind it, and y to the left
     await trial.drag(await trial.at('sign', 5), await free())
     // The plus takes its whole term
-    await trial.drag(await trial.at('sign', 1), above(await trial.at('empty')))
+    await trial.drag(await trial.at('sign', 1), await trial.at('empty'))
     // a = bx
     const [x, y] = await trial.at('sign', 3)
-    await trial.drag(await trial.at('sign', 0), above([x + 40, y]))
+    await trial.drag(await trial.at('sign', 0), [x + 40, y])
     const piece = (await trial.page.locator('[data-loose] button').first().boundingBox())!
-    await trial.drag([piece.x + piece.width / 2, piece.y + piece.height / 2], above(await trial.at('empty')))
+    await trial.drag([piece.x + piece.width / 2, piece.y + piece.height / 2], await trial.at('empty'))
   },
   async trial => {
     await trial.mark('Signs', 'Fraction')

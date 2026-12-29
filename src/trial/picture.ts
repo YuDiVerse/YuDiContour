@@ -43,7 +43,7 @@ const boxOfMark = ({ glyphs }: Mark) => around(glyphs.flatMap(glyph => {
 }))
 
 /** Whether a sign is one of some others, or in one of them. The empty places between them count too. */
-export function isMarkIn(mark: Mark, { path, from, to }: Span): boolean {
+function isMarkIn(mark: Mark, { path, from, to }: Span): boolean {
   const isDeeper = mark.path.length > path.length
   if (!samePath(mark.path.slice(0, path.length), path)) return false
   const index = isDeeper ? mark.path[path.length][0] : mark.index
@@ -132,7 +132,7 @@ export function middleOf(picture: Picture, row: Row, path: Path, at: number): nu
 }
 
 /** How far a point is from a place, in the picture of the formula without the piece. */
-export function farFrom(picture: Picture, row: Row, { path, at, to = at, on, kind, level = 0 }: Place, x: number, y: number): number {
+function farFrom(picture: Picture, row: Row, { path, at, to = at, on, kind, level = 0, by = 0 }: Place, x: number, y: number): number {
   if (on === 'slot') return distance(boxOfEmpty(picture, path, at) ?? cursorBox(picture, row, path, at), x, y)
   if (on === 'span') {
     const box = boxOf(picture, { path, from: at, to })
@@ -148,7 +148,7 @@ export function farFrom(picture: Picture, row: Row, { path, at, to = at, on, kin
   const sign = on === 'sign' ? boxOf(picture, { path, from: at, to: at + 1 }) : null
   const line = cursorBox(picture, row, path, at)
   // A new term stands a little away from the end, so that it is not mistaken for a factor
-  const middle = sign ? (sign.left + sign.right) / 2 : line.left + (on === 'start' ? -0.42 : on === 'end' ? 0.5 : 0)
+  const middle = sign ? (sign.left + sign.right) / 2 : line.left + (on === 'start' ? -0.42 : on === 'end' ? 0.5 : by)
   return distance({ left: middle, right: middle, top: line.top, bottom: line.bottom }, x, y)
 }
 
