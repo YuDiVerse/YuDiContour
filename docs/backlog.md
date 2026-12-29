@@ -28,6 +28,11 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 - More kinds of clusters, such as DBSCAN, in the functions for data science
 - A value that is typed in the properties of a lesson changes the slider of that frame only, until the next step
 - Export of an animation as a video. Phases 21 and 22 make the animations
+- The form "Animate" changes a step that is already there, and has a key of its own
+- Dragging what consists of several things, such as a polygon with its name, to its end in the form
+- Curves in 3D that are dragged to their end in the form
+- A legend that is too wide for its frame is left out, and nobody is told
+- A shared copy of axes that become round needs 2 MB. Fewer points for lines that are nearly straight would make it smaller
 - Changes in one `play` that begin one after the other, such as points that appear in a row
 - `fade_in` for a `change`, and a `change` that depends on two numbers
 - `scale` with another factor for each axis

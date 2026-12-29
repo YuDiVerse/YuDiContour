@@ -14,13 +14,19 @@ points = points - points.mean(axis=0)`
 
 /** The points of the lesson about polynomials. */
 const NOISY = `# A smooth curve with noise: n points to learn from, and 200 others for the test
-random = np.random.default_rng(int(seed))
 def truth(x):
     return np.sin(1.5*x)
-x = random.uniform(-3, 3, int(n))
-y = truth(x) + 0.35*random.normal(size=len(x))
-new_x = random.uniform(-3, 3, 200)
-new_y = truth(new_x) + 0.35*random.normal(size=200)`
+def measure(n):
+    random = np.random.default_rng(int(seed))
+    x = random.uniform(-3, 3, 15)
+    y = truth(x) + 0.35*random.normal(size=15)
+    new_x = random.uniform(-3, 3, 200)
+    new_y = truth(new_x) + 0.35*random.normal(size=200)
+    # With a larger n more points come, and these stay
+    random, more = np.random.default_rng([int(seed), 1]), int(n) - 15
+    more_x, noise = random.uniform(-3, 3, 185)[:more], 0.35*random.normal(size=185)[:more]
+    return np.append(x, more_x), np.append(y, truth(more_x) + noise), new_x, new_y
+x, y, new_x, new_y = measure(n)`
 
 export const DATA_SCIENCE: Record<string, LessonContent> = {
   components: {
@@ -35,39 +41,56 @@ export const DATA_SCIENCE: Record<string, LessonContent> = {
     name_axes('direction 1', 'direction 2')
 else:
 ${CLOUD.replace(/^/gm, '    ')}
-    if step >= 5:
-        # The same points, with y measured in another unit
-        points = points * [1, unit]
-    if step >= 4:
-        found = draw_pca(points)
-    else:
+
+    def shadows(angle):
         # Every point goes the shortest way to the line
         along = np.array([np.cos(np.radians(angle)), np.sin(np.radians(angle))])
-        shadows = np.outer(points @ along, along)
+        feet = np.outer(points @ along, along)
         draw_line([0, 0], along, color='#ef5222')
-        for point, shadow in zip(points, shadows):
+        # The ways of every third point
+        for point, shadow in zip(points[::3], feet[::3]):
             draw_segment(point, shadow, color='#8b5cf650')
+        draw_points(feet, size=6, color='#ef5222')
+
+    if step <= 3:
         draw_points(points, size=6, color='#3b82f6')
-        draw_points(shadows, size=6, color='#ef5222')`,
+    if step in (2, 3):
+        # From the angle of the last step
+        play(change(shadows, 0 if step == 2 else 120, angle, states=20), time=5)
+    elif step == 1:
+        shadows(angle)
+    elif step == 5:
+        # The same points, with y measured in another unit
+        play(change(lambda unit: draw_pca(points * [1, unit]), 1, unit, states=12), time=4)
+    else:
+        found = draw_pca(points * [1, unit])`,
     }, {
       name: 'The share of the variance', mode: '2d', box: RIGHT, ranges: { x: [-0.3, 5.8], y: [-0.16, 1.17] },
       sliders: [slider('angle', 0, 0, 180, 1), slider('unit', 1, 0.1, 1, 0.1), slider('standard', 1, 0, 1, 1)],
       code: `${CLOUD}
 
-if step == 6:
+def bars(shares, names):
+    bar_chart(shares, labels=names, color='#ef5222b0')
+    for place, share in enumerate(shares):
+        show_text(f'{100*share:.{1 if len(shares) == 2 else 0}f}%', [place + 1, share], size=20, side='above', distance=4)
+
+def share_of(angle):
+    along = np.array([np.cos(np.radians(angle)), np.sin(np.radians(angle))])
+    return np.var(points @ along) / np.var(points, axis=0).sum()
+
+# The same ways as in the other picture
+if step in (2, 3):
+    play(change(lambda angle: bars([share_of(angle), 1 - share_of(angle)], ['along', 'across']), 0 if step == 2 else 120, angle, states=20), time=5)
+elif step == 5:
+    play(change(lambda unit: bars(pca(points * [1, unit]).shares, ['first', 'second']), 1, unit, states=12), time=4)
+elif step == 1:
+    bars([share_of(angle), 1 - share_of(angle)], ['along', 'across'])
+elif step == 6:
     # The first five of 13 directions
     shares = pca(dataset('wine').matrix(), standardize=standard == 1).shares[:5]
-    names = ['first', 'second', 'third', 'fourth', 'fifth']
-elif step >= 4:
-    shares = pca(points * [1, unit if step >= 5 else 1]).shares
-    names = ['first', 'second']
+    bars(shares, ['first', 'second', 'third', 'fourth', 'fifth'])
 else:
-    along = np.array([np.cos(np.radians(angle)), np.sin(np.radians(angle))])
-    share = np.var(points @ along) / np.var(points, axis=0).sum()
-    shares, names = [share, 1 - share], ['along', 'across']
-bar_chart(shares, labels=names, color='#ef5222b0')
-for place, share in enumerate(shares):
-    show_text(f'{100*share:.{1 if len(shares) == 2 else 0}f}%', [place + 1, share], size=20, side='above', distance=4)`,
+    bars(pca(points * [1, unit]).shares, ['first', 'second'])`,
     }],
     steps: [
       {
@@ -76,7 +99,7 @@ for place, share in enumerate(shares):
       },
       {
         title: 'Turn the line', sliders: { angle: 120, unit: 1, standard: 1 }, hidden: ['unit', 'standard'],
-        text: 'This direction is a bad choice. Points that are far apart come together on the line, and only 13% of the variance is left.\nThe bars always add up to 100%: what is not spread along the line is spread across it. Turn the line until the first bar is as high as possible.',
+        text: 'On its way to 120 degrees the first bar rises, and then it falls. This direction is a bad choice. Points that are far apart come together on the line, and only 13% of the variance is left.\nThe bars always add up to 100%: what is not spread along the line is spread across it. Turn the line until the first bar is as high as possible.',
       },
       {
         title: 'The best direction', sliders: { angle: 31, unit: 1, standard: 1 }, hidden: ['unit', 'standard'],
@@ -88,7 +111,7 @@ for place, share in enumerate(shares):
       },
       {
         title: 'Units decide', sliders: { unit: 0.2, standard: 1 }, hidden: ['angle', 'standard'],
-        text: 'Nothing happened to the points. Only y is measured in a unit that is five times as large, so its numbers are smaller. Now the first direction is almost x alone, with 99.0%.\nSo with different units, such as grams and years, divide each column by its standard deviation first. Move unit and watch the arrow turn.',
+        text: 'These are the same points. Only y is measured in a unit that is five times as large, so its numbers get smaller. In the end the first direction is almost x alone, with 99.0%.\nSo with different units, such as grams and years, divide each column by its standard deviation first. Move unit and watch the arrow turn.',
       },
       {
         title: 'Thirteen numbers in a flat picture', sliders: { unit: 1, standard: 1 }, hidden: ['angle', 'unit'],
@@ -118,12 +141,14 @@ else:
 
 if step == 1:
     draw_points(points, size=6, color='#64748b')
-elif step <= 3:
-    # The first centers, chosen by hand
-    draw_k_means(points, 3, step=move, start=[[-4, 3], [-3, 3.5], [-2, 4]])
-elif step == 4:
-    # Two centers begin in the same group
-    draw_k_means(points, 3, start=[[-3.5, -1.5], [-2.5, -1.5], [1.5, 0.5]])
+elif step <= 4:
+    # The first centers, chosen by hand. In step 4 two of them begin in the same group
+    first = [[-4, 3], [-3, 3.5], [-2, 4]] if step <= 3 else [[-3.5, -1.5], [-2.5, -1.5], [1.5, 0.5]]
+    moves = {2: 0, 3: int(move), 4: 14}[step]
+    if moves > 0:
+        play(change(lambda at: draw_k_means(points, 3, step=round(at), start=first), 0, moves, states=moves), time=moves if step == 3 else 7, ease='linear')
+    else:
+        draw_k_means(points, 3, step=0, start=first)
 else:
     # The best of ten starts
     draw_k_means(points, k)`,
@@ -138,12 +163,12 @@ else:
         text: 'First you say how many groups there shall be, here 3. Each one gets a center, somewhere. The start in this picture is not a clever one.\nThen two things happen in turn. Each point joins the center that is nearest to it, and each center moves to the middle of its points.',
       },
       {
-        title: 'In turn', sliders: { move: 1, k: 3 }, hidden: ['k'],
-        text: 'Move 1 gives each point to its nearest center, and move 2 moves the centers. Go on with the slider. The lines show the ways of the centers.\nThe spread is the sum of the squared distances to the own center. No move makes it larger, and there are only so many ways to divide the points. So the method always ends.',
+        title: 'In turn', sliders: { move: 8, k: 3 }, hidden: ['k'],
+        text: 'Move 1 gives each point to its nearest center, move 2 moves the centers, and so on. The lines show the ways of the centers. With the slider you can stop at any move.\nThe spread is the sum of the squared distances to the own center. No move makes it larger, and there are only so many ways to divide the points. So the method always ends.',
       },
       {
         title: 'A bad start', sliders: { move: 0, k: 3 }, hidden: ['move', 'k'],
-        text: 'It always ends, but not always well. Here two centers began in the same group, and the third one between the other two. Nothing changes any more, and the spread stays at 987.\nSo one starts several times, with first centers that are far apart, and keeps the end with the smallest spread.',
+        text: 'It always ends, but not always well. Here two centers begin in the same group, and the third one between the other two. The centers hardly move, and in the end the spread is still 987.\nSo one starts several times, with first centers that are far apart, and keeps the end with the smallest spread.',
       },
       {
         title: 'The best of ten starts', sliders: { move: 0, k: 3 }, hidden: ['move', 'k'],
@@ -176,6 +201,15 @@ if step == 7:
 plot_levels(f, -5, 5, -4, 4, levels=[0.25, 1, 2, 4, 7, 11, 16, 22, 30])
 if step == 1:
     draw_points([start], size=12, color='#ef5222')
+elif step == 2:
+    # The gradient, times the rate. The step goes the other way
+    draw(rate*np.array([4, 6]), start=start, color='#f59e0b')
+    with drawing() as down:
+        way = draw_descent(f, start, rate=rate, steps=n)
+    play(write(down), time=2)
+elif step <= 7 and n > 0:
+    # One step after the other
+    play(change(lambda count: draw_descent(f, start, rate=rate, steps=round(count)), 0, n, states=int(n)), time=min(6, 0.6*n), ease='linear')
 else:
     way = draw_descent(f, start, rate=rate, steps=n)`,
     }, {
@@ -200,8 +234,13 @@ for turn in range(int(n)):
     place = place - rate * gradient(*place)
     heights.append(height(*place))
 
-draw_points([[turn, h] for turn, h in enumerate(heights)], size=7, color='#ef5222')
-name_axes('step', 'height')`,
+name_axes('step', 'height')
+def picture(count):
+    draw_points([[turn, h] for turn, h in enumerate(heights[:round(count) + 1])], size=7, color='#ef5222')
+if 3 <= step <= 7 and n > 0:
+    play(change(picture, 0, n, states=int(n)), time=min(6, 0.6*n), ease='linear')
+else:
+    picture(n)`,
     }],
     steps: [
       {
@@ -210,7 +249,7 @@ name_axes('step', 'height')`,
       },
       {
         title: 'One step', sliders: { rate: 0.1, n: 1, x0: 4 }, hidden: ['rate', 'n', 'x0'],
-        text: 'The gradient points to where it goes up fastest. For the height x²/2 + 2y² it is (x, 4y), so (4, 6) at the point (4, 1.5).\nGo the other way, but only a part of it. With the rate 0.1 the step is (−0.4, −0.6). You are now at (3.6, 0.9), and the height went from 12.5 to 8.1.',
+        text: 'The gradient points to where it goes up fastest. For the height x²/2 + 2y² it is (x, 4y), so (4, 6) at the point (4, 1.5).\nGo the other way, but only a part of it. The amber arrow is the gradient times the rate 0.1. So the step is (−0.4, −0.6). You are now at (3.6, 0.9), and the height went from 12.5 to 8.1.',
       },
       {
         title: 'Again and again', sliders: { rate: 0.1, n: 20, x0: 4 }, hidden: ['rate', 'x0'],
@@ -245,14 +284,27 @@ name_axes('step', 'height')`,
       sliders: [slider('degree', 1, 0, 12, 1), slider('n', 15, 15, 200, 1), slider('seed', 16, 1, 100, 1)],
       code: `${NOISY}
 
-model = fit_polynomial(x, y, degree)
-plot(model, -3.4, 3.4, color='#ef5222')
+def picture(degree, x, y, new_x, new_y):
+    if step >= 5:
+        draw_points(np.column_stack([new_x, new_y]), size=5, color='#f59e0ba0')
+    draw_points(np.column_stack([x, y]), size=9, color='#3b82f6')
+    plot(fit_polynomial(x, y, round(degree)), -3.4, 3.4, color='#ef5222')
+    show_text(f'degree {round(degree)}', 'top left', size=24, color='#ef5222', background=True)
+
 if step == 5:
     plot(truth, -3.4, 3.4, color='#0d9f6e')
-if step >= 4:
-    draw_points(np.column_stack([new_x, new_y]), size=5, color='#f59e0ba0')
-draw_points(np.column_stack([x, y]), size=9, color='#3b82f6')
-show_text(f'degree {int(degree)}', 'top left', size=24, color='#ef5222', background=True)`,
+# From the degree of the last step, or with more and more points
+before = {2: 1, 3: 5, 5: 12}.get(step, degree)
+if before != degree:
+    play(change(lambda one: picture(one, x, y, new_x, new_y), before, degree, states=int(abs(degree - before))), time=min(6, abs(degree - before)), ease='linear')
+elif step == 6 and n > 15:
+    counts = np.linspace(15, n, 9)
+    play(change(lambda at: picture(degree, *measure(counts[round(at)])), 0, 8, states=8), time=6, ease='linear')
+else:
+    picture(degree, x, y, new_x, new_y)
+if step == 4:
+    # The new points come
+    play(fade_in(draw_points(np.column_stack([new_x, new_y]), size=5, color='#f59e0ba0')), time=2)`,
     }, {
       name: 'How wrong each degree is', mode: '2d', box: RIGHT, ranges: { x: [-1.6, 13], y: [-0.13, 1.35] },
       sliders: [slider('degree', 1, 0, 12, 1), slider('n', 15, 15, 200, 1), slider('seed', 16, 1, 100, 1)],
@@ -260,17 +312,38 @@ show_text(f'degree {int(degree)}', 'top left', size=24, color='#ef5222', backgro
 
 # The usual distance to the points that the curve has seen, and to new ones
 degrees = np.arange(13)
-models = [fit_polynomial(x, y, one) for one in degrees]
-seen = np.array([model.error(x, y) for model in models])
-unseen = np.array([model.error(new_x, new_y) for model in models])
+def errors_of(x, y, new_x, new_y):
+    models = [fit_polynomial(x, y, one) for one in degrees]
+    return np.array([model.error(x, y) for model in models]), np.array([model.error(new_x, new_y) for model in models])
+seen, unseen = errors_of(x, y, new_x, new_y)
+name_axes('degree', 'error')
 
-results = [('training', seen, '#3b82f6')] + ([('test', unseen, '#f59e0b')] if step >= 4 else [])
-for name, errors, color in results:
-    plot(lambda t: np.interp(t, degrees, errors), 0, 12, color=color)
-scatter(np.tile(degrees, len(results)), np.concatenate([errors for _, errors, _ in results]),
-        group=np.repeat([name for name, _, _ in results], 13), color=[color for _, _, color in results] if step < 4 else ['#f59e0b', '#3b82f6'])
-draw_points([[degree, errors[int(degree)]] for _, errors, _ in results], size=15, color='#ef522280')
-name_axes('degree', 'error')`,
+def curves(seen, unseen):
+    results = [('training', seen, '#3b82f6')] + ([('test', unseen, '#f59e0b')] if step >= 4 else [])
+    for name, errors, color in results:
+        # Each graph keeps its own errors
+        plot(lambda t, errors=errors: np.interp(t, degrees, errors), 0, 12, color=color)
+    scatter(np.tile(degrees, len(results)), np.concatenate([errors for _, errors, _ in results]),
+            group=np.repeat([name for name, _, _ in results], 13), color=[color for _, _, color in results] if step < 4 else ['#f59e0b', '#3b82f6'])
+
+def mark(degree, seen, unseen):
+    draw_points([[degree, np.interp(degree, degrees, errors)] for errors in ([seen, unseen] if step >= 4 else [seen])], size=15, color='#ef522280')
+
+# The same ways as in the other picture
+before = {2: 1, 3: 5, 5: 12}.get(step, degree)
+if step == 6 and n > 15:
+    counts = np.linspace(15, n, 9)
+    def more(at):
+        errors = errors_of(*measure(counts[round(at)]))
+        curves(*errors)
+        mark(degree, *errors)
+    play(change(more, 0, 8, states=8), time=6, ease='linear')
+else:
+    curves(seen, unseen)
+    if before != degree:
+        play(change(lambda one: mark(one, seen, unseen), before, degree, states=int(abs(degree - before))), time=min(6, abs(degree - before)), ease='linear')
+    else:
+        mark(degree, seen, unseen)`,
     }],
     steps: [
       {
@@ -295,7 +368,7 @@ name_axes('degree', 'error')`,
       },
       {
         title: 'More points help', sliders: { degree: 12, n: 200, seed: 16 }, hidden: ['seed'],
-        text: 'With 200 points to learn from, degree 12 is hardly worse than degree 5. Now there is too little freedom to follow the noise of every point.\nBoth errors come near to 0.35. This is the noise itself, and no curve can predict it.',
+        text: 'With 200 points to learn from, degree 12 is about as good as degree 5. Now there is too little freedom to follow the noise of every point.\nBoth errors come near to 0.35. This is the noise itself, and no curve can predict it.',
       },
       {
         title: 'Your turn', sliders: { degree: 3, n: 15, seed: 16 },

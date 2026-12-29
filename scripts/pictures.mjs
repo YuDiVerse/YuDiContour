@@ -42,8 +42,9 @@ async function takeBoard(context, folder, name) {
   await page.goto(`${ADDRESS}/${folder}/${name}`)
   // The text for people who cannot see the board says what each frame has
   await page.waitForFunction(() => [...document.querySelectorAll('p.sr-only')].some(({ textContent }) => /^\d+ frames?\. /.test(textContent) && !/\. Empty/.test(textContent)), null, { timeout: 60_000 })
-  for (let step = 1; folder === 'lessons' && step < COVERS[name]; step++) await page.getByRole('button', { name: 'Next' }).click()
-  await page.waitForTimeout(1500)
+  for (let step = 1; folder === 'lessons' && step < COVERS[name]; step++) await page.getByRole('button', { name: 'Next', exact: true }).click()
+  // A step with an animation draws all of its states first
+  await page.waitForTimeout(folder === 'lessons' ? 5000 : 1500)
   // Only a changed board is saved, and on another page its picture is made at once
   await page.getByLabel('Name of the board').fill(name)
   await page.getByText('Saved in this browser').waitFor()

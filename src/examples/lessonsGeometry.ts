@@ -10,26 +10,44 @@ export const GEOMETRY: Record<string, LessonContent> = {
         code: `# The lines on the cone rise at 45 degrees
 plot_quadric('x**2 + y**2 - z**2', -4, 4, -4, 4, -4, 4, color='#3b82f670')
 
-# A plane through (0, 0, 1), tilted by the angle
-a = np.radians(angle)
-draw_plane([-np.sin(a), 0, np.cos(a)], np.cos(a), color='#f59e0b', reach=4)
+def picture(angle):
+    # A plane through (0, 0, 1), tilted by the angle
+    a = np.radians(angle)
+    draw_plane([-np.sin(a), 0, np.cos(a)], np.cos(a), color='#f59e0b', reach=4)
 
-# The points that both share: on the line of the cone in the direction p, at the height r
-if step >= 2:
+    # The points that both share: on the line of the cone in the direction p, at the height r
     def cut(p):
         r = 1 / (1 - np.tan(a)*np.cos(p))
         r = np.where(np.abs(r) <= 4, r, np.nan)
         return [r*np.cos(p), r*np.sin(p), r]
-    plot_parametric(cut, 0, 2*np.pi, color='#ec4899')`,
+    if step >= 2:
+        plot_parametric(cut, 0, 2*np.pi, color='#ec4899')
+
+# From the angle of the last step
+before = {3: 0, 4: 25, 5: 45}.get(step, angle)
+if angle != before:
+    play(change(picture, before, angle, states=20), time=4)
+else:
+    picture(angle)`,
       },
       {
         name: 'The cut in its plane', mode: '2d', box: [0.5, -4, 8.5, 8.5], view: { x: 0.8, y: 0, zoom: 1 },
         sliders: [slider('angle', 0, 0, 80, 1)],
         code: `# u goes up along the plane, and v goes to the side
+def picture(angle):
+    a = np.radians(angle)
+    curve = plot_conic(lambda u, v: np.cos(2*a)*u**2 - 2*np.sin(a)*u + v**2 - 1, color='#ec4899')
+    if step >= 2:
+        show_text(curve.name, 'top left', size=26, color='#ec4899', background=True)
+    return curve
+
+# The same way as in the other picture
+before = {3: 0, 4: 25, 5: 45}.get(step, angle)
+if angle != before:
+    play(change(picture, before, angle, states=20), time=4)
+else:
+    curve = picture(angle)
 a = np.radians(angle)
-curve = plot_conic(lambda u, v: np.cos(2*a)*u**2 - 2*np.sin(a)*u + v**2 - 1, color='#ec4899')
-if step >= 2:
-    show_text(curve.name, 'top left', size=26, color='#ec4899', background=True)
 if step >= 6:
     show_formula(rf'{np.cos(2*a):.3f}\\,u^2 - {2*np.sin(a):.3f}\\,u + v^2 = 1', 'bottom left', size=22, background=True)
     show_text(f'eccentricity {curve.eccentricity:.3f}', 'bottom left', size=22, color='#f59e0b', background=True)`,
@@ -75,10 +93,15 @@ if step >= 6:
 first = draw_plane([1, 1, 1], 3, color='#3b82f6', reach=4)
 if step >= 2:
     second = draw_plane([1, -1, 0], 0, color='#ec4899', reach=4)
-    line = draw_intersection(first, second, color='#f59e0b')
+    with drawing() as cut:
+        line = draw_intersection(first, second, color='#f59e0b')
+if step == 2:
+    # Once around both
+    play(write(cut), time=2)
+    play(camera.turn(2*np.pi), time=8)
 
 # 2x + w*z = d
-if step >= 3:
+def add_third(w, d):
     third = draw_plane([2, 0, w], d, color='#22c55e', reach=4)
     if (w, d) != (1, 3):
         draw_intersection(first, third, color='#22c55e')
@@ -87,7 +110,16 @@ if step >= 3:
         # The third plane cuts the line of the others
         point = draw_intersection(line, third, color='#f59e0b')
         x, y, z = np.round(point, 3) + 0.0
-        show_text(f'meet at ({x:g}, {y:g}, {z:g})', 'top left', size=20, color='#f59e0b', background=True)`,
+        show_text(f'meet at ({x:g}, {y:g}, {z:g})', 'top left', size=20, color='#f59e0b', background=True)
+        return point
+
+if step == 4:
+    # From the plane of the last step
+    play(change(lambda part: add_third(-1 + part*(w + 1), 1 + part*(d - 1)), 0, 1, states=16), time=4)
+elif step == 5:
+    play(change(lambda part: add_third(1 + part*(w - 1), 3 + part*(d - 3)), 0, 1, states=12), time=3)
+elif step >= 3:
+    point = add_third(w, d)`,
     }],
     steps: [
       {
@@ -104,7 +136,7 @@ if step >= 3:
       },
       {
         title: 'A whole line', sliders: { w: 1, d: 3 },
-        text: 'Now the green plane is 2x + z = 3. This is the sum of the first two equations, so it says nothing new.\nThe plane contains the whole amber line, and every point of this line is a solution.',
+        text: 'Now the green plane is 2x + z = 3. This is the sum of the first two equations, so it says nothing new.\nThe plane turned until it contains the whole amber line, and every point of this line is a solution.',
       },
       {
         title: 'No point at all', sliders: { w: 1, d: 0 },
@@ -135,20 +167,38 @@ if step == 6:
 first = draw_line([0, 0, 0], along, color='#3b82f6', reach=6)
 second = draw_line(q, other, color='#ec4899', reach=8)
 
+if step == 1:
+    # Once around both
+    play(camera.turn(2*np.pi), time=9)
+
 # A point on each line, and the way between them
-if step in (2, 3):
+def way(t, s):
     a, b = t*along, q + s*other
     size = draw_segment(a, b, color='#f59e0b')
     draw_points([a, b], size=11, color='#f59e0b')
     show_text(f'length {size:.3g}', 'top left', size=20, color='#f59e0b')
-    if step == 3 and abs(size - 3) < 0.001:
+    return a, b, size
+
+if step == 2:
+    a, b, size = way(t, s)
+if step == 3:
+    # From the points of the last step
+    play(change(lambda part: way(-2 + part*(t + 2), 1 + part*(s - 1)), 0, 1, states=16), time=4)
+    a, b = t*along, q + s*other
+    size = np.linalg.norm(b - a)
+    if abs(size - 3) < 0.001:
         draw_angle(along, b - a, at=a, size=0.8)
         draw_angle(other, a - b, at=b, size=0.8)
 
 if step in (4, 5):
-    n = draw_cross(along, other, color='#22c55e')
+    with drawing() as arrow:
+        n = draw_cross(along, other, color='#22c55e')
+if step == 4:
+    play(write(arrow), time=2)
 if step == 5:
-    draw_projection(q, n)
+    shadow = draw_projection(q, n)
+    falling = draw_points([q], size=11, color='#3b82f6')
+    play(falling.to(shadow), time=2)
 if step >= 4:
     size = draw_distance(first, second)
     show_text(f'distance {size:.3g}', 'top left', size=20, color='#f59e0b')`,
@@ -156,7 +206,7 @@ if step >= 4:
     steps: [
       {
         title: 'How far apart are two lines?', sliders: { up: 0 }, hidden: ['t', 's', 'up'],
-        text: 'In a plane, two lines that are not parallel always meet. In space they can miss each other, like two roads where one is a bridge.\nTurn the picture to see the gap. How wide is it?',
+        text: 'In a plane, two lines that are not parallel always meet. In space they can miss each other, like two roads where one is a bridge.\nThe picture turns once, so that you can see the gap. You can also turn it yourself. How wide is the gap?',
       },
       {
         title: 'Try some points', sliders: { t: -2, s: 1, up: 0 }, hidden: ['up'],

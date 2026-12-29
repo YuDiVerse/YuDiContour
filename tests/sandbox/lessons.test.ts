@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { Session } from '../../sandbox/session'
 import { axesOf, slidersOf } from '../../src/core/board/inputs'
@@ -5,11 +6,16 @@ import { layoutOf, placedFrame } from '../../src/core/board/layout'
 import { atStep, freeSliders, STEP_SLIDER } from '../../src/core/board/lesson'
 import { readBoard, writeBoard } from '../../src/core/board/file'
 import { boardSchema, type Frame } from '../../src/core/board/schema'
+import { pictureAt } from '../../src/core/board/film'
 import { exampleBoard } from '../../src/examples/examples'
 import { lessonBoard } from '../../src/examples/lessonBoards'
 import { LESSONS } from '../../src/examples/lessons'
+import type { Scene, SceneObjectOf } from '../../src/core/board/scene'
 import type { SeenIn } from '../../src/runtime/protocol'
 import { startPython, VIEW_2D, VIEW_3D } from './python'
+
+/** Where a lesson looks at a flat or a deep frame, for the steps that move the view or the camera. */
+const CENTER = [0, 0, 0]
 
 let session: Session
 beforeAll(async () => { ({ session } = await startPython()) }, 60_000)
@@ -23,14 +29,74 @@ function viewOf(frame: Frame): SeenIn {
 }
 
 function run(frame: Frame, sliders: Record<string, number>, code = frame.code) {
-  const { error, warnings, scene, output } = session.run({
-    id: 1, frame: frame.id, code, sliders, axes: axesOf(frame), view: viewOf(frame), draft: false, coordinates: frame.coordinates,
+  const { error, warnings, scene, output, timeline } = session.run({
+    id: 1, frame: frame.id, code, sliders, axes: axesOf(frame), view: viewOf(frame), center: CENTER, draft: false, coordinates: frame.coordinates,
   })
   expect(error, JSON.stringify(sliders)).toBeNull()
   // The last lesson asks for an equation that no point solves
   expect(warnings.filter(one => !one.endsWith('because no point solves the equation')), JSON.stringify(sliders)).toEqual([])
-  return { scene, output: output.trim() }
+  // What stays to be seen at the end
+  return { scene: timeline ? pictureAt({ scene, timeline }, timeline.length) : scene, output: output.trim(), timeline }
 }
+
+/** The code without its animations: every change is only the picture at its end. */
+const STILL = `def change(draw, start, end, **rest):
+    draw(end)
+    return []
+play = lambda *moves, **rest: None
+write = fade_in = fade_out = lambda drawn: drawn
+`
+/** What disappears again is not in the picture at the end. */
+const withoutPassing = (code: string) => [...code.matchAll(/fade_out\((\w+)\)/g)].reduce((left, [, name]) => left.replace(new RegExp(`^.*\\b${name}\\b.*$`, 'gm'), ''), code)
+
+/** What a picture has, without the order and without what only the animation needs. Long lists of numbers are only their hash. */
+const written = (scene: Scene): string[] => scene.map(one => JSON.stringify(Object.entries(one).filter(([key]) => !['isPlayed', 'firstLine', 'line', ...(one.type === 'curve' ? ['points', 'ends'] : [])].includes(key)).sort(([a], [b]) => a.localeCompare(b)), (_, value: unknown) => {
+  if (ArrayBuffer.isView(value)) return createHash('sha256').update(Array.from(value as Float64Array, one => one.toFixed(9)).join()).digest('hex')
+  return typeof value === 'number' ? Number(value.toFixed(9)) + 0 : value
+})).sort()
+
+/** How far a flat curve is from the nearest curve of another picture. One that changes has more points, so only the place counts. */
+function farthest(curve: SceneObjectOf<'curve'>, others: readonly SceneObjectOf<'curve'>[]): number {
+  const near = Array.from({ length: curve.points.length / 2 }, (_, index) => curve.points.subarray(2 * index, 2 * index + 2)).filter(([x, y]) => Math.abs(x) < 10 && Math.abs(y) < 5)
+  const away = ({ points, ends }: SceneObjectOf<'curve'>) => near.reduce((most, [x, y]) => {
+    let least = Infinity
+    for (let end = 0, index = 0; index + 1 < points.length / 2; index++) {
+      if (index + 1 === ends[end]) { end++; continue }
+      const [ax, ay, bx, by] = points.subarray(2 * index, 2 * index + 4)
+      const length = (bx - ax) ** 2 + (by - ay) ** 2
+      const at = length > 0 ? Math.min(1, Math.max(0, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / length)) : 0
+      least = Math.min(least, Math.hypot(ax + at * (bx - ax) - x, ay + at * (by - ay) - y))
+    }
+    return Math.max(most, least)
+  }, 0)
+  return Math.min(...others.map(away))
+}
+
+const flatCurves = (scene: Scene) => scene.filter((one): one is SceneObjectOf<'curve'> => one.type === 'curve' && one.dimension === 2 && one.points.length > 0)
+
+describe('the animations of the lessons', () => {
+  it.each(LESSONS.map(({ name }) => name))('%s ends every step at the picture that its sliders describe', name => {
+    const board = lessonBoard(name)!
+    let played = 0
+    for (let index = 0; index < board.lesson!.steps.length; index++) {
+      const { frames } = atStep(board, index)
+      for (const frame of frames) {
+        const values = slidersOf(frame)
+        const { scene, timeline } = run(frame, values)
+        if (!timeline) continue
+        played++
+        expect(timeline.length).toBeLessThanOrEqual(12)
+        if (/\.to\(|space\./.test(frame.code)) continue
+        const still = run(frame, values, STILL + withoutPassing(frame.code))
+        expect(written(scene), `step ${index + 1}, ${frame.name}`).toEqual(written(still.scene))
+        for (const curve of flatCurves(still.scene)) expect(farthest(curve, flatCurves(scene)), `step ${index + 1}, ${frame.name}`).toBeLessThan(0.02)
+      }
+    }
+    // The quadrics are about sliders that the user moves
+    if (name === 'quadrics') expect(played).toBe(0)
+    else expect(played).toBeGreaterThan(0)
+  }, 60_000)
+})
 
 describe('every lesson', () => {
   it('has a list with at least four lessons in each field', () => {
@@ -80,7 +146,7 @@ describe('two people', () => {
       if (!sent.ok) throw new Error(sent.problems.join())
       const last = (board.lesson?.steps.length ?? 1) - 1
       const [mine, theirs] = [board, sent.board].map((one, index) => (one.lesson ? atStep(one, last) : one).frames.map(frame => {
-        const { error, scene } = [session, other][index].run({ id: 1, frame: frame.id, code: frame.code, sliders: slidersOf(frame), axes: axesOf(frame), view: VIEW_2D, draft: false })
+        const { error, scene } = [session, other][index].run({ id: 1, frame: frame.id, code: frame.code, sliders: slidersOf(frame), axes: axesOf(frame), view: VIEW_2D, center: CENTER, draft: false })
         expect(error).toBeNull()
         return scene
       }))
@@ -101,28 +167,28 @@ const STATEMENTS: readonly [lesson: string, step: number, frame: number, code: s
   ['eigenvectors', 6, 0, 'M @ [1, 0]', [0, 1]],
   ['basis', 3, 0, 'new', [3, 1]],
   ['basis', 5, 0, 'new', [1, 2]],
-  ['squares', 2, 0, '[total]', [1.5]],
+  ['squares', 2, 0, '[picture(m, h)]', [1.5]],
   ['squares', 5, 1, 'shadow', [0.5, 2, 3.5]],
   ['squares', 5, 1, '[np.sum((y - shadow)**2)]', [1.5]],
   ['squares', 6, 1, 'y - shadow', [-0.5, 1, -0.5]],
   ['squares', 6, 1, '[(y - (0.7*np.array(ones) + 0.2*np.array(places))) @ ones, (y - (0.7*np.array(ones) + 0.2*np.array(places))) @ places]', [6 - 3 * 0.7, 3 - 2 * 0.2]],
   ['squares', 7, 0, '[m, h, total]', [1.5, 2, 1.5]],
   ['derivative', 2, 0, '[slope]', [1.5]],
-  ['derivative', 3, 0, '[slope]', [1.125]],
-  ['derivative', 4, 0, '[slope]', [1.0025]],
+  ['derivative', 3, 0, '[secant(h)]', [1.125]],
+  ['derivative', 4, 0, '[secant(h)]', [1.0025]],
   ['derivative', 5, 0, '[slope]', [1]],
-  ['derivative', 6, 0, '[slope]', [-1]],
+  ['derivative', 6, 0, '[tangent(a)]', [-1]],
   ['gradient', 4, 0, 'up', [-0.5, 1]],
   ['gradient', 6, 0, 'up', [0, 0]],
   ['gradient', 7, 0, '[np.hypot(*up)]', [1]],
-  ['polar', 1, 0, '[numbers]', [0.25]],
-  ['polar', 1, 1, '[area]', [0.3125]],
-  ['polar', 2, 1, '[area, area/h**2]', [0.8125, 3.25]],
+  ['polar', 1, 0, '[size_of(r, h)]', [0.25]],
+  ['polar', 1, 1, '[size_of(r, h)]', [0.3125]],
+  ['polar', 2, 1, '[size_of(r, h), size_of(r, h)/h**2]', [0.8125, 3.25]],
   ['polar', 3, 1, '[r*h, (r + h)*h]', [1.5, 1.75]],
-  ['polar', 4, 1, '[area/h**2]', [3.05]],
-  ['polar', 5, 1, '[np.linalg.det(J), np.linalg.det(h*J), area]', [3, 0.75, 0.8125]],
-  ['polar', 6, 0, '[numbers]', [6 * Math.PI]],
-  ['polar', 6, 1, '[area]', [9 * Math.PI]],
+  ['polar', 4, 1, '[size_of(r, h)/h**2]', [3.05]],
+  ['polar', 5, 1, '[np.linalg.det(J), np.linalg.det(h*J), size_of(r, h)]', [3, 0.75, 0.8125]],
+  ['polar', 6, 0, '[size_up_to(2*np.pi)]', [6 * Math.PI]],
+  ['polar', 6, 1, '[size_up_to(2*np.pi)]', [9 * Math.PI]],
   ['logarithm', 3, 1, '[round(np.log10(b), 3), round(1/np.log10(b), 2)]', [0.301, 3.32]],
   ['logarithm', 6, 0, '[b**7 < 0.01, b**6 < 0.01]', [1, 0]],
   ['cone', 2, 1, '[curve.eccentricity]', [0]],
@@ -135,30 +201,30 @@ const STATEMENTS: readonly [lesson: string, step: number, frame: number, code: s
   ['lines', 5, 0, '[size, q @ n]', [3, 15]],
   ['lines', 6, 0, '[size]', [Math.sqrt(10)]],
   // With the numbers of SciPy and scikit-learn. Those that come from a sample are rounded as in the text
-  ['means', 3, 1, '[round(means.std(), 2)]', [0.18]],
-  ['means', 4, 1, '[round(means.std(), 1)]', [0.1]],
-  ['confidence', 3, 0, '[hits]', [98]],
+  ['means', 3, 1, '[round(bars(n).std(), 2)]', [0.18]],
+  ['means', 4, 1, '[round(bars(n).std(), 1)]', [0.1]],
+  ['confidence', 3, 0, '[intervals(count)]', [98]],
   ['confidence', 3, 1, '[hits[:100].sum(), hits[:20].sum()]', [98, 19]],
   ['confidence', 4, 1, '[round(share[-1], 2)]', [0.94]],
-  ['coin', 3, 1, '[p]', [0.05688793364098]],
-  ['coin', 4, 1, '[p]', [0.0352002002177]],
+  ['coin', 3, 1, '[chance(heads)]', [0.05688793364098]],
+  ['coin', 4, 1, '[chance(heads)]', [0.0352002002177]],
   // How many of the coins have at most 39 or at least 61 heads
-  ['coin', 4, 1, "[round(990 * p), round(10 * (distribution('binomial', 100, 0.6).sf(60) + distribution('binomial', 100, 0.6).cdf(39)))]", [35, 5]],
+  ['coin', 4, 1, "[round(990 * chance(heads)), round(10 * (distribution('binomial', 100, 0.6).sf(60) + distribution('binomial', 100, 0.6).cdf(39)))]", [35, 5]],
   ['coin', 5, 1, '[p]', [0.02844396682049]],
-  ['coin', 6, 1, '[p]', [0.36820161732670]],
+  ['coin', 6, 1, '[chance(heads)]', [0.36820161732670]],
   ['coin', 6, 1, "[distribution('binomial', 100, 0.55).pdf(55) > distribution('binomial', 100, 0.5).pdf(55)]", [1]],
   ['coin', 7, 1, "[round(2 * distribution('binomial', 1000, 0.5).sf(549), 5)]", [0.00173]],
   ...[1, 2, 3, 4].map(which => ['anscombe', [1, 4, 5, 6][which - 1], 0, '[round(correlation(x, y), 2), x.mean(), round(y.mean(), 2), x.var(ddof=1)]', [0.82, 9, 7.5, 11]] as [string, number, number, string, number[]]),
-  ['anscombe', 2, 0, '[round(line.slope, 2), round(line.intercept, 2)]', [0.5, 3]],
-  ['anscombe', 3, 0, '[round(line.reach(9), 2), round(line.reach(9, True), 2)]', [0.84, 2.92]],
-  ['anscombe', 4, 0, 'np.sign(line.residuals[np.argsort(x)])', [-1, -1, 1, 1, 1, 1, 1, 1, 1, -1, -1]],
+  ['anscombe', 2, 0, '[round(draw_regression(x, y).slope, 2), round(draw_regression(x, y).intercept, 2)]', [0.5, 3]],
+  ['anscombe', 3, 0, '[round(draw_regression(x, y).reach(9), 2), round(draw_regression(x, y).reach(9, True), 2)]', [0.84, 2.92]],
+  ['anscombe', 4, 0, 'np.sign(draw_regression(x, y).residuals[np.argsort(x)])', [-1, -1, 1, 1, 1, 1, 1, 1, 1, -1, -1]],
   ['anscombe', 5, 0, '[round(slope, 3), round(height, 3), rest.sum()]', [0.345, 4.006, 10]],
-  ['anscombe', 6, 0, '[line.residuals[x.argmax()], (x == 8).sum()]', [0, 10]],
-  ['components', 1, 1, '[round(100*share, 1)]', [32.3]],
-  ['components', 1, 1, '[round(100*shares[0], 1)]', [67.7]],
-  ['components', 2, 1, '[round(100*shares[0])]', [13]],
-  ['components', 3, 1, '[round(100*shares[0], 1), round(100*pca(points).shares[0], 1), round(np.degrees(np.arctan2(*pca(points).directions[0][::-1])))]', [87, 87, 31]],
-  ['components', 5, 1, '[round(100*shares[0], 1)]', [99]],
+  ['anscombe', 6, 0, '[draw_regression(x, y).residuals[x.argmax()], (x == 8).sum()]', [0, 10]],
+  ['components', 1, 1, '[round(100*share_of(angle), 1)]', [67.7]],
+  ['components', 1, 1, '[round(100*(1 - share_of(angle)), 1)]', [32.3]],
+  ['components', 2, 1, '[round(100*share_of(angle))]', [13]],
+  ['components', 3, 1, '[round(100*share_of(angle), 1), round(100*pca(points).shares[0], 1), round(np.degrees(np.arctan2(*pca(points).directions[0][::-1])))]', [87, 87, 31]],
+  ['components', 5, 1, '[round(100*pca(points * [1, unit]).shares[0], 1)]', [99]],
   ['components', 6, 1, '[round(100*one, 1) for one in shares[:2]]', [36.2, 19.2]],
   ['components', 6, 1, "[round(100*pca(dataset('wine').matrix()).shares[0], 1), np.abs(pca(dataset('wine').matrix()).directions[0]).argmax()]", [99.8, 12]],
   ['descent', 2, 0, 'way.ravel()', [4, 1.5, 3.6, 0.9]],
@@ -171,7 +237,7 @@ const STATEMENTS: readonly [lesson: string, step: number, frame: number, code: s
   ['overfitting', 3, 1, '[round(seen[int(degree)], 2)]', [0.05]],
   ['overfitting', 4, 1, '[round(unseen[int(degree)])]', [8]],
   // Between the first and the last of the points that it has learned from
-  ['overfitting', 4, 1, '[round(models[one].error(*np.array([new_x, new_y])[:, (new_x > x.min()) & (new_x < x.max())]), 1) for one in (12, 5)]', [1, 0.4]],
+  ['overfitting', 4, 1, '[round(fit_polynomial(x, y, one).error(*np.array([new_x, new_y])[:, (new_x > x.min()) & (new_x < x.max())]), 1) for one in (12, 5)]', [1, 0.4]],
   ['overfitting', 5, 1, '[unseen.argmin(), (np.diff(seen) <= 1e-9).all()]', [5, 1]],
   ['overfitting', 6, 1, '[abs(seen[12] - 0.35) < 0.04, abs(unseen[12] - 0.35) < 0.04, abs(unseen[12] - unseen[5]) < 0.01]', [1, 1, 1]],
 ]
@@ -190,7 +256,7 @@ describe('the numbers in the texts', () => {
     return run(shown, slidersOf(shown), `${shown.code}\nprint(${variable}.name)`).output
   })
   it('gives the conics their names', () => {
-    expect(names('cone', 1, 'curve')).toEqual(['Circle', 'Circle', 'Ellipse', 'Parabola', 'Hyperbola', 'Hyperbola', 'Ellipse'])
+    expect(names('cone', 1, 'picture(angle)')).toEqual(['Circle', 'Circle', 'Ellipse', 'Parabola', 'Hyperbola', 'Hyperbola', 'Ellipse'])
   })
   it('gives the quadrics their names', () => {
     expect(names('quadrics', 0, 'surface')).toEqual(['Sphere', 'Ellipsoid', 'Hyperboloid of one sheet', 'Cone', 'Hyperboloid of two sheets', 'Circular cylinder', 'Hyperbolic paraboloid', 'Hyperbolic cylinder'])
@@ -198,7 +264,7 @@ describe('the numbers in the texts', () => {
   it('has the spread of the groups', () => {
     const spread = (step: number, sliders: Record<string, number> = {}) => {
       const [frame] = atStep(lessonBoard('clusters')!, step - 1).frames
-      const code = frame.code.replace(/draw_k_means\(.*\)/g, call => `print(${call}.spread)`)
+      const code = `${frame.code}\nprint(draw_k_means(points, ${step <= 4 ? '3, step=moves, start=first' : 'k'}).spread)`
       return Number(run(frame, { ...slidersOf(frame), ...sliders }, code).output)
     }
     const way = Array.from({ length: 13 }, (_, move) => spread(3, { move }))
@@ -236,7 +302,7 @@ describe('what the last steps ask for', () => {
   const attempt = (name: string, sliders: Record<string, number>, change = (code: string) => code) => {
     const [frame] = atStep(lessonBoard(name)!, lessonBoard(name)!.lesson!.steps.length - 1).frames
     return session.run({
-      id: 1, frame: frame.id, code: change(frame.code), sliders: { ...slidersOf(frame), ...sliders }, axes: axesOf(frame), view: frame.mode === '2d' ? VIEW_2D : VIEW_3D, draft: false,
+      id: 1, frame: frame.id, code: change(frame.code), sliders: { ...slidersOf(frame), ...sliders }, axes: axesOf(frame), view: frame.mode === '2d' ? VIEW_2D : VIEW_3D, center: CENTER, draft: false,
     })
   }
   const numbers = (name: string, sliders: Record<string, number>, value: string) => {
@@ -341,7 +407,7 @@ describe('what the last steps ask for', () => {
     for (const w of [-1, 0, 0.9, 2]) numbers('planes', { w, d: 3 }, 'point').forEach((one, index) => expect(one).toBeCloseTo([1.5, 1.5, 0][index], 6))
   })
   it('anscombe: a perfect parabola has no correlation', () => {
-    const { error, output } = attempt('anscombe', { which: 1 }, code => `${code.replace("rows['y']\n", "rows['y']\ny = (x - 9)**2 / 4\n")}\nprint(correlation(x, y))`)
+    const { error, output } = attempt('anscombe', { which: 1 }, code => `${code.replace('= points_of(which)\n', '= points_of(which)\ny = (x - 9)**2 / 4\n')}\nprint(correlation(x, y))`)
     expect(error).toBeNull()
     expect(Number(output)).toBeCloseTo(0, 9)
   })

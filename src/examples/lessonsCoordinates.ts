@@ -1,29 +1,60 @@
 import type { LessonContent } from './lessonBoards'
 import { slider } from './slider'
 
-/** Both lessons show one code twice, in frames whose coordinates differ. */
+/** Both lessons show nearly the same code twice, in frames whose coordinates differ. */
 
 const POLAR_SLIDERS = [slider('r', 1, 0, 3.5, 0.05), slider('angle', 0.5, 0, 5, 0.1), slider('h', 0.5, 0.05, 1, 0.05)]
 
-const SQUARE = `# This part is the same in both pictures. Only the coordinates are different
-if step == 6:
+const SQUARE = `# The rest is the same in both pictures. Only the coordinates are different
+def square(r, h):
+    fill_between(lambda u: angle + 0*u, lambda u: angle + h + 0*u, r, r + h, color='#f59e0b')
+    tell(size_of(r, h), h)
+
+def disc(turn):
     if r > 0:
-        fill_between('0', '2*pi', 0, r, color='#3b82f6')
+        fill_between(lambda u: 0*u, lambda u: turn + 0*u, 0, r, color='#3b82f6')
+    tell(size_up_to(turn), h)
+
+def picture(part):
+    if step == 2:
+        # Outwards, from the place of the first step
+        square(1 + part*(r - 1), h)
+    elif step == 4:
+        square(r, 0.5 + part*(h - 0.5))
+    else:
+        disc(2*np.pi*part)
+
+if step in (2, 6):
+    play(change(picture, 0.01 if step == 6 else 0, 1, states=16), time=4)
+elif step == 4:
+    # Go nearer, so that the small piece looks as large as before
+    play(change(picture, 0, 1, states=16), view.to([r, angle], zoom=4), time=4)
 else:
-    fill_between('angle', 'angle + h', r, r + h, color='#f59e0b')
+    square(r, h)
 if step == 3:
     # The two sides on which only the angle changes
-    plot_parametric('r', 't', angle, angle + h, color='#22c55e')
-    plot_parametric('r + h', 't', angle, angle + h, color='#3b82f6')
+    inner = plot_parametric('r', 't', angle, angle + h, color='#22c55e')
+    outer = plot_parametric('r + h', 't', angle, angle + h, color='#3b82f6')
+    play(write(inner), write(outer), time=2, ease='linear')
 `
 
 const LOGARITHM_SLIDERS = [slider('b', 2, 0.5, 4, 0.1), slider('c', 1, 1, 100, 1)]
 
-const GROWTH = `# The code is the same in both pictures. Only the y axis is different
-if step == 5:
+const GROWTH = `# This part is the same in both pictures. Only the y axis is different
+def growth(start, factor):
+    plot(lambda x: start*factor**x, -2, 12, color='#3b82f6')
+
+if step == 4:
+    plot('b**x', -2, 12, color='#8b5cf6')
+    # From the start 1 to the start c
+    play(change(lambda part: growth(c**part, b), 0, 1, states=16), time=3)
+elif step == 5:
     plot('10*x + 10', 0, 12, color='#d6457f')
+elif step == 6:
+    # From doubling to b
+    play(change(lambda part: growth(c, 2 + part*(b - 2)), 0, 1, states=16), time=4)
 else:
-    plot('c*b**x', -2, 12, color='#3b82f6')
+    growth(c, b)
 
 if step == 2:
     draw_points([[0, 1], [0, 10], [0, 100], [0, 1000]], size=11, color='#f59e0b')
@@ -31,10 +62,9 @@ if step == 3:
     for x in range(6):
         here, there = c*b**x, c*b**(x + 1)
         # One step to the right, and then to the curve
-        draw([1, 0], start=[x, here], color='#94a3b8')
-        draw([0, there - here], start=[x + 1, here], color='#22c55e')
-if step == 4:
-    plot('b**x', -2, 12, color='#8b5cf6')
+        play(write(draw([1, 0], start=[x, here], color='#94a3b8')), time=0.4)
+        if there != here:
+            play(write(draw([0, there - here], start=[x + 1, here], color='#22c55e')), time=0.6)
 if step == 7:
     draw_points([[0, 5], [4, 80]], size=11, color='#f59e0b')`
 
@@ -43,26 +73,43 @@ export const COORDINATES: Record<string, LessonContent> = {
     frames: [
       {
         name: 'r and θ', mode: '2d', box: [-9, -4, 8.5, 8.5], view: { x: 2.3, y: 3.1, zoom: 1.15 }, sliders: POLAR_SLIDERS,
-        code: `${SQUARE}
-numbers = 2*np.pi*r if step == 6 else h*h
-show_text(f'area {numbers:.4g}', 'top right', size=22, background=True)`,
+        code: `# How large the square is, and the rectangle up to an angle
+def size_of(r, h):
+    return h*h
+def size_up_to(turn):
+    return turn*r
+def tell(size, h):
+    show_text(f'area {size:.4g}', 'top right', size=22, background=True)
+
+${SQUARE}`,
       },
       {
         name: 'Where they lie', mode: '2d', box: [0.5, -4, 8.5, 8.5], view: { x: 0, y: 0, zoom: 0.9 }, sliders: POLAR_SLIDERS,
         // The mapping is what the lesson is about, so it stands in the properties to read and to change
         coordinates: { type: 'own', x: 'u*cos(v)', y: 'u*sin(v)', u: [0, 4], v: [0, 2 * Math.PI] },
-        code: `${SQUARE}
-# A slice of the larger disc, minus the same slice of the smaller one
-area = np.pi*r**2 if step == 6 else h/2*((r + h)**2 - r**2)
-note = f'area {area:.4g}'
-if step == 4:
-    note += f'\\n{area/h**2:.4g} times as large'
-if step in (5, 7):
-    # The derivative of x = r cos θ, y = r sin θ. Its columns belong to r and to θ
-    J = np.array([[np.cos(angle), -r*np.sin(angle)],
-                  [np.sin(angle), r*np.cos(angle)]])
-    note += f'\\ndeterminant {np.linalg.det(J):.4g}'
+        code: `# The derivative of x = r cos θ, y = r sin θ. Its columns belong to r and to θ
+J = np.array([[np.cos(angle), -r*np.sin(angle)],
+              [np.sin(angle), r*np.cos(angle)]])
 
+# A slice of the larger disc, minus the same slice of the smaller one
+def size_of(r, h):
+    return h/2*((r + h)**2 - r**2)
+def size_up_to(turn):
+    return turn*r**2/2
+is_straight = step == 1
+def tell(size, h):
+    if is_straight:
+        # The area is only right when the axes have bent
+        return
+    note = f'area {size:.4g}'
+    if step == 4:
+        note += f'\\n{size/h**2:.4g} times as large'
+    if step in (5, 7):
+        note += f'\\ndeterminant {np.linalg.det(J):.4g}'
+    show_text(note, 'top left', size=22, background=True)
+
+${SQUARE}
+if step in (5, 7):
     # The frame wants r and θ, so we need those of a place
     def coordinates(x, y):
         return np.array([np.hypot(x, y), np.arctan2(y, x)])
@@ -76,13 +123,17 @@ if step in (5, 7):
         for side, other in (J.T, J.T[::-1]):
             begin = corner + h*side
             plot_parametric(lambda t: coordinates(begin[0] + t*other[0], begin[1] + t*other[1]), 0, h, color='#94a3b8')
-show_text(note, 'top left', size=22, background=True)`,
+if step == 1:
+    # The axes begin as in the other picture
+    play(space.bend(), time=4)
+    is_straight = False
+    tell(size_of(r, h), h)`,
       },
     ],
     steps: [
       {
         title: 'Why does an area in polar coordinates have an r in it?', sliders: { r: 1, angle: 0.5, h: 0.5 }, hidden: ['r', 'angle', 'h'],
-        text: 'In the left picture each point is a pair of numbers: r to the right, and an angle θ upwards. The right picture shows where this pair lies in the plane: r away from the middle, in the direction θ. The angle is in radians, so a whole turn is 2π, about 6.28.\nThe amber square has the same pairs of numbers in both. On the left its area is 0.25, and on the right it is 0.3125. So an area that is calculated from r and θ alone is not the area in the plane.',
+        text: 'In the left picture each point is a pair of numbers: r to the right, and an angle θ upwards. The right picture shows where this pair lies in the plane: r away from the middle, in the direction θ. The angle is in radians, so a whole turn is 2π, about 6.28. Watch how one picture becomes the other one: the left side, where r = 0, becomes a single point.\nThe amber square has the same pairs of numbers in both. On the left its area is 0.25, and on the right it is 0.3125. So an area that is calculated from r and θ alone is not the area in the plane.',
       },
       {
         title: 'Further out', sliders: { r: 3, angle: 0.5, h: 0.5 }, hidden: ['h'],
@@ -94,7 +145,7 @@ show_text(note, 'top left', size=22, background=True)`,
       },
       {
         title: 'Smaller pieces', sliders: { r: 3, angle: 0.5, h: 0.1 },
-        text: 'When h is small compared with r, the piece is nearly a rectangle with the sides h and r · h. Its exact area is h times the mean of both arcs, r · h and (r + h) · h. That is (r + h/2) · h².\nWith h = 0.1 it is 3.05 times as large as the square on the left. Make h smaller, and this factor comes as near to r = 3 as you like. This is the r in the area.',
+        text: 'When h is small compared with r, the piece is nearly a rectangle with the sides h and r · h. Its exact area is h times the mean of both arcs, r · h and (r + h) · h. That is (r + h/2) · h².\nThe pictures go nearer while h gets smaller. With h = 0.1 the piece is 3.05 times as large as the square on the left. Make h smaller, and this factor comes as near to r = 3 as you like. This is the r in the area.',
       },
       {
         title: 'The determinant knows it', sliders: { r: 3, angle: 0.5, h: 0.5 },
@@ -116,13 +167,17 @@ show_text(note, 'top left', size=22, background=True)`,
       { name: 'The usual axes', mode: '2d', box: [-9, -4, 8.5, 8.5], ranges: { x: [-1, 11], y: [-10, 110] }, sliders: LOGARITHM_SLIDERS, code: GROWTH },
       {
         name: 'A logarithm on the y axis', mode: '2d', box: [0.5, -4, 8.5, 8.5], ranges: { x: [-1, 11], y: [-1.3, 4.2] }, sliders: LOGARITHM_SLIDERS,
-        coordinates: { type: 'logarithmic', x: false, y: true, base: 10 }, code: GROWTH,
+        coordinates: { type: 'logarithmic', x: false, y: true, base: 10 },
+        code: `${GROWTH}
+if step in (1, 5):
+    # The y axis begins with equal amounts, and ends with equal factors
+    play(space.bend(), time=4)`,
       },
     ],
     steps: [
       {
         title: 'What does a straight line mean on a logarithmic scale?', sliders: { b: 2, c: 1 }, hidden: ['b', 'c'],
-        text: 'Both pictures show the same curve, y = 2ˣ. With every step to the right it doubles.\nOn the left it seems to do nothing for a while, and then it runs away. On the right it is a straight line. Only the y axis is different. What does it do?',
+        text: 'Both pictures show the same curve, y = 2ˣ. With every step to the right it doubles.\nOn the left it seems to do nothing for a while, and then it runs away. On the right it becomes a straight line, and only because the y axis changes. What does this axis do?',
       },
       {
         title: 'Equal steps multiply', sliders: { b: 2, c: 1 }, hidden: ['b', 'c'],
@@ -138,7 +193,7 @@ show_text(note, 'top left', size=22, background=True)`,
       },
       {
         title: 'What gets bent', sliders: { b: 2, c: 1 }, hidden: ['b', 'c'],
-        text: 'The pink graph is y = 10x + 10, a straight line on the left. It adds 10 with every step.\nOn the right it bends. From 10 to 20 is a doubling, but from 100 to 110 is only a tenth more. Adding the same amount means a smaller and smaller factor.',
+        text: 'The pink graph is y = 10x + 10, a straight line on the left. It adds 10 with every step.\nOn the right it bends when the axis changes. From 10 to 20 is a doubling, but from 100 to 110 is only a tenth more. Adding the same amount means a smaller and smaller factor.',
       },
       {
         title: 'There is no zero', sliders: { b: 0.5, c: 100 }, hidden: ['c'],

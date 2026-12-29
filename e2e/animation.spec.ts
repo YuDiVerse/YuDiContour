@@ -124,3 +124,46 @@ test('a picture has the moment that was chosen, and otherwise the end', async ({
   await board.shows('green')
   await board.shows('red', 0)
 })
+
+test('the space of a frame moves with everything in it, and the view goes to another place', async ({ board, page }) => {
+  await start(board, "t = show_text('A', [1, 1])\ndraw([1, 0], '#00ff00')\nplay(space.to([[3, 0], [1, 1]]), time=2)\nplay(view.to([1, 1]), time=1)")
+  await expect(player(page)).toBeVisible(SLOW)
+  await expect(time(page)).toHaveValue('3')
+  // In pixels, because the numbers of the axes move too
+  const at = async () => {
+    const { box } = (await board.textsAtRest()).find(({ text }) => text === 'A')!
+    return [(box.min[0] + box.max[0]) / 2, -(box.min[1] + box.max[1]) / 2]
+  }
+  const seen = await at()
+  await time(page).fill('0')
+  const first = await at()
+  const plane = await board.plane()
+  const unit = plane(1, 0)[0] - plane(0, 0)[0]
+  await time(page).fill('2')
+  const moved = await at()
+  const way = (from: number[], to: number[]) => to.map((value, axis) => Math.round(10 * (value - from[axis]) / unit) / 10)
+  // (1, 1) is the sum of the columns afterwards, so it goes from (1, 1) to (3, 2)
+  expect(way(first, moved)).toEqual([2, 1])
+  // The view counts on the new axes too, so the same (1, 1) comes to the middle
+  expect(way(moved, seen)).toEqual([-3, -2])
+  await expect(said(page)).toHaveText(/^Step 1 of 2\. /)
+  await expectNoProblems(page, 'player')
+})
+
+test('a step of a lesson plays once when one comes to it, and is then at its end', async ({ board, page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.goto('/lessons/derivative')
+  await board.ready()
+  const lesson = page.getByRole('region', { name: /^Lesson: / })
+  await expect(player(page)).toBeHidden()
+  for (let step = 1; step < 3; step++) await lesson.getByRole('button', { name: 'Next' }).click()
+  await expect(key(page, 'Pause')).toBeVisible(SLOW)
+  await expect(key(page, 'Play')).toBeVisible({ timeout: 12_000 })
+  await expect(time(page)).toHaveValue('4')
+  expect(await board.textsAtRest()).toContainEqual(expect.objectContaining({ text: 'slope 1.125' }))
+  // A slider begins where the animation ended, and plays nothing
+  await page.getByRole('slider', { name: 'h', exact: true }).fill('1')
+  await expect.poll(async () => (await board.textsAtRest()).map(({ text }) => text), SLOW).toContain('slope 1.25')
+  await expect(key(page, 'Play')).toBeVisible()
+  await expect(time(page)).toHaveValue('4')
+})

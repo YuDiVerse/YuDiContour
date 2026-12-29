@@ -15,7 +15,7 @@ describe('every example', () => {
     expect(frameSchema.safeParse(frame).success).toBe(true)
     const run = (sliders: Record<string, number>) => {
       const { error, warnings, scene } = session.run({
-        id: 1, frame: frame.id, code: frame.code, sliders, axes: axesOf(frame), view: frame.mode === '2d' ? VIEW_2D : VIEW_3D, draft: false,
+        id: 1, frame: frame.id, code: frame.code, sliders, axes: axesOf(frame), view: frame.mode === '2d' ? VIEW_2D : VIEW_3D, center: [0, 0, 0], draft: false, coordinates: frame.coordinates,
       })
       expect({ error, warnings }).toEqual({ error: null, warnings: [] })
       expect(scene.length).toBeGreaterThan(0)

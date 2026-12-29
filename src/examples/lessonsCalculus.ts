@@ -13,23 +13,46 @@ def height(x):
     return x**2/4
 
 # The line through two points of the curve
-if step in (2, 3, 4):
+def secant(h):
     slope = (height(a + h) - height(a)) / h
     draw_line([a, height(a)], [1, slope], color='#22c55e')
+    draw_points([[a, height(a)]], size=11, color='#f59e0b')
     draw_points([[a + h, height(a + h)]], size=11, color='#22c55e')
     show_text(f'slope {slope:.5g}', 'top left', size=22, color='#22c55e', background=True)
+    return slope
 
 # The line that touches it
-if step >= 6:
-    plot_derivative(f, -10, 10, color='#8b5cf6')
-if step >= 5:
-    slope = plot_tangent(f, a)
+def tangent(at):
+    slope = plot_tangent(f, at)
+    draw_points([[at, height(at)]], size=11, color='#f59e0b')
     if np.isfinite(slope):
         show_text(f'slope {slope:.4g}', 'top left', size=22, color='#f59e0b', background=True)
         if step >= 6:
-            draw_points([[a, slope]], size=9, color='#8b5cf6')
+            draw_points([[at, slope]], size=9, color='#8b5cf6')
+    return slope
 
-draw_points([[a, height(a)]], size=11, color='#f59e0b')`,
+if step == 1:
+    draw_points([[a, height(a)]], size=11, color='#f59e0b')
+elif step == 2:
+    slope = secant(h)
+elif step in (3, 4):
+    # From the h of the last step
+    play(change(secant, 2 if step == 3 else 0.5, h, states=16), time=4, ease='slow end')
+elif step == 5:
+    slope = tangent(a)
+    # Go near, and back again
+    play(view.to([a, height(a)], zoom=8), time=3)
+    wait(1)
+    play(view.reset(), time=2)
+elif step == 6:
+    # From left to right, and then to a. The violet line grows with the point, and then to both sides
+    def walk(part):
+        plot_derivative(f, np.interp(part, [0, 0.7, 1], [-4.1, -4.1, -10]), np.interp(part, [0, 0.7, 1], [-4, 4, 10]), color='#8b5cf6')
+        tangent(np.interp(part, [0, 0.7, 1], [-4, 4, a]))
+    play(change(walk, 0, 1, states=30), time=7)
+else:
+    plot_derivative(f, -10, 10, color='#8b5cf6')
+    slope = tangent(a)`,
     }],
     steps: [
       {
@@ -42,7 +65,7 @@ draw_points([[a, height(a)]], size=11, color='#f59e0b')`,
       },
       {
         title: 'Bring it nearer', sliders: { a: 2, h: 0.5 },
-        text: 'With h = 0.5 the slope is 1.125, and the line has turned a little.\nMove h down slowly. The line does not jump around. It turns towards a last position.',
+        text: 'While h goes from 2 to 0.5, the line turns a little. With h = 0.5 its slope is 1.125.\nMove h down slowly. The line does not jump around. It turns towards a last position.',
       },
       {
         title: 'As near as you like', sliders: { a: 2, h: 0.01 },
@@ -50,11 +73,11 @@ draw_points([[a, height(a)]], size=11, color='#f59e0b')`,
       },
       {
         title: 'The tangent', sliders: { a: 2 }, hidden: ['h'],
-        text: 'The line through the amber point with this slope is the tangent. Its slope is the derivative of the function at this place: f′(2) = 1.\nMove a and see how the slope changes.',
+        text: 'The line through the amber point with this slope is the tangent. Its slope is the derivative of the function at this place: f′(2) = 1.\nLook at the point from near by. The nearer you are, the less the curve differs from its tangent. Move a and see how the slope changes.',
       },
       {
         title: 'A slope for every x', sliders: { a: -2 }, hidden: ['h'],
-        text: 'The violet graph shows the slope for each x. It is a function too, the derivative f′(x) = x/2.\nIt is negative where the curve falls, 0 where the curve is flat, and positive where the curve rises. At x = −2 it is −1.',
+        text: 'While the tangent goes along the curve, the violet point has the slope as its height. All these points together are a function too, the derivative f′(x) = x/2.\nIt is negative where the curve falls, 0 where the curve is flat, and positive where the curve rises. At x = −2 it is −1.',
       },
       {
         title: 'Your turn', sliders: { a: -2 }, hidden: ['h'],
@@ -71,13 +94,30 @@ draw_points([[a, height(a)]], size=11, color='#f59e0b')`,
 
 # kind is 0, 1, 2 or 3
 name = ['left', 'right', 'midpoint', 'trapezoid'][int(kind)]
+plot(f, -10, 10, color='#f59e0b')
+
+def sums(parts, name):
+    with drawing() as rectangles:
+        show_text(name, 'top left', size=18, background=True)
+        plot_riemann(f, 0, 4, parts, name, location='top left')
+    return rectangles
+
 if step == 1:
     fill_between(f, 0, 0, 4)
+elif step in (3, 6):
+    # From the heights at the left sides
+    play(sums(n, 'left').to(sums(n, name)), time=2)
+elif step in (4, 5):
+    # Twice as many parts, again and again
+    counts = [min(4, int(n))]
+    while counts[-1] < n:
+        counts.append(min(2*counts[-1], n))
+    shown = sums(counts[0], name)
+    for parts in counts[1:]:
+        play(shown.to(sums(parts, name)), time=1.5)
+        wait(0.5)
 else:
-    show_text(name, 'top left', size=18, background=True)
-    plot_riemann(f, 0, 4, n, name, location='top left')
-
-plot(f, -10, 10, color='#f59e0b')`,
+    sums(n, name)`,
     }],
     steps: [
       {
@@ -124,8 +164,17 @@ if step >= 5:
     radius = np.sqrt(1 + at**2)
 
 plot(f, -10, 10, color='#3b82f6')
-plot_taylor(f, at, n, -10, 10, radius=radius)
-show_text(f'degree {int(n)}', 'top left', size=20, color='#f59e0b', background=True)
+
+def copy(degree):
+    show_text(f'degree {round(degree)}', 'top left', size=20, color='#f59e0b', background=True)
+    plot_taylor(f, at, round(degree), -10, 10, radius=radius)
+
+# From the degree of the last step, or from 0 for a new curve
+before = {2: 1, 3: 5, 4: 0, 5: 4}.get(step, n)
+if n != before:
+    play(change(copy, before, n, states=int(abs(n - before))), time=min(6, abs(n - before)), ease='linear')
+else:
+    copy(n)
 if radius:
     show_text(f'radius {radius:.3g}', 'top left', size=20, color='#22c55e', background=True)`,
     }],
@@ -172,29 +221,68 @@ here = np.array([x0, y0])
 if step >= 2:
     plot_levels(height, -5, 5, -4, 4, levels=8)
 
+# Around the hill, always at the height of the point
+def around(turn):
+    size, begin = np.hypot(x0, 2*y0), np.arctan2(2*y0, x0)
+    return np.array([size*np.cos(begin + turn), size*np.sin(begin + turn)/2])
+
+# The steepest way from the last place to the top
+def climb(part):
+    return np.array([-2.5*(1 - part), -1.5*(1 - part)**4])
+
 # The slopes along x and along y
 if step == 3:
     draw([-x0/4, 0], start=here, color='#ef4444')
     draw([0, -y0], start=here, color='#22c55e')
 
-if step >= 4:
-    up = plot_gradient(height, here, color='#ec4899')
-    show_text(f'gradient ({up[0]:.3g}, {up[1]:.3g})\\nlength {np.hypot(*up):.3g}', 'bottom left', size=23, color='#ec4899', background=True)
-    if step == 5 and up.any():
-        # The level curve through this point, and its direction
-        plot_levels(height, -5, 5, -4, 4, levels=[5 - x0**2/8 - y0**2/2], color='#22c55e')
-        draw_angle([-up[1], up[0]], up, at=here, color='#22c55e')
+def picture(here):
+    if step >= 4:
+        up = plot_gradient(height, here, color='#ec4899')
+        show_text(f'gradient ({up[0]:.3g}, {up[1]:.3g})\\nlength {np.hypot(*up):.3g}', 'bottom left', size=23, color='#ec4899', background=True)
+        if step == 5 and up.any():
+            draw_angle([-up[1], up[0]], up, at=here, color='#22c55e')
+    draw_points([here], size=12, color='#ec4899')
 
-draw_points([here], size=12, color='#ec4899')`,
+if step == 5 and here.any():
+    # The level curve through this point
+    plot_levels(height, -5, 5, -4, 4, levels=[5 - x0**2/8 - y0**2/2], color='#22c55e')
+if step in (2, 5):
+    play(change(lambda turn: picture(around(turn)), 0, 2*np.pi, states=40), time=8, ease='linear')
+elif step == 6 and not here.any():
+    play(change(lambda part: picture(climb(part)), 0, 1, states=20), time=4)
+else:
+    picture(here)
+up = np.array([-x0/4, -y0])
+
+# Try all directions. The slope in one of them is a part of the gradient
+if step == 4 and up.any():
+    def direction(turn):
+        way = np.array([np.cos(turn), np.sin(turn)])
+        draw(way, start=here, color='#64748b')
+        show_text(f'slope this way {way @ up:.2f}', 'top left', size=23, color='#64748b', background=True)
+    best = np.arctan2(up[1], up[0])
+    tried = change(direction, best - 2*np.pi, best, states=40)
+    play(tried, time=7)
+    play(fade_out(tried))`,
       },
       {
         name: 'The hill from the side', mode: '3d', box: [0.5, -4, 8.5, 8.5], camera: { position: [8, -8, 9], target: [0, 0, 2.5] },
         sliders: [slider('x0', 2, -4, 4, 0.1), slider('y0', -1, -2.5, 2.5, 0.1)],
         code: `plot_surface('5 - x**2/8 - y**2/2', -4, 4, -3, 3)
-z0 = 5 - x0**2/8 - y0**2/2
-draw_points([[x0, y0, z0 + 0.05]], size=14, color='#ec4899')
-if step == 6:
-    plot_tangent_plane('5 - x**2/8 - y**2/2', [x0, y0], color='#8b5cf6')`,
+
+def stand(x, y):
+    draw_points([[x, y, 5.05 - x**2/8 - y**2/2]], size=14, color='#ec4899')
+    if step == 6:
+        plot_tangent_plane('5 - x**2/8 - y**2/2', [x, y], color='#8b5cf6')
+
+# The same ways as in the other picture
+if step in (2, 5):
+    size, begin = np.hypot(x0, 2*y0), np.arctan2(2*y0, x0)
+    play(change(lambda turn: stand(size*np.cos(begin + turn), size*np.sin(begin + turn)/2), 0, 2*np.pi, states=40), time=8, ease='linear')
+elif step == 6 and x0 == y0 == 0:
+    play(change(lambda part: stand(-2.5*(1 - part), -1.5*(1 - part)**4), 0, 1, states=20), time=4)
+else:
+    stand(x0, y0)`,
       },
     ],
     steps: [
@@ -212,15 +300,15 @@ if step == 6:
       },
       {
         title: 'The gradient', sliders: { x0: 2, y0: -1 },
-        text: 'Both numbers together are one vector, the gradient: (−0.5, 1).\nIt points in the direction in which the ground rises fastest. Its length, 1.12, is the slope in this direction.',
+        text: 'Both numbers together are one vector, the gradient: (−0.5, 1).\nIt points in the direction in which the ground rises fastest. Its length, 1.12, is the slope in this direction. Watch the grey arrow try all directions: no other one has a larger slope.',
       },
       {
         title: 'A right angle', sliders: { x0: -2.5, y0: -1.5 },
-        text: 'Move the point with x0 and y0. Wherever the gradient is not 0, it is at a right angle to the level curve through the point.\nIt has to be: along the curve the height does not change, so no part of the gradient can point along the curve.',
+        text: 'The point goes around on its level curve. Move x0 and y0 for another curve. Wherever the gradient is not 0, it is at a right angle to the level curve through the point.\nIt has to be: along the curve the height does not change, so no part of the gradient can point along the curve.',
       },
       {
         title: 'At the top', sliders: { x0: 0, y0: 0 },
-        text: 'At the top the gradient is (0, 0), and the plane that touches the hill is level. No direction leads up.\nWherever a smooth hill has a top inside its area, the gradient is 0. But not every place with the gradient 0 is a top. It can also be the bottom of a valley, or a saddle.',
+        text: 'The point goes uphill on the steepest way, and the gradient gets shorter. At the top it is (0, 0), and the plane that touches the hill is level. No direction leads up.\nWherever a smooth hill has a top inside its area, the gradient is 0. But not every place with the gradient 0 is a top. It can also be the bottom of a valley, or a saddle.',
       },
       {
         title: 'Your turn', sliders: { x0: 4, y0: 0 },

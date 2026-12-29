@@ -1,6 +1,6 @@
 import { newBoard, newFrame, newId } from '../core/board/create'
 import { withRanges, type Range } from '../core/board/place'
-import type { Board, Camera, Mode, Parameter } from '../core/board/schema'
+import type { Board, Camera, Coordinates, Mode, Parameter } from '../core/board/schema'
 import { slider } from './slider'
 
 /** Boards that show what the app can do. Their code is also there to be read, so it is short and has comments. */
@@ -20,6 +20,8 @@ export interface Example {
   /** What fills the frame, with another scale on each axis. In place of `look`. */
   ranges?: { x: Range; y: Range }
   camera?: Camera
+  /** What the numbers of the code mean, when the axes are not straight. */
+  coordinates?: Coordinates
   sliders: readonly Parameter[]
   code: string
 }
@@ -329,6 +331,86 @@ heat_map(table, middle=0, title='Correlation', write=True)
 for place, name in enumerate(names):
     show_text(f'{place + 1} {name}', [0, place + 1], size=13, side='left', distance=6)`,
   },
+  {
+    name: 'square', title: 'Complete the square', subject: 'Functions', mode: '2d', size: [14, 10], look: [4.2, 2.6, 1.1],
+    text: 'An equation is solved by moving a piece of paper. Here x is a length, so the second solution, a negative number, is left out.',
+    sliders: [slider('x', 2, 1, 3, 0.5), slider('b', 6, 2, 8, 2)],
+    code: `# x*x + b*x = c. The left side is a square and a strip beside it
+half, c = b/2, x*x + b*x
+def box(left, low, width, height, color):
+    return draw_polygon([[left, low], [left + width, low], [left + width, low + height], [left, low + height]], color=color)
+def equation(text):
+    return show_formula(text, 'top right', size=34, background=True)
+
+box(0, 0, x, x, '#3b82f6')
+box(x, 0, half, x, '#22c55e')
+strip = box(x + half, 0, half, x, '#22c55e')
+show_formula('x^2', [x/2, x/2])
+show_formula(f'{half:g}x', [x + half/2, x/2])
+solving = equation(rf'x^2 + {b:g}x = {c:g}')
+wait(1)
+
+# Half of the strip turns, and lies on top of the square
+start, end = np.array([x + 1.5*half, x/2]), np.array([x/2, x + half/2])
+way = end - start
+around = (start + end)/2 + np.array([-way[1], way[0]])/2
+play(strip.rotate(np.pi/2, around=around), time=2)
+wait(0.5)
+
+# The corner that is missing. Both sides of the equation get it
+with drawing() as corner:
+    box(x, x, half, half, '#f59e0b')
+    show_formula(f'{half**2:g}', [x + half/2, x + half/2])
+play(fade_in(corner),
+     solving.to(equation(rf'x^2 + {b:g}x + {half**2:g} = {c:g} + {half**2:g}')), time=1.5)
+wait(1)
+play(solving.to(equation(rf'(x + {half:g})^2 = {(x + half)**2:g}')), time=1.5)
+wait(1)
+# The other root would be negative, and x is the length of a side
+play(solving.to(equation(rf'x + {half:g} = {x + half:g}')), time=1.5)
+wait(1)
+play(solving.to(equation(rf'x = {x:g}')), time=1.5)`,
+  },
+  {
+    name: 'flower', title: 'A wave becomes a flower', subject: 'Curves', mode: '2d', size: [13, 10], look: [0, 0, 1.15],
+    text: 'The code draws a simple wave. Then the axes bend, and the wave goes with them. Give it more petals.',
+    coordinates: { type: 'polar' },
+    sliders: [slider('petals', 6, 1, 12, 1), slider('deep', 1, 0, 1.5, 0.1)],
+    code: `# In polar coordinates a formula says how far away the curve is, for each angle
+fill_between(lambda a: 0*a, lambda a: 2.5 + deep*np.cos(petals*a), 0, 2*np.pi, color='#d6457f')
+plot(lambda a: 2.5 + deep*np.cos(petals*a), 0, 2*np.pi, color='#d6457f')
+plot('1', 0, 2*np.pi, color='#f59e0b')
+
+# Straight axes first, and then round ones. An upright line becomes a circle
+play(space.bend(), time=5)`,
+  },
+  {
+    name: 'towers', title: 'Two towers that nobody sees', subject: 'Functions', mode: '3d', size: [14, 10],
+    text: 'The curve is smooth everywhere, but its series ends at 1. From the side one sees why: two towers stand at i and −i.',
+    camera: { position: [0, -9, 2.2], target: [0, 0, 1.1] },
+    sliders: [slider('far', 1, 0.5, 2, 0.1)],
+    code: `# 1/(1 + x**2), for the real numbers. There it is only a hill
+def f(z):
+    return 1/(1 + (z/far)**2)
+plot_parametric(lambda t: [t, 0*t, f(t)], -3.5, 3.5, color='#f59e0b')
+
+# Its Taylor series, with more and more parts. Between -far and far it comes nearer and nearer to
+# the hill. Beyond that it runs away, and is cut at the height 3. It stands 0.02 in front of the hill
+def series(parts):
+    def height(t):
+        return sum((-1)**k * (t/far)**(2*k) for k in range(round(parts) + 1))
+    reach = far * 3**(1/(2*max(round(parts), 1)))
+    plot_parametric(lambda t: [t, 0*t - 0.02, np.where(np.abs(height(t)) <= 3, height(t), np.nan)], -reach, reach, color='#22c55e')
+play(change(series, 1, 12, states=11), time=4, ease='linear')
+
+# The same formula for all complex numbers x + iy. The towers have no top, so they are cut at 3.
+# With 1e-9 more it is never exactly at i, where one would divide by 0
+def size(x, y):
+    return np.minimum(np.abs(f(x + 1j*y + 1e-9)), 3)
+play(fade_in(plot_surface(size, -3.5, 3.5, -2.8, 2.8, color='#3b82f680')), time=1.5)
+play(camera.turn(0.9, tilt=0.5), time=4)
+play(write(plot_parametric(lambda t: [far*np.cos(t), far*np.sin(t), 0*t], 0, 2*np.pi, color='#ef5222')), time=2)`,
+  },
 ]
 
 export const pictureOf = (name: string, theme: 'light' | 'dark') => `${import.meta.env.BASE_URL}pictures/examples/${name}-${theme}.webp`
@@ -336,12 +418,13 @@ export const pictureOf = (name: string, theme: 'light' | 'dark') => `${import.me
 export function exampleBoard(name: string): Board | null {
   const example = EXAMPLES.find(one => one.name === name)
   if (!example) return null
-  const { title, mode, size: [width, height], look = [0, 0, 1], ranges, camera, sliders, code } = example
+  const { title, mode, size: [width, height], look = [0, 0, 1], ranges, camera, coordinates, sliders, code } = example
   const frame = newFrame({
     id: newId(), name: title, parentId: null, mode, origin: [0, 0, 0],
     bounds: { x: -width / 2, y: -height / 2, width, height },
     view: { x: look[0], y: look[1], zoom: look[2] },
     ...(camera && { camera }),
+    ...(coordinates && { coordinates }),
     parameters: sliders.map(one => ({ ...one })), code,
   })
   return { ...newBoard(newId(), title), frames: [ranges ? withRanges(frame, ranges.x, ranges.y) : frame] }

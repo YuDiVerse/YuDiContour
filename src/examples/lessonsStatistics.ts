@@ -19,6 +19,10 @@ plot(given.pdf, -10, 10, color='#3b82f6')
 # n random values, and their mean
 values = given.sample(int(n), seed)
 draw_points(np.column_stack([values, 0*values - 0.2]), size=7, color='#3b82f6a0')
+if step == 2:
+    # Both values meet in the middle between them
+    copies = draw_points(np.column_stack([values, 0*values - 0.2]), size=10, color='#3b82f6')
+    play(copies.to(draw_points(np.column_stack([0*values + values.mean(), 0*values - 0.2]), size=10, color='#ef5222')), time=2)
 draw_points([[values.mean(), -0.2]], size=14, color='#ef5222')
 show_text(f'mean of these values: {values.mean():.2f}', 'top right', size=24, color='#ef5222', background=True)`,
     }, {
@@ -29,7 +33,16 @@ if step in (5, 6):
     given = distribution('cauchy', 1, 0.25)
 
 # With 36 bars, one of them begins at 0 when n is 1
-means = draw_means(given, size=n, count=2000, seed=seed, bins=36)`,
+def bars(size):
+    return draw_means(given, size=size, count=2000, seed=seed, bins=36)
+
+# From the n of the last step to this one
+before = {2: 1, 3: 2, 4: 30, 6: 1}.get(step, n)
+if before != n:
+    sizes = np.round(np.geomspace(before, n, 8 if abs(n - before) > 7 else int(abs(n - before)) + 1))
+    play(change(lambda at: bars(sizes[round(at)]), 0, len(sizes) - 1, states=len(sizes) - 1), time=min(6, len(sizes)), ease='linear')
+else:
+    means = bars(n)`,
     }],
     steps: [
       {
@@ -70,7 +83,19 @@ means = draw_means(given, size=n, count=2000, seed=seed, bins=36)`,
       code: `# Nobody knows this in real life. We do, so we can check the intervals
 given = distribution('normal', 5, 2)
 
-hits = draw_intervals(given, size=n, count=count, level=level, seed=seed)`,
+# With the level of the slider, or with another one on the way there
+def intervals(count, level=level):
+    return draw_intervals(given, size=n, count=round(count), level=level, seed=seed)
+
+# From the count of the last step to this one
+before = {2: 1, 3: 20}.get(step, count)
+if before != count:
+    play(change(intervals, before, count, states=min(20, int(abs(count - before)))), time=5, ease='linear')
+elif step == 6 and level != 0.95:
+    # Longer, to be more sure
+    play(change(lambda level: intervals(count, level), 0.95, level, states=12), time=3)
+else:
+    hits = intervals(count)`,
     }, {
       name: 'How many contain the true mean', mode: '2d', box: RIGHT, ranges: { x: [-95, 1050], y: [0.44, 1.04] },
       sliders: [slider('count', 1, 1, 100, 1), slider('n', 10, 2, 60, 1), slider('level', 0.95, 0.5, 0.99, 0.01), slider('seed', 3, 1, 100, 1)],
@@ -86,13 +111,22 @@ hits = np.abs(middle - given.mean) <= reach
 # The share after 1, 2, 3 ... samples
 number = np.arange(1, 1001)
 share = np.cumsum(hits) / number
-last = 1000 if step >= 4 else int(count)
 draw_segment([0, level], [1000, level], color='#0d9f6e')
-if last > 1:
-    plot(lambda x: np.interp(x, number, share), 1, last, color='#3b82f6')
-draw_points([[last, share[last - 1]]], size=10, color='#3b82f6')
-show_text(f'{100*share[last - 1]:.1f}% of {last}', 'bottom right', size=25, color='#3b82f6', background=True)
-name_axes('samples', 'share that contains the true mean')`,
+name_axes('samples', 'share that contains the true mean')
+
+def picture(last):
+    last = round(last)
+    if last > 1:
+        plot(lambda x: np.interp(x, number, share), 1, last, color='#3b82f6')
+    draw_points([[last, share[last - 1]]], size=10, color='#3b82f6')
+    show_text(f'{100*share[last - 1]:.1f}% of {last}', 'bottom right', size=25, color='#3b82f6', background=True)
+
+last = 1000 if step >= 4 else count
+before = {2: 1, 3: 20, 4: 100}.get(step, last)
+if before != last:
+    play(change(picture, before, last, states=min(20, int(abs(last - before)))), time=5, ease='linear')
+else:
+    picture(last)`,
     }],
     steps: [
       {
@@ -132,25 +166,46 @@ name_axes('samples', 'share that contains the true mean')`,
       sliders: [slider('heads', 60, 50, 70, 1), slider('seed', 1, 1, 100, 1)],
       code: `# Everybody tosses a fair coin 100 times and counts the heads
 counts = np.random.default_rng(int(seed)).binomial(100, 0.5, size=1000)
-histogram(counts, bins=41, low=29.5, high=70.5, color='#3b82f690')
+name_axes('heads', 'people')
+if step == 1:
+    # More and more people toss it
+    play(change(lambda many: histogram(counts[:round(many)], bins=41, low=29.5, high=70.5, color='#3b82f690'), 10, 1000, states=20), time=5)
+else:
+    histogram(counts, bins=41, low=29.5, high=70.5, color='#3b82f690')
 
 # Who is at least as far from 50 as we are?
-if step >= 2:
+def strange(heads):
+    heads = round(heads)
     far = counts[counts >= heads] if step == 5 else counts[np.abs(counts - 50) >= heads - 50]
     if len(far) > 0:
         histogram(far, bins=41, low=29.5, high=70.5, color='#d6457f')
     show_text(f'{len(far)} of 1000', 'top right', size=25, color='#d6457f', background=True)
-name_axes('heads', 'people')`,
+
+# From 50 heads, or from the heads of the last step
+before = {2: 50, 3: 50, 4: 60, 6: 60}.get(step, heads)
+if before != heads:
+    play(change(strange, before, heads, states=int(abs(heads - before))), time=min(4, abs(heads - before)), ease='linear')
+elif step >= 2:
+    strange(heads)`,
     }, {
       name: 'Calculated', mode: '2d', box: RIGHT, ranges: { x: [28, 74], y: [-0.014, 0.112] },
       sliders: [slider('heads', 60, 50, 70, 1)],
       code: `# The null hypothesis: the coin is fair
 fair = distribution('binomial', 100, 0.5)
 
+def chance(heads):
+    p = draw_p_value(round(heads), fair, side='right' if step == 5 else 'both')
+    show_text(f'p = {p:.3f}', 'top right', size=25, color='#d6457f', background=True)
+    return p
+
+# The same way as in the other picture
+before = {3: 50, 4: 60, 6: 60}.get(step, heads)
 if step < 3:
     draw_distribution(fair)
+elif before != heads:
+    play(change(chance, before, heads, states=int(abs(heads - before))), time=min(4, abs(heads - before)), ease='linear')
 else:
-    p = draw_p_value(heads, fair, side='right' if step == 5 else 'both')`,
+    p = chance(heads)`,
     }],
     steps: [
       {
@@ -163,7 +218,7 @@ else:
       },
       {
         title: 'The p-value', sliders: { heads: 60 }, hidden: ['seed'],
-        text: 'The same can be calculated. The red bars add up to 0.057. This is the p-value: the chance of a result at least as extreme as ours, if the null hypothesis is true.\nSo on average 57 of 1,000 people with a fair coin are as far away from 50 as we are, or further. The 49 on the left are one sample.',
+        text: 'The same can be calculated. Every result is at least as strange as 50 heads, so p begins at 1. From one count to the next it gets smaller. For 60 heads the red bars add up to 0.057. This is the p-value: the chance of a result at least as extreme as ours, if the null hypothesis is true.\nSo on average 57 of 1,000 people with a fair coin are as far away from 50 as we are, or further. The 49 on the left are one sample.',
       },
       {
         title: 'What it does not say', sliders: { heads: 61 }, hidden: ['seed'],
@@ -189,33 +244,73 @@ else:
       name: 'The points and their line', mode: '2d', box: LEFT, ranges: { x: [1.5, 21], y: [-2, 19] },
       sliders: [slider('which', 1, 1, 4, 1)],
       code: `data = dataset('anscombe')
-rows = data.where(data['set'] == ['I', 'II', 'III', 'IV'][int(which) - 1])
-x, y = rows['x'], rows['y']
+def points_of(which):
+    rows = data.where(data['set'] == ['I', 'II', 'III', 'IV'][int(which) - 1])
+    return rows['x'], rows['y']
+x, y = points_of(which)
 
-if step >= 2:
-    line = draw_regression(x, y, bands=step >= 3)
-    if step == 5:
-        # The line without the point that is far away
-        rest = np.abs(line.residuals) < 3
-        slope, height = np.polyfit(x[rest], y[rest], 1)
-        plot(lambda t: slope*t + height, 0, 22, color='#0d9f6e')
-draw_points(np.column_stack([x, y]), size=9, color='#3b82f6')
-show_formula(rf'r = {round(correlation(x, y), 2) + 0.0:.2f}', 'top left', size=28, background=True)`,
+def picture(x, y):
+    if step >= 3:
+        draw_regression(x, y, bands=True)
+    draw_points(np.column_stack([x, y]), size=9, color='#3b82f6')
+    show_formula(rf'r = {round(correlation(x, y), 2) + 0.0:.2f}', 'top left', size=28, background=True)
+
+# Other lines through the middle of all points, and then the best one
+def attempt(part):
+    slope = np.interp(part, [0, 0.6, 1], [0, 1, np.polyfit(x, y, 1)[0]])
+    height = y.mean() - slope*x.mean()
+    rest = y - height - slope*x
+    for at, up, error in zip(x, y, rest):
+        draw_segment([at, up], [at, up - error], color='#d6457f90')
+    draw_segment([4, height + 4*slope], [14, height + 14*slope], color='#f59e0b')
+    show_text(f'y = {height:.1f} + {slope:.2f}x\\nsum of the squares {rest @ rest:.1f}', 'bottom right', size=24, color='#b7791f', background=True)
+
+if step in (4, 5, 6):
+    # The points of the last step go to their new places
+    old_x, old_y = points_of(step - 3)
+    play(change(lambda part: picture(old_x + part*(x - old_x), old_y + part*(y - old_y)), 0, 1, states=16), time=3)
+else:
+    picture(x, y)
+if step == 2:
+    play(change(attempt, 0, 1, states=30), time=6)
+if step == 5:
+    # The line without the point that is far away
+    rest = np.abs(y - fit_polynomial(x, y, 1)(x)) < 3
+    slope, height = np.polyfit(x[rest], y[rest], 1)
+    play(write(plot(lambda t: slope*t + height, 0, 22, color='#0d9f6e')))`,
     }, {
       name: 'What the line leaves over', mode: '2d', box: RIGHT, ranges: { x: [1.5, 21], y: [-4.5, 4.5] },
       sliders: [slider('which', 1, 1, 4, 1)],
       code: `data = dataset('anscombe')
-rows = data.where(data['set'] == ['I', 'II', 'III', 'IV'][int(which) - 1])
-x, y = rows['x'], rows['y']
+def points_of(which):
+    rows = data.where(data['set'] == ['I', 'II', 'III', 'IV'][int(which) - 1])
+    return rows['x'], rows['y']
+x, y = points_of(which)
+
+draw_segment([3, 0], [20, 0], color='#f59e0b')
+name_axes('x', 'y minus the line')
 
 # The residuals: how far each point is above or below the line
-line = fit_polynomial(x, y, 1)
-residuals = y - line(x)
-draw_segment([3, 0], [20, 0], color='#f59e0b')
-for at, rest in zip(x, residuals):
-    draw_segment([at, 0], [at, rest], color='#d6457f')
-draw_points(np.column_stack([x, residuals]), size=9, color='#d6457f')
-name_axes('x', 'y minus the line')`,
+def picture(x, residuals):
+    for at, rest in zip(x, residuals):
+        draw_segment([at, 0], [at, rest], color='#d6457f')
+    draw_points(np.column_stack([x, residuals]), size=9, color='#d6457f')
+
+# The same ways as in the other picture
+def attempt(part):
+    slope = np.interp(part, [0, 0.6, 1], [0, 1, np.polyfit(x, y, 1)[0]])
+    picture(x, y - y.mean() - slope*(x - x.mean()))
+def move(part):
+    old_x, old_y = points_of(step - 3)
+    at, up = old_x + part*(x - old_x), old_y + part*(y - old_y)
+    picture(at, up - fit_polynomial(at, up, 1)(at))
+
+if step == 2:
+    play(change(attempt, 0, 1, states=30), time=6)
+elif step in (4, 5, 6):
+    play(change(move, 0, 1, states=16), time=3)
+else:
+    picture(x, y - fit_polynomial(x, y, 1)(x))`,
     }],
     steps: [
       {
@@ -224,7 +319,7 @@ name_axes('x', 'y minus the line')`,
       },
       {
         title: 'The best line', sliders: { which: 1 }, hidden: ['which'],
-        text: 'The line with the smallest sum of squared distances is y = 3 + 0.5x. The distances go up and down, not across, because the line predicts y.\nWhat is left over are the residuals. On the right you see them alone. Here they lie around 0 without a pattern, as they should.',
+        text: 'Watch the sum of the squared distances while the line turns. It falls, and then it rises again. It is smallest for y = 3 + 0.5x. The distances go up and down, not across, because the line predicts y.\nWhat is left over are the residuals. On the right you see them alone. Here they lie around 0 without a pattern, as they should.',
       },
       {
         title: 'Two bands', sliders: { which: 1 }, hidden: ['which'],
@@ -232,7 +327,7 @@ name_axes('x', 'y minus the line')`,
       },
       {
         title: 'The same numbers, and a curve', sliders: { which: 2 }, hidden: ['which'],
-        text: 'The second set has the same line and the same r = 0.82. But the points lie on a curve.\nThe residuals show it at once: first below 0, then above, then below again. Such a pattern says that a straight line is the wrong model, and that the bands mean nothing.',
+        text: 'The points move to those of the second set. They have the same line and the same r = 0.82. But they lie on a curve.\nThe residuals show it at once: first below 0, then above, then below again. Such a pattern says that a straight line is the wrong model, and that the bands mean nothing.',
       },
       {
         title: 'One point far away', sliders: { which: 3 }, hidden: ['which'],

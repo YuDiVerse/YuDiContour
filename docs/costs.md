@@ -149,6 +149,8 @@ Measured with `packScenes` on random points, which cannot be compressed well. Ea
 | In 3D with a colour for each point, the largest there is | 14.4 MB | 14.6 MB | 650 | $0.28 |
 | An animation of a vector and two curves (phase 21) | 0.12 MB | about 0.3 MB | 31,000 | $0.006 |
 | A surface that moves for five seconds, with 60 pictures (phase 21) | 2.6 MB | 2.8 MB | 3,500 | $0.05 |
+| A step of a lesson with 40 stages in two frames (phase 22) | 0.13 MB | about 0.3 MB | 31,000 | $0.006 |
+| Straight axes that become round, with three curves (phase 22) | 2.0 MB | 2.2 MB | 4,500 | $0.04 |
 
 An animation has all its states in the copy, within the same limits of 1,000,000 points and 16 MB. Playing it asks for nothing more, because the browser of the visitor makes every picture.
 
