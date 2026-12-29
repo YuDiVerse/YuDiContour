@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react'
+import type { Path } from '../core/formula/row'
 import Icon from '../ui/Icon'
 import { Latex } from './Latex'
 import { entryAt, FAR, HALF, placeOf, RADIUS, RING, type Entry, type Group } from './directions'
@@ -12,6 +13,10 @@ export interface RingState {
   /** Where it went down. At the border of the window this is not the middle. */
   origin: readonly [number, number]
   hot: number | null
+  /** The keys chose to open it, so they go on in it. After a click they still write. */
+  hasKeys: boolean
+  /** The sign that was clicked. */
+  on: { path: Path; at: number } | null
 }
 
 export const entriesOf = ({ group }: RingState): readonly (Group | Entry)[] => group?.entries ?? RING
@@ -22,23 +27,27 @@ interface RingProps {
   onHot: (index: number | null) => void
   /** To the first ring, or away. */
   onBack: () => void
+  /** A click in the middle, where one sees what was clicked. */
+  onMiddle: () => void
   onClose: () => void
 }
 
 /** From the middle to the border of the ring. */
 const REACH = FAR + 5
+/** The middle is open, so that the formula stays visible there. */
+const HOLE = RADIUS - HALF - 7
 
 /** The ring of tools. The directions count and not the circles, so nobody has to hit one exactly. */
-export default function Ring({ ring, onChoose, onHot, onBack, onClose }: RingProps) {
-  const { middle: [x, y], group, isHeld, hot } = ring
+export default function Ring({ ring, onChoose, onHot, onBack, onMiddle, onClose }: RingProps) {
+  const { middle: [x, y], group, isHeld, hot, hasKeys } = ring
   const entries = entriesOf(ring)
   const menu = useRef<HTMLDivElement>(null)
   const isDown = useRef(false)
 
   // While the button is held, the formula has the pointer and the keys
   useEffect(() => {
-    if (!isHeld) menu.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus({ preventScroll: true })
-  }, [isHeld, group])
+    if (!isHeld && hasKeys) menu.current?.querySelector<HTMLElement>('[role=menuitem]')?.focus({ preventScroll: true })
+  }, [isHeld, hasKeys, group])
 
   const directionOf = ({ clientX, clientY }: PointerEvent) => ({ far: Math.hypot(clientX - x, clientY - y), index: entryAt(clientX - x, clientY - y, entries.length) })
 
@@ -60,7 +69,11 @@ export default function Ring({ ring, onChoose, onHot, onBack, onClose }: RingPro
     <div
       className="fixed inset-0 z-20 touch-none select-none"
       onContextMenu={event => event.preventDefault()}
-      onPointerDown={() => { isDown.current = true }}
+      onPointerDown={event => {
+        // The keys stay where they are
+        event.preventDefault()
+        isDown.current = true
+      }}
       onPointerMove={event => { if (!isHeld && event.pointerType !== 'touch') onHot(directionOf(event).index) }}
       onPointerUp={event => {
         // The end of the press that opened the ring is not a choice
@@ -68,7 +81,7 @@ export default function Ring({ ring, onChoose, onHot, onBack, onClose }: RingPro
         isDown.current = false
         const { far, index } = directionOf(event)
         if (far > FAR + 12) onClose()
-        else if (index === null) onBack()
+        else if (index === null) onMiddle()
         else onChoose(index)
       }}
     >
@@ -78,8 +91,8 @@ export default function Ring({ ring, onChoose, onHot, onBack, onClose }: RingPro
         tabIndex={-1}
         aria-label={group ? group.name : 'Tools'}
         onKeyDown={onKeyDown}
-        className="absolute rounded-full bg-panel shadow-(--float)"
-        style={{ left: x - REACH, top: y - REACH, width: 2 * REACH, height: 2 * REACH }}
+        className="absolute rounded-full shadow-(--float)"
+        style={{ background: `radial-gradient(circle, transparent ${HOLE - 1}px, var(--color-panel) ${HOLE}px)`, left: x - REACH, top: y - REACH, width: 2 * REACH, height: 2 * REACH }}
       >
         {entries.map((entry, index) => {
           const [right, down] = placeOf(index, entries.length)
@@ -101,9 +114,11 @@ export default function Ring({ ring, onChoose, onHot, onBack, onClose }: RingPro
           )
         })}
       </div>
-      <div className="absolute flex flex-col items-center justify-center text-text-secondary text-xs text-center pointer-events-none" style={{ left: x - RADIUS + HALF + 6, top: y - 24, width: 2 * (RADIUS - HALF - 6), height: 48 }}>
-        {hot !== null && group ? <span className="text-text-primary">{entries[hot]?.name}</span> : <><Icon name={group ? 'back' : 'close'} />{group?.name}</>}
-      </div>
+      {group && (
+        <div className="absolute flex justify-center text-xs pointer-events-none" style={{ left: x - HOLE, top: y + 24, width: 2 * HOLE }}>
+          <span className="flex items-center gap-1 max-w-24 px-2 py-0.5 rounded-full bg-raised text-text-primary text-center leading-tight">{hot === null ? <><Icon name="back" className="w-3 h-3" />Back</> : entries[hot]?.name}</span>
+        </div>
+      )}
     </div>
   )
 }

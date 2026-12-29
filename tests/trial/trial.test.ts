@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { select, START, type, type Editing } from '../../src/core/formula/edit'
 import { latexOf, latexOfRow, readLatex } from '../../src/core/formula/latex'
-import { treeOf, type Row } from '../../src/core/formula/row'
+import { treeOf, type Atom, type Path, type Row } from '../../src/core/formula/row'
 import { isSame } from '../../src/core/formula/tree'
-import { dragged, dragLoose, dragPart, layAside, putAtCursor, putDown, reduce, rowWith, startDesk, widened } from '../../src/trial/desk'
+import { dragLoose, dragPart, grabbed, layAside, putAtCursor, putDown, reduce, rowWith, startDesk, widened, type Desk } from '../../src/trial/desk'
 import { entryAt, HALF, middleFor, MOST, placeOf, RADIUS, RING } from '../../src/trial/directions'
-import { boxOf, boxOfEmpty, cursorBox, markedLatex, nearestStop, signAt } from '../../src/trial/picture'
+import { boxOf, boxOfEmpty, cursorBox, isMarkOf, markedLatex, nearestPlace, nearestStop, signAt } from '../../src/trial/picture'
 import { goalOf, nextRun, startOf, TASKS, WAY_NAMES, type Result } from '../../src/trial/tasks'
 import { outlineOf } from '../text/outlines'
 
@@ -14,6 +14,17 @@ const edited = (latex: string): Editing => ({ row: rowFrom(latex), cursor: { pat
 async function pictureOf(row: Row) {
   const { latex, read } = markedLatex(row)
   return read(await outlineOf(latex))
+}
+
+const markedLatexMarks = (row: Row) => markedLatex(row).read({ width: 0, ascent: 0, descent: 0, glyphs: [], letters: [], meaning: ['math'], parts: [] })
+
+/** Drags what is at a sign of the outer row to where the formula becomes `end`, or beside it. */
+function moved(desk: Desk, index: number, end: string) {
+  const reading = treeOf(desk.editing.row)
+  const drag = dragPart(reading, grabbed(desk.editing, reading, [], index)!)
+  const place = drag.places.find(one => latexOfRow(rowWith(drag, one).row) === end) ?? null
+  if (end) expect(place, `${latexOf(drag.piece)} to ${end}`).not.toBeNull()
+  return { drag, desk: putDown(desk, drag, place, 100, 100), ...(place ? rowWith(drag, place) : { row: drag.row, mine: new Set<Atom>() }) }
 }
 
 describe('the ring', () => {
@@ -82,34 +93,78 @@ describe('the picture', () => {
 })
 
 describe('the desk', () => {
-  it('takes the term, and after a selection what is selected', () => {
-    const editing = edited('y = 3x^{2} + 1')
+  it('takes one sign, and after a selection what is selected', () => {
+    const editing = edited('y = 3x^{2} + 12')
     const reading = treeOf(editing.row)
-    expect(latexOf(dragged(editing, reading, [], 2)!)).toBe('3x^{2}')
+    const taken = (at: number, now = editing, path: Path = []) => latexOf(dragPart(reading, grabbed(now, reading, path, at)!).piece)
+    expect([0, 2, 3, 5, 6, 7].map(at => taken(at))).toEqual(['y', '3', 'x^{2}', '12', '1', '2'])
+    expect(taken(0, editing, [[4, 0]])).toBe('2')
     const once = widened(editing, reading, [], 2)!
-    expect(latexOf(dragged(once, reading, [], 2)!)).toBe('3')
+    expect(taken(2, once)).toBe('3')
     const twice = widened(once, reading, [], 2)!
-    expect(latexOf(dragged(twice, reading, [], 2)!)).toBe('3x^{2}')
-    expect(latexOf(dragged(widened(twice, reading, [], 2)!, reading, [], 2)!)).toBe('3x^{2} + 1')
+    expect(taken(3, twice)).toBe('3x^{2}')
+    expect(taken(3, widened(twice, reading, [], 2)!)).toBe('3x^{2} + 12')
+    // A number that is selected stays together
+    expect(taken(6, widened(editing, reading, [], 6)!)).toBe('12')
   })
 
-  it('moves the parts of the second task in two drags', () => {
-    const task = TASKS[1]
-    let { desk } = startDesk(startOf(task))
-    const move = (index: number, end: string) => {
-      const reading = treeOf(desk.editing.row)
-      const drag = dragPart(reading, dragged(desk.editing, reading, [], index)!)
-      const place = drag.places.find(one => latexOfRow(rowWith(drag, one)) === end) ?? null
-      desk = putDown(desk, drag, place, 100, 100)
-    }
-    // y goes away, the side a + bx to the right of the equals sign, and y to the left. First without a place
+  it('moves the parts of the second task', () => {
+    let { desk } = startDesk(startOf(TASKS[1]))
+    const move = (index: number, end: string) => { desk = moved(desk, index, end).desk }
+    // First without a place, so it lies beside the formula
     move(5, '')
     expect(desk.loose.map(({ tree }) => latexOf(tree))).toEqual(['y'])
     expect(latexOfRow(desk.editing.row)).toBe(String.raw`a + bx = \square`)
-    move(0, String.raw`bx = a`)
-    expect(latexOfRow(desk.editing.row)).toBe('bx = a')
+    // The plus takes its term
+    move(1, 'a = bx')
+    move(0, String.raw`\square = bx + a`)
     const loose = dragLoose(treeOf(desk.editing.row), desk.loose[0])
-    expect(loose.places.length).toBeGreaterThan(4)
+    expect(loose.places.map(place => latexOfRow(rowWith(loose, place).row))).toContain('y = bx + a')
+  })
+
+  it('knows which signs of the new formula are the piece', () => {
+    const colours = (formula: string, index: number, end: string) => {
+      const { row, mine } = moved({ editing: edited(formula), loose: [] }, index, end)
+      const { marks } = markedLatexMarks(row)
+      return marks.map(mark => (isMarkOf(mark, row, mine) ? 1 : 0)).join('')
+    }
+    expect(colours('ab', 0, 'ba')).toBe('01')
+    expect(colours('12 + x', 0, '21 + x')).toBe('0100')
+    // The bar, the top and the bottom
+    expect(colours('ab', 1, String.raw`\frac{a}{b}`)).toHaveLength(3)
+    expect(colours('ab', 1, String.raw`\frac{a}{b}`).replaceAll('0', '')).toBe('1')
+  })
+
+  it.each([
+    // x is taken out of a + bx, and the formula without it is a + b
+    ['beside the b', 0, -0.25, 'a + bx'],
+    ['a little above the middle', 0, -0.5, 'a + bx'],
+    ['below the b', -0.3, 0.45, String.raw`a + \frac{b}{x}`],
+    ['above the b', -0.3, -1, String.raw`a + \frac{x}{b}`],
+    ['farther below', -0.3, 1.1, String.raw`\frac{a + b}{x}`],
+    ['a little behind it', 0.5, -0.25, 'a + b + x'],
+    ['far behind it', 2, -0.25, 'a + b + x'],
+    ['far below', 0, 3, null],
+  ])('finds the place by the height: %s', async (_, right, y, end) => {
+    const editing = edited('a + bx')
+    const reading = treeOf(editing.row)
+    const drag = dragPart(reading, grabbed(editing, reading, [], 3)!)
+    const picture = await pictureOf(drag.row)
+    const place = nearestPlace(picture, drag.row, drag.places, picture.width + right, y, 0.8)
+    expect(place && latexOfRow(rowWith(drag, place).row)).toBe(end)
+  })
+
+  it('knows where each piece came from', () => {
+    for (const formula of ['a + bx = y', '3 - x', String.raw`\frac{a}{b}`, '12x^{3}', String.raw`\sqrt{ab}`, String.raw`\frac{x + 1}{2}`, ...TASKS.map(({ goal }) => goal)]) {
+      const editing = edited(formula)
+      const reading = treeOf(editing.row)
+      for (const { path, index, isEmpty } of markedLatexMarks(editing.row).marks) {
+        const grab = isEmpty ? null : grabbed(editing, reading, path, index)
+        if (!grab) continue
+        const drag = dragPart(reading, grab)
+        expect(drag.home && latexOfRow(rowWith(drag, drag.home).row), `${latexOf(drag.piece)} of ${formula}`).toBe(latexOf(reading.tree))
+      }
+    }
   })
 
   it('counts what was taken back', () => {
@@ -131,11 +186,8 @@ describe('the desk', () => {
   it('counts a piece that was dropped in the wrong place, and not one that goes back', () => {
     let steps = startDesk(rowFrom('a + bx = y'))
     const move = (index: number, end: string) => {
-      const { desk } = steps
-      const reading = treeOf(desk.editing.row)
-      const drag = dragPart(reading, dragged(desk.editing, reading, [], index)!)
-      const place = drag.places.find(one => latexOfRow(rowWith(drag, one)) === end)!
-      steps = reduce(steps, { does: 'lay', desk: putDown(desk, drag, place, 0, 0), drag, isPlaced: true })
+      const { desk, drag } = moved(steps.desk, index, end)
+      steps = reduce(steps, { does: 'lay', desk, drag, isPlaced: true })
       expect(latexOfRow(steps.desk.editing.row)).toBe(end)
     }
     move(0, 'a + bx = y')
@@ -181,7 +233,7 @@ describe('the desk', () => {
     const reading = treeOf(row)
     const once = select({ ...START, row }, { path: [], from: 1, to: 4 })
     expect(latexOf(layAside({ editing: once, loose: [] }, 0, 0)!.loose[0].tree)).toBe(String.raw`\sin^{2}\left(x\right)`)
-    expect(latexOf(dragged(once, reading, [], 1)!)).toBe(String.raw`\sin^{2}\left(x\right)`)
+    expect(latexOf(grabbed(once, reading, [], 1)!.part)).toBe(String.raw`\sin^{2}\left(x\right)`)
     expect(widened(once, reading, [], 1)!.cursor).toEqual({ path: [], at: 4, from: 0 })
   })
 })

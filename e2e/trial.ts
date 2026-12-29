@@ -66,13 +66,14 @@ export class Trial {
     await this.hand.take(from)
     await this.hand.move([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2 - 20])
     await this.hand.move(to)
-    // One more step, because the places appear with the first one
+    // One more step, because the formula makes room with the first one
     await this.hand.move([to[0] + 1, to[1]])
     await this.hand.letGo()
     await expect(this.page.getByTestId('carried')).toBeHidden()
   }
 
-  async tapEmpty(index = 0) { await this.hand.tap(await this.at('empty', index)) }
+  /** The same on an empty place, which opens the ring at once. */
+  async fill(group: string, entry: string, index = 0) { await this.mark(group, entry, await this.at('empty', index)) }
 }
 
 /** All five, with the ring and by dragging. `lift`: how far above the finger the piece is. */
@@ -86,12 +87,13 @@ export const WITH_RING: ((trial: Trial, lift: number) => Promise<void>)[] = [
   async (trial, lift) => {
     const free = async (): Promise<Point> => {
       const box = (await trial.desk.boundingBox())!
-      return [box.x + 0.5 * box.width, box.y + 0.8 * box.height]
+      return [box.x + 0.5 * box.width, box.y + Math.min(0.8 * box.height + lift, box.height - 10)]
     }
     const above = ([x, y]: Point): Point => [x, y + lift]
     // a + bx = y. The y goes aside, then bx to the right, a behind it, and y to the left
     await trial.drag(await trial.at('sign', 5), await free())
-    await trial.drag(await trial.at('sign', 2), above(await trial.at('empty')))
+    // The plus takes its whole term
+    await trial.drag(await trial.at('sign', 1), above(await trial.at('empty')))
     // a = bx
     const [x, y] = await trial.at('sign', 3)
     await trial.drag(await trial.at('sign', 0), above([x + 40, y]))
@@ -106,29 +108,25 @@ export const WITH_RING: ((trial: Trial, lift: number) => Promise<void>)[] = [
     await trial.mark('Signs', 'Plus')
     await trial.mark('Letters', 'b')
     await trial.mark('Powers', 'Squared')
-    await trial.tapEmpty()
-    await trial.mark('0 to 4', '2')
+    await trial.fill('0 to 4', '2')
   },
   async trial => {
     await trial.mark('Sums, tables', 'Integral with limits')
     await trial.mark('0 to 4', '0')
-    await trial.tapEmpty(0)
-    await trial.mark('0 to 4', '1')
-    await trial.tapEmpty()
-    await trial.mark('Signs', 'Fraction')
+    await trial.fill('0 to 4', '1')
+    await trial.fill('Signs', 'Fraction')
     await trial.mark('Letters', 'x')
     await trial.mark('Powers', 'Squared')
-    await trial.tapEmpty()
-    await trial.mark('Letters', 'x')
+    await trial.fill('Letters', 'x')
     await trial.mark('Signs', 'Plus')
     await trial.mark('0 to 4', '1')
   },
   async trial => {
     await trial.mark('Sums, tables', 'Matrix, 2 by 2')
     for (const [name, sign] of [['cos'], ['sin', 'Minus'], ['sin'], ['cos']]) {
-      await trial.tapEmpty()
-      if (sign) await trial.mark('Signs', sign)
-      await trial.mark('Functions', name)
+      if (sign) await trial.fill('Signs', sign)
+      if (sign) await trial.mark('Functions', name)
+      else await trial.fill('Functions', name)
       await trial.mark('Letters', 'Theta')
     }
   },

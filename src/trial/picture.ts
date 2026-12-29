@@ -1,6 +1,7 @@
 import { rowAt, stopsOf } from '../core/formula/edit'
 import { latexOfRow } from '../core/formula/latex'
-import type { Path, Row, Span } from '../core/formula/row'
+import type { Place } from '../core/formula/move'
+import { isLetter, isOperator, type Atom, type Path, type Row, type Span } from '../core/formula/row'
 import { boxOfGlyph, type FormulaOutline, type Glyph } from '../core/text/outline'
 
 /**
@@ -100,4 +101,69 @@ export function signAt(picture: Picture, x: number, y: number, room: number): { 
     if (distance(box, x, y) <= room && far < least) [best, least] = [mark, far]
   }
   return best && { path: best.path, at: best.index, isEmpty: best.isEmpty }
+}
+
+/** Whether a sign of the picture is one of some others, or in one of them. */
+export function isMarkOf({ path, index }: Pick<Mark, 'path' | 'index'>, row: Row, some: ReadonlySet<Atom>): boolean {
+  let here = row
+  for (const [atom, which] of path) {
+    if (some.has(here[atom])) return true
+    here = here[atom].rows[which]
+  }
+  return here[index] !== undefined && some.has(here[index])
+}
+
+/** Around the signs of a piece that is in the formula. */
+export const boxOfSome = (picture: Picture, row: Row, some: ReadonlySet<Atom>): Box | null => around(picture.marks.filter(mark => isMarkOf(mark, row, some)).flatMap(mark => boxOfMark(mark) ?? []))
+
+/** The middle of a line of signs is so far above its base line. Bars of fractions and signs such as + are there. */
+const AXIS = 0.25
+/** A piece that is farther from the middle than this makes a fraction. Nearer it stands beside something. */
+const MIDDLE = 0.42
+/** So much farther there is more in the fraction: the factor, its term, the whole side. */
+const LEVEL = 0.7
+
+/** The height of the middle of the line in which a sign stands, and the size of its letters. */
+export function middleOf(picture: Picture, row: Row, path: Path, at: number): number {
+  const mark = picture.marks.find(one => !one.isEmpty && one.index === at && samePath(one.path, path))
+  const [glyph, box, one] = [mark?.glyphs[0], mark && boxOfMark(mark), rowAt(row, path)[at]]
+  if (!glyph || !box) return -AXIS
+  return isLetter(one) || one.kind === 'name' || one.kind === 'function' || /^[\d.]$/.test(one.text) ? glyph.at[1] - AXIS * Math.abs(glyph.scale[1]) * 1000 : (box.top + box.bottom) / 2
+}
+
+/** How far a point is from a place, in the picture of the formula without the piece. */
+export function farFrom(picture: Picture, row: Row, { path, at, to = at, on, kind, level = 0 }: Place, x: number, y: number): number {
+  if (on === 'slot') return distance(boxOfEmpty(picture, path, at) ?? cursorBox(picture, row, path, at), x, y)
+  if (on === 'span') {
+    const box = boxOf(picture, { path, from: at, to })
+    if (!box) return Infinity
+    const first = rowAt(row, path).slice(at, to).findIndex(one => !isOperator(one))
+    const middle = middleOf(picture, row, path, at + Math.max(0, first))
+    const border = kind === 'top' ? Math.min(middle - MIDDLE, box.top - 0.03) : Math.max(middle + MIDDLE, box.bottom + 0.03)
+    const out = kind === 'top' ? border - y : y - border
+    if (out < 0) return Infinity
+    // Farther out it ends soon, so that there is room to lay something aside
+    return Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(level * LEVEL - out, 0, 2 * (out - (level + 1) * LEVEL)))
+  }
+  const sign = on === 'sign' ? boxOf(picture, { path, from: at, to: at + 1 }) : null
+  const line = cursorBox(picture, row, path, at)
+  // A new term stands a little away from the end, so that it is not mistaken for a factor
+  const middle = sign ? (sign.left + sign.right) / 2 : line.left + (on === 'start' ? -0.42 : on === 'end' ? 0.5 : 0)
+  return distance({ left: middle, right: middle, top: line.top, bottom: line.bottom }, x, y)
+}
+
+/** The formula closes up behind a piece, so its ends come nearer. So far beside them a piece still finds the end. */
+const REACH = 2.5
+
+/** The place that is nearest to a point and not farther away than `most`. */
+export function nearestPlace(picture: Picture, row: Row, places: readonly Place[], x: number, y: number, most: number): Place | null {
+  const isLevel = y > picture.top - 0.2 && y < picture.bottom + 0.2
+  const [start, end] = [-0.42, picture.width + 0.5]
+  const across = isLevel && x > end && x < end + REACH ? end : isLevel && x < start && x > start - REACH ? start : x
+  let [best, least]: [Place | null, number] = [null, most]
+  for (const place of places) {
+    const far = farFrom(picture, row, place, across, y)
+    if (far < least) [best, least] = [place, far]
+  }
+  return best
 }

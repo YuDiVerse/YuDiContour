@@ -197,17 +197,23 @@ export function treeOf(formula: Row): Reading {
 /** Whether a dot has to be before a factor. Without it, 2 · 3 would be 23. */
 const needsDot = (next: Atom | undefined) => next === undefined || next.kind === 'power' || isDigit(next)
 
-const inBrackets = (tree: Tree): Atom => atom('brackets', [rowOf(tree)])
 const isPositiveWhole = (tree: Tree) => tree.kind === 'number' && /^\d+$/.test(tree.text!)
 
-/** A part that nothing beside it can break up. */
-function closed(tree: Tree, isInPower = false): Row {
-  const isLoose = tree.kind === 'sum' || tree.kind === 'product' || tree.kind === 'relation'
-    || (isInPower && ['fraction', 'power', 'function', 'integral', 'total'].includes(tree.kind) && tree.text !== 'abs')
-  return isLoose ? [inBrackets(tree)] : rowOf(tree)
+/** `made` gets the signs of each part, to find them again in the row. */
+export function rowOf(tree: Tree, made?: Map<Tree, Row>): Row {
+  const row = writeRow(tree, part => rowOf(part, made))
+  made?.set(tree, row)
+  return row
 }
 
-export function rowOf(tree: Tree): Row {
+function writeRow(tree: Tree, rowOf: (part: Tree) => Row): Row {
+  const inBrackets = (part: Tree): Atom => atom('brackets', [rowOf(part)])
+  /** A part that nothing beside it can break up. */
+  const closed = (part: Tree, isInPower = false): Row => {
+    const isLoose = part.kind === 'sum' || part.kind === 'product' || part.kind === 'relation'
+      || (isInPower && ['fraction', 'power', 'function', 'integral', 'total'].includes(part.kind) && part.text !== 'abs')
+    return isLoose ? [inBrackets(part)] : rowOf(part)
+  }
   const { kind, parts, text = '', signs = [], columns } = tree
   switch (kind) {
     case 'slot': return EMPTY
@@ -221,7 +227,7 @@ export function rowOf(tree: Tree): Row {
       const isApart = index > 0 && (needsDot(next[0]) || parts[index - 1].kind === 'slot')
       return [...row, ...(isApart ? [sign('*')] : []), ...next]
     }, EMPTY)
-    case 'fraction': return [atom('fraction', parts.map(rowOf))]
+    case 'fraction': return [atom('fraction', parts.map(part => rowOf(part)))]
     case 'power': {
       const [base, exponent] = parts
       if (base.kind === 'function' && WITH_POWER.has(base.text!) && base.parts.length === 1 && isPositiveWhole(exponent)) {
@@ -230,13 +236,13 @@ export function rowOf(tree: Tree): Row {
       }
       return [...closed(base, true), atom('power', [rowOf(exponent)])]
     }
-    case 'root': return [atom('root', parts.map(rowOf))]
+    case 'root': return [atom('root', parts.map(part => rowOf(part)))]
     case 'function':
-      if (text === 'abs') return [atom('bars', parts.map(rowOf))]
+      if (text === 'abs') return [atom('bars', parts.map(part => rowOf(part)))]
       return [atom('function', [], text), atom('brackets', [rowOf(relation(parts, parts.slice(1).map(() => ',')))])]
-    case 'integral': return [atom('integral', parts.map(rowOf))]
-    case 'total': return [atom('total', parts.map(rowOf))]
-    case 'matrix': return [atom('matrix', parts.map(rowOf), '', columns)]
+    case 'integral': return [atom('integral', parts.map(part => rowOf(part)))]
+    case 'total': return [atom('total', parts.map(part => rowOf(part)))]
+    case 'matrix': return [atom('matrix', parts.map(part => rowOf(part)), '', columns)]
     case 'relation': return parts.flatMap((side, index) => [...(index > 0 ? [sign(signs[index - 1])] : []), ...(side.kind === 'relation' ? [inBrackets(side)] : rowOf(side))])
   }
 }

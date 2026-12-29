@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { insertOperator, insertShape, leave, nextEmpty, remove, rowAt, select, START, step, stepUpDown, stopsOf, type, type Editing } from '../../../src/core/formula/edit'
+import { insertOperator, insertShape, leave, nextEmpty, remove, select, START, step, stepUpDown, stopsOf, type, type Editing } from '../../../src/core/formula/edit'
 import { latexOf, latexOfRow, readLatex } from '../../../src/core/formula/latex'
-import { drop, partsAt, placesOf, take, takeFrom } from '../../../src/core/formula/move'
+import { drop, partsAt, placesOf, take, takeDigit } from '../../../src/core/formula/move'
 import { rowOf, treeOf, type Row } from '../../../src/core/formula/row'
 import type { Tree } from '../../../src/core/formula/tree'
 
@@ -130,8 +130,8 @@ describe('dragging', () => {
 
   it('puts brackets where a sum becomes a factor', () => {
     const { ends } = taken(String.raw`\frac{x + 1}{y}`, 'x + 1')
-    expect(ends).toContain(String.raw`\frac{\square}{y\left(x + 1\right)}`)
-    expect(ends).toContain(String.raw`\frac{\square}{y + x + 1}`)
+    expect(ends).toContain(String.raw`y\left(x + 1\right)`)
+    expect(ends).toContain('y + x + 1')
     expect(ends).toContain(String.raw`\frac{x + 1}{y}`)
   })
 
@@ -147,17 +147,41 @@ describe('dragging', () => {
         const now = treeOf(rowOf(rest))
         const places = placesOf(now, piece)
         expect(places.length).toBeGreaterThan(0)
-        // While the formula stands still, the places are the same ones, and all of them are in it
-        const still = takeFrom(reading, part)
-        const before = placesOf(still.rest, still.piece)
-        expect(before.map(place => latexOf(drop(still.rest.tree, place, piece)))).toEqual(places.map(place => latexOf(drop(now.tree, place, piece))))
-        for (const { path, at } of before) expect(at, latexOf(part)).toBeLessThanOrEqual(rowAt(row, path).length)
         for (const place of places) {
           const end = drop(now.tree, place, piece)
           expect(treeOf(rowOf(end)).tree, latexOf(end)).toEqual(end)
         }
       }
     }
+  })
+
+  const after = (text: string, take: (reading: ReturnType<typeof treeOf>) => { rest: Tree; piece: Tree }) => {
+    const { rest, piece } = take(treeOf(rowFrom(text)))
+    const now = treeOf(rowOf(rest))
+    return { rest: latexOf(rest), ends: placesOf(now, piece).map(place => `${place.kind}: ${latexOf(drop(now.tree, place, piece))}`) }
+  }
+
+  it('takes one side out of a fraction, and the other side makes a new one with it', () => {
+    const { rest, ends } = after(String.raw`\frac{a}{b}`, ({ tree }) => take(tree, tree.parts[1]))
+    expect(rest).toBe('a')
+    expect(ends).toEqual(['term: b + a', 'term: a + b', 'factor: ba', 'factor: ab', String.raw`top: \frac{b}{a}`, String.raw`bottom: \frac{a}{b}`])
+  })
+
+  it('makes a fraction of a factor, of its term, and of the whole side', () => {
+    const { ends } = after('cx + a = y', ({ tree }) => take(tree, tree.parts[1]))
+    for (const end of [String.raw`cx + \frac{a}{y}`, String.raw`\frac{c}{y}x + a`, String.raw`\frac{cx}{y} + a`, String.raw`\frac{cx + a}{y}`]) expect(ends).toContain(`bottom: ${end} = \\square`.replace('\\\\', '\\'))
+    // Not in the small rows, and not of a fraction itself, whose sides are above and below
+    expect(after('x^{2} = y', ({ tree }) => take(tree, tree.parts[1])).ends.filter(end => end.startsWith('top'))).toEqual([String.raw`top: \frac{y}{x^{2}} = \square`])
+    expect(after(String.raw`\frac{a}{b} = y`, ({ tree }) => take(tree, tree.parts[1])).ends.filter(end => /^(top|bottom)/.test(end))).toEqual([])
+  })
+
+  it('takes a digit out of a number, and back into one', () => {
+    const { rest, ends } = after('12 + x', ({ tree }) => takeDigit(tree, tree.parts[0], 1))
+    expect(rest).toBe('1 + x')
+    expect(ends).toContain('digit: 12 + x')
+    expect(ends).toContain('digit: 21 + x')
+    expect(ends).toContain(String.raw`factor: 1 + x \cdot 2`)
+    expect(ends.filter(end => end.startsWith('factor') && /1 \\cdot 2|2 \\cdot 1/.test(end))).toEqual([])
   })
 
   it('takes more with each step', () => {

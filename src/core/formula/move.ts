@@ -1,5 +1,5 @@
 import type { Path, Reading, Span } from './row'
-import { negative, product, replaced, slot, sum, wayTo, type Tree } from './tree'
+import { fraction, negative, number, product, replaced, slot, sum, wayTo, type Tree } from './tree'
 
 /**
  * Taking a part out of a formula and putting it somewhere else. It moves what is written and calculates nothing: a term
@@ -44,56 +44,52 @@ export function take(tree: Tree, part: Tree): Taken {
     return { rest: replaced(tree, around, sum(others(around.parts), others(around.signs!))), piece: around.signs![index] === '-' ? negative(part) : part }
   }
   if (around?.kind === 'product') return { rest: replaced(tree, around, product(around.parts.filter((_, at) => at !== index))), piece: part }
+  // Without one side there is no fraction. Below or above the other side the piece makes it again
+  if (around?.kind === 'fraction') return { rest: replaced(tree, around, around.parts[1 - index]), piece: part }
   return { rest: replaced(tree, part, slot()), piece: part }
 }
 
-/**
- * The same, with every place still where it is in the formula before. So the picture can stand still while a piece is on its
- * way, and nothing moves away from the hand.
- */
-export function takeFrom({ tree, spans, signs }: Reading, part: Tree): { rest: Reading; piece: Tree } {
-  const { rest, piece } = take(tree, part)
-  const known = new Map(spans)
-  const now = new Map<Tree, Tree>()
-  const way = wayTo(tree, part)
-  // Only the parts around the piece can be new, one for each that was there
-  let next: Tree | undefined = rest
-  for (const [depth, before] of way.entries()) {
-    if (!next) break
-    now.set(before, next)
-    if (spans.has(next)) break
-    known.set(next, spans.get(before)!)
-    next = next.parts[before.parts.indexOf(way[depth + 1])]
-  }
-  return { rest: { tree: rest, spans: known, signs: signs.map(one => ({ ...one, term: now.get(one.term!) ?? one.term })) }, piece }
+/** One digit of a number with several. */
+export function takeDigit(tree: Tree, part: Tree, index: number): Taken {
+  const digits = [...part.text!]
+  return { rest: replaced(tree, part, number(digits.filter((_, at) => at !== index).join(''))), piece: number(digits[index]) }
 }
 
 /** Where a piece can go. */
 export interface Place {
-  kind: 'slot' | 'term' | 'factor'
-  /** The empty place, or the sum or product that gets one more part. It can also be one term or one factor. */
+  kind: 'slot' | 'term' | 'factor' | 'digit' | 'top' | 'bottom'
+  /** The empty place, the sum or product that gets one more part, the number that gets digits, or the other side of a new fraction. */
   of: Tree
   index: number
   /** Where it is in the row: on the sign with this index, or before it. A term at an end stands farther out than a factor. */
   path: Path
   at: number
-  /** The end of what is there now, for a place that the piece itself has left. */
+  on: 'slot' | 'sign' | 'before' | 'start' | 'end' | 'span'
+  /** For a fraction: where its other side ends, and how many smaller parts are nearer. The farther away, the more goes into it. */
   to?: number
-  on: 'slot' | 'sign' | 'before' | 'start' | 'end'
+  level?: number
 }
 
 export function placesOf({ tree, spans, signs }: Reading, piece: Tree): Place[] {
   const places: Place[] = []
   const isWhole = piece.kind === 'relation'
+  const isNumber = piece.kind === 'number'
 
   const addSlot = (of: Tree) => {
-    const { path, from, to } = spans.get(of) ?? { path: [], from: 0, to: 0 }
-    places.push({ kind: 'slot', of, index: 0, path, at: from, to, on: 'slot' })
+    const { path, from } = spans.get(of) ?? { path: [], from: 0 }
+    places.push({ kind: 'slot', of, index: 0, path, at: from, on: 'slot' })
   }
-  /** Something with its own room: a side, an exponent, the inside of brackets. */
-  function visit(all: Tree, room: Span): void {
+  function addFraction(of: Tree, { path, from, to }: Span, level: number): void {
+    if (isWhole || of.kind === 'slot' || of.kind === 'fraction') return
+    for (const kind of ['top', 'bottom'] as const) places.push({ kind, of, index: 0, path, at: from, to, on: 'span', level })
+  }
+  /**
+   * Something with its own room: a side, an exponent, the inside of brackets. `isOpen`: above and below it is room for
+   * a fraction. In a fraction there is none, because above and below its sides are the sides themselves.
+   */
+  function visit(all: Tree, room: Span, isOpen: boolean): void {
     if (all.kind === 'slot') return addSlot(all)
-    if (all.kind === 'relation') return visitSides(all)
+    if (all.kind === 'relation') return visitSides(all, isOpen)
     const terms = all.kind === 'sum' ? all.parts : [all]
     const { path, from, to } = room
     if (!isWhole) {
@@ -101,17 +97,24 @@ export function placesOf({ tree, spans, signs }: Reading, piece: Tree): Place[] 
       terms.slice(1).forEach((term, index) => places.push({ kind: 'term', of: all, index: index + 1, path, at: signs.find(one => one.term === term)!.at, on: 'sign' }))
       places.push({ kind: 'term', of: all, index: terms.length, path, at: to, on: 'end' })
     }
-    terms.forEach(visitTerm)
+    terms.forEach(term => visitTerm(term, isOpen))
+    if (isOpen && all.kind === 'sum') addFraction(all, room, terms.some(term => term.kind === 'product') ? 2 : 1)
   }
-  function visitTerm(term: Tree): void {
+  function visitTerm(term: Tree, isOpen: boolean): void {
     if (term.kind === 'slot') return addSlot(term)
     const factors = term.kind === 'product' ? term.parts : [term]
     const { path, to } = spans.get(term)!
     if (!isWhole) {
-      factors.forEach((factor, index) => places.push({ kind: 'factor', of: term, index, path, at: spans.get(factor)!.from, on: 'before' }))
-      places.push({ kind: 'factor', of: term, index: factors.length, path, at: to, on: 'before' })
+      // Beside a number, digits go into it
+      const isJoined = (index: number) => isNumber && (factors[index - 1]?.kind === 'number' || factors[index]?.kind === 'number' || (factors[index]?.kind === 'power' && factors[index].parts[0].kind === 'number'))
+      factors.forEach((factor, index) => { if (!isJoined(index)) places.push({ kind: 'factor', of: term, index, path, at: spans.get(factor)!.from, on: 'before' }) })
+      if (!isJoined(factors.length)) places.push({ kind: 'factor', of: term, index: factors.length, path, at: to, on: 'before' })
     }
-    factors.forEach(visitFactor)
+    if (isOpen) {
+      for (const factor of factors) addFraction(factor, spans.get(factor)!, 0)
+      if (term.kind === 'product') addFraction(term, spans.get(term)!, 1)
+    }
+    factors.forEach(factor => visitFactor(factor, isOpen))
   }
   /** The room inside of brackets. */
   const inBrackets = (tree: Tree) => {
@@ -121,21 +124,27 @@ export function placesOf({ tree, spans, signs }: Reading, piece: Tree): Place[] 
     const isSigned = tree.kind === 'sum' && tree.signs![0] === '-'
     return { path, from: first.from - (isSigned ? 1 : 0), to: last.to }
   }
-  function visitFactor(factor: Tree): void {
+  function visitFactor(factor: Tree, isOpen: boolean): void {
     if (factor.kind === 'slot') return addSlot(factor)
-    if (factor.kind === 'relation') return visitSides(factor)
-    if (factor.kind === 'sum') return visit(factor, inBrackets(factor))
-    if (factor.kind === 'product') return visitTerm(factor)
+    if (factor.kind === 'relation') return visitSides(factor, isOpen)
+    if (factor.kind === 'sum') return visit(factor, inBrackets(factor), isOpen)
+    if (factor.kind === 'product') return visitTerm(factor, isOpen)
+    if (factor.kind === 'number' && isNumber) {
+      const { path, from } = spans.get(factor)!
+      for (let index = 0; index <= factor.text!.length; index++) places.push({ kind: 'digit', of: factor, index, path, at: from + index, on: 'before' })
+    }
     factor.parts.forEach((part, index) => {
-      if (factor.kind === 'power' && index === 0) return visitFactor(part)
+      if (factor.kind === 'power' && index === 0) return visitFactor(part, isOpen)
       // The variable is a name and nothing else
       if ((factor.kind === 'integral' || factor.kind === 'total') && index === 1) return part.kind === 'slot' ? addSlot(part) : undefined
-      visit(part, part.kind === 'sum' ? inBrackets(part) : spans.get(part)!)
+      // Exponents, limits and the number of a root are too small for it
+      const hasRoom = factor.kind === 'function' || factor.kind === 'matrix' || (index === 0 && ['root', 'integral', 'total'].includes(factor.kind))
+      visit(part, part.kind === 'sum' ? inBrackets(part) : spans.get(part)!, isOpen && hasRoom)
     })
   }
-  const visitSides = (all: Tree) => all.parts.forEach(side => visit(side, side.kind === 'sum' ? inBrackets(side) : spans.get(side)!))
+  const visitSides = (all: Tree, isOpen: boolean) => all.parts.forEach(side => visit(side, side.kind === 'sum' ? inBrackets(side) : spans.get(side)!, isOpen))
 
-  visit(tree, tree.kind === 'slot' ? { path: [], from: 0, to: 0 } : tree.kind === 'relation' ? spans.get(tree)! : tree.kind === 'sum' ? inBrackets(tree) : spans.get(tree)!)
+  visit(tree, tree.kind === 'slot' ? { path: [], from: 0, to: 0 } : tree.kind === 'relation' ? spans.get(tree)! : tree.kind === 'sum' ? inBrackets(tree) : spans.get(tree)!, true)
   return places
 }
 
@@ -143,6 +152,9 @@ const between = <T>(all: readonly T[], index: number, more: readonly T[]) => [..
 
 export function drop(tree: Tree, { kind, of, index }: Place, piece: Tree): Tree {
   if (kind === 'slot') return replaced(tree, of, piece)
+  if (kind === 'top') return replaced(tree, of, fraction(piece, of))
+  if (kind === 'bottom') return replaced(tree, of, fraction(of, piece))
+  if (kind === 'digit') return replaced(tree, of, number(of.text!.slice(0, index) + piece.text! + of.text!.slice(index)))
   if (kind === 'term') {
     const [terms, signs] = of.kind === 'sum' ? [of.parts, of.signs!] : [[of], ['+']]
     const [more, before] = piece.kind === 'sum' ? [piece.parts, piece.signs!] : [[piece], ['+']]

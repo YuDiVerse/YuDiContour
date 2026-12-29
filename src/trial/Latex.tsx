@@ -6,7 +6,8 @@ import { pathOf, UNITS } from '../text/page'
 /** One object for each problem. React asks again and again, and another object would be news every time. */
 const problems = new Map<string, { problem: string }>()
 
-function look(latex: string): Formula | null {
+/** The same without waiting for React, for something that has to be known in the same moment. */
+export function formulaAt(latex: string): Formula | null {
   const made = formulaNow(latex)
   if (!made || !('problem' in made)) return made
   // Without MathJax the problem is only the formula itself
@@ -16,11 +17,11 @@ function look(latex: string): Formula | null {
 }
 
 /** What MathJax makes of a formula, or null while it loads. */
-export const useFormula = (latex: string): Formula | null => useSyncExternalStore(onFormulas, () => look(latex))
+export const useFormula = (latex: string): Formula | null => useSyncExternalStore(onFormulas, () => formulaAt(latex))
 
 interface PictureProps { formula: FormulaOutline; size: number; className?: string }
 
-function OutlinePicture({ formula: { width, ascent, descent, glyphs }, size, className = '' }: PictureProps) {
+export function OutlinePicture({ formula: { width, ascent, descent, glyphs }, size, className = '' }: PictureProps) {
   return (
     <svg viewBox={[0, -ascent, width, ascent + descent].map(value => value * UNITS).join(' ')} width={width * size} height={(ascent + descent) * size} className={`shrink-0 overflow-visible ${className}`} aria-hidden="true">
       <path d={pathOf(glyphs)} fill="currentColor" />
