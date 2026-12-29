@@ -28,7 +28,7 @@ const pen = async (page: Page): Promise<Hand> => {
 }
 
 /** What somebody presses in a field where one can only type. `>` stands for the space bar, which goes on to the next place. */
-const KEYS = ['x^2+1', '', 'sqrta^2+b^2>>/2', 'int0>1>x^2>/x+1', '']
+const KEYS = ['x^2+1', '', 'sqrta^2+b^2>>/2', 'int0>1>x^2>/x+1', 'matrixcostheta>>-sintheta>>sintheta>>costheta']
 
 test('every task can be done with the mouse alone', async ({ page, board: _ }) => {
   const trial = new Trial(page, mouse(page))
@@ -65,7 +65,7 @@ test('every task can be done with the keyboard alone', async ({ page, board: _ }
     await expect(page.getByLabel('Formula', { exact: true })).toBeFocused()
   }
   const type = (keys: string) => page.keyboard.type(keys.replaceAll('>', ' '))
-  for (const index of [0, 2, 3]) {
+  for (const index of [0, 2, 3, 4]) {
     await begin(index + 1, 'Only typing')
     await type(KEYS[index])
     await expect(trial.done, `task ${index + 1}`).toHaveText(/ s, 0 wrong$/)
@@ -76,7 +76,7 @@ test('every task can be done with the keyboard alone', async ({ page, board: _ }
   await type('y=bx+a')
   await expect(trial.done).toBeVisible()
 
-  // The matrix has no word to type, so it comes from the ring, which opens with a key too
+  // The ring opens with a key too
   await begin(5, 'Both together')
   await page.keyboard.press('\\')
   await page.keyboard.press('5')

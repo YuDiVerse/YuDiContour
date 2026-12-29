@@ -231,7 +231,7 @@ export function remove(editing: Editing, by: -1 | 1 = -1): Editing {
 const TYPED: ReadonlySet<string> = new Set('alpha beta gamma delta epsilon theta lambda sigma tau phi psi omega pi'.split(' '))
 const SHAPES: Readonly<Record<string, Shape>> = {
   ...Object.fromEntries(Object.keys(COMMANDS).filter(name => !/\d/.test(name)).map((name): [string, Shape] => [name, { kind: 'function', name }])),
-  sqrt: { kind: 'root' }, abs: { kind: 'bars' }, int: { kind: 'definite' }, sum: { kind: 'total' },
+  sqrt: { kind: 'root' }, abs: { kind: 'bars' }, int: { kind: 'definite' }, sum: { kind: 'total' }, matrix: { kind: 'matrix', lines: 2, columns: 2 },
 }
 const CHARACTERS: Readonly<Record<string, string>> = { '−': '-', '–': '-', '·': '*', '×': '*', '⋅': '*', '≤': '<=', '≥': '>=', '≠': '!=' }
 const NAMES: Readonly<Record<string, string>> = { 'π': 'pi', 'θ': 'theta', 'φ': 'phi', '∞': 'inf' }

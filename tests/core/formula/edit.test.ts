@@ -39,6 +39,7 @@ describe('typing at the cursor', () => {
     ['1,5x', '1.5x'],
     ['int0{_}1{_}x^2{_}', String.raw`\int_{0}^{1} x^{2}\,\mathrm{d}{x}`],
     ['sum1{tab}n{tab}k', String.raw`\sum_{k=1}^{n} k`],
+    ['matrixa{_}-b{_}c{_}sinx', String.raw`\begin{bmatrix}a & - b \\ c & \sin\left(x\right)\end{bmatrix}`],
     ['(x+1)(x-1)', String.raw`\left(x + 1\right)\left(x - 1\right)`],
     ['1/2{up}3', String.raw`\frac{13}{2}`],
     ['x^2{down}y', 'x^{2}y'],

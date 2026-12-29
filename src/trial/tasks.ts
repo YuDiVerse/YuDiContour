@@ -6,7 +6,7 @@ import type { Tree } from '../core/formula/tree'
 
 export const WAYS = {
   ring: { name: 'Ring and dragging', help: 'Hold the right button, a finger or the button of the pen. The keyboard types nothing here.' },
-  typing: { name: 'Only typing', help: 'x^2, 1/2, sqrt, sin, theta, int, sum. The space bar goes on or out.' },
+  typing: { name: 'Only typing', help: 'x^2, 1/2, sqrt, sin, theta, int, sum, matrix. The space bar goes on or out.' },
   both: { name: 'Both together', help: 'Type what is fast to type, and use the ring and dragging for the rest.' },
   mathlive: { name: 'MathLive', help: 'The finished field of another project, to compare our cursor with it.' },
 } as const
