@@ -39,6 +39,7 @@ const tell = () => listeners.forEach(listener => listener())
 
 function tryAgain() {
   failedAt = null
+  momentsFailedAt = null
   without.clear()
   mathJax?.forgetFailures()
 }
@@ -109,14 +110,16 @@ export function formulaNow(formula: string, isLate = () => false): Formula | nul
 type Moments = typeof import('./moments')
 let moments: Moments | null = null
 let momentsLoading: Promise<void> | null = null
+let momentsFailedAt: number | null = null
 
 /** What draws formulas in the middle of an animation, or null while it loads. Most boards have none. */
 export function momentsNow(): Moments | null {
-  if (!moments) {
+  if (!moments && (momentsFailedAt === null || performance.now() - momentsFailedAt > RETRY_MS)) {
     momentsLoading ??= import('./moments').then(module => { moments = module }, (error: unknown) => {
       console.error('[text] Could not load the animation of formulas:', error)
-      // The next picture tries again
       momentsLoading = null
+      momentsFailedAt = performance.now()
+      window.addEventListener('online', onConnection, { once: true })
     }).finally(tell)
   }
   return moments

@@ -42,6 +42,10 @@ export interface Film extends FilmData {
   at(time: number, sight?: Sight): Scene
   /** The same film with finer curves. */
   withScene(scene: Scene): Film
+  /** The same film as it is at its end, whatever the moment is. */
+  resting(): Film
+  /** The film itself, for one that rests. */
+  awake?(): Film
   /** For a film that moves its frame or how one looks at it. */
   frame?: {
     at(time: number, frame: Frame, up: UpAxis): ShownFrame
@@ -55,19 +59,36 @@ export interface Film extends FilmData {
   }
 }
 
+/** The end of a film at every moment. */
+function restingFilm(film: Film): Film {
+  const { frame } = film
+  return {
+    ...film, at: (_, sight) => film.at(Infinity, sight), withScene: next => restingFilm(film.withScene(next)), awake: () => film,
+    ...(frame && {
+      frame: {
+        at: (_, given, up) => frame.at(Infinity, given, up), coordinates: (_, given) => frame.coordinates(Infinity, given),
+        viewFrom: (_, view, limits) => frame.viewFrom(Infinity, view, limits), viewBehind: (_, view, limits) => frame.viewBehind(Infinity, view, limits),
+        cameraBehind: (_, camera, given, up) => frame.cameraBehind(Infinity, camera, given, up),
+      },
+    }),
+  }
+}
+
 export function createFilm({ scene, timeline }: FilmData): Film {
   const { frame, length } = timeline
-  const film: Film = { scene, timeline, at: (time, sight) => pictureAt(film, time, sight), withScene: next => createFilm({ scene: next, timeline }) }
+  const film: Film = { scene, timeline, at: (time, sight) => pictureAt(film, time, sight), withScene: next => createFilm({ scene: next, timeline }), resting: () => restingFilm(film) }
   if (frame) {
-    let last: { time: number; given: ShownCoordinates; found: ShownCoordinates } | null = null
+    const last = new WeakMap<ShownCoordinates, { time: number; found: ShownCoordinates }>()
+    const coordinates = (time: number, given: ShownCoordinates): ShownCoordinates => {
+      if (!frame.bend) return given
+      let one = last.get(given)
+      if (one?.time !== time) last.set(given, one = { time, found: coordinatesAt(frame.bend, Math.min(length, time), given) })
+      return one.found
+    }
     const glance = (time: number) => glanceAt(frame.look, Math.min(length, time))
     film.frame = {
-      at: (time, given, up) => frameAt(frame, Math.min(length, time), given, up),
-      coordinates(time, given) {
-        if (!frame.bend) return given
-        if (last?.time !== time || last.given !== given) last = { time, given, found: coordinatesAt(frame.bend, Math.min(length, time), given) }
-        return last.found
-      },
+      at: (time, given, up) => ({ ...frameAt(frame, Math.min(length, time), given, up), ...(given.coordinates && { coordinates: coordinates(time, given.coordinates) }) }),
+      coordinates,
       viewFrom: (time, view, limits) => viewWith(view, glance(time), limits),
       viewBehind: (time, view, limits) => viewWithout(view, glance(time), limits),
       cameraBehind: (time, camera, { basis }, up) => cameraWithout(camera, basis, glance(time), up),
@@ -379,7 +400,7 @@ function between(a: SceneObject, b: SceneObject, part: number, textColour: strin
   if (a.type === 'vector' && b.type === 'vector') return [mixedVector(a, b, part)]
   if (a.type === 'determinant' && b.type === 'determinant' && a.dimension === b.dimension) return [mixedDeterminant(a, b, part)]
   if (isText(a) && isText(b)) return mixedText(a, b, part, textColour, isCut, way.names)
-  if (a.type === 'points' && b.type === 'points') return [mixedPoints(a, b, part)]
+  if (a.type === 'points' && b.type === 'points') return mixedPoints(a, b, part)
   if (a.type === 'arrows' && b.type === 'arrows') return [{ ...a, ...mixedFlat(a, b, 2, part), color: mixedColour(a.color, b.color, part) }]
   if ((a.type === 'curve' && b.type === 'curve') || (a.type === 'area' && b.type === 'area')) return mixedLines(a, b, part)
   if (a.type === 'mesh' && b.type === 'mesh') return mixedMesh(a, b, part)
@@ -419,7 +440,7 @@ function mixedText(a: TextObject, b: TextObject, part: number, textColour: strin
     if (into) return [{ ...(part < 0.5 ? a : b), size: mixedNumber(a.size ?? USUAL_SIZE, b.size ?? USUAL_SIZE, part), ...into, ...color, ...(mixedOpacity < 1 && { opacity: mixedOpacity }) }]
     const one = part < 0.5 ? a : b
     // Two texts in a corner stand below each other, so the second one comes when the first one is gone
-    return isSame ? [one] : [{ ...one, opacity: (one.opacity ?? 1) * Math.abs(1 - 2 * part) }].filter(isSeen)
+    return isSame || isCut ? [one] : [{ ...one, opacity: (one.opacity ?? 1) * Math.abs(1 - 2 * part) }].filter(isSeen)
   }
   const position = mixedPoint(a.position, b.position, part)
   const half = 360 * Math.round(((b.turn ?? 0) - (a.turn ?? 0)) / 360)
@@ -436,17 +457,6 @@ function mixedText(a: TextObject, b: TextObject, part: number, textColour: strin
 
 interface Flat { dimension: 2 | 3; points: Float64Array }
 
-/**
- * Which one of the few belongs to each of the many. A list that only grew keeps its points, and the new ones come out
- * of its last one. In other lists each of the few has its share.
- */
-function partnerOf(a: Flat, b: Flat, size: number): (index: number, count: number) => number {
-  const both = Math.min(a.points.length, b.points.length)
-  const hasGrown = both > size * a.dimension && a.dimension === b.dimension && a.points.length !== b.points.length
-    && a.points.subarray(0, both).every((value, index) => value === b.points[index])
-  return hasGrown ? (index, count) => Math.min(index, count - 1) : (index, count) => index % count
-}
-
 /** Points, or groups of `size` points. When one side has fewer, several of the others come from the same or go to it. */
 function mixedFlat(a: Flat, b: Flat, size: number, part: number): Flat {
   const dimension = a.dimension === 3 || b.dimension === 3 ? 3 : 2
@@ -454,9 +464,8 @@ function mixedFlat(a: Flat, b: Flat, size: number, part: number): Flat {
   const count = Math.max(countA, countB)
   const points = new Float64Array(count * size * dimension)
   if (countA === 0 || countB === 0) return part < 0.5 ? { dimension: a.dimension, points: a.points } : { dimension: b.dimension, points: b.points }
-  const partner = partnerOf(a, b, size)
   for (let index = 0; index < count; index++) {
-    const [fromA, fromB] = [partner(index, countA) * size, partner(index, countB) * size]
+    const [fromA, fromB] = [index % countA * size, index % countB * size]
     for (let inside = 0; inside < size; inside++) {
       for (let axis = 0; axis < dimension; axis++) {
         const one = axis < a.dimension ? a.points[(fromA + inside) * a.dimension + axis] : 0
@@ -468,7 +477,88 @@ function mixedFlat(a: Flat, b: Flat, size: number, part: number): Flat {
   return { dimension, points }
 }
 
-function mixedPoints(a: PointsObject, b: PointsObject, part: number): PointsObject {
+/** Two lists of more points than this are mixed by their order. */
+const MOST_COMPARED = 20_000
+
+/** The points that two lists share, in the same order, and those that only one of them has. */
+interface Shared {
+  before: PointsObject
+  after: PointsObject
+  leaving: PointsObject
+  arriving: PointsObject
+}
+
+const comparisons = new WeakMap<PointsObject, WeakMap<PointsObject, Shared | null>>()
+
+/**
+ * What stays when some points join a list and others leave it, as when a point gets another group. Null when the points
+ * themselves move: most are somewhere else, or those that stayed kept their number, so the others did too.
+ */
+function sharedBy(a: PointsObject, b: PointsObject): Shared | null {
+  let others = comparisons.get(a)
+  if (!others) comparisons.set(a, others = new WeakMap())
+  let found = others.get(b)
+  if (found === undefined) others.set(b, found = compared(a, b))
+  return found
+}
+
+function compared(first: PointsObject, last: PointsObject): Shared | null {
+  const [{ points: a, dimension }, { points: b, dimension: other }] = [first, last]
+  const [countA, countB] = [a.length / dimension, b.length / other]
+  if (dimension !== other || countA === 0 || countB === 0 || countA + countB > MOST_COMPARED) return null
+  const keyOf = (points: Float64Array, index: number) => points[index * dimension] + 0.618034 * points[index * dimension + 1] + (dimension === 3 ? 0.414214 * points[index * dimension + 2] : 0)
+  const places = new Map<number, number[]>()
+  for (let index = countB - 1; index >= 0; index--) {
+    const key = keyOf(b, index)
+    const same = places.get(key)
+    if (same) same.push(index)
+    else places.set(key, [index])
+  }
+  const isAt = (index: number, second: number) => {
+    for (let axis = 0; axis < dimension; axis++) if (a[index * dimension + axis] !== b[second * dimension + axis]) return false
+    return true
+  }
+  const [staying, leaving, isUsed]: [[number, number][], number[], Set<number>] = [[], [], new Set()]
+  let inPlace = 0
+  for (let index = 0; index < countA; index++) {
+    const same = places.get(keyOf(a, index))
+    // The first one that nobody has yet
+    const second = same?.at(-1)
+    if (second === undefined || !isAt(index, second)) {
+      leaving.push(index)
+      continue
+    }
+    same!.pop()
+    isUsed.add(second)
+    staying.push([index, second])
+    if (second === index) inPlace++
+  }
+  if (2 * staying.length < Math.min(countA, countB) || (countA === countB && inPlace === staying.length)) return null
+  return {
+    before: chosen(first, staying.map(([one]) => one)), after: chosen(last, staying.map(([, other]) => other)), leaving: chosen(first, leaving),
+    arriving: chosen(last, Array.from({ length: countB }, (_, index) => index).filter(index => !isUsed.has(index))),
+  }
+}
+
+/** Some points of an object. */
+function chosen(object: PointsObject, places: readonly number[]): PointsObject {
+  const { points, colors, dimension } = object
+  const [some, colours] = [new Float64Array(places.length * dimension), colors && new Uint8Array(4 * places.length)]
+  places.forEach((place, index) => {
+    some.set(points.subarray(place * dimension, (place + 1) * dimension), index * dimension)
+    colours?.set(colors!.subarray(4 * place, 4 * place + 4), 4 * index)
+  })
+  return { ...object, points: some, ...(colours && { colors: colours }) }
+}
+
+function mixedPoints(a: PointsObject, b: PointsObject, part: number): PointsObject[] {
+  const shared = sharedBy(a, b)
+  if (!shared) return [movedPoints(a, b, part)]
+  const { before, after, leaving, arriving } = shared
+  return [movedPoints(before, after, part), ...faded(leaving, 1 - part) as PointsObject[], ...faded(arriving, part) as PointsObject[]].filter(({ points }) => points.length > 0)
+}
+
+function movedPoints(a: PointsObject, b: PointsObject, part: number): PointsObject {
   const { colors: colorsA, ...rest } = a
   const { points, dimension } = mixedFlat(a, b, 1, part)
   const count = points.length / dimension
@@ -476,14 +566,10 @@ function mixedPoints(a: PointsObject, b: PointsObject, part: number): PointsObje
   if (a.points.length === 0 || b.points.length === 0) return part < 0.5 ? a : b
   const shared = { ...rest, points, dimension, size: mixedNumber(a.size, b.size, part), sign: part < 0.5 ? a.sign : b.sign }
   if (!colorsA && !b.colors) return { ...shared, color: mixedColour(a.color, b.color, part) }
-  const partner = partnerOf(a, b, 1)
   const all = ({ color, colors }: PointsObject) => {
     if (!colors) return bytesOf(color, count)
     const bytes = new Uint8Array(4 * count)
-    for (let index = 0; index < count && colors.length > 0; index++) {
-      const from = 4 * partner(index, colors.length / 4)
-      bytes.set(colors.subarray(from, from + 4), 4 * index)
-    }
+    for (let at = 0; at < bytes.length && colors.length > 0; at++) bytes[at] = colors[at % colors.length]
     return bytes
   }
   const [from, to] = [all(a), all(b)]

@@ -5,7 +5,7 @@ import Sliders from '../../src/features/board/Sliders'
 import { undoChange } from '../../src/store/actions'
 import { createFilm } from '../../src/core/board/film'
 import type { SceneObject } from '../../src/core/board/scene'
-import { goTo } from '../../src/store/playing'
+import { goTo, holdStart, playWhenThere } from '../../src/store/playing'
 import { usePlaying } from '../../src/store/clock'
 import { prefer, STANDARD_PREFERENCES } from '../../src/store/preferences'
 import { goToStep } from '../../src/store/lesson'
@@ -111,14 +111,32 @@ describe('the animation of a step', () => {
     python.runPython.mockImplementation(() => new Promise(resolve => { answerNow = () => resolve(answer(false)) }))
     goToStep(2)
     await vi.advanceTimersByTimeAsync(300)
-    // Without its film the scene has the end
-    expect(useApp.getState()).toMatchObject({ films: {}, scenes: { x: [{ end: [2, 0] }] } })
+    expect(useApp.getState().films.x.at(getState().time!)).toMatchObject([{ end: [2, 0] }])
     expect(getState().isComing).toBe(true)
     for (let run = 0; run < 8; run++) {
       answerNow()
       await vi.advanceTimersByTimeAsync(300)
     }
     expect(getState()).toMatchObject({ time: null, direction: 0, isComing: false })
+  })
+
+  it('plays the animation of a frame whose picture was already the right one', async () => {
+    animated(1, 2, 3)
+    goToStep(1)
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(getState()).toMatchObject({ time: null, direction: 0 })
+    const { films } = useApp.getState()
+    // Nothing answers, so both frames keep what they have
+    python.runPython.mockImplementation(() => new Promise(() => {}))
+    holdStart()
+    expect(useApp.getState().films.x).not.toBe(films.x)
+    // At its end, although the time is that of the start
+    expect(useApp.getState().films.x.at(0)).toMatchObject([{ end: [2, 0] }])
+    playWhenThere()
+    await vi.advanceTimersByTimeAsync(100)
+    expect(useApp.getState().films).toEqual(films)
+    expect(getState().direction).toBe(1)
+    expect(getState().time).toBeGreaterThan(0)
   })
 
   it('does not take the time from a user who was faster', async () => {

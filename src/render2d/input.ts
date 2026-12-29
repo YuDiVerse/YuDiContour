@@ -2,6 +2,7 @@ import { newFrame, newId } from '../core/board/create'
 import { frameAt, isVisibleIn, panned, placedFrame, zoomed, type PlacedFrame } from '../core/board/layout'
 import { placeAfterMove } from '../core/board/commands'
 import { LIMITS } from '../core/board/limits'
+import { isBending } from '../core/board/coordinates'
 import { placesText, placeText } from '../core/board/placeText'
 import type { Frame, View } from '../core/board/schema'
 import { apply, reverse, type Affine } from '../core/math/affine'
@@ -358,7 +359,7 @@ export function listenToPointers(element: HTMLElement, host: InputHost): () => v
     if (!toScreen || placed?.frame.mode === '3d') return tell(null, point)
     const coordinates = placed?.frame.coordinates
     const text = placeText(coordinates, toScreen, point, usePreferences.getState().angles)
-    const place = text === null && coordinates ? reverse(toScreen)?.point(point) : undefined
+    const place = text === null && coordinates && !isBending(coordinates) ? reverse(toScreen)?.point(point) : undefined
     if (!placed || !coordinates || !place) return tell(text, point)
     // Only Python knows the way back of an own mapping. Until it answers, the last text stays where the pointer is
     const mine = ++lastQuestion

@@ -20,6 +20,7 @@ import { play } from './playing'
 import { nextColour } from './preferences'
 import { hasFinishedOnce, previewCode } from './runner'
 import { fits, WIDE } from './screen'
+import { coordinatesHere } from './shown'
 import { findFrame, useApp } from './state'
 import { mayChange, setDrawing, useUi } from './ui'
 
@@ -59,7 +60,9 @@ export const writtenBy = ({ motion, named }: Animating, frame: Frame): Written =
 const codeOf = ({ named, motion }: Animating, written: Written): string | null => (written.change === null ? null : withChange(named.code, written, motion.isTogether))
 
 /** The numbers that the form begins with: where the thing is now, or no way at all. */
-const startOf = (way: Way, [first]: readonly SceneObject[], { mode, coordinates }: Frame): string[] => {
+const startOf = (way: Way, [first]: readonly SceneObject[], frame: Frame): string[] => {
+  const { mode } = frame
+  const coordinates = coordinatesHere(useApp.getState(), frame, null)
   const zeros = mode === '2d' ? ['0', '0'] : ['0', '0', '0']
   if (way !== 'to') return zeros
   const at = codeNumbersOf(first, coordinates)
@@ -95,7 +98,7 @@ export function startAnimating(frameId: string, line: number): void {
   if ('why' in named) return refuse(named.why)
   dismiss('change')
   const [first] = before
-  const place = 'isPlayed' in first && first.isPlayed && (first.type === 'text' || first.type === 'formula') ? codeNumbersOf(first, frame.coordinates) : null
+  const place = 'isPlayed' in first && first.isPlayed && (first.type === 'text' || first.type === 'formula') ? codeNumbersOf(first, coordinatesHere(state, frame, null)) : null
   const ways = waysFor(before, named.call, frame)
   const [way] = ways
   const motion: Motion = {
@@ -103,7 +106,7 @@ export function startAnimating(frameId: string, line: number): void {
   }
   takeOver(dragToEnd)
   useAnimating.setState({ animating: { frameId, code: frame.code, line, named: { ...named, ...(place && { place }) }, ways, before, motion, film: state.films[frameId] } })
-  useUi.setState({ form: 'animate', isAsking: !fits(WIDE, true) && isDragged(way) && hasGround(frame.coordinates) })
+  useUi.setState({ form: 'animate', isAsking: !fits(WIDE, true) && isDragged(way) && hasGround(coordinatesHere(state, frame, null)) })
   takeInHand()
 }
 
@@ -165,7 +168,8 @@ export function removeStep(line: number): void {
   const animating = now()
   const frame = animating && frameOf(animating)
   const code = frame && withoutStep(frame.code, line)
-  if (!frame || code == null) return
+  if (!frame) return
+  if (code == null) return notify({ key: 'change', kind: 'error', text: 'Only the code can delete this step. Its line does more than play it, or something else needs it.' })
   close()
   if (dispatch({ type: 'setCode', id: frame.id, code })) runByUser(frame.id)
 }
@@ -193,7 +197,7 @@ function dragToEnd(picked: Picked, scene: Scene): Drag | { why: string } {
   const which = object ? mine.indexOf(object as typeof mine[number]) : -1
   const from = animating.before[which] as SceneObject | undefined
   if (!frame || !object || !from || picked.frameId !== animating.frameId) return { why: 'The form is open for another thing. Close it to move this.' }
-  const { coordinates } = frame
+  const coordinates = coordinatesHere(useApp.getState(), frame)
   if (!hasGround(coordinates)) return { why: 'This frame has coordinates of its own, so write the numbers into the form.' }
   const { handle } = picked
   const { ways, motion } = animating

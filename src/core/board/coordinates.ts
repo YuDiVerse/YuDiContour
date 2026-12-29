@@ -21,8 +21,11 @@ export const systemsIn = (mode: Mode): readonly SystemName[] => (mode === '2d' ?
 
 export const isKnown = (coordinates: Coordinates): coordinates is Coordinates & KnownSystem => coordinates.type !== 'own'
 
+/** Its axes are neither straight nor have their shape, so nobody knows the way back from a place. */
+export const isBending = ({ bend }: ShownCoordinates): boolean => bend !== undefined && bend > 0 && bend < 1
+
 /** Whether the app knows the way back from a place. For the other mappings only Python can calculate places. */
-export const hasGround = (coordinates: Coordinates | undefined): boolean => !coordinates || isKnown(coordinates) || Boolean(coordinates.straight)
+export const hasGround = (coordinates: ShownCoordinates | undefined): boolean => !coordinates || (!isBending(coordinates) && (isKnown(coordinates) || Boolean(coordinates.straight)))
 
 /** From 0 for straight axes to 1. */
 const bendOf = ({ bend, straight }: ShownCoordinates): number => bend ?? (straight ? 0 : 1)
@@ -155,9 +158,10 @@ export function bendingOf(coordinates: ShownCoordinates, view: { mode: '2d'; see
   }
 }
 
-/** The coordinates of a place in a frame, or null when only Python knows them. */
-export function coordinatesOfPlace(coordinates: Coordinates | undefined, place: Vec): Vec | null {
+/** The coordinates of a place in a frame, or null when only Python knows them, or nobody. */
+export function coordinatesOfPlace(coordinates: ShownCoordinates | undefined, place: Vec): Vec | null {
   if (!coordinates) return place
+  if (isBending(coordinates)) return null
   if (coordinates.straight) return straightCoordinatesAt(coordinates.straight, place) as Vec
   return isKnown(coordinates) ? coordinatesAt(coordinates, place) : null
 }

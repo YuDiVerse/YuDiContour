@@ -334,7 +334,9 @@ def _play_states(way, seconds, ease):
     begin = thing._value
     sets = []
     _is_changing = True
-    _yudimath_host.states(True)
+    if _yudimath_host.states(True):
+        # A slider moves, so there is no time for what lies between the ends
+        count = 1
     try:
         for step in range(0 if thing._number is None else 1, count + 1):
             first = _yudimath_host.count()

@@ -12,7 +12,7 @@ import { add, length, mix, scale, type Vec, type Vec2, type Vec3 } from '../core
 import { areNear, boxAt, Corners, freeSide, overlaps, withoutOverlaps, type Around } from '../core/text/place'
 import type { ScreenSpace } from '../render3d/screen'
 import { formulaBlock, wordsBlock, type Block } from '../text/blocks'
-import { formulaNow, momentsNow } from '../text/formulas'
+import { areFormulasLoading, formulaNow, momentsNow } from '../text/formulas'
 import type { Colours } from './colours'
 import type { Stamps } from './stamps'
 import { axisNamesOf, coveredIn, sizeOfLegend, type AxisName, type WidthOf } from './legend'
@@ -225,7 +225,8 @@ export class TextPlacer {
     // While its code loads, a text looks as it does without its animation
     const isMoving = object.written !== undefined || (object.type === 'formula' && (object.into !== undefined || object.marks !== undefined))
     const moments = isMoving ? momentsNow() : null
-    if (isMoving && !moments) this.isWaiting = true
+    // After a failed download the next picture asks again, and not this one
+    if (isMoving && !moments && areFormulasLoading()) this.isWaiting = true
     if (object.type === 'text') {
       const words = wordsBlock(object, Math.min(most, object.width === undefined ? Infinity : (object.width * zoom) / size), linesOn(object))
       return moments ? moments.writtenWords(words, object.written ?? 1) : words

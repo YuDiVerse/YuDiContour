@@ -45,6 +45,11 @@ export function coordinatesAt(state: Pick<AppState, 'films' | 'drawnIn'>, frame:
   return shown && (state.films[frame.id]?.frame?.coordinates(timeOf(time), shown) ?? shown)
 }
 
+/** What the numbers in the code of a frame mean where one sees it now, for whatever one takes hold of. */
+export function coordinatesHere({ films }: Pick<AppState, 'films'>, { id, coordinates }: Frame, time = usePlaying.getState().time): ShownCoordinates | undefined {
+  return coordinates && (films[id]?.frame?.coordinates(timeOf(time), coordinates) ?? coordinates)
+}
+
 /** What the user has to look at, so that one sees this view now. */
 export const viewBehind = ({ films, maximized }: AppState, id: string, view: View): View =>
   films[id]?.frame?.viewBehind(timeOf(usePlaying.getState().time), view, maximized?.id === id ? LIMITS.boardZoom : LIMITS.frameZoom) ?? view

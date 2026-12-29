@@ -91,6 +91,11 @@ describe('space', () => {
 })
 
 describe('view and camera', () => {
+  it('looks at a point in the coordinates that the space has after the same play', () => {
+    const middles = ['space.to([[2, 0], [0, 1]]), view.to([1, 0])', 'view.to([1, 0]), space.to([[2, 0], [0, 1]])'].map(both => film(`draw([1, 1])\nplay(${both})`).frame!.viewFrom(1, { x: 0, y: 0, zoom: 1 }))
+    expect(middles).toEqual([{ x: 2, y: 0, zoom: 1 }, { x: 2, y: 0, zoom: 1 }])
+  })
+
   it('bring a point to the middle and nearer', () => {
     const one = film('draw([2, 1])\nplay(view.to([2, 1], zoom=3))\nplay(view.zoom(2))\nplay(view.reset())')
     const view = { x: 0, y: 0, zoom: 1 }
@@ -156,6 +161,42 @@ describe('bending axes', () => {
   it('has room for a surface in space', () => {
     const one = film('plot_surface("3", 0, 2*np.pi, 0, np.pi)\nplay(space.bend(), time=5)\nplay(space.straighten(), time=5)', '3d', { type: 'spherical' })
     expect(at(one, 2.5, 'mesh')).toHaveLength(1)
+  })
+
+  it('draws what comes after it on the axes as they are then', () => {
+    const one = film('draw([1, 1])\nplay(space.bend())\nplay(space.straighten())\nplot("2", 0, 2*np.pi)\nplot_implicit("r - 2", 0, 4, 0, 6)\nv = draw([2, 1])\nwait(1)', '2d', POLAR)
+    const { straight } = one.timeline.frame!.bend!
+    const place = straight.shift[0] + 2 * straight.scale[0]
+    const curves = at(one, 3, 'curve')
+    expect(curves).toHaveLength(2)
+    for (const { points } of curves) for (let index = 0; index < points.length; index += 2) expect(points[index]).toBeCloseTo(place, 6)
+    expect(at(one, 3, 'vector').at(-1)!.end[0]).toBeCloseTo(place, 9)
+    // And they stay so when the user looks around
+    const sampled = session.sample({ id: 2, frame: 'f', view: VIEW_2D, middle: [1, 0] })
+    if (sampled.type !== 'sampled') throw new Error(sampled.type)
+    for (const { object } of sampled.objects) if (object.type === 'curve') for (let index = 0; index < object.points.length; index += 2) expect(object.points[index]).toBeCloseTo(place, 6)
+  })
+
+  it('bends an implicit curve with the others', () => {
+    const one = film('plot_implicit("r - 2", 0, 4, 0, 6)\nplay(space.bend())', '2d', POLAR)
+    const [circle] = at(one, 1, 'curve')
+    for (let index = 0; index < circle.points.length; index += 2) expect(Math.hypot(circle.points[index], circle.points[index + 1])).toBeCloseTo(2, 2)
+    expect(at(one, 0.5, 'curve')).toHaveLength(1)
+  })
+
+  it('lets something wait unseen until the axes have bent', () => {
+    const one = film('draw([1, 1])\nplay(space.bend())\nplay(fade_in(draw([2, 0])))', '2d', POLAR)
+    expect([0, 0.5, 1, 2].map(time => at(one, time, 'vector').length)).toEqual([1, 1, 1, 2])
+    near([at(one, 2, 'vector')[1].end], [[2, 0]])
+  })
+
+  it('goes with the view in one play, in either order', () => {
+    const middles = ['play(space.bend(), view.to([2, 0]))', 'play(view.to([2, 0]), space.bend())'].map(play => {
+      const one = film(`draw([1, 1])\n${play}`, '2d', POLAR)
+      return one.frame!.viewFrom(1, { x: 0, y: 0, zoom: 1 })
+    })
+    expect(middles[0]).toEqual(middles[1])
+    expect(middles[0].x).toBeCloseTo(2, 9)
   })
 
   it('has one grid at a time for an own mapping', () => {

@@ -104,6 +104,16 @@ describe('the form for animations', () => {
     expect(code()).toBe('v = draw([2, 1])')
   })
 
+  it('says so when only the code can take a step away', async () => {
+    startWith(frameOf('a', { code: 'v = draw([2, 1])\nfor i in range(1): play(v.to([1, 3]))' }))
+    runByUser('a')
+    await vi.waitFor(() => expect(getState().drawnBy.a).toBe(code()))
+    startAnimating('a', 1)
+    removeStep(2)
+    expect(code()).toContain('play(v.to([1, 3]))')
+    expect(getState().notices).toMatchObject([{ text: expect.stringContaining('Only the code can delete this step') }])
+  })
+
   it('says why something cannot be animated', async () => {
     startWith(frameOf('a', { code: 'for i in range(1): draw([2, 1])' }))
     runByUser('a')

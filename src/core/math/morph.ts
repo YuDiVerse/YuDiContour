@@ -58,12 +58,46 @@ function inSpace({ dimension, points, ends }: Lines): Lines {
 export function alignLines(first: Lines, last: Lines, areClosed = false): Aligned {
   const [a, b] = first.dimension === last.dimension ? [first, last] : [inSpace(first), inSpace(last)]
   const haveSame = areSame(a.ends, b.ends)
+  if (!areClosed && !haveSame && a.ends.length === 1 && b.ends.length === 1) {
+    const [one, other] = [partsOf(a)[0], partsOf(b)[0]]
+    if (goesOn(a, one, b, other)) return alignGrowing(a, one, b, other)
+  }
   if (!areClosed && isGraph(a) && isGraph(b)) {
     // The same places need no search, which is the usual case of what Python has drawn
     if (haveSame && isSameAlong(a.points, b.points)) return direct(a, b)
     return alignGraphs(a, b)
   }
   return haveSame ? direct(a, b) : alignPaths(a, b, areClosed)
+}
+
+// Lines that only get longer
+
+/** The one line begins with all points of the other one, as a way does to which each step adds a point. */
+function goesOn(a: Lines, one: Part, b: Lines, other: Part): boolean {
+  const { dimension } = a
+  const count = Math.min(one.to - one.from, other.to - other.from) * dimension
+  for (let index = 0; index < count; index++) if (a.points[one.from * dimension + index] !== b.points[other.from * dimension + index]) return false
+  return count > 0
+}
+
+/** What they share stays where it is, and the rest comes out of the last point of the shorter one. */
+function growing(a: Lines, one: Part, b: Lines, other: Part): [number[], number[]][] {
+  const { dimension } = a
+  const point = ({ points }: Lines, { from, to }: Part, index: number) => {
+    const at = Math.min(from + index, to - 1) * dimension
+    return Array.from(points.subarray(at, at + dimension))
+  }
+  return Array.from({ length: Math.max(one.to - one.from, other.to - other.from) }, (_, index) => [point(a, one, index), point(b, other, index)])
+}
+
+function alignGrowing(a: Lines, one: Part, b: Lines, other: Part): Aligned {
+  const [shared, none] = [new Collector(a.dimension), new Collector(a.dimension)]
+  for (const [from, to] of growing(a, one, b, other)) {
+    shared.add(0, from)
+    shared.add(1, to)
+  }
+  shared.end()
+  return aligned(a.dimension, shared, none, none)
 }
 
 const direct = (a: Lines, b: Lines): Aligned => ({ dimension: a.dimension, from: a.points, to: b.points, ends: a.ends, leaving: null, arriving: null })
@@ -294,7 +328,8 @@ function alignPaths(a: Lines, b: Lines, areClosed: boolean): Aligned {
     return aligned(dimension, shared, leaving, arriving)
   }
   const pairs = matched(pathsA, pathsB)
-  for (const [one, other] of pairs) join(joined(pathsA[one], pathsB[other]))
+  const [partsA, partsB] = [partsOf(a), partsOf(b)]
+  for (const [one, other] of pairs) join(!areClosed && goesOn(a, partsA[one], b, partsB[other]) ? growing(a, partsA[one], b, partsB[other]) : joined(pathsA[one], pathsB[other]))
   const rest = (paths: readonly Path[], used: ReadonlySet<number>, into: Collector) => paths.forEach((path, index) => {
     if (used.has(index)) return
     for (const at of path.steps) into.add(0, path.point(at))

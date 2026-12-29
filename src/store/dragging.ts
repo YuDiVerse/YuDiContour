@@ -12,6 +12,7 @@ import { handlesIn } from '../core/board/grab'
 import { dispatch, runByUser, select } from './actions'
 import { indexOf, useMoving, type Picked } from './moving'
 import { keepPreview, previewCode } from './runner'
+import { coordinatesHere } from './shown'
 import { currentBoard, findFrame, useApp } from './state'
 import { useUi } from './ui'
 
@@ -89,7 +90,8 @@ export function dragOf(picked: Picked, scene: Scene): Drag | { why: string } {
   const frame = findFrame(useApp.getState(), frameId)
   const object = scene[indexOf(scene, picked)]
   if (!frame || !object || line === undefined) return { why: 'Only the code can move this.' }
-  if (!hasGround(frame.coordinates)) return { why: 'This frame has coordinates of its own, so only the code can move this.' }
+  const coordinates = coordinatesHere(useApp.getState(), frame)
+  if (!hasGround(coordinates)) return { why: 'This frame has coordinates of its own, so only the code can move this.' }
   // After a move its scene is still on the way, and `scene` has the object as it is held
   const { held } = getState()
   const isOnTheWay = held?.waits?.code === frame.code && held.object === object
@@ -99,7 +101,7 @@ export function dragOf(picked: Picked, scene: Scene): Drag | { why: string } {
   if (others.some(one => one.type === type)) return { why: `Line ${line} draws more than this, so only the code can move it.` }
   const movable = movableAt(frame.code, line, type, frame.parameters.map(({ name }) => name))
   if ('why' in movable) return movable
-  const move = startMove({ code: frame.code, parameters: frame.parameters, coordinates: frame.coordinates, object, movable, handle, onlySliders: useUi.getState().isViewer })
+  const move = startMove({ code: frame.code, parameters: frame.parameters, coordinates, object, movable, handle, onlySliders: useUi.getState().isViewer })
   if (!move) return { why: `Line ${line} calculates this point, so only the code can move it.` }
 
   let last: Step | null = null

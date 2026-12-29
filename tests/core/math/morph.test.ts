@@ -9,6 +9,10 @@ const closed = (...rings: Point[][]): Lines => {
   const whole = rings.map(ring => [...ring, ring[0]])
   return { dimension: 2, points: Float64Array.from(whole.flat(2)), ends: Uint32Array.from(whole.map(ring => (end += ring.length))) }
 }
+const open = (parts: number[][]): Lines => {
+  let end = 0
+  return { dimension: 2, points: Float64Array.from(parts.flat()), ends: Uint32Array.from(parts.map(part => (end += part.length / 2))) }
+}
 const bar = (left: number, width: number, height: number): Point[] => [[left, 0], [left + width, 0], [left + width, height], [left, height]]
 /** The lines at a moment, as lists of points. */
 const at = ({ dimension, from, to, ends }: ReturnType<typeof alignLines>, part: number): Point[][] =>
@@ -54,6 +58,21 @@ describe('what belongs together when a line changes', () => {
     expect(other.ends).toHaveLength(2)
     expect(other.leaving!.ends).toHaveLength(1)
     expect(other.arriving!.ends).toHaveLength(2)
+  })
+
+  it('leaves a way as it is when it only gets longer', () => {
+    const way = [0, 0, 4, 0, 4, 1, 5, 7]
+    for (const [a, b] of [[way.slice(0, 6), way], [way, way.slice(0, 6)]]) {
+      const { from, to, ends } = alignLines(open([a]), open([b]))
+      const middle = [...from].map((value, index) => (value + to[index]) / 2)
+      expect(middle).toEqual([0, 0, 4, 0, 4, 1, 4.5, 4])
+      expect([...ends]).toEqual([4])
+    }
+    // Two ways, of which only the second one is longer afterwards, and a graph
+    const both = alignLines(open([[0, 0, 1, 1], way.slice(0, 6).map(value => value + 20)]), open([[0, 0, 1, 1], way.map(value => value + 20)]))
+    expect([...both.from]).toEqual([0, 0, 1, 1, 20, 20, 24, 20, 24, 21, 24, 21])
+    expect([...both.to]).toEqual([0, 0, 1, 1, 20, 20, 24, 20, 24, 21, 25, 27])
+    expect([...alignLines(open([[0, 0, 1, 5]]), open([[0, 0, 1, 5, 2, 0]])).from]).toEqual([0, 0, 1, 5, 1, 5])
   })
 
   it('still moves a single shape across the whole picture', () => {

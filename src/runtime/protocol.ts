@@ -26,6 +26,8 @@ export interface RunRequest {
   view: SeenIn
   /** What the user has in the middle of the frame, in its coordinates before they bend. A frame in the picture of another one has none. */
   center?: readonly number[]
+  /** The same at this moment, when `center` is from an earlier run. Curves are sampled around it. */
+  middle?: readonly number[]
   /** What the numbers of the frame mean, when its axes are not straight. Samples of the frame later use the same. */
   coordinates?: ShownCoordinates
   /** Coarser and faster, while a slider moves. */
@@ -39,9 +41,10 @@ export interface DataRequest { type: 'data'; hash: string; text: string; columns
 
 /**
  * Samples the curves of a frame again, after the user moved or zoomed the view. `isExport`: they are for a picture that is
- * saved, so the ones on the screen and their warnings stay.
+ * saved, so the ones on the screen and their warnings stay. `middle`: what the user has in the middle of the frame, for an
+ * animation that goes nearer to it.
  */
-export interface SampleRequest { type: 'sample'; id: number; frame: string; view: SeenIn; isExport?: boolean }
+export interface SampleRequest { type: 'sample'; id: number; frame: string; view: SeenIn; middle?: readonly number[]; isExport?: boolean }
 
 /** Asks which coordinates of an own mapping lie at a place of the frame, before its base vectors. */
 export interface LocateRequest { type: 'locate'; id: number; frame: string; at: readonly number[] }

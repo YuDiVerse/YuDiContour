@@ -106,6 +106,14 @@ describe('one name for several things', () => {
 })
 
 describe('change()', () => {
+  it('draws only its ends while a slider moves', () => {
+    const code = 'play(change(lambda t: draw([t, 1]), 0, 2))'
+    const draft = session.run({ id: 1, frame: 'f', code, sliders: {}, axes: axesOf(VIEW_2D), view: VIEW_2D, draft: true })
+    expect(draft.scene).toHaveLength(2)
+    expect(at({ scene: draft.scene, timeline: draft.timeline! }, 1, 'vector')).toMatchObject([{ end: [2, 1] }])
+    expect(run(code).scene.length).toBeGreaterThan(10)
+  })
+
   it('goes on from where it ended', () => {
     const one = film('c = change(lambda t: draw([t, 1]), 0, 2)\nplay(c)\nplay(c.to(3), ease="linear")\nplay(fade_out(c))')
     expect(at(one, 1, 'vector')).toMatchObject([{ end: [2, 1] }])
@@ -212,6 +220,16 @@ describe('formulas', () => {
     expect(marks(1)).toEqual([{ part: 'b^2', color: '#ef4444', box: '#f59e0b' }])
     expect(marks(1.5)).toEqual([{ part: 'b^2', color: '#ef4444', strength: 1, box: '#f59e0b', drawn: 0.5 }])
     expect(marks(2)).toEqual([{ part: 'b^2', color: '#ef4444' }])
+  })
+
+  it('gives a part its colour in the same play that changes the formula, in either order, and in a change() that goes on', () => {
+    const [to, colour] = ["f.to(show_formula('b + a', [0, 1]))", "f.part('a').color('#ff0000')"]
+    const codes = [...[`${to}, ${colour}`, `${colour}, ${to}`].map(both => `f = show_formula('a + b', [0, 1])\nplay(${both})`),
+      `f = change(lambda t: show_formula('a + b', [t, 1]), 0, 1)\nplay(f)\nplay(${colour})\nplay(f.to(2))`]
+    for (const code of codes) {
+      const one = film(code)
+      expect(at(one, one.timeline.length, 'formula')).toMatchObject([{ marks: [{ part: 'a', color: '#ff0000' }] }])
+    }
   })
 
   it('writes a formula, a text, a curve and a vector, and none of them is there before', () => {

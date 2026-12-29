@@ -10,6 +10,7 @@ import { lookBy } from './looking'
 import { forget, indexOf, sceneNow, useMoving, type Picked } from './moving'
 import { placeAt, putDown } from './placing'
 import { usePreferences } from './preferences'
+import { coordinatesHere } from './shown'
 import { findFrame, useApp } from './state'
 import { useUi } from './ui'
 
@@ -22,10 +23,11 @@ let keyed: { picked: Picked; drag: Drag; at: readonly number[]; code: string } |
 
 const say = (text: string, isQuiet = false) => setState({ says: { text, isQuiet } })
 
-const axesOf = ({ coordinates }: Frame) => ({
+const axesIn = (coordinates: Frame['coordinates']) => ({
   angles: coordinates ? anglesOf(coordinates) : [],
   logs: coordinates?.type === 'logarithmic' && !coordinates.straight ? [coordinates.x ? coordinates.base : null, coordinates.y ? coordinates.base : null] : [null, null, null],
 })
+const axesOf = (frame: Frame) => axesIn(coordinatesHere(useApp.getState(), frame))
 const textOf = (frame: Frame, at: readonly number[]) => valuesText({ names: frame.coordinates ? axisNames(frame).shown : [], angles: axesOf(frame).angles }, at, usePreferences.getState().angles)
 
 function nameOf({ handle, type }: Picked): string {

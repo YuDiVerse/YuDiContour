@@ -343,28 +343,35 @@ const middles = new Map<string, { code: string; middle: readonly number[] | null
  * An animation that looks at a point brings it to the middle from there. When the user has looked around since then, and only a
  * slider moves, the picture stays where they brought it. A step of a lesson says itself what is in the middle.
  */
-function middleOf(frame: Frame, code: string): readonly number[] | null {
+function middleOf(frame: Frame, code: string, isByUser: boolean): readonly number[] | null {
   const { frames, lesson } = useApp.getState().history.board
   const step = lesson?.steps[lesson.at]
   if (step?.view && frame.mode === '2d') return centerOf(frames, { ...frame, view: step.view }, frame)
   if (step?.camera && frame.mode === '3d') return centerOf(frames, { ...frame, camera: step.camera }, frame)
   const known = middles.get(frame.id)
-  if (known?.code === code) return known.middle
+  if (known?.code === code && !isByUser) return known.middle
   const middle = centerOf(frames, frame, frame)
   middles.set(frame.id, { code, middle })
   return middle
 }
 
+const middleNow = (frame: Frame) => centerOf(useApp.getState().history.board.frames, frame, frame)
+const middleIn = (frame: Frame) => {
+  const middle = middleNow(frame)
+  return middle ? { middle } : {}
+}
+
 /** What Python has to run for a frame, or for the form that is open in it. */
-function orderFor(frame: Frame, view: SeenIn, isDraft = false) {
+function orderFor(frame: Frame, view: SeenIn, { isDraft = false, isByUser = false }: Partial<Wanted> = {}) {
   const preview = previews.get(frame.id)
   // The sliders of the frame can move while a form is open. A form has none with the same name
   const parameters = preview ? [...frame.parameters, ...preview.sliders] : frame.parameters
   const coordinates = coordinatesNow(frame)
   const { code } = preview ?? frame
-  const center = middleOf(frame, code)
+  const center = middleOf(frame, code, isByUser)
+  const middle = center && middleNow(frame)
   return {
-    id: ++lastId, frame: frame.id, code, ...(center && { center }), sliders: slidersOf({ parameters }), axes: axesOf(frame), view,
+    id: ++lastId, frame: frame.id, code, ...(center && { center }), ...(middle && { middle }), sliders: slidersOf({ parameters }), axes: axesOf(frame), view,
     draft: isDraft || coordinates?.bend !== undefined, ...(coordinates && { coordinates }),
   }
 }
@@ -397,7 +404,7 @@ async function runFor(id: string, { isByUser, isDraft }: Wanted) {
   const timer = setTimeout(() => { isMentioned = true; mention() }, MENTION_AFTER_MS)
 
   running = { id, isPreview: preview !== undefined }
-  const order = orderFor(frame, view, isDraft)
+  const order = orderFor(frame, view, { isDraft, isByUser })
   const coordinates = order.coordinates ?? null
   const answer = await runWithData(order, text => { if (text !== null || isMentioned) mention(text ?? undefined) }).finally(() => {
     running = null
@@ -475,7 +482,7 @@ async function sampleFrame(id: string) {
   if (!frame || !scene) return
   const startedIn = session
   const view = seenIn(state, frame)
-  const result = await samplePython({ id: ++lastId, frame: id, view })
+  const result = await samplePython({ id: ++lastId, frame: id, view, ...middleIn(frame) })
   if (!isWanted(id, startedIn) || useApp.getState().scenes[id] !== scene) return
   // The worker does not have the functions any more, or they give other values now
   if (!result) {
@@ -546,7 +553,7 @@ async function drawingFor(id: string, view: SeenIn): Promise<Drawing | undefined
   const [frame, scene] = [findFrame(state, id), state.scenes[id]]
   const drawing = scene && { scene, film: state.films[id] }
   if (!frame || !drawing || !needsCurves(id, view)) return drawing
-  const result = await samplePython({ id: ++lastId, frame: id, view, isExport: true })
+  const result = await samplePython({ id: ++lastId, frame: id, view, ...middleIn(frame), isExport: true })
   if (result) return withObjects(drawing, result.objects)
   if (!previews.has(id) && !hasFinished(frame)) return drawing
   // As in `sampleFrame`, but the screen keeps its scene. Else it would run for the window again, the board would be

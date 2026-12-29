@@ -45,14 +45,17 @@ type Order =
 /** What the scene does for it. */
 interface Host {
   scene: readonly SceneObject[]
+  /** Only the end is seen, because a slider moves. */
+  isDraft: boolean
   /** Adds an object, or says why not. */
   add(object: SceneObject): string | undefined
   /** The middle of the graph of a function. What is drawn of it depends on the view, and its middle must not. */
   middleOf(index: number): Vec2 | null
-  /** In bent coordinates: the object as the code gave it, and an object at its place. */
   /** What the user has in the middle of the frame, in its coordinates. Null for a frame in the picture of another one. */
   center: Vec | null
+  /** For bent coordinates. */
   bent: {
+    /** The object as the code gave it. */
     original(index: number): SceneObject | undefined
     bend(object: SceneObject): SceneObject | null
     /** The axes are bent this much from now on. `isStart`: so was everything that is there already. */
@@ -61,6 +64,8 @@ interface Host {
     again(index: number, part: number): number | null
   } | null
 }
+
+type LookOrder = Extract<Order, { do: 'look' }>
 
 export interface Animator {
   /** Gives the number of a `change`, or a text when something is not possible. */
@@ -72,7 +77,7 @@ export interface Animator {
 /** Stops the change that is not possible. The code gets the message. */
 export class Impossible extends Error {}
 
-interface Draft { state: Omit<State, 'at' | 'way'>; done: Set<string>; angle: number; turn: Omit<Turn, 'angle' | 'by'> | null; by: Vec3; growth: Place | null; bentWay: BentWay | null; way: Pick<Way, 'isWritten' | 'names'> }
+interface Draft { state: Omit<State, 'at' | 'way'>; done: Set<string>; /** What this play() says about the parts of a formula. */ newMarks: Mark[]; angle: number; turn: Omit<Turn, 'angle' | 'by'> | null; by: Vec3; growth: Place | null; bentWay: BentWay | null; way: Pick<Way, 'isWritten' | 'names'> }
 
 /** The numbers of a thing go straight to others, so it goes along the bent axes. `start` is the thing as the code gave it. */
 interface BentWay { start: SceneObject; from: readonly number[]; at: Vec }
@@ -137,10 +142,12 @@ export function createAnimator(host: Host): Animator {
   const became = new Map<number, number[]>()
   const changes: number[][] = []
   /** The `play` in progress. */
-  let play: { time: number; ease: Ease; line: number | null; drafts: Map<number, Draft>; states: Map<number, State[]>; space?: SpaceState; look?: LookState; bend?: BendState } | null = null
+  let play: { time: number; ease: Ease; line: number | null; drafts: Map<number, Draft>; states: Map<number, State[]>; space?: SpaceState; looks: LookOrder[]; bend?: BendState } | null = null
   /** The states of the frame itself. */
   const space: SpaceState[] = [{ at: 0, basis: [...STAYS.basis] }]
   const looks: LookState[] = [{ at: 0, ...AS_IT_IS }]
+  /** What each of them came from, except the first one. */
+  const looked: { orders: readonly LookOrder[]; basis: readonly Vec3[] }[] = []
   const kept: What[] = []
   /** Empty as long as the axes do not bend. */
   const bends: BendState[] = []
@@ -155,13 +162,22 @@ export function createAnimator(host: Host): Animator {
 
   const flat = (key: number): number[] => became.get(key)?.flatMap(one => (one === key ? [one] : flat(one))) ?? [key]
 
-  /** The tracks that a name means now. */
-  function membersOf(what: What): number[] {
+  /** The tracks that a name means now, and none when another thing has used all of it. */
+  function leftOf(what: What): number[] {
     if ('change' in what) return changes[what.change].flatMap(flat)
     const [from, to] = what.objects
-    const own = Array.from({ length: to - from }, (_, index) => from + index).filter(index => !used.has(index))
-    if (to > from && own.length === 0) throw new Impossible('This is a part of another thing now, because to() or change() has used it. Use the name of the other one')
-    return own.flatMap(flat)
+    return Array.from({ length: to - from }, (_, index) => from + index).filter(index => !used.has(index)).flatMap(flat)
+  }
+
+  /** The same for a name that something is asked of. */
+  function membersOf(what: What): number[] {
+    if (!('change' in what)) {
+      const [from, to] = what.objects
+      if (to > from && Array.from({ length: to - from }, (_, index) => from + index).every(index => used.has(index))) {
+        throw new Impossible('This is a part of another thing now, because to() or change() has used it. Use the name of the other one')
+      }
+    }
+    return leftOf(what)
   }
 
   function trackOf(key: number): State[] {
@@ -178,7 +194,7 @@ export function createAnimator(host: Host): Animator {
     if (!draft) {
       if (play!.states.has(key)) throw new Impossible(ALONE)
       const { object, place, color, opacity, marks } = stateOf(key)
-      draft = { state: { object, place, color, opacity, marks }, done: new Set(), angle: 0, turn: null, by: [0, 0, 0], growth: null, bentWay: null, way: {} }
+      draft = { state: { object, place, color, opacity, marks }, done: new Set(), newMarks: [], angle: 0, turn: null, by: [0, 0, 0], growth: null, bentWay: null, way: {} }
       play!.drafts.set(key, draft)
     }
     return draft
@@ -209,7 +225,7 @@ export function createAnimator(host: Host): Animator {
         return
       case 'begin':
         meetNew()
-        play = { time: order.time, ease: order.ease, line: order.line, drafts: new Map(), states: new Map() }
+        play = { time: order.time, ease: order.ease, line: order.line, drafts: new Map(), states: new Map(), looks: [] }
         return
       case 'end': return end()
       case 'space':
@@ -224,6 +240,8 @@ export function createAnimator(host: Host): Animator {
         if (bends.length === 0) {
           bends.push({ at: 0, bend: 1 - order.to })
           host.bent.shape(1 - order.to, true)
+          // The axes were like this from the start, so the points that somebody has looked at lie elsewhere
+          looked.forEach(({ orders, basis }, index) => { looks[index + 1] = { ...looks[index + 1], ...lookAfter(looks[index], orders, basis) } })
         }
         play!.bend = { at: now + play!.time, bend: order.to, way: { from: now, ease: play!.ease } }
         return
@@ -283,12 +301,14 @@ export function createAnimator(host: Host): Animator {
         const having = formulas.filter(key => hasPart(scene[stateOf(key).object], mark.part))
         if (having.length === 0) throw new Impossible(`${mark.part} is not a part of ${latexIn(scene[stateOf(formulas[0]).object])}`)
         for (const key of having) {
-          const { state } = draftOf(key)
+          const { state, newMarks } = draftOf(key)
           const isSame = (one: Mark) => one.part === mark.part && one.number === mark.number
           const { box, ...next }: typeof mark = { ...state.marks?.find(isSame), ...mark }
           const others = (state.marks ?? []).filter(one => !isSame(one))
           if (others.length >= LIMITS.formulaParts) throw new Impossible(`Up to ${LIMITS.formulaParts} parts of a formula can have a color or a frame`)
-          state.marks = [...others, ...(next.color !== undefined || box ? [{ ...next, ...(box && { box }) }] : [])]
+          const made: Mark[] = next.color !== undefined || box ? [{ ...next, ...(box && { box }) }] : []
+          state.marks = [...others, ...made]
+          newMarks.splice(0, newMarks.length, ...newMarks.filter(one => !isSame(one)), ...made)
         }
         return
       }
@@ -308,42 +328,47 @@ export function createAnimator(host: Host): Animator {
 
   // The frame itself
 
-  function lookAt({ name, to, zoom = 1, turn = 0, tilt = 0, isReset }: Extract<Order, { do: 'look' }>): undefined {
-    const { time, ease } = play!
-    const before = play!.look ?? looks.at(-1)!
-    if (!host.center) throw new Impossible(`This frame is a part of the picture of the one around it. ${name === 'camera' ? 'Move the camera there' : 'It has no view of its own'}`)
-    let next = isReset ? AS_IT_IS : { by: before.by, zoom: before.zoom * zoom, turn: before.turn + turn, tilt: before.tilt + tilt }
-    if (to) {
-      const place = host.bent ? pointIn(host.bent.bend({ type: 'points', dimension: to.length, points: Float64Array.from(to), color: '#000000', size: 1 })) : to
-      if (!place) throw new Impossible(`${name}.to() has no place in these coordinates`)
-      // The numbers of the code go with the space
-      const there = applyToDirection({ origin: [0, 0, 0], basis: (play!.space ?? space.at(-1)!).basis }, inSpace(place))
-      next = { ...next, by: subtract(there, inSpace(host.center)) }
-    }
-    if (!(next.zoom >= LIMITS.frameZoom[0] && next.zoom <= LIMITS.frameZoom[1])) throw new Impossible(`${name} cannot go so near or so far`)
-    play!.look = { at: now + time, ...next, way: { from: now, ease } }
+  function lookAt(order: LookOrder): undefined {
+    if (!host.center) throw new Impossible(`This frame is a part of the picture of the one around it. ${order.name === 'camera' ? 'Move the camera there' : 'It has no view of its own'}`)
+    // Where it ends is known when everything else of this play() is
+    play!.looks.push(order)
+  }
+
+  /** How one looks at the frame after these. `basis`: where the base vectors are then, because the numbers of the code go with the space. */
+  function lookAfter(before: Omit<LookState, 'at' | 'way'>, orders: readonly LookOrder[], basis: readonly Vec3[]): Omit<LookState, 'at' | 'way'> {
+    return orders.reduce(({ by, ...last }, { name, to, zoom = 1, turn = 0, tilt = 0, isReset }) => {
+      let next = isReset ? AS_IT_IS : { by, zoom: last.zoom * zoom, turn: last.turn + turn, tilt: last.tilt + tilt }
+      if (to) {
+        const place = host.bent ? pointIn(host.bent.bend({ type: 'points', dimension: to.length, points: Float64Array.from(to), color: '#000000', size: 1 })) : to
+        if (!place) throw new Impossible(`${name}.to() has no place in these coordinates`)
+        next = { ...next, by: subtract(applyToDirection({ origin: [0, 0, 0], basis: [...basis] }, inSpace(place)), inSpace(host.center!)) }
+      }
+      if (!(next.zoom >= LIMITS.frameZoom[0] && next.zoom <= LIMITS.frameZoom[1])) throw new Impossible(`${name} cannot go so near or so far`)
+      return next
+    }, { by: before.by, zoom: before.zoom, turn: before.turn, tilt: before.tilt })
   }
 
   /** Everything that is there goes along with the axes. */
   function bendAll({ bend: to }: BendState, next: Map<number, State[]>) {
     const { time, ease } = play!
     const from = bends.at(-1)!.bend
-    const stays = new Set(kept.flatMap(membersOf))
+    const stays = new Set(kept.flatMap(leftOf))
     const all = new Set([...born.keys()].filter(index => !used.has(index)).flatMap(flat))
     if (bendSteps === 0) {
       // Surfaces have fewer points on their way than at its ends, so this is on the safe side
       const points = [...all].reduce((sum, key) => sum + pointCount(scene[stateOf(key).object]), 0)
-      bendSteps = Math.max(FEWEST_BENDS, Math.min(MOST_BENDS, Math.floor(BEND_POINTS / Math.max(1, points))))
+      bendSteps = host.isDraft ? 1 : Math.max(FEWEST_BENDS, Math.min(MOST_BENDS, Math.floor(BEND_POINTS / Math.max(1, points))))
     }
     for (const key of all) {
       const last = stateOf(key)
-      if (stays.has(key) || !isMovable(scene[last.object]) || (last.opacity === 0 && !next.has(key))) continue
+      if (stays.has(key) || !isMovable(scene[last.object])) continue
       if (next.has(key)) throw new Impossible('Nothing else can change while the axes bend. Write a play() for each')
       const { at: _at, way: _way, object, ...look } = last
       const states: State[] = []
       let before = now
       const twins = bentTwins.get(object) ?? new Map<number, number | null>([[from * bendSteps, object]])
-      for (let step = 1; step <= bendSteps && from !== to; step++) {
+      // Nobody sees the way of something that is hidden, but it can come back later
+      for (let step = last.opacity === 0 ? bendSteps : 1; step <= bendSteps && from !== to; step++) {
         const place = to === 1 ? step : bendSteps - step
         if (!twins.has(place)) twins.set(place, host.bent!.again(object, place / bendSteps))
         const again = twins.get(place)!
@@ -450,7 +475,10 @@ export function createAnimator(host: Host): Animator {
       used.add(target)
       // It looks like the other drawing then, unless the same play() says something else
       const { color, opacity } = draft.state
-      draft.state = { object: target, color: draft.done.has('color') ? color : undefined, opacity: draft.done.has('opacity') ? opacity : undefined }
+      draft.state = {
+        object: target, color: draft.done.has('color') ? color : undefined, opacity: draft.done.has('opacity') ? opacity : undefined,
+        ...(draft.newMarks.length > 0 && scene[target].type === 'formula' && { marks: [...draft.newMarks] }),
+      }
     }
     for (const key of rest) {
       draftOf(key).state.opacity = 0
@@ -513,8 +541,12 @@ export function createAnimator(host: Host): Animator {
       const { pairs, rest, more } = paired(members, targets, key => scene[lastOf(key).object])
       // What was moved or coloured before it goes on stays so, also what comes new
       const changed = ({ place, color, opacity }: Partial<State>) => ({ ...(place && { place }), ...(color !== undefined && { color }), ...(opacity !== undefined && { opacity }) })
+      const marked = (key: number, target: number) => {
+        const { marks } = lastOf(key)
+        return marks && scene[target].type === 'formula' ? { marks } : {}
+      }
       const shared = changed(members.length > 0 ? lastOf(members[0]) : {})
-      for (const [key, target] of pairs) listOf(key).push({ at, object: target, ...changed(lastOf(key)), way: { from: before, ease: 'linear', isCut: true } })
+      for (const [key, target] of pairs) listOf(key).push({ at, object: target, ...changed(lastOf(key)), ...marked(key, target), way: { from: before, ease: 'linear', isCut: true } })
       for (const key of rest) listOf(key).push({ at, object: lastOf(key).object, ...changed(lastOf(key)), opacity: 0 })
       for (const key of more) states.set(key, [{ at, object: key, ...shared }])
       members = [...pairs.map(([key]) => key), ...more]
@@ -553,6 +585,9 @@ export function createAnimator(host: Host): Animator {
       bendAll(play!.bend, next)
       bends.push(play!.bend)
     }
+    // The axes have their new shape by now
+    const basis = (play!.space ?? space.at(-1)!).basis
+    const look = play!.looks.length > 0 ? lookAfter(looks.at(-1)!, play!.looks, basis) : null
     if (steps.length >= LIMITS.animationSteps) throw new Impossible(`An animation can have up to ${LIMITS.animationSteps} play()`)
     for (const [key, list] of next) {
       count += list.length
@@ -562,7 +597,10 @@ export function createAnimator(host: Host): Animator {
       else tracks.set(key, list)
     }
     if (play!.space) count = space.push(play!.space) && count + 1
-    if (play!.look) count = looks.push(play!.look) && count + 1
+    if (look) {
+      count = looks.push({ at: to, ...look, way: { from: now, ease } }) && count + 1
+      looked.push({ orders: play!.looks, basis })
+    }
     if (count > LIMITS.animationStates) throw new Impossible(`The things of an animation can change up to ${LIMITS.animationStates.toLocaleString('en')} times together`)
     const from = now
     pass(time)
@@ -571,7 +609,7 @@ export function createAnimator(host: Host): Animator {
   }
 
   function frameTracks(): { frame?: FrameTracks } {
-    const stays = new Set(kept.flatMap(membersOf).flatMap(key => [key, ...tracks.get(key)?.map(({ object }) => object) ?? []]))
+    const stays = new Set(kept.flatMap(leftOf).flatMap(key => [key, ...tracks.get(key)?.map(({ object }) => object) ?? []]))
     if (space.length === 1 && looks.length === 1 && bends.length === 0) return {}
     return { frame: { ...(bends.length > 0 && { bend: { states: bends, straight: { shift: [], scale: [] } } }), ...(space.length > 1 && { space, ...(stays.size > 0 && { kept: [...stays] }) }), ...(looks.length > 1 && { look: looks }) } }
   }

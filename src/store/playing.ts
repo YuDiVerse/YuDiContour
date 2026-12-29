@@ -77,12 +77,15 @@ export function goToMark(by: 1 | -1): boolean {
   return true
 }
 
+const withEach = (films: Films, change: (film: Film) => Film): Films => Object.fromEntries(Object.entries(films).map(([id, film]) => [id, change(film)]))
+
 let request = 0
 /** Where it is. With reduced motion the picture stays behind at the last mark. */
 let position = 0
 
 function stop() {
-  cancelAnimationFrame(request)
+  if (request !== 0) cancelAnimationFrame(request)
+  request = 0
   if (getState().direction !== 0) setState({ direction: 0 })
 }
 
@@ -144,8 +147,7 @@ export function holdStart(): void {
   if (!mayPlayAlone('run')) return
   const isComing = hasPlayer(useApp.getState())
   stop()
-  // A scene is what its film shows at the end
-  useApp.setState({ films: {} })
+  useApp.setState(({ films }) => ({ films: withEach(films, film => (film.awake ? film : film.resting())) }))
   setState({ time: 0, isComing })
 }
 
@@ -153,6 +155,8 @@ export function holdStart(): void {
 export function playWhenThere(): void {
   whenRunsEnd(() => {
     const { time, direction } = getState()
+    // A frame whose picture is the same as before did not run again
+    useApp.setState(({ films }) => (all(films).some(({ awake }) => awake) ? { films: withEach(films, film => film.awake?.() ?? film) } : {}))
     setState({ isComing: false })
     if (time !== 0 || direction !== 0) return
     if (lengthOf(useApp.getState().films) === 0) setState({ time: null })
@@ -188,7 +192,7 @@ useApp.subscribe(({ films, history }, before) => {
   if (history.board.id !== before.history.board.id) {
     stop()
     setState({ time: null, wasUsed: false, isComing: false })
-  } else if (films !== before.films && Object.keys(films).length === 0) goTo(null)
+  } else if (films !== before.films && Object.keys(films).length === 0 && !getState().isComing) goTo(null)
   // Before it is needed
   if (films !== before.films && all(films).some(({ scene }) => scene.some(isText))) momentsNow()
 })

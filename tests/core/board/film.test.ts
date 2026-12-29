@@ -190,9 +190,28 @@ describe('things of other kinds', () => {
   it('lets points come out of others when there are more of them', () => {
     const points = (values: number[]): PointsObject => ({ type: 'points', dimension: 2, size: 6, color: '#3b82f6', points: Float64Array.from(values) })
     expect([...only(step(points([0, 0]), points([2, 0, 0, 2])), 'points')[0].points]).toEqual([1, 0, 0, 1])
-    // A list that only grows, as the heights after each step do: the new one comes out of the last one, and not out of the first
-    expect([...only(step(points([0, 9, 1, 4]), points([0, 9, 1, 4, 2, 2])), 'points')[0].points]).toEqual([0, 9, 1, 4, 1.5, 3])
-    expect([...only(step(points([0, 9, 1, 4, 2, 2]), points([0, 9, 1, 4])), 'points')[0].points]).toEqual([0, 9, 1, 4, 1.5, 3])
+    // Of three points one has moved, and nobody disappears
+    expect([...only(step(points([0, 9, 1, 4, 2, 2]), points([0, 9, 1, 4, 2, 6])), 'points')[0].points]).toEqual([0, 9, 1, 4, 2, 4])
+  })
+
+  it('leaves the points where they are that two lists share, and fades the others', () => {
+    const points = (color: string, values: number[], colors?: number[]): PointsObject => ({ type: 'points', dimension: 2, size: 6, color, points: Float64Array.from(values), ...(colors && { colors: Uint8Array.from(colors) }) })
+    const seen = (a: PointsObject, b: PointsObject) => only(step(a, b), 'points').map(({ color, points }) => [color, [...points]])
+    // A list that grows, and one that gets shorter
+    expect(seen(points('#3b82f6', [0, 9, 1, 4]), points('#3b82f6', [0, 9, 1, 4, 2, 2]))).toEqual([['#3b82f6', [0, 9, 1, 4]], ['#3b82f680', [2, 2]]])
+    expect(seen(points('#3b82f6', [0, 9, 1, 4, 2, 2]), points('#3b82f6', [0, 9, 1, 4]))).toEqual([['#3b82f6', [0, 9, 1, 4]], ['#3b82f680', [2, 2]]])
+    // A group from which one point goes while another comes, so all others get another number
+    expect(seen(points('#3b82f6', [0, 1, 0, 2, 0, 3, 0, 4]), points('#3b82f6', [0, 2, 0, 3, 0, 4, 7, 7]))).toEqual([['#3b82f6', [0, 2, 0, 3, 0, 4]], ['#3b82f680', [0, 1]], ['#3b82f680', [7, 7]]])
+    // Each point keeps its own colour
+    const [shared] = only(step(points('#000000', [0, 1, 0, 2], [255, 0, 0, 255, 0, 255, 0, 255]), points('#000000', [0, 2, 0, 1, 5, 5], [0, 255, 0, 255, 255, 0, 0, 255, 9, 9, 9, 255])), 'points')
+    expect([[...shared.points], [...shared.colors!]]).toEqual([[0, 1, 0, 2], [255, 0, 0, 255, 0, 255, 0, 255]])
+  })
+
+  it('has one text in a corner at every moment of a change()', () => {
+    for (const time of [0.1, 0.9, 1, 1.9]) {
+      const one = film([{ type: 'text', text: '1', corner: 'top left' }, { type: 'text', text: '2', corner: 'top left' }], [[{ at: 0, object: 0 }, { at: 2, object: 1, way: { from: 0, ease: 'linear', isCut: true } }]])
+      expect(only(pictureAt(one, time), 'text')).toEqual([{ type: 'text', text: time < 1 ? '1' : '2', corner: 'top left' }])
+    }
   })
 
   it('fades one text while another one comes', () => {
@@ -224,6 +243,14 @@ describe('things of other kinds', () => {
       const one = film(scene, [[{ at: 0, object: 0 }, { at: 2, object: 1, way: { from: 0, ease: 'linear' } }]])
       expect(only(pictureAt(one, 1), 'curve')).toMatchObject([{ color: '#ff000080', points: Float64Array.of(0, 0, 1, 0, 1, 1) }])
     }
+  })
+
+  it('rests at its end, whatever the moment is', () => {
+    const one = createFilm(film([vector([0, 0], [1, 0]), vector([0, 0], [3, 0])], [[{ at: 0, object: 0 }, { at: 1, object: 1, way: { from: 0, ease: 'linear' } }]]))
+    const resting = one.resting()
+    expect(resting.at(0)).toEqual(one.at(2))
+    expect(resting.withScene([vector([0, 0], [1, 0]), vector([0, 0], [4, 0])]).at(0)).toMatchObject([{ end: [4, 0] }])
+    expect(resting.awake!()).toBe(one)
   })
 
   it('leaves out nothing at the end', () => {

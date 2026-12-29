@@ -54,8 +54,12 @@ interface Kept {
   part: string
   /** An animation moves it or turns it into something else, so more of it can be seen than now. */
   wider?: Wider
-  /** The axes are bent this much there, on the way from straight ones. Another one has the same function and frees it. */
+  /** The axes are bent this much there, on the way from straight ones. */
   bend?: number
+  /** It is there again for other axes, so the next picture is near. Another one has the same function and frees it. */
+  isTwin?: true
+  /** Only this one of the curves of the plot. */
+  only?: number
 }
 
 /** Something in bent coordinates as Python drew it, kept to bend it again for another view. */
@@ -90,6 +94,8 @@ interface FrameState {
   /** Where the axes lie when an animation straightens them, and the places of the grids of an own mapping on the way. */
   straight?: Straight
   grids?: number[]
+  /** For what an animation shows later, and how many objects the code has drawn. */
+  timeline?: { timeline: Timeline; count: number }
   warnings: { index: number | null; text: string; /** Only for something that is outside of what the user sees */ line?: number | null }[]
   /** The lines of the plots that can be seen, by the index of the plot. */
   seen: Map<number, number | null>
@@ -105,6 +111,8 @@ interface Current {
   characters: number
   state: FrameState
   animator: Animator
+  /** The axes are bent this much now. Without it nothing has bent them. */
+  bend?: number
   /** The code draws the pictures of a `change`. */
   isChanging: boolean
   /** What was drawn in bent coordinates, as the code gave it. */
@@ -260,7 +268,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
       state.warnings.push({ index: null, text: `${place}${lost === 'a part' ? 'a part of what it draws' : lost.of === 1 ? 'what it draws' : `${lost.count.toLocaleString('en')} of ${lost.of.toLocaleString('en')} points`} ${NOWHERE(lost !== 'a part' && lost.of > 1)}` })
     }
     if (!bent) return
-    if (followsView) state.keptObjects.push({ object: whole, isTurned, index: scene.length })
+    if (followsView) state.keptObjects.push({ object: whole, isTurned, index: scene.length, ...(current.bend !== undefined && { bend: current.bend }) })
     current.originals.set(scene.length, { object: whole, isTurned })
     return addToScene(bent)
   }
@@ -270,9 +278,10 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     return current ? current.animator.animate(JSON.parse(json) as Parameters<Animator['animate']>[0]) : 'The run has ended, so nothing can change'
   }
 
-  /** Whether the code draws the pictures of a `change` now. */
-  function states(isChanging: boolean): void {
+  /** Whether the code draws the pictures of a `change` now. True for a draft, which needs only the first one and the last one. */
+  function states(isChanging: boolean): boolean {
     if (current) current.isChanging = isChanging
+    return current?.draft ?? false
   }
 
   /** The middle of the graph of a function over its whole range, whatever the user sees of it. */
@@ -292,9 +301,9 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     }
   }
 
-  function animatorFor(scene: SceneObject[], state: FrameState, center: RunRequest['center']): Animator {
+  function animatorFor(scene: SceneObject[], state: FrameState, isDraft: boolean, center: RunRequest['center']): Animator {
     return createAnimator({
-      scene,
+      scene, isDraft,
       add: addToScene,
       center: (center as Vec | undefined) ?? null,
       middleOf: index => (state.shape ? null : middleOfGraph(state, index)),
@@ -318,6 +327,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     const shape = run.state.shape!
     run.state.straight ??= shape.coordinates.straight ?? straightAxes(shape.coordinates, run.view.mode, run.view.mode === '2d' ? planeSeen(run.view.seen) : null)
     run.bending = bendingAt(shape, run.view, run.state.straight, part)
+    run.bend = part
     if (!isStart) return
     const { scene, state } = run
     for (let index = 0; index < scene.length; index++) {
@@ -326,7 +336,8 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
       run.points += pointCount(now) - pointCount(scene[index])
       scene[index] = now
     }
-    for (const one of [...state.kept, ...state.keptObjects]) one.bend = part
+    for (const one of state.kept) Object.assign(one, { bend: part, isTwin: true })
+    for (const one of state.keptObjects) one.bend = part
   }
 
   /** An object as it is with axes that are bent this much, or null when it has no place there. */
@@ -352,8 +363,11 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     const [plot, original] = [plots.get(index), originals.get(index)]
     if (original) originals.set(at, original)
     if (plot) plots.set(at, plot)
-    const [kept, keptObject] = [state.kept.find(one => one.index === index), state.keptObjects.find(one => one.index === index)]
-    if (kept && plot?.order.type !== 'implicit') state.kept.push({ ...kept, index: at, bend: part })
+    const isImplicit = plot?.order.type === 'implicit'
+    const kept = state.kept.find(one => (isImplicit && one.only === undefined ? one.index + plot.at : one.index) === index)
+    const keptObject = state.keptObjects.find(one => one.index === index)
+    // Tracing an implicit curve again takes long, so only those that stay follow the view
+    if (kept && (!isImplicit || part === 0 || part === 1)) state.kept.push({ ...kept, index: at, bend: part, isTwin: true, ...(isImplicit && { only: plot.at, part: '' }) })
     if (keptObject) state.keptObjects.push({ ...keptObject, index: at, bend: part })
     return at
   }
@@ -464,7 +478,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
       result.results.forEach((_, at) => current!.plots.set(index + at, { order, values: copy, at }))
     }
     if ((order.type === 'graph' || order.type === 'parametric' || order.type === 'implicit') && result.known) {
-      state.kept.push({ order, values: values.copy(), index, known: result.known, part: draft ? 'draft' : partOf(order, view, bending), ...(wider && { wider }) })
+      state.kept.push({ order, values: values.copy(), index, known: result.known, part: draft ? 'draft' : partOf(order, view, bending), ...(wider && { wider }), ...(current.bend !== undefined && { bend: current.bend }) })
     }
   }
 
@@ -488,20 +502,23 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
 
     keepData(hash, text, columns) { tables.set(hash, readKept(text, columns)) },
 
-    run({ id, frame, code, sliders, axes, view, center, draft, data = [], coordinates }) {
+    run({ id, frame, code, sliders, axes, view, center, middle = center, draft, data = [], coordinates }) {
       forget(frame)
       rounds = 0
       const state: FrameState = { kept: [], keptObjects: [], shape: coordinates ? { coordinates } : null, grid: null, warnings: [], seen: new Map() }
       const isOwn = coordinates?.type === 'own'
       const drawn: SceneObject[] = []
-      current = { view, draft, data, scene: drawn, points: 0, characters: 0, state, animator: animatorFor(drawn, state, center), isChanging: false, originals: new Map(), plots: new Map(), copies: [], ...(state.shape && !isOwn && { bending: bendingFor(state.shape, view) }) }
+      current = { view, draft, data, scene: drawn, points: 0, characters: 0, state, animator: animatorFor(drawn, state, draft, center), isChanging: false, originals: new Map(), plots: new Map(), copies: [], ...(state.shape && !isOwn && { bending: bendingFor(state.shape, view) }) }
       frames.set(frame, state)
       try {
         const { output, error, values } = JSON.parse(runModule.run(code, JSON.stringify({ sliders, ...axes, seen: farthestSeen(view, coordinates), isDraft: draft, coordinates: coordinates ? aboutOf(coordinates, view) : null }))) as { output: string; error: CodeError | null; values: Values | null }
         const { scene, characters, animator } = current
         const timeline = error ? null : animator.timeline()
         if (timeline?.frame?.bend) timeline.frame.bend.straight = state.straight!
-        if (timeline) sampleWider(state, scene, timeline, current, center)
+        if (timeline) {
+          state.timeline = { timeline, count: scene.length }
+          sampleWider(state, scene, current, middle)
+        }
         const { points } = current
         // The code can catch the error of a limit, but the run still drew too much
         const isTooMuch = scene.length > LIMITS.objectsPerRun || points > LIMITS.pointsPerRun || characters > LIMITS.textCharacters
@@ -537,7 +554,7 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
       }
     },
 
-    sample({ id, frame, view, isExport = false }) {
+    sample({ id, frame, view, middle, isExport = false }) {
       const state = frames.get(frame)
       if (!state) return { type: 'changed', id }
       rounds = 0
@@ -550,8 +567,12 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
           if (!bendings.has(bend)) bendings.set(bend, bendingAt(state.shape!, view, state.straight, bend))
           return bendings.get(bend)!
         }
+        // How far one sees later depends on where the user is now
+        const all = state.timeline?.timeline.frame?.look && widerOf(state.timeline.timeline, state.timeline.count, middle)
         for (const kept of state.kept) {
-          const { order, values, index, known } = kept
+          const { order, values, index, known, only } = kept
+          const wider = all && widerFor(kept, all)
+          if (kept.wider && wider) kept.wider = { ...kept.wider, places: wider.places }
           const part = kept.wider ? '' : partOf(order, view, bending)
           if (part !== '' && part === kept.part) continue
           if (!isStillTheSame(values, known)) return { type: 'changed', id }
@@ -559,8 +580,10 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
           if (!result) return { type: 'changed', id }
           for (const [at, one] of result.results.entries()) {
             if (one.plotted.object.type !== 'curve') return { type: 'changed', id }
-            objects.push({ index: index + at, object: one.plotted.object })
-            if (!isExport) noteWarning(state, index + at, order, one)
+            if (only !== undefined && only !== at) continue
+            const place = only === undefined ? index + at : index
+            objects.push({ index: place, object: one.plotted.object })
+            if (!isExport) noteWarning(state, place, order, one)
           }
           if (!isExport) kept.part = part
         }
@@ -603,21 +626,29 @@ export function createSession(python: PyodideAPI, files: Record<string, string>,
     return Array.from({ length: GRIDS }, (_, step) => evenGrid(gridOf(bendingAt(shape!, view, straight!, step / (GRIDS - 1)), coordinates, view, 'pi', chosen)))
   }
 
+  /** Where an animation brings a plot. All levels of an implicit one are sampled together. */
+  function widerFor({ order, index, only }: Kept, all: ReturnType<typeof widerOf>): Wider | undefined {
+    const count = order.type === 'implicit' && only === undefined ? order.levels.length : 1
+    return Array.from({ length: count }, (_, level) => all.get(index + level)).find(one => one)
+  }
+
   /** Samples more of the plots that an animation moves or turns into something else. */
-  function sampleWider(state: FrameState, scene: SceneObject[], timeline: Timeline, run: Current, center: RunRequest['center']) {
-    const all = widerOf(timeline, scene.length, center)
+  function sampleWider(state: FrameState, scene: SceneObject[], run: Current, middle: RunRequest['middle']) {
+    const { timeline, count } = state.timeline!
+    const all = widerOf(timeline, count, middle)
     for (const kept of state.kept) {
-      const { order, index } = kept
-      const wider = [...Array(order.type === 'implicit' ? order.levels.length : 1).keys()].map(level => all.get(index + level)).find(one => one)
+      const wider = widerFor(kept, all)
       // Where the axes bend, the next picture is so near that nothing comes from far away
-      if (!wider || (kept.bend !== undefined && wider.places.length === 0)) continue
+      if (!wider || (kept.isTwin && wider.places.length === 0)) continue
       const isDone = kept.wider !== undefined && wider.places.length === 0
-      kept.wider = kept.bend === undefined ? wider : { ...wider, isMixed: false }
+      kept.wider = kept.isTwin ? { ...wider, isMixed: false } : wider
       if (isDone || !isStillTheSame(kept.values, kept.known)) continue
       try {
         plotWith(kept.order, kept.values, run.view, run.draft, kept.bend === undefined ? run.bending : bendingAt(state.shape!, run.view, state.straight!, kept.bend), kept.wider)?.results.forEach(({ plotted }, at) => {
-          run.points += pointCount(plotted.object) - pointCount(scene[kept.index + at])
-          scene[kept.index + at] = plotted.object
+          if (kept.only !== undefined && kept.only !== at) return
+          const place = kept.only === undefined ? kept.index + at : kept.index
+          run.points += pointCount(plotted.object) - pointCount(scene[place])
+          scene[place] = plotted.object
         })
       } catch (error) {
         // It gives no value any more. What was drawn stays
