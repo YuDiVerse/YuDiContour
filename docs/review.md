@@ -86,7 +86,7 @@ At the start 10 of 456 unit tests failed. All ten were out of date: the code had
 
 The unit tests hid real defects because many of them only check that something exists. For example, one test accepts either result of a selection. The phases replace them with tests against known answers.
 
-On 29 December 2026 `check:preview` said right after both deploys of the day that Python does not run, after 90 seconds. A few minutes later it ran, five times out of five, and the last time after 6.7 seconds. The cause is not known. It is worth a look at the next deploy: the check could write down which requests failed.
+On 29 December 2026 `check:preview` said right after both deploys of the day that Python does not run, after 90 seconds. A few minutes later it ran, four times out of four, once measured with 6.7 seconds. The cause is not known. It is worth a look at the next deploy: the check could write down which requests failed.
 
 ## Not checked
 
