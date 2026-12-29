@@ -442,8 +442,8 @@ export class TextPlacer {
 
 export const NOTHING: FrameTexts = { texts: [], legends: [], names: [], taken: [] }
 
-/** Draws a text with everything that belongs to it, around the middle of its place. `colours` are those of the theme. With `stamps` a formula is copied from there. */
-export function drawText(ctx: CanvasRenderingContext2D, { object, block, size, whole: [width, height], padding, turn }: Omit<PlacedText, 'middle' | 'box'>, [x, y]: Vec2, colours: Pick<Colours, 'text' | 'panel' | 'border'>, pixel: number, stamps?: Stamps): void {
+/** Draws a text with everything that belongs to it, around the middle of its place. `colours` are those of the theme. With `stamps` a formula is copied from there, or the signs of one that changes. */
+export function drawText(ctx: CanvasRenderingContext2D, { object, block, size, whole: [width, height], padding, turn }: Omit<PlacedText, 'middle' | 'box'>, [x, y]: Vec2, colours: Pick<Colours, 'text' | 'panel' | 'border'>, pixel: number, stamps?: Stamps | false): void {
   const { color, background, border, opacity = 1 } = object
   ctx.save()
   // On whole pixels a line of text is sharp
@@ -471,6 +471,10 @@ export function drawText(ctx: CanvasRenderingContext2D, { object, block, size, w
   const baseline = whole(y - height / 2 + padding[1] + block.ascent * size) - y
   ctx.translate(whole(x - width / 2 + padding[0]) - x, baseline)
   const colour = color ?? colours.text
-  if (!block.isOutline || block.isPassing || !stamps?.draw(ctx, block, size, colour, pixel, turn !== 0)) block.draw(ctx, size, colour)
+  if (block.isPassing && block.drawSigns && stamps && !stamps.isStill) {
+    // In pixels of the screen, so that all formulas share the copies
+    ctx.scale(pixel, pixel)
+    block.drawSigns(ctx, size / pixel, colour, (sign, long, its) => stamps.copyOf(sign, long, its, 1))
+  } else if (!block.isOutline || block.isPassing || !stamps || !stamps.draw(ctx, block, size, colour, pixel, turn !== 0)) block.draw(ctx, size, colour)
   ctx.restore()
 }

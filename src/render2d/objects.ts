@@ -2,8 +2,9 @@ import { cornersOfArea } from '../core/board/bounds'
 import { isText, type CellsObject, type Scene, type SceneObject, type SceneObjectOf, type TextObject } from '../core/board/scene'
 import { outlineOfSign, SIGN_REACH, type Sign } from '../core/board/sign'
 import { apply, reverse, type Affine } from '../core/math/affine'
-import { boxAround, clipPolygon, clipSegment, cornersOf, enlarged, traceLines, type PathSink } from '../core/math/clip'
+import { boxAround, clipPolygon, clipSegment, cornersOf, enlarged, thinned, traceLines, type PathSink } from '../core/math/clip'
 import type { Box } from '../core/math/curve'
+import type { Lines } from '../core/math/lines'
 import { length, subtract, type Vec, type Vec2 } from '../core/math/vec'
 import { areNear } from '../core/text/place'
 import { placeFor } from '../core/board/layout'
@@ -227,6 +228,33 @@ export function traceCurve(curve: SceneObjectOf<'curve'>, { toScreen, visible, p
   const at: Vec2[] = []
   traceLines(curve, toScreen, enlarged(visible, 2 * LINE_WIDTH), 0.5 * pixel, path, (x, y) => at.push([x, y]))
   return { colour: curve.color, at }
+}
+
+/** For the arrays of points that a picture had: the lines without what nobody sees, and for how many pixels a unit they are good. */
+const thin = new WeakMap<Float64Array, { lines: Lines; scale: number } | null>()
+/** Shorter curves cost less than looking for their copy. */
+const LEAST_POINTS = 100
+
+/**
+ * The curve for a picture in which something moves. The same points come again in the next picture then, at another place. So those that
+ * nobody sees are left out once and not in every picture. What changes in every picture has new points, and stays as it is.
+ */
+export function curveInMotion(curve: SceneObjectOf<'curve'>, { toScreen: { basis: [i, j] }, pixel }: Place): SceneObjectOf<'curve'> {
+  const { points } = curve
+  if (points.length < 2 * LEAST_POINTS) return curve
+  const known = thin.get(points)
+  if (known === undefined) {
+    thin.set(points, null)
+    return curve
+  }
+  // No direction has more pixels of the screen for a unit
+  const scale = Math.hypot(...i, ...j) / pixel
+  if (known && scale <= known.scale && known.scale <= 4 * scale) return { ...curve, ...known.lines }
+  if (!(scale > 0 && scale < Infinity)) return curve
+  const next = 2 ** Math.ceil(Math.log2(scale))
+  const lines = thinned(curve, 0.25 / next)
+  thin.set(points, { lines, scale: next })
+  return { ...curve, ...lines }
 }
 
 export function drawDots(ctx: Context, { colour, at }: Dots): void {

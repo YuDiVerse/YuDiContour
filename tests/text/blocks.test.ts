@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { SvgContext } from '../../src/export/svg'
 import type { FormulaOutline } from '../../src/core/text/outline'
-import { formulaBlock, wordsBlock } from '../../src/text/blocks'
+import { formulaBlock, wordsBlock, type CopySign } from '../../src/text/blocks'
 import { formulaElement, mathElement } from '../../src/text/page'
 
 const ruler = { font: '', measureText: (text: string) => ({ width: 7 * text.length }) } as unknown as CanvasRenderingContext2D
@@ -22,6 +22,47 @@ it('draws a coloured box behind the letters that follow it, also when others com
   const [plain, red] = outline.glyphs
   const root = written(ctx => formulaBlock({ ...outline, letters: [], glyphs: [plain, red, plain, plain] }, '#ff0000').draw(ctx, 10, '#000000'))
   expect([...root.querySelectorAll('path')].map(path => path.getAttribute('fill'))).toEqual(['#000000', '#ff0000', '#000000'])
+})
+
+describe('the signs of a formula that changes', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  /** What was filled, as the corners of each path, and what was copied: where, how large and in which colour. */
+  function drawn(formula: FormulaOutline, isOnSheet = true) {
+    vi.stubGlobal('Path2D', class {
+      at: number[][] = []
+      moveTo = (...at: number[]) => { this.at.push(at) }
+      lineTo = this.moveTo
+      closePath() {}
+    })
+    let [x, y] = [0, 0]
+    const filled: unknown[] = []
+    const copied: unknown[] = []
+    const ctx = {
+      globalAlpha: 1, fillStyle: '', fillText() {},
+      translate(right: number, down: number) { [x, y] = [x + right, y + down] },
+      fill(this: CanvasRenderingContext2D, path: { at: number[][] }) { filled.push([this.fillStyle, this.globalAlpha, path.at.length]) },
+    } as unknown as CanvasRenderingContext2D
+    const copy: CopySign = (sign, size, colour) => (isOnSheet ? at => { copied.push([x, y, size * sign.width, size * sign.descent, colour, at.globalAlpha]) } : null)
+    formulaBlock(formula, '#ff0000').drawSigns!(ctx, 10, '#000000', copy)
+    return { filled, copied, end: [x, y] }
+  }
+  const squareAt = (x: number, more: object = {}) => ({ shape: square, scale: [0.5, -0.5] as [number, number], at: [x, 0] as [number, number], part: 0, ...more })
+  const once = () => ({ ...squareAt(0.2), shape: { ...square } })
+  const formula = (...glyphs: FormulaOutline['glyphs']): FormulaOutline => ({ ...outline, letters: [], glyphs })
+
+  it('are copied at their places when they come again, and what is new is filled', () => {
+    drawn(formula(squareAt(0)))
+    // The box of the square goes up from the base line, and is half as wide as the text is high
+    expect(drawn(formula(squareAt(1), once(), once(), squareAt(2, { color: '#ff0000', opacity: 0.5 })))).toEqual({
+      copied: [[10, -5, 5, 5, '#000000', 1], [20, -5, 5, 5, '#ff0000', 0.5]], filled: [['#000000', 1, 8]], end: [0, 0],
+    })
+  })
+
+  it('are filled as one path as long as they are not on the sheet', () => {
+    drawn(formula(squareAt(0)))
+    expect(drawn(formula(squareAt(0), squareAt(1), squareAt(2, { color: '#ff0000' })), false)).toEqual({ copied: [], filled: [['#000000', 1, 8], ['#ff0000', 1, 4]], end: [0, 0] })
+  })
 })
 
 describe('words as a block', () => {

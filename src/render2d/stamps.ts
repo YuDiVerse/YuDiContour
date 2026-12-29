@@ -43,7 +43,8 @@ export class Stamps {
   private readonly byLook = new Map<string, Cell[]>()
   /** The colours that a formula has on the sheet. */
   private readonly colours = new Map<string, string[]>()
-  private isStill = true
+  /** Whether every formula is drawn sharp. */
+  isStill = true
   private wishes = new Map<string, Wish>()
   private wishesBefore: ReadonlyMap<string, Wish> = new Map()
   /** How many different cells the last picture had. */
@@ -126,7 +127,13 @@ export class Stamps {
    * sheet, and then it has to be drawn. A turned copy is not quite sharp, so there is none when the board is still.
    */
   draw(ctx: CanvasRenderingContext2D, block: Block, size: number, exact: string, pixel: number, isTurned = false): boolean {
-    if (isTurned && this.isStill) return false
+    const copy = isTurned && this.isStill ? null : this.copyOf(block, size, exact, pixel)
+    copy?.(ctx)
+    return copy !== null
+  }
+
+  /** What draws the copy, or null when it is not on the sheet. */
+  copyOf(block: Block, size: number, exact: string, pixel: number): ((ctx: CanvasRenderingContext2D) => void) | null {
     let id = this.ids.get(block)
     if (!id) this.ids.set(block, id = ++this.lastId)
     const place = `${id} ${pixel}`
@@ -143,16 +150,15 @@ export class Stamps {
     if (isFar && !isLarge) wish(size, true, exact)
     if (!cell) {
       wish(size)
-      if (this.isStill || isLarge) return false
+      if (this.isStill || isLarge) return null
       const stretchOf = (one: Cell) => Math.abs(Math.log(size / one.size))
       for (const one of this.byLook.get(look) ?? []) if (!cell || stretchOf(one) < stretchOf(cell)) cell = one
       if (!cell || size / cell.size < LEAST_STRETCH || size / cell.size > MOST_STRETCH) wish(2 ** (Math.ceil(2 * Math.log2(size)) / 2), true)
-      if (!cell) return false
+      if (!cell) return null
     }
     this.used.add(`${look} ${cell.size}`)
     const { left, top, width, height, toCorner: [x, y] } = cell
     const long = (pixel * size) / cell.size
-    ctx.drawImage(this.sheet, left, top, width, height, x * long, y * long, width * long, height * long)
-    return true
+    return ctx => { ctx.drawImage(this.sheet, left, top, width, height, x * long, y * long, width * long, height * long) }
   }
 }

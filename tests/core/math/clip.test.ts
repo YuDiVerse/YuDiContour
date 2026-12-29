@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Affine } from '../../../src/core/math/affine'
-import { clipLine, clipPolygon, clipSegment, isInPolygon, traceLines } from '../../../src/core/math/clip'
+import { clipLine, clipPolygon, clipSegment, isInPolygon, thinned, traceLines } from '../../../src/core/math/clip'
 import type { Box } from '../../../src/core/math/curve'
 import { linesOf } from '../../../src/core/math/lines'
 import type { Vec2 } from '../../../src/core/math/vec'
@@ -113,6 +113,22 @@ describe('paths of curves', () => {
       const kept = through([...points])
       expect(kept.length).toBeLessThan(most)
       expect(farthest([...points], kept)).toBeLessThan(1.01 * detail)
+    }
+  })
+
+  it('has fewer points for a picture that moves, with the same ends and breaks', () => {
+    const wave = Array.from({ length: 2001 }, (_, index): Vec2 => [index / 200, Math.sin(index / 200)])
+    const { points, ends, dimension } = thinned(linesOf([wave, [[3, 4]], [[1, 1], [2, 1]]], 2), 0.01)
+    expect(dimension).toBe(2)
+    expect(ends).toHaveLength(3)
+    expect(ends[0]).toBeLessThan(200)
+    expect([ends[1] - ends[0], ends[2] - ends[1]]).toEqual([1, 2])
+    expect([...points.slice(2 * ends[0])]).toEqual([3, 4, 1, 1, 2, 1])
+    expect([...points.slice(0, 2), ...points.slice(2 * ends[0] - 2, 2 * ends[0])]).toEqual([...wave[0], ...wave[2000]])
+    // Each middle between two of them is where the sine is
+    for (let index = 0; index < ends[0] - 1; index++) {
+      const [x, y, toX, toY] = points.slice(2 * index, 2 * index + 4)
+      expect(Math.abs((y + toY) / 2 - Math.sin((x + toX) / 2))).toBeLessThan(0.01)
     }
   })
 

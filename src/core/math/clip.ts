@@ -194,3 +194,17 @@ export function traceLines(
     from = end
   }
 }
+
+const EVERYWHERE: Box<Vec2> = { min: [-Infinity, -Infinity], max: [Infinity, Infinity] }
+const AS_IT_IS: Affine<Vec2> = { origin: [0, 0], basis: [[1, 0], [0, 1]] }
+
+/** The same lines in the plane without the points that `traceLines` leaves out for this detail, which is in the units of the lines. */
+export function thinned(lines: Lines, detail: number): Lines {
+  const points: number[] = []
+  const ends: number[] = []
+  const add = (x: number, y: number) => { points.push(x, y) }
+  const end = () => { if (points.length > 2 * (ends.at(-1) ?? 0)) ends.push(points.length / 2) }
+  traceLines(lines, AS_IT_IS, EVERYWHERE, detail, { moveTo: (x, y) => { end(); add(x, y) }, lineTo: add }, (x, y) => { end(); add(x, y) })
+  end()
+  return { dimension: 2, points: Float64Array.from(points), ends: Uint32Array.from(ends) }
+}

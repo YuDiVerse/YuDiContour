@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { dot, type Vec3 } from '../core/math/vec'
 import type { Colours } from '../render2d/colours'
+import { Stamps } from '../render2d/stamps'
 import { drawText, type PlacedText } from '../render2d/texts'
 import type { Block } from '../text/blocks'
 import { textAgain, textCore, textMaterial } from './materials'
@@ -57,6 +58,8 @@ export class SpaceTexts {
   /** The largest size on the sheet of all texts with the same look. */
   private sizes = new Map<string, number>()
   private hasCopies = false
+  /** The signs of formulas that change. */
+  private readonly stamps = new Stamps()
   private data: Float32Array<ArrayBuffer> = new Float32Array()
 
   constructor() {
@@ -96,6 +99,7 @@ export class SpaceTexts {
     const isNew = wanted.some(({ key }) => !this.cells.has(key)) || hasCopies !== this.hasCopies
     if (isNew) {
       if (!isStill) wanted = paintedAs(text => (text.inSpace!.isScaled && !text.block.isPassing ? stepOf(AHEAD * text.size) : text.size))
+      this.stamps.begin(isStill)
       this.paint(wanted, colours, hasCopies)
     }
     const depth = ({ text: { inSpace } }: Painted) => dot(inSpace!.plane?.middle ?? inSpace!.anchor, back)
@@ -146,7 +150,7 @@ export class SpaceTexts {
       const { text, scale: wanted } = byKey.get(key)!
       const scale = wanted * part
       ctx.setTransform(scale, 0, 0, scale, 0, 0)
-      drawText(ctx, { ...text, turn: 0 }, [(left + width / 2) / scale, (top + height / 2) / scale], colours, 1 / scale)
+      drawText(ctx, { ...text, turn: 0 }, [(left + width / 2) / scale, (top + height / 2) / scale], colours, 1 / scale, text.block.isPassing && this.stamps)
     }
     if (this.texture && isKept) {
       this.texture.needsUpdate = true
