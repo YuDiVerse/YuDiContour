@@ -46,6 +46,8 @@ Ideas without a phase. The first group comes from the old plan, which is deleted
 - A tool for a single point, which is put down with one click
 - Moving several objects together
 - Handwriting that becomes a formula
+- Python with `if`, `and`, `or`, `not`, `%` and `//` as a formula in the editor of phase 23
+- Matrices of any size in the formula editor. The ring has the few usual ones, and `matrix` types one with 2 by 2
 - Registration with Embedly, for links in Medium. It costs $99 once
 - Complex numbers and complex functions
 - Fourier series and transforms

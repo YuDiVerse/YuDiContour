@@ -28,7 +28,7 @@ YuDiMath was the working name, and the code and these documents still use it. Ph
 | 20 | [Drag and place](phases/phase-20-drag-and-place.md) | Objects move with the pointer, and the code follows | 18, 19 | Done on 28 December 2026 |
 | 21 | [Animation, the timeline](phases/phase-21-animation.md) | `play` in Python, and a player that goes both ways | 18, 19 | Done on 28 December 2026 |
 | 22 | [Animation, formulas and space](phases/phase-22-animation-forms.md) | Formulas and spaces that change into others | 21 | Done on 29 December 2026 |
-| 23 | [Formula editor, the trial](phases/phase-23-formula-editor-trial.md) | A trial of the ring at the pointer, and a decision | 18, 20 | Planned |
+| 23 | [Formula editor, the trial](phases/phase-23-formula-editor-trial.md) | A trial of the ring at the pointer, and a decision | 18, 20 | Built on 29 December 2026. Waits for the times and the decision of the owner |
 | 24 | [Formula editor](phases/phase-24-formula-editor.md) | Formulas without LaTeX, on the board | 23 | Planned, if the trial convinces |
 | 25 | [Launch](phases/phase-25-launch.md) | Public site | 16 to 24 | Planned |
 

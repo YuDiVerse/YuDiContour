@@ -22,8 +22,35 @@ A tool on the board, and solving equations.
 
 ## Done when
 
-- [ ] All five tasks can be done with the mouse, with a finger and with the keyboard alone.
+- [x] All five tasks can be done with the mouse, with a finger and with the keyboard alone.
 - [ ] The owner has done the tasks on a computer and on a tablet or a large screen, and the times are in this document.
-- [ ] The tree goes to LaTeX and Python and back without a change for 500 random formulas.
+- [x] The tree goes to LaTeX and Python and back without a change for 500 random formulas.
 - [ ] The owner has decided: build it, build a part of it, or stop. The decision and its reasons are in `docs/architecture.md`.
 - [ ] The document of phase 24 is changed to fit the decision.
+
+## What was built
+
+The page is `/trial` on the development server and on the preview. Visitors never get it: it is a build of its own, which `scripts/trial.ts` leaves out for the public address, and the deploy checks that.
+
+- **The formula** (`src/core/formula`) has two forms. While one writes, it is a row of signs, some of which have rows of their own, and it can be unfinished. What it says is a tree, which has no brackets. 500 random formulas go from the tree to LaTeX and to Python and back without a change, and 500 with equations to LaTeX and back.
+- **Python** has an integral as `quad(...)[0]`, a sum as `sum(... for k in range(...))` and a matrix as `np.array(...)`. An equation, an empty place, an integral without limits and the power of a matrix have none, and `pythonOf` gives the reason. The page does not show the Python. `if`, `and`, `or`, `not`, `%` and `//` are not read.
+- **The ring** (`src/trial`) has 8 entries. It opens with the right button, a finger or the button of a pen that rests for 0.4 seconds, and the keys `\`, Shift+F10 and the menu key. One movement in two directions chooses from a second ring without a look at it.
+- **Dragging** moves what is written and calculates nothing. A term keeps its sign on the other side of `=`, and the page says so. The formula stands still while a piece is on its way, so that the places do not run away from the hand.
+- **Wrong steps** are each undo, each time something is deleted, and each piece that is taken again right after it was dropped.
+
+## Our cursor and MathLive
+
+| | Our own | MathLive 0.112 |
+|---|---|---|
+| Size when it is compressed | 19 KB for the whole trial. It draws with MathJax, which the app has already | 221 KB of code, 4 KB of styles and 43 KB of fonts |
+| Look | The same outlines as on the board | Its own font, so a formula changes its look when it is opened |
+| Dragging of parts, the ring | Built for them | It gives the box of each sign (`getElementInfo`). The parts, the places for them and the ring would be our work there too. Not tried |
+| Typing | The words in the help of the page. After an exponent the space bar or an arrow goes on, except before `+` and `-` behind a number | More words, and it leaves an exponent by itself after one digit |
+| Keyboards of phones | The usual one of the phone, and buttons for the exponent and the next place | A mathematical keyboard of its own |
+| Work for us | About 300 lines for the cursor, with tests | None, but its updates |
+
+The column "MathLive" of the page is only for comparison and is not needed for the decision.
+
+## Times of the owner
+
+They follow after the trial.
