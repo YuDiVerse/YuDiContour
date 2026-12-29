@@ -18,3 +18,6 @@ export const PLACES: Record<'preview' | 'production', Place> = {
   production: { app: 'https://contour.yudiverse.tech', sandbox: 'https://contour-sandbox.yudiverse.tech', firebase: firebase('yudiverse-contour-prod', 'AIzaSyDyJKv4AU1To7708B-DLqWJg24KGsKgRhQ') },
   preview: { app: 'https://contour-preview.yudiverse.tech', sandbox: 'https://contour-preview-sandbox.yudiverse.tech', firebase: firebase('yudiverse-contour-preview', 'AIzaSyCZ7hiyOvZjPYPME8hLKyRMBL-eAbWjeF4') },
 }
+
+/** The trial of the formula editor, phase 23, is not for visitors. `app` is the origin that a build is for, and nothing on this computer. */
+export const hasTrial = (app: string | undefined) => app !== PLACES.production.app

@@ -1,0 +1,440 @@
+import { useEffect, useMemo, useReducer, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { insertShape, leave, moveTo, nextEmpty, remove, select, selectionOf, step, stepUpDown, type, type Editing } from '../core/formula/edit'
+import { latexOf, latexOfRow } from '../core/formula/latex'
+import type { Place } from '../core/formula/move'
+import { treeOf, type Row } from '../core/formula/row'
+import type { Tree } from '../core/formula/tree'
+import { mathElement, pathOf, UNITS } from '../text/page'
+import Icon from '../ui/Icon'
+import { dragged, dragLoose, dragPart, layAside, placeText, putAtCursor, putDown, reduce, rowWith, startDesk, widened, withSign, type Drag } from './desk'
+import { Latex, useFormula } from './Latex'
+import { boxOf, boxOfEmpty, cursorBox, distance, isMarkIn, markedLatex, nearestStop, signAt, type Box, type Picture } from './picture'
+import Ring, { entriesOf, type RingState } from './Ring'
+import { entryAt, FAR, middleFor } from './directions'
+import type { Input, Way } from './tasks'
+
+/** Letters of the formula in pixels. A long formula gets smaller. */
+const LARGEST = 52
+const LOOSE = 34
+const LONG_PRESS_MS = 420
+/** So far a finger or a hand trembles without meaning a drag. */
+const STILL = { mouse: 5, pen: 8, touch: 11 } as Record<string, number>
+/** So near a piece snaps in. */
+const SNAP = { mouse: 34, pen: 40, touch: 52 } as Record<string, number>
+/** A finger aims above itself, so that one sees the place. */
+const LIFT = { touch: 54, pen: 20 } as Record<string, number>
+/** Always in the hidden field, so that the keyboard of a phone has something to delete. */
+const KEPT = '\u200b\u200b'
+
+type Point = readonly [number, number]
+interface Press { id: number; kind: string; start: Point; client: Point; looseId: number | null; timer: number }
+interface Carry extends Drag { /** Where it aims. The piece is drawn beside it, to leave the place free. */ at: Point; place: Place | null; isAbove: boolean }
+
+interface EditorProps {
+  way: Exclude<Way, 'mathlive'>
+  start: Row
+  onChange: (tree: Tree, wrong: number) => void
+  onInput: (input: Input) => void
+}
+
+const WORDS: Record<Place['kind'], string> = { slot: 'Fills the empty place', term: 'Becomes a term', factor: 'Becomes a factor' }
+
+/**
+ * A state that the next event sees at once. The browser can send two moves before React has drawn the first one, and a quick
+ * hand would lose its way in the ring.
+ */
+function useLive<T>(start: T) {
+  const [shown, setShown] = useState(start)
+  const live = useRef(start)
+  const set = (next: T) => {
+    live.current = next
+    setShown(next)
+  }
+  return [shown, live, set] as const
+}
+
+export default function Editor({ way, start, onChange, onInput }: EditorProps) {
+  const [steps, act] = useReducer(reduce, start, startDesk)
+  const { desk: { editing, loose }, wrong } = steps
+  const [ring, liveRing, setRing] = useLive<RingState | null>(null)
+  const [carry, liveCarry, setCarry] = useLive<Carry | null>(null)
+  const [hover, setHover] = useState<Tree | null>(null)
+  const [hasKeys, setHasKeys] = useState(false)
+  const [isFocused, setIsFocused] = useState(false)
+  const [room, setRoom] = useState<Point>([800, 420])
+  const desk = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLInputElement>(null)
+  const press = useRef<Press | null>(null)
+  const lastTap = useRef<{ at: Point; row: Row } | null>(null)
+
+  const [hasRing, canType] = [way !== 'typing', way !== 'ring']
+  const reading = useMemo(() => treeOf(editing.row), [editing.row])
+  useEffect(() => onChange(reading.tree, wrong), [reading, wrong, onChange])
+
+  useEffect(() => {
+    const seen = new ResizeObserver(([{ contentRect: { width, height } }]) => setRoom([width, height]))
+    seen.observe(desk.current!)
+    field.current?.focus({ preventScroll: true })
+    return () => seen.disconnect()
+  }, [])
+
+  // It stands still while a piece is on its way
+  const marked = useMemo(() => markedLatex(editing.row), [editing.row])
+  const formula = useFormula(marked.latex)
+  const picture = useMemo(() => (formula && !('problem' in formula) ? marked.read(formula) : null), [formula, marked])
+  const size = picture ? Math.min(LARGEST, (room[0] - 48) / Math.max(1, picture.width), (0.7 * room[1]) / Math.max(1, picture.bottom - picture.top)) : LARGEST
+  // The left end and the base line stay where they are while somebody writes
+  const [left, base] = [Math.max(24, Math.min(0.14 * room[0], room[0] - 24 - (picture?.width ?? 0) * size)), Math.round(0.42 * room[1])]
+  const toFormula = ([x, y]: Point): Point => [(x - left) / size, (y - base) / size]
+  const inDesk = ({ clientX, clientY }: { clientX: number; clientY: number }): Point => {
+    const box = desk.current!.getBoundingClientRect()
+    return [clientX - box.left, clientY - box.top]
+  }
+  const styleOf = (box: Box, by = 0) => ({ left: left + box.left * size - by, top: base + box.top * size - by, width: (box.right - box.left) * size + 2 * by, height: (box.bottom - box.top) * size + 2 * by })
+  const partBox = (part: Tree | null) => {
+    const span = part && reading.spans.get(part)
+    return span && picture ? boxOf(picture, span) : null
+  }
+
+  const edit = (to: Editing, isRemoving = false) => act({ does: 'edit', to, isRemoving })
+  const focusField = () => field.current?.focus({ preventScroll: true })
+
+  // ---- The ring
+
+  /** On a part it changes this part, and elsewhere it goes on at the cursor. */
+  function aim(point: Point, kind: string) {
+    const hit = picture && signAt(picture, ...toFormula(point), (kind === 'mouse' ? 6 : 14) / size)
+    if (!hit) return
+    if (hit.isEmpty) return edit(moveTo(editing, hit.path, hit.at))
+    const selection = selectionOf(editing)
+    const box = selection && picture ? boxOf(picture, selection) : null
+    if (box && distance(box, ...toFormula(point)) === 0) return
+    edit(widened(moveTo(editing, hit.path, hit.at), reading, hit.path, hit.at) ?? editing)
+  }
+  const openRing = (client: Point, isHeld: boolean) => setRing({ middle: middleFor(client, window.innerWidth, window.innerHeight), origin: client, group: null, isHeld, hot: null })
+
+  function openRingAtCursor() {
+    if (!picture) return
+    const box = cursorBox(picture, editing.row, editing.cursor.path, editing.cursor.at)
+    const edge = desk.current!.getBoundingClientRect()
+    openRing([edge.left + left + box.left * size, edge.top + base + box.bottom * size], false)
+  }
+  function choose(from: RingState, index: number) {
+    const entry = entriesOf(from)[index]
+    if (!entry) return
+    if ('entries' in entry) return setRing({ ...from, group: entry, isHeld: false, hot: null })
+    setRing(null)
+    focusField()
+    edit(entry.does(editing), true)
+  }
+
+  // ---- Pointer
+
+  const carried = (drag: Drag, at: Point, kind: string): Carry => ({ ...drag, at: [at[0], at[1] - (LIFT[kind] ?? 0)], place: null, isAbove: kind !== 'mouse' })
+
+  /** The place that is near enough. */
+  function nearest(now: Carry, free: Picture, kind: string): Place | null {
+    let [best, least]: [Place | null, number] = [null, SNAP[kind] ?? SNAP.mouse]
+    for (const place of now.places) {
+      const box = placeBox(free, editing.row, place)
+      const far = distance(box, ...toFormula(now.at)) * size
+      if (far < least) [best, least] = [place, far]
+    }
+    return best
+  }
+
+  function onPointerDown(event: ReactPointerEvent) {
+    const { pointerType: kind, pointerId, button } = event
+    if (press.current || liveRing.current) return
+    onInput(kind === 'touch' || kind === 'pen' ? kind : 'mouse')
+    const [point, client]: Point[] = [inDesk(event), [event.clientX, event.clientY]]
+    if ((event.target as Element).closest('[data-own-click]')) return
+    if (button !== 0 && button !== 2) return
+    // A press must not take the focus from the hidden field
+    event.preventDefault()
+    desk.current!.setPointerCapture(pointerId)
+    setHover(null)
+    const looseId = Number((event.target as Element).closest('[data-loose]')?.getAttribute('data-loose') ?? NaN)
+    const isRing = hasRing && (button === 2 || event.ctrlKey)
+    const open = () => {
+      aim(point, kind)
+      openRing(client, true)
+    }
+    press.current = { id: pointerId, kind, start: point, client, looseId: Number.isNaN(looseId) ? null : looseId, timer: 0 }
+    if (isRing) open()
+    else if (button === 2) press.current = null
+    else if (hasRing) press.current.timer = window.setTimeout(open, LONG_PRESS_MS)
+  }
+
+  function onPointerMove(event: ReactPointerEvent) {
+    const ring = liveRing.current
+    const carry = liveCarry.current
+    const { pointerType: kind } = event
+    const point = inDesk(event)
+    const pressed = press.current
+    if (!pressed) {
+      if (kind === 'touch' || !hasRing || !picture || ring) return
+      const hit = signAt(picture, ...toFormula(point), 4 / size)
+      setHover(hit && !hit.isEmpty ? dragged(editing, reading, hit.path, hit.at) : null)
+      return
+    }
+    if (event.pointerId !== pressed.id) return
+    if (ring) {
+      const [right, down] = [event.clientX - ring.origin[0], event.clientY - ring.origin[1]]
+      const hot = entryAt(right, down, entriesOf(ring).length)
+      const entry = hot === null ? null : entriesOf(ring)[hot]
+      // Past a group its ring opens where the hand is, so one can go on without waiting
+      if (entry && 'entries' in entry && Math.hypot(right, down) > FAR - 20) {
+        const client: Point = [event.clientX, event.clientY]
+        setRing({ middle: middleFor(client, window.innerWidth, window.innerHeight), origin: client, group: entry, isHeld: true, hot: null })
+      } else if (hot !== ring.hot) setRing({ ...ring, hot })
+      return
+    }
+    if (!carry) {
+      if (Math.hypot(point[0] - pressed.start[0], point[1] - pressed.start[1]) < (STILL[kind] ?? 5)) return
+      clearTimeout(pressed.timer)
+      const piece = loose.find(({ id }) => id === pressed.looseId)
+      if (piece) return setCarry(carried(dragLoose(reading, piece), point, kind))
+      const from = toFormula(pressed.start)
+      if (!hasRing) {
+        // Selects as in a line of text
+        if (!picture) return
+        const [first, last] = [nearestStop(picture, editing.row, ...from), nearestStop(picture, editing.row, ...toFormula(point))]
+        if (JSON.stringify(first.path) === JSON.stringify(last.path)) edit(select(editing, { path: first.path, from: first.at, to: last.at }))
+        return
+      }
+      const hit = picture && signAt(picture, ...from, (kind === 'mouse' ? 5 : 14) / size)
+      const part = hit && !hit.isEmpty ? dragged(editing, reading, hit.path, hit.at) : null
+      if (part) setCarry(carried(dragPart(reading, part), point, kind))
+      return
+    }
+    const now: Carry = { ...carry, at: [point[0], point[1] - (LIFT[kind] ?? 0)] }
+    setCarry({ ...now, place: picture ? nearest(now, picture, kind) : null })
+  }
+
+  function tap(point: Point, kind: string) {
+    if (!picture) return
+    const at = toFormula(point)
+    const hit = signAt(picture, ...at, (kind === 'mouse' ? 4 : 12) / size)
+    const last = lastTap.current
+    lastTap.current = { at: point, row: editing.row }
+    if (hit?.isEmpty) return edit(moveTo(editing, hit.path, hit.at))
+    const isAgain = last?.row === editing.row && Math.hypot(point[0] - last.at[0], point[1] - last.at[1]) < 14
+    const wider = hit && isAgain ? widened(editing, reading, hit.path, hit.at) : null
+    if (wider) return edit(wider)
+    const { path, at: index } = nearestStop(picture, editing.row, ...at)
+    edit(moveTo(editing, path, index))
+  }
+
+  function onPointerUp(event: ReactPointerEvent) {
+    const ring = liveRing.current
+    const carry = liveCarry.current
+    const pressed = press.current
+    if (!pressed || event.pointerId !== pressed.id) return
+    press.current = null
+    clearTimeout(pressed.timer)
+    if (ring) {
+      if (ring.hot === null) setRing({ ...ring, isHeld: false })
+      else choose(ring, ring.hot)
+      return
+    }
+    if (carry) {
+      const [x, y] = carry.at
+      act({ does: 'lay', desk: putDown({ editing, loose }, carry, carry.place, Math.min(room[0] - 20, Math.max(20, x)), Math.min(room[1] - 20, Math.max(20, y))), drag: carry, isPlaced: carry.place !== null })
+      setCarry(null)
+      focusField()
+      return
+    }
+    const piece = loose.find(({ id }) => id === pressed.looseId)
+    if (piece) act({ does: 'lay', desk: putAtCursor({ editing, loose }, piece) })
+    else if (Math.hypot(inDesk(event)[0] - pressed.start[0], inDesk(event)[1] - pressed.start[1]) < (STILL[pressed.kind] ?? 5)) tap(pressed.start, pressed.kind)
+    focusField()
+  }
+
+  function cancel() {
+    if (press.current) clearTimeout(press.current.timer)
+    press.current = null
+    setCarry(null)
+    setRing(null)
+    focusField()
+  }
+
+  // ---- Keys
+
+  function onKeyDown(event: KeyboardEvent) {
+    const { key, shiftKey } = event
+    if (event.nativeEvent.isComposing) return
+    const isCommand = event.ctrlKey || event.metaKey
+    const does = ((): (() => void) | null => {
+      if (key === 'Escape' && (carry || ring)) return cancel
+      if (isCommand && !event.altKey) {
+        switch (key.toLowerCase()) {
+          case 'z': return () => act({ does: shiftKey ? 'redo' : 'undo' })
+          case 'y': return () => act({ does: 'redo' })
+          case 'a': return () => edit(select(editing, { path: [], from: 0, to: editing.row.length }))
+          case 'x': return () => {
+            const next = layAside({ editing, loose }, left + 40 + 130 * (loose.length % 4), 0.8 * room[1])
+            if (next) act({ does: 'lay', desk: next })
+          }
+          default: return null
+        }
+      }
+      switch (key) {
+        case 'ArrowLeft': return () => edit(step(editing, -1, shiftKey))
+        case 'ArrowRight': return () => edit(step(editing, 1, shiftKey))
+        case 'ArrowUp': return () => edit(stepUpDown(editing, -1))
+        case 'ArrowDown': return () => edit(stepUpDown(editing, 1))
+        case 'Home': return () => edit(moveTo(editing, [], 0))
+        case 'End': return () => edit(moveTo(editing, [], editing.row.length))
+        case 'Backspace': return () => edit(remove(editing), true)
+        case 'Delete': return () => edit(remove(editing, 1), true)
+        case ' ': return () => edit(leave(editing))
+        case 'Tab': {
+          // Without an empty place the key leaves the field, as everywhere
+          const next = nextEmpty(editing, shiftKey ? -1 : 1)
+          return next && (() => edit(next))
+        }
+        case 'ContextMenu': case '\\': return hasRing ? openRingAtCursor : null
+        case 'F10': return hasRing && shiftKey ? openRingAtCursor : null
+        default: return null
+      }
+    })()
+    if (!does) return
+    event.preventDefault()
+    onInput('keyboard')
+    does()
+  }
+
+  /** Letters come from here and not from the keys, because the keyboard of a phone and keys with accents only say what they wrote. */
+  function readField() {
+    const written = field.current!
+    const text = written.value
+    written.value = KEPT
+    written.setSelectionRange(KEPT.length, KEPT.length)
+    if (text.length < KEPT.length) return edit(remove(editing), true)
+    if (!canType) return
+    onInput('keyboard')
+    let next = editing
+    for (const character of text.replaceAll('\u200b', '')) next = character === ' ' ? leave(next) : character === '\\' ? next : type(next, character)
+    edit(next)
+  }
+
+  const cursor = picture && !carry ? cursorBox(picture, editing.row, editing.cursor.path, editing.cursor.at) : null
+  const selection = selectionOf(editing)
+  const selected = picture && !carry && selection ? boxOf(picture, selection) : null
+  const hovered = !carry && !ring ? partBox(hover) : null
+  const leaving = carry?.from ? withSign(reading, carry.from) : null
+  const target = carry?.place && picture ? placeBox(picture, editing.row, carry.place) : null
+  const spoken = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (formula && !('problem' in formula)) spoken.current?.replaceChildren(mathElement(formula.meaning))
+  }, [formula])
+
+  return (
+    <div className="flex flex-col min-h-0 flex-1">
+      <div
+        ref={desk}
+        data-testid="desk"
+        className={`relative flex-1 min-h-[26rem] overflow-hidden rounded-3xl bg-panel shadow-(--float) touch-none select-none ${carry ? 'cursor-grabbing' : hover ? 'cursor-grab' : 'cursor-text'}`}
+        style={{ WebkitTouchCallout: 'none' }}
+        onContextMenu={event => event.preventDefault()}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={cancel}
+        onPointerLeave={() => setHover(null)}
+      >
+        {hovered && <div className="absolute rounded-lg bg-(--ring)" style={styleOf(hovered, 5)} />}
+        {selected && <div className="absolute rounded-lg bg-primary/30" style={styleOf(selected, 4)} />}
+        {picture && carry?.places.map((place, index) => {
+          const box = placeBox(picture, editing.row, place)
+          const isIn = place.kind === 'slot'
+          return <div key={index} className={`absolute ${isIn ? 'rounded-md ring-2 ring-success' : place.kind === 'term' ? 'rounded-full bg-success/70' : 'rounded-full bg-link/50'}`} style={isIn ? styleOf(box, 4) : { ...styleOf(box), width: place.kind === 'term' ? 5 : 3, marginLeft: -2 }} />
+        })}
+        {picture && (
+          <svg className="absolute overflow-visible pointer-events-none" style={{ left, top: base }} width={1} height={1} viewBox={`0 0 ${UNITS / size} ${UNITS / size}`} aria-hidden="true">
+            {picture.marks.map((mark, index) => <path key={index} data-sign={mark.isEmpty ? 'empty' : 'sign'} d={pathOf(mark.glyphs)} className={`${mark.isEmpty ? 'fill-edge' : 'fill-text-primary'} ${leaving && isMarkIn(mark, leaving) ? 'opacity-25' : ''}`} />)}
+          </svg>
+        )}
+        {formula && 'problem' in formula && <p role="alert" className="absolute inset-x-6 top-1/3 text-error">{formula.problem}</p>}
+        {!formula && <p role="status" className="absolute inset-x-6 top-1/3 text-text-secondary">Loading the font of the formulas…</p>}
+        {cursor && !selected && <div data-testid="cursor" className={`absolute w-0.5 bg-link ${isFocused ? 'trial-cursor' : 'opacity-40'}`} style={{ ...styleOf(cursor), width: 2, marginLeft: -1 }} />}
+        {target && <div className="absolute w-2 -ml-1 rounded-full bg-primary" style={carry?.place?.kind === 'slot' ? styleOf(target, 6) : { ...styleOf(target, 4), width: 8 }} />}
+
+        {loose.filter(({ id }) => id !== carry?.id).map(piece => (
+          <div key={piece.id} data-loose={piece.id} className="absolute flex items-center -translate-x-1/2 -translate-y-1/2" style={{ left: piece.x, top: piece.y }}>
+            <button
+              onClick={event => { if (event.detail === 0) { act({ does: 'lay', desk: putAtCursor({ editing, loose }, piece) }); focusField() } }}
+              aria-label={`Loose piece ${latexOf(piece.tree)}. Put it at the cursor`}
+              className="px-3 py-2 min-h-11 rounded-xl bg-raised cursor-grab"
+            >
+              <Latex latex={`\\displaystyle ${latexOf(piece.tree)}`} size={LOOSE} />
+            </button>
+            <button
+              data-own-click
+              onClick={() => { act({ does: 'lay', desk: { editing, loose: loose.filter(({ id }) => id !== piece.id) } }); focusField() }}
+              aria-label="Remove this piece"
+              className="key key-flat min-w-8 pointer-coarse:min-w-11 px-0"
+            >
+              <Icon name="close" className="w-4 h-4" />
+            </button>
+          </div>
+        ))}
+        {carry && (
+          <div data-testid="carried" className={`absolute -translate-x-1/2 px-3 py-2 rounded-xl bg-raised shadow-(--float) pointer-events-none ${carry.isAbove ? '-translate-y-full -mt-6' : 'mt-7'}`} style={{ left: carry.at[0], top: carry.at[1] }}>
+            <Latex latex={`\\displaystyle ${latexOf(carry.piece)}`} size={LOOSE} />
+          </div>
+        )}
+        {carry && (
+          <div className="absolute inset-x-4 bottom-4 flex flex-col items-center gap-2 text-sm text-text-secondary text-center pointer-events-none">
+            {carry.place ? <><span>{WORDS[carry.place.kind]}</span><Latex latex={latexOfRow(rowWith(carry, carry.place))} size={24} className="text-text-primary" /></> : <span>Here it stays beside the formula</span>}
+          </div>
+        )}
+        <input
+          ref={field}
+          defaultValue={KEPT}
+          onInput={event => { if (!(event.nativeEvent as InputEvent).isComposing) readField() }}
+          onCompositionEnd={readField}
+          onKeyDown={onKeyDown}
+          onFocus={() => setIsFocused(true)}
+          onBlur={() => setIsFocused(false)}
+          inputMode={canType && (way === 'typing' || hasKeys) ? 'text' : 'none'}
+          autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false}
+          aria-label="Formula"
+          aria-describedby="trial-place"
+          className="absolute w-8 h-8 p-0 border-0 outline-none bg-transparent text-transparent caret-transparent text-base opacity-0 pointer-events-none"
+          style={cursor ? { left: styleOf(cursor).left, top: styleOf(cursor).top } : undefined}
+        />
+        <div ref={spoken} className="sr-only" />
+        <p id="trial-place" role="status" className="sr-only">{placeText(editing)}</p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 pt-3">
+        <button className="key" onClick={() => { act({ does: 'undo' }); focusField() }} disabled={steps.past.length === 0}><Icon name="undo" />Undo</button>
+        <button className="key" onClick={() => { act({ does: 'redo' }); focusField() }} disabled={steps.future.length === 0}><Icon name="redo" />Redo</button>
+        {way === 'both' && <button className="key hidden pointer-coarse:inline-flex" aria-pressed={hasKeys} onClick={() => { setHasKeys(!hasKeys); field.current!.blur(); setTimeout(focusField) }}>{hasKeys ? 'Hide the keyboard' : 'Keyboard'}</button>}
+        {hasRing && <button className="key" onClick={openRingAtCursor}>Open the ring</button>}
+        {canType && <button className="key hidden pointer-coarse:inline-flex" onClick={() => { edit(insertShape(editing, { kind: 'power' })); focusField() }} aria-label="Exponent"><Latex latex="x^\square" size={18} /></button>}
+        {canType && <button className="key hidden pointer-coarse:inline-flex" onClick={() => { edit(leave(editing)); focusField() }}>Next place</button>}
+        {hasRing && <p className="text-sm text-text-secondary">Dragging only moves what is written. It does not calculate: a term keeps its sign, also on the other side of =.</p>}
+      </div>
+
+      {ring && <Ring
+        ring={ring}
+        onChoose={index => choose(ring, index)}
+        onHot={hot => { if (hot !== ring.hot) setRing({ ...ring, hot }) }}
+        onBack={() => { if (ring.group) setRing({ ...ring, group: null, hot: null }); else cancel() }}
+        onClose={cancel}
+      />}
+    </div>
+  )
+}
+
+/** Where a piece snaps in. A new term stands a little away from the end, so that it is not mistaken for a factor. */
+function placeBox(picture: Picture, row: Row, { path, at, to = at, on }: Place): Box {
+  if (on === 'slot') return boxOfEmpty(picture, path, at) ?? boxOf(picture, { path, from: at, to }) ?? cursorBox(picture, row, path, at)
+  const box = on === 'sign' ? boxOf(picture, { path, from: at, to: at + 1 }) : null
+  const line = cursorBox(picture, row, path, at)
+  const x = box ? (box.left + box.right) / 2 : line.left + (on === 'start' ? -0.42 : on === 'end' ? 0.5 : 0)
+  return { left: x, right: x, top: line.top, bottom: line.bottom }
+}

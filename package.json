@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "node scripts/dev.ts",
     "build": "npm run typecheck && npm run build:app && node scripts/python-files.ts dist-sandbox",
-    "build:app": "vite build && vite build --config sandbox/vite.config.ts",
+    "build:app": "vite build && node scripts/trial.ts && vite build --config sandbox/vite.config.ts",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "typecheck:worker": "tsc --noEmit -p worker",
@@ -76,6 +76,7 @@
     "globals": "^17.15.1",
     "jsdom": "^31.3.0",
     "knip": "^6.57.0",
+    "mathlive": "^0.112.1",
     "pyodide": "314.0.8",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3",

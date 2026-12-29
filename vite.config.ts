@@ -1,4 +1,4 @@
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, type Plugin, type PreviewServer } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { readFile } from 'node:fs/promises'
@@ -19,6 +19,17 @@ const sharePages = (): Plugin => ({
   },
 })
 
+/** The trial of the formula editor, phase 23. `scripts/trial.ts` builds it. */
+const trialPage = (): Plugin => {
+  const serve = ({ middlewares }: Pick<PreviewServer, 'middlewares'>) => {
+    middlewares.use((request, _, next) => {
+      if (request.url === '/trial') request.url = '/trial.html'
+      next()
+    })
+  }
+  return { name: 'contour-trial', configureServer: serve, configurePreviewServer: serve }
+}
+
 /** The app shows what the drawing functions do. Their code would be a quarter of what the board loads at its start. */
 const drawingDocs = (): Plugin => ({
   name: 'contour-drawing-docs',
@@ -37,10 +48,12 @@ const oneFont = (): Plugin => ({
 })
 
 // https://vitejs.dev/config/
-export default defineConfig({
-  plugins: [drawingDocs(), oneFont(), react(), tailwindcss(), sandboxServer(), sharePages(), licences()],
+export default defineConfig(({ mode }) => ({
+  plugins: [drawingDocs(), oneFont(), react(), tailwindcss(), sandboxServer(), sharePages(), trialPage(), licences(mode === 'trial' ? 'licences-trial.txt' : 'licences.txt')],
   resolve: { alias: fontParts },
-  build: { rolldownOptions: { input: ['index.html', 'share.html'] } },
+  build: mode === 'trial'
+    ? { rolldownOptions: { input: ['trial.html'] }, emptyOutDir: false, copyPublicDir: false }
+    : { rolldownOptions: { input: ['index.html', 'share.html'] } },
   // The sandbox has the next port, so another free port would not do
   server: {
     host: true,
@@ -50,5 +63,4 @@ export default defineConfig({
     proxy: Object.fromEntries(['/api', '/mcp', '/oauth', '/.well-known'].map(path => [path, 'http://127.0.0.1:3002'])),
   },
   preview: { strictPort: true },
-})
-
+}))

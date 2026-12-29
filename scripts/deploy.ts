@@ -13,7 +13,7 @@ import { unstable_readConfig as readConfig } from 'wrangler'
 import { LEGAL, missingLegal } from '../src/features/help/contact.ts'
 import { EMBED_PAGE, sandboxHeaders, viewerHeaders } from '../sandbox/headers.ts'
 import { addHosting } from './hosting.ts'
-import { PLACES } from './places.ts'
+import { hasTrial, PLACES } from './places.ts'
 import { isLogin, loginHeaders, readToken, TOKEN_FILE } from './previewLogin.ts'
 import { PYODIDE_VERSION } from './python-files.ts'
 
@@ -219,6 +219,7 @@ if (name === 'preview') await checkLogin()
 await check('the app', app, has('content-security-policy', `frame-src ${sandbox} https://${firebase.domain}`))
 // Settings of the domain, such as Rocket Loader, can put scripts into the page, which its policy then stops
 await check('nothing was added to the page', app, answer => answer.status === 200 && answer.text === readFileSync(join(root, 'dist', 'index.html'), 'utf8'))
+await check(hasTrial(app) ? 'the trial of the formula editor' : 'visitors get no trial', `${app}/trial`, answer => answer.status === (hasTrial(app) ? 200 : 404))
 await check('a page of the app', `${app}/boards`, has('content-type', 'text/html'))
 await check('the API and its database', `${app}/api/health`, answer => answer.status === 200 && (JSON.parse(answer.text) as { isWorking: boolean }).isWorking)
 // Both come from the Worker, which sets their headers itself. Only the second one may be in the page of somebody else

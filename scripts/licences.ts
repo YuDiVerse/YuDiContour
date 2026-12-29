@@ -60,7 +60,7 @@ export function textOf(packages: readonly Package[]): string {
   return ['Contour uses the work of many people. These are the licences of what your browser gets.', PYTHON, ...parts].join(`\n\n${line}\n\n`) + '\n'
 }
 
-export const licences = (): Plugin => ({
+export const licences = (fileName: string): Plugin => ({
   name: 'contour-licences',
   apply: 'build',
   generateBundle(_, bundle) {
@@ -76,6 +76,6 @@ export const licences = (): Plugin => ({
       // folder inside of this one, and there the packages are farther up
       else for (const [, name] of readFileSync(file, 'utf8').matchAll(/@import "((?:@[^/"]+\/)?[^./"][^/"]*)/g)) folders.add(join(findPackageJSON(name!, pathToFileURL(file))!, '..'))
     }
-    this.emitFile({ type: 'asset', fileName: 'licences.txt', source: textOf([...folders].map(read)) })
+    this.emitFile({ type: 'asset', fileName, source: textOf([...folders].map(read)) })
   },
 })

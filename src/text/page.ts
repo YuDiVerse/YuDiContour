@@ -18,9 +18,9 @@ export function mathElement([name, ...inside]: MathNode): Element {
 
 const short = (value: number) => String(Math.round(value * 1000) / 1000)
 /** One unit of the picture is a hundredth of the size of the text, so that three digits are enough. */
-const UNITS = 100
+export const UNITS = 100
 
-function pathOf(glyphs: readonly Glyph[]): string {
+export function pathOf(glyphs: readonly Glyph[]): string {
   const parts: string[] = []
   const write = (letter: string) => (...values: number[]) => { parts.push(letter + values.map(short).join(' ')) }
   const sink: OutlineSink = { moveTo: write('M'), lineTo: write('L'), quadraticCurveTo: write('Q'), bezierCurveTo: write('C'), closePath: write('Z') }
