@@ -1,0 +1,6 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": ["src/trial/main.tsx", "scripts/pre-push.mjs", "scripts/pictures.mjs", "scripts/package-help.ts", "worker/index.ts", "worker/local.ts"],
+  "ignoreDependencies": ["firebase-tools"],
+  "include": ["files", "dependencies", "unlisted", "unresolved", "exports"]
+}

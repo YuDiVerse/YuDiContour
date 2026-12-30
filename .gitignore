@@ -10,6 +10,8 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+dist-sandbox
+.wrangler
 *.local
 
 # Editor directories and files
@@ -25,6 +27,7 @@ dist-ssr
 
 # Testing
 coverage
+.vitest
 .nyc_output
 
 # Environment variables
@@ -32,4 +35,16 @@ coverage
 .env.local
 .env.production.local
 .env.development.local
+.dev.vars*
 
+# The service token for the login in front of the preview, see docs/accounts.md
+.access.json
+
+
+# Local checks
+.pre-push
+test-results
+playwright-report
+
+# Compiled Python, when a script runs the files of the sandbox
+__pycache__/

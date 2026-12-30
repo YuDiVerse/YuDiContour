@@ -1,339 +1,1904 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@import "@fontsource-variable/funnel-display/wght.css";
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";
+@import "@fontsource-variable/stix-two-text/wght.css";
+@import "@fontsource-variable/stix-two-text/wght-italic.css";
 
-@keyframes shimmer {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(100%);
-  }
+/* The canvas reads the colours too, so every one of them must stay in the page */
+@theme static {
+  /* Only the colours of the app exist */
+  --color-*: initial;
+
+  --font-sans: "Geist Variable", system-ui, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Funnel Display Variable", "Geist Variable", system-ui, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, Consolas, monospace;
+
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.4;
+
+  /* Dark */
+  --color-board: #120b12;
+  /* Comes up from the lower edge of a page */
+  --color-glow: #3a1730;
+  --color-panel: #1d131d;
+  --color-raised: #2a1d29;
+  --color-line: #372835;
+  /* The border of what one can fill in */
+  --color-edge: #907889;
+  --color-text-primary: #fbf3ee;
+  --color-text-secondary: #c2afba;
+  /* The accent. As text it is `link`, because it is not dark enough on white */
+  --color-primary: #ff7a4d;
+  --color-on-primary: #1a0b0b;
+  --color-link: #ffb35c;
+  --color-focus: #ffd9a0;
+  --color-success: #5fd9a0;
+  --color-warning: #ffc266;
+  --color-error: #ff8f87;
+
+  /* On the board */
+  --color-grid-line: #33242f;
+  --color-axis: #8f7a88;
+  --color-frame-border: #8a7484;
+  --color-base-i: #ff6f7d;
+  --color-base-j: #4fd39a;
+  --color-base-k: #7fb0ff;
+  /* Frames on the board, the frames in those, and so on */
+  --color-level-0: #a08a99;
+  --color-level-1: #ff8f5e;
+  --color-level-2: #5fc9b0;
+  --color-level-3: #e8b04a;
+  --color-level-4: #b79bff;
+  --color-level-5: #66bfe6;
+  --color-level-6: #ff7f94;
+  --color-level-7: #8fcf6a;
+  /* Surfaces from their lowest to their highest points, the lines of equal height on them, their shadow and their edges */
+  --color-height-0: #2a1140;
+  --color-height-1: #7a1f5c;
+  --color-height-2: #d9365e;
+  --color-height-3: #ff6a3d;
+  --color-height-4: #ffb35c;
+  --color-height-5: #ffe3b0;
+  --color-contour: #fff1dc80;
+  --color-shadow: #000000b0;
+  --color-rim: #ff5c8f90;
+
+  /* Code */
+  --color-code-comment: #a8939f;
+  --color-code-number: #ffc27a;
+  --color-code-string: #8fd9b0;
+  --color-code-operator: #ff9d7a;
+  --color-code-keyword: #ff8fb0;
+  --color-code-function: #ffb35c;
+  --color-code-name: #fbf3ee;
 }
 
-.animate-shimmer {
-  animation: shimmer 2s infinite;
+:root {
+  color-scheme: dark;
+  --ring: rgb(255 255 255 / 0.08);
+  --float: 0 0 0 1px var(--ring), 0 24px 60px rgb(0 0 0 / 0.45);
+  --track: rgb(255 255 255 / 0.16);
+  --thumb: #ffffff;
+  /* A button that is the opposite of the page */
+  --solid: #ffffff;
+  --on-solid: #1a1018;
 }
 
-/* Code Editor Styles - Both textarea and pre must have identical styles for selection alignment */
-.code-editor-textarea,
-.code-editor-pre {
-  font-family: 'Fira Code', 'Fira Mono', 'Consolas', 'Monaco', 'Courier New', monospace !important;
-  font-size: 14px !important;
-  line-height: 1.5 !important;
-  tab-size: 4 !important;
-  padding: 12px !important;
-  margin: 0 !important;
-  border: none !important;
-  outline: none !important;
-  white-space: pre !important;
-  word-wrap: normal !important;
-  overflow-wrap: normal !important;
-  box-sizing: border-box !important;
-  width: 100% !important;
-  height: 100% !important;
+/* Light. `src/store/preferences.ts` sets the attribute */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --ring: rgb(17 18 20 / 0.08);
+  --float: 0 0 0 1px var(--ring), 0 18px 50px rgb(17 18 20 / 0.12);
+  --track: #d9d8d6;
+  --thumb: #111214;
+  --solid: #111214;
+  --on-solid: #ffffff;
+
+  --color-board: #f3f2f0;
+  --color-glow: #f3f2f0;
+  --color-panel: #ffffff;
+  --color-raised: #ecebe8;
+  --color-line: #dedcd8;
+  --color-edge: #7f7c79;
+  --color-text-primary: #111214;
+  --color-text-secondary: #5a5c61;
+  --color-primary: #ff4313;
+  --color-on-primary: #111214;
+  --color-link: #b92c06;
+  --color-focus: #111214;
+  --color-success: #0a6e45;
+  --color-warning: #8a4b00;
+  --color-error: #bb1f16;
+
+  --color-grid-line: #dfddd9;
+  --color-axis: #7a7875;
+  --color-frame-border: #85827e;
+  --color-base-i: #c21f3e;
+  --color-base-j: #0b7349;
+  --color-base-k: #2459c4;
+  --color-level-0: #6f6c69;
+  --color-level-1: #c93a0c;
+  --color-level-2: #0a776c;
+  --color-level-3: #966000;
+  --color-level-4: #6d43cf;
+  --color-level-5: #0b7396;
+  --color-level-6: #c02850;
+  --color-level-7: #4d7a1c;
+  --color-height-0: #ff4313;
+  --color-height-1: #ff6a3a;
+  --color-height-2: #ffae8c;
+  --color-height-3: #f3e9e3;
+  --color-height-4: #f7f5f2;
+  --color-height-5: #ffffff;
+  --color-contour: #1a1a1a80;
+  --color-shadow: #1a1a1a48;
+  --color-rim: #8a90a060;
+
+  --color-code-comment: #66645f;
+  --color-code-number: #8f4a00;
+  --color-code-string: #0b6b45;
+  --color-code-operator: #a3350d;
+  --color-code-keyword: #a81d52;
+  --color-code-function: #b92c06;
+  --color-code-name: #111214;
 }
 
-/* Webkit scrollbar styling */
-.code-editor-textarea::-webkit-scrollbar,
-.code-editor-pre::-webkit-scrollbar,
-.properties-panel-scrollable::-webkit-scrollbar,
-.code-editor-error-message::-webkit-scrollbar {
-  width: 8px !important;
-  height: 8px !important;
-}
-
-.code-editor-textarea::-webkit-scrollbar-track,
-.code-editor-pre::-webkit-scrollbar-track,
-.properties-panel-scrollable::-webkit-scrollbar-track,
-.code-editor-error-message::-webkit-scrollbar-track {
-  background: transparent !important;
-}
-
-.code-editor-textarea::-webkit-scrollbar-thumb,
-.code-editor-pre::-webkit-scrollbar-thumb,
-.properties-panel-scrollable::-webkit-scrollbar-thumb,
-.code-editor-error-message::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.3) !important;
-  border-radius: 4px !important;
-}
-
-.code-editor-textarea::-webkit-scrollbar-thumb:hover,
-.code-editor-pre::-webkit-scrollbar-thumb:hover,
-.properties-panel-scrollable::-webkit-scrollbar-thumb:hover,
-.code-editor-error-message::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.5) !important;
-}
-
-/* Properties panel scrollable container */
-.properties-panel-scrollable {
-  scrollbar-width: thin !important;
-  scrollbar-color: rgba(148, 163, 184, 0.3) transparent !important;
-  -webkit-overflow-scrolling: touch !important;
-  overscroll-behavior: contain !important;
-}
-
-/* Error message scrollbar styling - match code editor */
-.code-editor-error-message {
-  scrollbar-width: thin !important;
-  scrollbar-color: rgba(148, 163, 184, 0.3) transparent !important;
-}
-
-.code-editor-textarea {
-  background: transparent !important;
-  color: transparent !important; /* Make text transparent so only highlighted version shows */
-  caret-color: #3b82f6 !important;
-  resize: none !important;
-  position: relative !important;
-  z-index: 1 !important;
-  -webkit-font-smoothing: antialiased !important;
-  -moz-osx-font-smoothing: grayscale !important;
-  overflow: auto !important;
-  scrollbar-width: thin !important;
-  scrollbar-color: rgba(148, 163, 184, 0.3) transparent !important;
-}
-
-.code-editor-textarea::placeholder {
-  color: #64748b !important;
-  opacity: 0.6 !important;
-}
-
-.code-editor-textarea::selection {
-  background: rgba(59, 130, 246, 0.3) !important;
-}
-
-.code-editor-pre {
-  background: transparent !important;
-  position: absolute !important;
-  top: 0 !important;
-  left: 0 !important;
-  right: 0 !important;
-  bottom: 0 !important;
-  pointer-events: none !important; /* Allow clicks to pass through to textarea */
-  z-index: 0 !important;
-  -webkit-font-smoothing: antialiased !important;
-  -moz-osx-font-smoothing: grayscale !important;
-  overflow: auto !important; /* Pre needs to scroll with textarea */
-  scrollbar-width: none !important; /* Hide pre scrollbar - textarea shows it */
-  -ms-overflow-style: none !important;
-}
-
-/* Ensure code inside pre has same styling */
-.code-editor-pre code {
-  font-family: inherit !important;
-  font-size: inherit !important;
-  line-height: inherit !important;
-  tab-size: inherit !important;
-}
-
-/* Line numbers */
-.code-editor-line-numbers {
-  background: #1e293b !important;
-  border-right: 1px solid #334155 !important;
-  padding: 12px 8px 12px 12px !important;
-  font-family: 'Fira Code', 'Fira Mono', 'Consolas', 'Monaco', 'Courier New', monospace !important;
-  font-size: 14px !important;
-  line-height: 1.5 !important;
-  color: #64748b !important;
-  user-select: none !important;
-  text-align: right !important;
-  min-width: 50px !important;
-  overflow: hidden !important; /* Prevent independent scrolling - sync with textarea */
-  scrollbar-width: none !important; /* Firefox */
-  -ms-overflow-style: none !important; /* IE and Edge */
-  height: 100% !important;
-}
-
-.code-editor-line-numbers::-webkit-scrollbar {
-  display: none !important; /* Chrome, Safari, Opera */
-}
-
-.code-editor-line-numbers-content {
-  /* Wrapper for line numbers content - transform is applied here for scrolling */
-}
-
-.code-editor-line-number {
-  height: 21px !important; /* line-height 1.5 * font-size 14 = 21px */
-  display: flex !important;
-  align-items: center !important;
-  justify-content: flex-end !important;
-  padding-right: 8px !important;
-}
-
-/* Prism syntax highlighting theme adjustments for dark theme */
-.token.comment,
-.token.prolog,
-.token.doctype,
-.token.cdata {
-  color: #64748b;
-  font-style: italic;
-}
-
-.token.punctuation {
-  color: #cbd5e1;
-}
-
-.token.property,
-.token.tag,
-.token.boolean,
-.token.number,
-.token.constant,
-.token.symbol,
-.token.deleted {
-  color: #60a5fa;
-}
-
-.token.selector,
-.token.attr-name,
-.token.string,
-.token.char,
-.token.builtin,
-.token.inserted {
-  color: #34d399;
-}
-
-.token.operator,
-.token.entity,
-.token.url,
-.language-css .token.string,
-.style .token.string {
-  color: #fbbf24;
-}
-
-.token.atrule,
-.token.attr-value,
-.token.keyword {
-  color: #a78bfa;
-}
-
-.token.function,
-.token.class-name {
-  color: #f472b6;
-}
-
-.token.regex,
-.token.important,
-.token.variable {
-  color: #fb923c;
-}
+/* A phone on its side */
+@custom-variant short (@media (max-height: 540px));
 
 @layer base {
-  html {
+  html,
+  body {
     height: 100%;
-    height: 100dvh; /* Dynamic viewport height for mobile */
-    overflow: hidden;
-    /* Prevent browser zoom */
-    zoom: 1 !important;
-    -webkit-text-size-adjust: 100% !important;
-    -moz-text-size-adjust: 100% !important;
-    -ms-text-size-adjust: 100% !important;
-    text-size-adjust: 100% !important;
+  }
+
+  /*
+   * What can be seen now. In Chrome on a phone 100% is the height with the bar of the browser, also while the bar is
+   * hidden, and then a strip as high as the bar would stay empty below a board.
+   */
+  #root {
+    height: 100dvh;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
   body {
     margin: 0;
-    height: 100%;
-    height: 100dvh; /* Dynamic viewport height for mobile */
-    overflow: hidden;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-      'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-      sans-serif;
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.5;
     -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
-    background-color: #0f172a; /* bg-primary */
-    color: #f1f5f9; /* text-primary */
-    /* Prevent browser zoom */
-    zoom: 1 !important;
-    -webkit-text-size-adjust: 100% !important;
-    -moz-text-size-adjust: 100% !important;
-    -ms-text-size-adjust: 100% !important;
-    text-size-adjust: 100% !important;
-    transform: scale(1) !important;
+    background-color: var(--color-board);
+    color: var(--color-text-primary);
   }
 
-  #root {
-    height: 100%;
-    height: 100dvh; /* Dynamic viewport height for mobile */
-    overflow: hidden;
-    /* Prevent browser zoom */
-    zoom: 1 !important;
-    transform: scale(1) !important;
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-line);
   }
 
-  /* Dark theme base styles */
-  * {
-    @apply border-border;
-  }
-}
-
-@layer components {
-  /* Panel component styles */
-  .panel {
-    @apply bg-panel-bg border border-border rounded-lg shadow-lg;
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    text-wrap: balance;
   }
 
-  /* Button base styles */
-  .btn {
-    @apply px-4 py-2 rounded-lg font-medium transition-colors duration-200;
+  h1 {
+    letter-spacing: -0.04em;
+    line-height: 1.02;
   }
 
-  .btn-primary {
-    @apply bg-primary text-white hover:bg-blue-600;
+  h3 {
+    font-weight: 600;
+    line-height: 1.3;
   }
 
-  .btn-secondary {
-    @apply bg-secondary text-white hover:bg-purple-600;
-  }
-
-  /* Input base styles */
-  .input {
-    @apply bg-panel-bg border border-border text-text-primary rounded-lg px-3 py-2 
-           focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent;
-  }
-
-  /* Fix for touch devices - prevent active state from persisting */
   button,
-  [role="button"] {
-    -webkit-tap-highlight-color: transparent !important;
+  select,
+  summary,
+  input[type='range'],
+  input[type='checkbox'] {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  button {
+    -webkit-tap-highlight-color: transparent;
     touch-action: manipulation;
     -webkit-user-select: none;
     user-select: none;
   }
 
-  /* Allow normal active state for visual feedback during interaction */
-  button:active {
-    opacity: 0.9;
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
   }
 
-  /* Custom active state for touch - only when explicitly added */
-  button.active-touch,
-  [role="button"].active-touch {
-    opacity: 0.8 !important;
+  /* A new page gives it the focus, so that a screen reader begins there */
+  main:focus-visible {
+    outline: none;
   }
 
-  /* Remove focus outline on touch devices but allow active state */
-  @media (hover: none) and (pointer: coarse) {
-    button,
-    [role="button"],
-    button:focus,
-    [role="button"]:focus,
-    button:focus-visible,
-    [role="button"]:focus-visible {
-      outline: none !important;
-      -webkit-tap-highlight-color: transparent !important;
-    }
-    
-    /* Allow active state but prevent it from persisting */
-    button:active {
-      opacity: 0.9;
-    }
+  ::selection {
+    background: color-mix(in srgb, var(--color-primary) 35%, transparent);
   }
-  
-  /* Force no focus styles on all devices for these buttons */
-  [role="button"]:focus,
-  [role="button"]:focus-visible {
-    outline: none !important;
-    box-shadow: none !important;
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-edge) transparent;
+  }
+
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--color-primary);
+  }
+
+  input[type='number'] {
+    -moz-appearance: textfield;
+    appearance: textfield;
   }
 }
 
+@layer components {
+  /* A button */
+  .key {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    padding: 0 0.9375rem;
+    border-radius: 13px;
+    background: var(--color-raised);
+    color: var(--color-text-primary);
+    font-weight: 500;
+    font-size: 0.9375rem;
+    white-space: nowrap;
+    transition: background-color 140ms, color 140ms, scale 140ms;
+  }
+
+  @media (hover: hover) {
+    .key:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--color-text-primary) 9%, var(--color-raised));
+    }
+
+    /* Red words need a lighter ground to be read */
+    .key-danger:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--color-text-primary) 5%, var(--color-raised));
+    }
+  }
+
+  .key:active:not(:disabled) {
+    scale: 0.97;
+  }
+
+  .key:disabled {
+    color: color-mix(in srgb, var(--color-text-secondary) 60%, transparent);
+  }
+
+  /* The one thing to do next */
+  .key-main,
+  .key-main:hover:not(:disabled) {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    font-weight: 600;
+  }
+
+  .key-solid,
+  .key-solid:hover:not(:disabled) {
+    background: var(--solid);
+    color: var(--on-solid);
+    font-weight: 600;
+  }
+
+  @media (hover: hover) {
+    .key-main:hover:not(:disabled) {
+      background: color-mix(in srgb, white 14%, var(--color-primary));
+    }
+
+    .key-solid:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--on-solid) 14%, var(--solid));
+    }
+  }
+
+  .key-main:disabled {
+    background: var(--color-raised);
+  }
+
+  .key-danger {
+    color: var(--color-error);
+  }
+
+  .key-icon {
+    min-width: 2.5rem;
+    padding: 0;
+  }
+
+  .key-large {
+    min-height: 3.25rem;
+    padding: 0 1.5rem;
+    border-radius: 17px;
+    font-size: 1.0625rem;
+  }
+
+  /* Without a body, for places with many of them */
+  .key-flat {
+    background: transparent;
+  }
+
+  .key-flat[aria-pressed='true'],
+  .key-flat[aria-current='page'] {
+    background: var(--ring);
+  }
+
+  /* What floats above the page */
+  .card {
+    border-radius: 24px;
+    background: var(--color-panel);
+    box-shadow: var(--float);
+  }
+
+  /* A tool of the dock */
+  .slot {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    width: 4.75rem;
+    height: 3.75rem;
+    border-radius: 17px;
+    color: var(--color-text-primary);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    transition: background-color 140ms, color 140ms, scale 140ms;
+  }
+
+  /* On a touch screen it would stay after the tap */
+  @media (hover: hover) {
+    .slot:hover {
+      background: var(--ring);
+    }
+  }
+
+  .slot:active {
+    scale: 0.95;
+  }
+
+  .slot[aria-pressed='true'] {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+  }
+
+  .field {
+    width: 100%;
+    min-height: 2.5rem;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--color-edge);
+    border-radius: 11px;
+    background: var(--color-board);
+    color: var(--color-text-primary);
+    font-size: 0.9375rem;
+  }
+
+  .field:focus-visible {
+    outline-offset: -1px;
+  }
+
+  .data-cells {
+    width: 100%;
+    font-size: 0.875rem;
+  }
+
+  .data-cells :is(th, td) {
+    min-width: 8.5rem;
+    max-width: 16rem;
+    padding: 0.375rem 0.75rem;
+    text-align: left;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .data-cells th {
+    padding-block: 0.625rem;
+    background: var(--color-raised);
+  }
+
+  .data-cells td {
+    border-top: 1px solid var(--color-line);
+  }
+
+  .data-cells td[data-kind='number'] {
+    text-align: right;
+    font-family: var(--font-mono);
+  }
+
+  .field[aria-invalid='true'] {
+    border-color: var(--color-error);
+  }
+
+  .tab {
+    flex: 1 1 auto;
+    min-height: 2.25rem;
+    border-radius: 11px;
+    color: var(--color-text-secondary);
+    font-size: 0.875rem;
+    font-weight: 500;
+    transition: background-color 140ms, color 140ms;
+  }
+
+  .tab:hover {
+    color: var(--color-text-primary);
+  }
+
+  .tab[aria-selected='true'] {
+    background: var(--color-panel);
+    color: var(--color-text-primary);
+    box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
+  }
+
+  :root:not([data-theme='light']) .tab[aria-selected='true'] {
+    background: color-mix(in srgb, white 10%, var(--color-raised));
+  }
+
+  .tab:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .kbd {
+    display: inline-block;
+    min-width: 1.625rem;
+    padding: 0.0625rem 0.4375rem;
+    border-radius: 7px;
+    background: var(--color-raised);
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    text-align: center;
+    white-space: nowrap;
+  }
+
+  .link {
+    color: var(--color-link);
+    font-weight: 500;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+    text-underline-offset: 3px;
+  }
+
+  .link:hover {
+    text-decoration-color: currentColor;
+  }
+
+  /* How much of a limit is used */
+  .level {
+    @apply block w-full h-2 mt-1 rounded-full overflow-hidden appearance-none;
+    background: var(--ring);
+  }
+
+  .level::-webkit-progress-bar {
+    background: transparent;
+  }
+
+  .level::-webkit-progress-value {
+    background: var(--tone, var(--color-link));
+  }
+
+  .level::-moz-progress-bar {
+    background: var(--tone, var(--color-link));
+  }
+
+  .message {
+    padding: 0.6875rem 0.875rem;
+    border-radius: 13px;
+    background: color-mix(in srgb, var(--tone, var(--color-text-secondary)) 13%, var(--color-panel));
+    font-size: 0.875rem;
+  }
+
+  .tone-error {
+    --tone: var(--color-error);
+  }
+
+  .tone-warning {
+    --tone: var(--color-warning);
+  }
+
+  .tone-success {
+    --tone: var(--color-success);
+  }
+
+  dialog {
+    width: min(40rem, calc(100vw - 1.5rem));
+    max-height: min(46rem, calc(100dvh - 1.5rem));
+    margin: auto;
+    border-radius: 28px;
+    background: var(--color-panel);
+    color: var(--color-text-primary);
+    box-shadow: var(--float);
+    animation: arrive 180ms ease-out;
+  }
+
+  /* Two pictures beside each other */
+  dialog:has(.wide) {
+    width: min(72rem, calc(100vw - 1.5rem));
+  }
+
+  dialog::backdrop {
+    background: rgb(8 4 8 / 0.55);
+    animation: appear 180ms ease-out;
+  }
+
+  /* `--part` is how far it is, from 0% to 100%. `src/ui/Slider.tsx` sets it */
+  .slider {
+    --fill: var(--color-primary);
+    width: 100%;
+    height: 1.75rem;
+    margin: 0;
+    appearance: none;
+    background: transparent;
+  }
+
+  .slider::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 4px;
+    background: linear-gradient(90deg, var(--fill) var(--part, 0%), var(--track) var(--part, 0%));
+  }
+
+  .slider::-moz-range-track {
+    height: 4px;
+    border-radius: 4px;
+    background: var(--track);
+  }
+
+  .slider::-moz-range-progress {
+    height: 4px;
+    border-radius: 4px;
+    background: var(--fill);
+  }
+
+  .slider::-webkit-slider-thumb {
+    width: 20px;
+    height: 20px;
+    margin-top: -8px;
+    appearance: none;
+    border-radius: 50%;
+    background: var(--thumb);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+    transition: scale 120ms;
+  }
+
+  .slider::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--thumb);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+  }
+
+  .slider:active::-webkit-slider-thumb {
+    scale: 1.15;
+  }
+
+  .slider:focus-visible {
+    border-radius: 10px;
+  }
+
+  @media (forced-colors: active) {
+    .slider {
+      appearance: auto;
+    }
+  }
+
+  @media (pointer: coarse) {
+    .key,
+    .field,
+    .slider {
+      min-height: 2.75rem;
+    }
+
+    /* Safari enlarges the whole page for a field with smaller text */
+    .field {
+      font-size: 1rem;
+    }
+
+    .board-panel {
+      --least-text: 1rem;
+    }
+
+    .tab {
+      min-height: 2.5rem;
+    }
+
+    .key-icon {
+      min-width: 2.75rem;
+    }
+
+    .key-large {
+      min-height: 3.25rem;
+    }
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The light from below. `src/render2d/paint.ts` paints the same on the canvas */
+.glow {
+  background: radial-gradient(90% 70% at 45% 108%, var(--color-glow), var(--color-board) 72%) fixed;
+}
+
+/* Text that stands on the board itself, so the lines fade out behind it */
+.quiet {
+  position: relative;
+}
+
+.quiet::before {
+  content: '';
+  position: absolute;
+  inset: -3rem -4rem;
+  z-index: -1;
+  background: radial-gradient(closest-side, var(--color-board) 55%, transparent);
+}
+
+/* The ring would be outside of the window */
+.board-canvas:focus-visible {
+  outline-offset: -3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    /* A duration for every element would let a text follow the colour of its button a picture later */
+    transition: none !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* The picture of a shared board, which the page has before its first script. It lies where the board will be */
+.share-first {
+  position: fixed;
+  inset: 4rem 0 0;
+  z-index: 1;
+  padding: 0 1rem 1rem;
+  pointer-events: none;
+}
+
+.share-first img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/*
+ * The board page. The dock floats over the lower end of the board, and `src/store/area.ts` knows how much it covers.
+ * The sliders and the panel take room of their own: at the right side of a wide window, and below the board on a narrow one.
+ */
+.board-page {
+  /* What the keyboard of a phone leaves, see `src/features/board/useSeenHeight.ts` */
+  --free: var(--seen, 100dvh);
+  display: grid;
+  height: 100%;
+  grid-template: 'top' auto 'board' minmax(0, 1fr) 'player' auto 'side' auto / minmax(0, 1fr);
+}
+
+.board-page[data-covered] {
+  position: fixed;
+  inset: var(--seen-top) 0 auto;
+  height: var(--seen);
+}
+
+.board-page > header {
+  grid-area: top;
+}
+
+.board-area {
+  grid-area: board;
+}
+
+/* Below the board, so that it covers nothing */
+.board-player {
+  grid-area: player;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  min-width: 0;
+  padding: 0.375rem 1rem;
+}
+
+.player-time {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.player-keys {
+  order: -1;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+}
+
+.player-mark {
+  position: absolute;
+  width: 2px;
+  height: 14px;
+  translate: -50% -50%;
+  border-radius: 1px;
+  background: var(--color-edge);
+}
+
+.player-speed {
+  height: 2.25rem;
+  padding: 0 0.25rem;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+}
+
+.board-side {
+  position: relative;
+  grid-area: side;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  max-height: calc(var(--free) * 0.66);
+  border-radius: 28px 28px 0 0;
+  background: var(--color-panel);
+  box-shadow: var(--float);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+.board-sliders {
+  flex: none;
+  max-height: 24dvh;
+  overflow-y: auto;
+}
+
+/* The buttons stay where they are while the text scrolls */
+.board-lesson {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 36dvh;
+}
+
+.lesson-text {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1rem 1.25rem 0.25rem;
+}
+
+.lesson-keys {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 1.25rem 0.75rem;
+}
+
+.board-panel {
+  flex: none;
+  height: calc(var(--free) * var(--panel-height) / 100);
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* What the code tells and explains, below the editor */
+.code-foot {
+  flex: none;
+  max-height: 55%;
+  overflow-y: auto;
+  padding: 0.625rem 1rem;
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+}
+
+.code-foot > * + * {
+  margin-top: 0.5rem;
+}
+
+/* While somebody writes */
+.touch-keys {
+  flex: none;
+  display: none;
+  gap: 0.25rem;
+  padding: 0.375rem 0.5rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+:focus-within > .touch-keys {
+  display: flex;
+}
+
+.touch-keys .key {
+  flex: none;
+  min-width: 2.5rem;
+  padding: 0;
+}
+
+/* The edge between the board and the panel, which one can drag. The line is thin, and the place to catch it is not */
+.panel-grip {
+  position: absolute;
+  z-index: 2;
+  touch-action: none;
+}
+
+.panel-grip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 2.75rem;
+  height: 4px;
+  margin: auto;
+  border-radius: 4px;
+  background: var(--color-edge);
+  transition: background-color 140ms;
+}
+
+.panel-grip:is(:hover, :active, :focus-visible)::before {
+  background: var(--color-primary);
+}
+
+.board-dock {
+  position: absolute;
+  left: 50%;
+  bottom: 0.75rem;
+  translate: -50% 0;
+  display: flex;
+  gap: 0.25rem;
+  max-width: calc(100% - 1.25rem);
+  padding: 0.4375rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.board-zoom {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  min-width: 3.25rem;
+  padding: 0.25rem;
+  border-radius: 17px;
+}
+
+/* The dock is as wide as the board there, or nearly */
+@media (max-width: 1179.98px) {
+  .board-zoom {
+    bottom: calc(var(--dock, 0px) + 0.25rem);
+  }
+}
+
+/* What the board has to say, above the dock */
+.board-news {
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(var(--dock, 0px), 0.5rem) + 0.25rem);
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  width: min(30rem, 100% - 9rem);
+  pointer-events: none;
+}
+
+.board-news > * {
+  pointer-events: auto;
+}
+
+/* A picture alone does not say what it does, so the names stay, as small as those below the pages of a phone */
+@media (max-width: 1023.98px), (pointer: coarse) {
+  .board-dock .slot {
+    width: 3.5rem;
+    height: 3.25rem;
+    gap: 0.125rem;
+    font-size: 0.6875rem;
+    line-height: 1.2;
+  }
+}
+
+@media (max-width: 639.98px) {
+  .board-player {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0.25rem 1rem 0.5rem;
+  }
+
+  .player-keys {
+    order: 0;
+    justify-content: space-between;
+  }
+
+  /* The code and the picture need the room */
+  .board-page[data-panel] .player-time {
+    display: none;
+  }
+}
+
+@media (max-width: 479.98px) {
+  .board-dock {
+    width: calc(100% - 1.25rem);
+    justify-content: space-between;
+    gap: 0;
+  }
+
+  /* Beside each other the zoom buttons leave more of the picture free */
+  .board-zoom {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  /* Beside the zoom buttons there is no room, so it is above them */
+  .board-page:not([data-panel], [data-form]) .board-news {
+    bottom: calc(max(var(--dock, 0px), 0.5rem) + 4.25rem);
+    width: calc(100% - 1.25rem);
+  }
+
+  .board-dock .slot {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    height: 3rem;
+    font-size: 0.65625rem;
+    letter-spacing: -0.02em;
+  }
+}
+
+@media (max-width: 1023.98px) {
+  .board-page:is([data-panel], [data-form]) .board-side {
+    max-height: calc(var(--free) - 10.5rem);
+    padding-top: 1rem;
+  }
+
+  .panel-grip {
+    inset: 0 0 auto;
+    height: 1.5rem;
+    cursor: row-resize;
+  }
+
+  /* The picture needs what is left of the board. Tools and lesson are there again when the panel closes */
+  .board-page[data-panel] .board-lesson,
+  .board-page[data-form] .board-lesson,
+  .board-page[data-panel] .board-dock,
+  .board-page[data-panel] .board-zoom,
+  .board-page[data-form] .board-dock,
+  .board-page[data-form] .board-sliders,
+  .board-page[data-form] .board-zoom {
+    display: none;
+  }
+
+  .board-page[data-panel] .board-sliders {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  .board-page[data-panel] .board-sliders[data-single] .slider-head {
+    display: none;
+  }
+
+  .board-page[data-form] .board-panel {
+    height: calc(var(--free) * 0.54);
+  }
+
+  /* One puts something into the picture, which needs the room, and only reads what the next tap does */
+  .board-page[data-placing] .board-panel {
+    height: auto;
+  }
+
+  .board-page[data-placing] .panel-grip {
+    display: none;
+  }
+
+  .board-page[data-form] .board-player {
+    display: none;
+  }
+
+  /* The whole window, above the keyboard */
+  .board-page[data-large] .board-panel {
+    position: fixed;
+    inset: var(--seen-top, 0) 0 auto;
+    z-index: 20;
+    height: var(--free);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    border-radius: 0;
+    background: var(--color-panel);
+  }
+
+  /* The code needs the room, and the reference is in the menu */
+  .code-hint {
+    display: none;
+  }
+
+  .code-foot:not(:has(> :not(.code-hint))) {
+    display: none;
+  }
+
+  /* The frame is small then, and its properties have the same buttons */
+  .board-page[data-panel] .frame-buttons {
+    display: none;
+  }
+}
+
+/* A tablet: the sliders are beside the panel */
+@media (min-width: 640px) and (max-width: 1023.98px) and (min-height: 540.02px) {
+  .board-side[data-both] {
+    flex-direction: row;
+    height: calc(var(--free) * var(--panel-height) / 100);
+  }
+
+  .board-side[data-both] > * {
+    flex: 1 1 0;
+    min-width: 0;
+    height: auto;
+    max-height: none;
+  }
+
+  .board-side[data-both] > .board-panel {
+    flex-grow: 2;
+  }
+
+  .board-side[data-both] > .panel-grip {
+    height: 1.5rem;
+  }
+}
+
+@media (min-width: 1024px), (min-width: 640px) and (max-height: 540px) {
+  .board-page {
+    grid-template: 'top top' auto 'board side' minmax(0, 1fr) 'player side' auto / minmax(0, 1fr) auto;
+  }
+
+  .board-side {
+    width: clamp(19rem, 27vw, 24rem);
+    max-height: none;
+    gap: 0.75rem;
+    padding: 0.25rem 1rem 1rem;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .board-lesson,
+  .board-sliders,
+  .board-panel {
+    border-radius: 24px;
+    background: var(--color-panel);
+    box-shadow: 0 0 0 1px var(--ring), 0 10px 30px rgb(0 0 0 / 0.12);
+  }
+
+  .board-sliders {
+    max-height: 46%;
+  }
+
+  .board-lesson {
+    max-height: none;
+  }
+
+  .board-page[data-panel] .board-lesson,
+  .board-page[data-form] .board-lesson {
+    max-height: 42%;
+  }
+
+  .board-page .board-panel,
+  .board-page[data-form] .board-panel {
+    flex: 1 1 0;
+    height: auto;
+  }
+}
+
+@media (min-width: 1024px) {
+  .board-page:is([data-panel], [data-form]) .board-side {
+    width: clamp(20rem, var(--panel-width) * 1vw, 64vw);
+  }
+
+  .board-page[data-large] .board-side {
+    width: 64vw;
+  }
+
+  .panel-grip {
+    inset: 0 auto 1rem 0;
+    width: 1rem;
+    cursor: col-resize;
+  }
+
+  .panel-grip::before {
+    width: 4px;
+    height: 2.75rem;
+  }
+}
+
+.board-page[data-covered] .board-player {
+  display: none;
+}
+
+/* While the keyboard of a tablet or of a phone on its side is open, everything that is left is for the code */
+.board-page[data-panel][data-covered] :is(.board-sliders, .board-lesson) {
+  display: none;
+}
+
+@media (max-width: 1023.98px) and (max-height: 540px) {
+  .board-page[data-large][data-covered] .panel-tabs {
+    display: none;
+  }
+}
+
+@media (min-width: 640px) {
+  .board-page[data-covered] .code-head {
+    position: absolute;
+    z-index: 2;
+    inset: 0.375rem 0.375rem auto auto;
+    padding: 0;
+  }
+
+  .board-page[data-covered] :is(.code-head > div, .code-foot:not(:has(.message))) {
+    display: none;
+  }
+}
+
+/* The same where the keyboard makes the page itself smaller */
+@media (max-height: 260px) {
+  .board-page[data-large] .panel-tabs {
+    display: none;
+  }
+}
+
+/* A tablet on its side: the dock is where the left thumb is */
+@media (pointer: coarse) and (min-width: 1024px) and (min-height: 540.02px) {
+  .board-dock {
+    left: 0.75rem;
+    top: 50%;
+    bottom: auto;
+    translate: 0 -50%;
+    flex-direction: column;
+    max-width: none;
+    max-height: calc(100% - 1.5rem);
+    overflow: hidden auto;
+  }
+}
+
+/* A phone on its side has little height, so the sliders and the panel begin at the top */
+@media (min-width: 640px) and (max-height: 540px) {
+  .board-page {
+    grid-template: 'top side' auto 'board side' minmax(0, 1fr) 'player side' auto / minmax(0, 1fr) auto;
+  }
+
+  .board-side {
+    width: clamp(15rem, 34vw, 19rem);
+    padding: 0.625rem;
+    gap: 0.5rem;
+  }
+
+  .board-page:is([data-panel], [data-form]) .board-side {
+    width: 46vw;
+    max-height: none;
+    padding-top: 0.625rem;
+  }
+
+  .panel-grip {
+    display: none;
+  }
+
+  .board-page[data-panel] .board-sliders {
+    max-height: 38%;
+  }
+
+  /* The text of a step is what one came for */
+  .board-page[data-lesson]:not([data-panel], [data-form]) .board-side {
+    width: 42vw;
+  }
+
+  .board-lesson {
+    flex: 1 1 62%;
+  }
+
+  .board-page[data-lesson] .board-sliders {
+    flex: 0 1 auto;
+    min-height: 3.5rem;
+    max-height: 45%;
+  }
+
+  .lesson-text {
+    padding: 0.625rem 1rem 0.25rem;
+  }
+
+  .lesson-keys {
+    padding: 0.25rem 1rem 0.5rem;
+  }
+
+  .board-dock {
+    left: 0.625rem;
+    bottom: 0.625rem;
+    translate: none;
+    padding: 0.25rem;
+  }
+
+  .board-dock .slot {
+    width: 3.125rem;
+    height: 2.75rem;
+  }
+}
+
+/*
+ * The other pages. On a phone and an upright tablet the way to the pages is at the lower edge, and otherwise at the top.
+ */
+.shell {
+  --side: clamp(1rem, 3.4vw, 3rem);
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.page-width {
+  width: 100%;
+  max-width: 96rem;
+  margin-inline: auto;
+  padding-inline: var(--side);
+}
+
+.shell-top {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  max-width: 96rem;
+  margin-inline: auto;
+  padding: 1.125rem calc(var(--side) - 0.25rem);
+}
+
+/* What scrolls below the top fades out there */
+.shell-top::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(50% - 50vw) -1.5rem;
+  z-index: -1;
+  background: linear-gradient(var(--color-board) 55%, transparent);
+  pointer-events: none;
+}
+
+.shell-pages {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.shell-tabs {
+  display: none;
+}
+
+.shell-tab {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 0.1875rem;
+  min-width: 0;
+  min-height: 3.25rem;
+  border-radius: 14px;
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.shell-tab[aria-current='page'] {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.shell-new {
+  display: grid;
+  place-items: center;
+  grid-area: 1 / 3;
+  justify-self: center;
+  width: 3.375rem;
+  height: 3.375rem;
+  border-radius: 19px;
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+@media (max-width: 639.98px), (orientation: portrait) and (max-width: 1023.98px) {
+  .shell {
+    padding-bottom: calc(5.25rem + env(safe-area-inset-bottom));
+  }
+
+  .shell-top {
+    grid-template-columns: 1fr auto;
+    padding-block: 0.625rem;
+  }
+
+  .shell-pages,
+  .shell-wide {
+    display: none;
+  }
+
+  .shell-tabs {
+    position: fixed;
+    z-index: 10;
+    inset: auto 0 0;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    align-items: center;
+    height: calc(5.25rem + env(safe-area-inset-bottom));
+    padding: 0 0.375rem env(safe-area-inset-bottom);
+    background: var(--color-panel);
+    box-shadow: 0 -1px 0 var(--ring);
+  }
+
+  /* The new board is in the middle for the thumb, and the last one for the keyboard */
+  .shell-tabs > :nth-child(3) {
+    grid-column: 4;
+  }
+
+  .shell-tabs > :nth-child(4) {
+    grid-column: 5;
+  }
+}
+
+@media (min-width: 640px) and (orientation: portrait) and (max-width: 1023.98px) {
+  .shell-tabs {
+    inset: auto var(--side) calc(1.25rem + env(safe-area-inset-bottom));
+    height: 4.875rem;
+    padding: 0 0.875rem;
+    border-radius: 26px;
+    box-shadow: var(--float);
+  }
+
+  .shell {
+    padding-bottom: 7.5rem;
+  }
+}
+
+/* A small window that is wide */
+@media (max-width: 899.98px) {
+  .shell-pages .key {
+    padding-inline: 0.75rem;
+  }
+}
+
+/*
+ * The first thing on the start page. The scene lies behind the words, and the next part of the page looks in from below.
+ */
+.first {
+  position: relative;
+  display: grid;
+  grid-template: 'text .' 1fr 'text slider' auto 'open slider' auto 'strip strip' auto / minmax(0, 1fr) 19rem;
+  gap: 1.375rem 2rem;
+  align-items: end;
+  height: calc(100dvh - 9.5rem);
+  min-height: 34rem;
+  max-width: 96rem;
+  margin-inline: auto;
+  padding-inline: var(--side);
+  pointer-events: none;
+}
+
+.first > * {
+  position: relative;
+  pointer-events: auto;
+}
+
+.stage {
+  /* As wide as the space above the strip allows */
+  --stage: min(76vw, 90rem, (100dvh - 13.5rem) / 0.7035);
+  position: absolute;
+  top: -4.5rem;
+  left: 59%;
+  width: var(--stage);
+  aspect-ratio: 1 / 0.7035;
+  translate: -50% 0;
+}
+
+/* The shadow has no edge where the picture ends */
+.stage > :is(canvas, img) {
+  mask-image: linear-gradient(black 80%, transparent), linear-gradient(90deg, transparent, black 7% 93%, transparent);
+  mask-composite: intersect;
+}
+
+.stage-words {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.stage-words > span {
+  position: absolute;
+  top: -0.75em;
+  left: 0.25em;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.stage-pause {
+  position: absolute;
+  right: 0;
+  top: 5.5rem;
+  color: var(--color-text-secondary);
+}
+
+.first-text {
+  grid-area: text;
+  max-width: 29rem;
+  pointer-events: none;
+}
+
+.first-text h1 {
+  font-size: clamp(2.75rem, 5.3vw, 5.25rem);
+  line-height: 0.97;
+}
+
+.first-text p {
+  margin-top: 1.125rem;
+  max-width: 25em;
+  font-size: 1.125rem;
+}
+
+.first-open {
+  grid-area: open;
+  justify-self: start;
+}
+
+.first-slider {
+  grid-area: slider;
+  padding: 1.125rem 1.375rem 1.25rem;
+  border-radius: 22px;
+  background: var(--color-panel);
+  box-shadow: var(--float);
+}
+
+.first-strip {
+  grid-area: strip;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.875rem;
+}
+
+.first-pick {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.5rem 0.625rem 0.625rem;
+  border-radius: 20px;
+  background: var(--color-panel);
+  box-shadow: inset 0 0 0 1px var(--ring);
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: background-color 140ms;
+}
+
+.first-pick[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2.5px var(--color-primary);
+}
+
+.first-pick img {
+  width: 100%;
+  height: clamp(3.5rem, 11.5dvh, 6.5rem);
+  object-fit: contain;
+}
+
+.first-pick span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (hover: hover) {
+  .first-pick:hover {
+    background: var(--color-raised);
+  }
+}
+
+/* A phone and an upright tablet: the scene is above everything */
+@media (max-width: 639.98px), (orientation: portrait) and (max-width: 1023.98px) {
+  .first {
+    grid-template: 'space' auto 'strip' auto 'text' 1fr 'slider' auto 'open' auto / minmax(0, 1fr);
+    gap: 1.125rem;
+    align-items: start;
+    height: auto;
+    min-height: calc(100dvh - 9.75rem);
+    overflow-x: clip;
+  }
+
+  .first::before {
+    content: '';
+    grid-area: space;
+    height: clamp(12.5rem, 100dvh - 33.5rem, 86vw);
+  }
+
+  .stage {
+    --stage: min(132vw, (clamp(12.5rem, 100dvh - 33.5rem, 86vw) + 4rem) / 0.7035);
+    top: -3.25rem;
+    left: 50%;
+  }
+
+  .stage-pause {
+    right: calc((var(--stage) - 100vw) / 2 + 0.375rem);
+    top: 3.5rem;
+  }
+
+  .first-strip {
+    gap: 0.5rem;
+  }
+
+  .first-pick {
+    padding: 0.25rem;
+    border-radius: 14px;
+  }
+
+  .first-pick img {
+    height: 2.75rem;
+  }
+
+  .first-pick span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .first-text {
+    max-width: none;
+  }
+
+  .first-text h1 {
+    font-size: clamp(2.25rem, 9.4vw, 4.125rem);
+  }
+
+  .first-text p {
+    margin-top: 0.75rem;
+    font-size: 1rem;
+  }
+
+  .first-slider {
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .first-open {
+    justify-self: stretch;
+  }
+}
+
+/* An upright tablet has room for names, and for the slider beside the words */
+@media (min-width: 640px) and (orientation: portrait) and (max-width: 1023.98px) {
+  .first {
+    grid-template: 'space space' auto 'strip strip' auto 'text slider' auto 'text open' 1fr / minmax(0, 1fr) 17.5rem;
+    gap: 1.5rem 2.25rem;
+    min-height: 0;
+  }
+
+  .first-pick img {
+    height: 4.5rem;
+  }
+
+  .first-text p {
+    font-size: 1.125rem;
+  }
+}
+
+/* A phone on its side */
+@media (min-width: 640px) and (max-height: 540px) {
+  .shell-top {
+    padding-block: 0.5rem;
+  }
+
+  .first {
+    grid-template: 'text .' auto 'slider .' auto 'open .' auto 'strip strip' auto / minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 0.875rem 1.5rem;
+    height: auto;
+    min-height: 0;
+    padding-top: 0.5rem;
+  }
+
+  .stage {
+    --stage: min(56vw, 27rem);
+    top: -1rem;
+    left: 72%;
+  }
+
+  .stage-pause {
+    top: 1.5rem;
+  }
+
+  .first-text h1 {
+    font-size: 2.25rem;
+  }
+
+  .first-text p {
+    margin-top: 0.5rem;
+    font-size: 1rem;
+  }
+}
+
+/* Pictures with a name: examples and boards */
+.tile {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  background: var(--color-panel);
+}
+
+/* Above the picture too */
+.tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--ring);
+  pointer-events: none;
+}
+
+.tile:focus-visible,
+.tile:has(> a:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.tile > a:focus-visible {
+  outline: none;
+}
+
+.tile-picture {
+  transition: scale 260ms ease-out;
+}
+
+@media (hover: hover) {
+  .tile:hover .tile-picture {
+    scale: 1.035;
+  }
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 13.625rem;
+  gap: 1.125rem;
+}
+
+.tile-large {
+  grid-area: span 2 / span 2;
+  border-radius: 28px;
+}
+
+.tile-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem 0.875rem;
+}
+
+.tile-foot > :first-child {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.tile-name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile-time {
+  flex: none;
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+}
+
+.tile-large .tile-foot {
+  padding: 1.125rem 1.625rem 1.5rem;
+}
+
+.tile-large .tile-foot > :first-child {
+  display: grid;
+  justify-content: start;
+  gap: 0.125rem;
+}
+
+.tile-large .tile-name {
+  font-family: var(--font-display);
+  font-size: 1.75rem;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.tile-large .tile-time {
+  font-size: 0.9375rem;
+}
+
+.tile > .tile-more {
+  position: absolute;
+  top: 0.625rem;
+  right: 0.625rem;
+  background: color-mix(in srgb, var(--color-raised) 88%, transparent);
+}
+
+@media (hover: hover) {
+  .tile > .tile-more:not(:focus-visible) {
+    opacity: 0;
+  }
+
+  .tile:hover > .tile-more,
+  .tile:focus-within > .tile-more {
+    opacity: 1;
+  }
+}
+
+/* What the user should know about this board */
+.tile-mark {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  padding: 0.1875rem 0.625rem;
+  border-radius: 9px;
+  background: var(--color-raised);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile .tile-mark {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+}
+
+/* Boards as a list, and the trash */
+.board-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.board-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: 18px;
+  background: var(--color-panel);
+  box-shadow: inset 0 0 0 1px var(--ring);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.chips > [aria-pressed='true'] {
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+/* The opposite of the page, so that it is found at once */
+.tile-new {
+  display: grid;
+  align-content: center;
+  padding: 0.75rem;
+  border-radius: 24px;
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+.tile-new > :is(a, button) {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  border-radius: 14px;
+  font-weight: 500;
+}
+
+.tile-new > :focus-visible {
+  outline-color: var(--on-solid);
+  outline-offset: -2px;
+}
+
+@media (hover: hover) {
+  .tile-new > :is(a, button):hover {
+    background: color-mix(in srgb, var(--on-solid) 12%, var(--solid));
+  }
+}
+
+/* Above a list they are side by side */
+.tiles-start {
+  margin-bottom: 1.125rem;
+}
+
+.tiles-start > .tile-new {
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  padding: 0.5rem;
+}
+
+@media (max-width: 1099.98px) {
+  .tiles {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 719.98px) {
+  .tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 11rem;
+    gap: 0.75rem;
+  }
+
+  .tile-large {
+    grid-row: auto;
+    height: 18.75rem;
+  }
+
+  .tile-new {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0.5rem;
+  }
+
+  .tile-new,
+  .tiles {
+    height: auto;
+    grid-auto-rows: auto;
+  }
+
+  .tiles > .tile:not(.tile-large) {
+    height: 11rem;
+  }
+
+  .tile:not(.tile-large) .tile-time {
+    display: none;
+  }
+
+  .tile-large .tile-foot {
+    padding: 0.875rem 1.125rem 1.125rem;
+  }
+}
+
+/* See `coloursOf` in `src/render2d/colours.ts` */
+:root[data-still] * {
+  transition: none !important;
+}

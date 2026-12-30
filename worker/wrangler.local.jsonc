@@ -1,0 +1,27 @@
+// For development and the browser tests, see scripts/cloud.ts. It accepts the tokens of the emulator,
+// so it has no address and must never be deployed.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "contour-local",
+  "main": "local.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "rules": [{ "type": "Text", "globs": ["**/*.py?raw"], "fallthrough": true }],
+  "send_metrics": false,
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": { "directory": "../dist", "not_found_handling": "404-page", "binding": "ASSETS", "run_worker_first": ["/api/*", "/s/*", "/embed/*", "/mcp", "/oauth/*", "/.well-known/*"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "contour-local", "database_id": "local", "migrations_dir": "migrations" }],
+  "r2_buckets": [{ "binding": "PICTURES", "bucket_name": "contour-local-pictures" }, { "binding": "BACKUPS", "bucket_name": "contour-local-backups" }],
+  "kv_namespaces": [{ "binding": "OAUTH_KV", "id": "local" }],
+  "ratelimits": [
+    // Ten times the real one, because all browser tests come from one address at the same time. `tests/worker` tests what a limit does
+    { "name": "VISITOR_LIMIT", "namespace_id": "9001", "simple": { "limit": 3000, "period": 60 } },
+    { "name": "USER_LIMIT", "namespace_id": "9002", "simple": { "limit": 120, "period": 60 } },
+    { "name": "VIEW_LIMIT", "namespace_id": "9004", "simple": { "limit": 900, "period": 60 } },
+    { "name": "LIST_LIMIT", "namespace_id": "9005", "simple": { "limit": 300, "period": 60 } },
+    { "name": "GALLERY_LIMIT", "namespace_id": "9006", "simple": { "limit": 600, "period": 60 } },
+    { "name": "REPORT_LIMIT", "namespace_id": "9003", "simple": { "limit": 5, "period": 60 } }
+  ],
+  "vars": { "FIREBASE_PROJECT": "demo-contour", "FIREBASE_KEY": "demo-key" }
+}
